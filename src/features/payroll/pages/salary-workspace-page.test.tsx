@@ -18,6 +18,15 @@ vi.mock('../rest-day-policy.functions', () => ({
   }),
   setEmployeeRestDayPolicy: vi.fn(),
 }))
+vi.mock('../attendance-payroll.functions', () => ({
+  getAttendancePayrollReview: vi.fn(),
+  getEmployeeAttendancePayroll: vi.fn(),
+  decideAttendancePayrollItem: vi.fn(),
+}))
+vi.mock('../monthly.functions', () => ({
+  getMonthlyPayroll: vi.fn(),
+  getMonthlyEmployee: vi.fn(),
+}))
 vi.mock('../components/salary-editor', () => ({ SalaryEditor: () => null }))
 vi.mock('@tanstack/react-router', () => ({
   getRouteApi: () => ({
