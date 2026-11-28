@@ -130,7 +130,6 @@ export function AppSidebar({
           const items = group.items.filter(
             (item) =>
               (!('hideWhenHasPermission' in item) ||
-                !item.hideWhenHasPermission ||
                 !hasPermission(actor, item.hideWhenHasPermission)) &&
               (!item.permission ||
                 (typeof item.permission === 'string'
