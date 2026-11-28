@@ -12,6 +12,10 @@ vi.mock('../monthly.functions', () => ({
   getMonthlyEmployee: vi.fn(),
   getMonthlyPayroll: vi.fn(),
 }))
+vi.mock('../rest-day-policy.functions', () => ({
+  getEmployeeRestDayPolicy: vi.fn(),
+  setEmployeeRestDayPolicy: vi.fn(),
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const targets: SalaryEmployee[] = [
   {
