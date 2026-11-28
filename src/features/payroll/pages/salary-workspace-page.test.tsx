@@ -11,6 +11,13 @@ vi.mock('../salary.functions', () => ({
   getMySalary: vi.fn(),
   getEmployeeSalary: vi.fn(),
 }))
+vi.mock('../rest-day-policy.functions', () => ({
+  getEmployeeRestDayPolicy: vi.fn().mockResolvedValue({
+    ok: false,
+    message: 'დასვენების დღის წესები ვერ ჩაიტვირთა.',
+  }),
+  setEmployeeRestDayPolicy: vi.fn(),
+}))
 vi.mock('../components/salary-editor', () => ({ SalaryEditor: () => null }))
 vi.mock('@tanstack/react-router', () => ({
   getRouteApi: () => ({

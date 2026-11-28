@@ -14,6 +14,10 @@ vi.mock('../attendance-payroll.functions', () => ({
   getEmployeeAttendancePayroll: vi.fn(),
   decideAttendancePayrollItem: vi.fn(),
 }))
+vi.mock('../monthly.functions', () => ({
+  getMonthlyPayroll: vi.fn(),
+  getMonthlyEmployee: vi.fn(),
+}))
 
 vi.mock('@tanstack/react-router', () => ({
   getRouteApi: () => ({
