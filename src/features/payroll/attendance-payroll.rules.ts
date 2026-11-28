@@ -856,14 +856,16 @@ export function evaluateAttendancePayrollMonth(
     }
 
     for (const session of ordinarySessions) {
-      if (session.endedAt === null || session.autoClosedAt !== null) {
-        if (session.workDate >= start && session.workDate <= end) {
-          const bucket = ensureBucket(session.workDate)
+      const isIncomplete =
+        session.endedAt === null || session.autoClosedAt !== null
+      if (isIncomplete && session.workDate >= start && session.workDate <= end) {
+        const bucket = ensureBucket(session.workDate)
+        if (!bucket.incompleteSessionIds.includes(session.id)) {
           bucket.incompleteSessionIds.push(session.id)
-          bucket.allSessionIds.add(session.id)
         }
-        if (session.endedAt === null) continue
+        bucket.allSessionIds.add(session.id)
       }
+      if (session.endedAt === null) continue
       const slices = splitIntervalByLocalBands(
         session.startedAt.getTime(),
         session.endedAt.getTime(),
@@ -878,6 +880,9 @@ export function evaluateAttendancePayrollMonth(
           seconds: slice.seconds,
           sessionId: session.id,
         })
+        if (isIncomplete && !bucket.incompleteSessionIds.includes(session.id)) {
+          bucket.incompleteSessionIds.push(session.id)
+        }
         bucket.allSessionIds.add(session.id)
       }
     }

@@ -694,4 +694,39 @@ describe('attendance-payroll pure calculation rules', () => {
     expect(gapped.fixedProrationComplete).toBe(false)
     expect(gapped.proratedFixedMinor).toBe(0)
   })
+
+  it('flags incomplete_attendance on BOTH calendar days when an auto-closed session crosses midnight', () => {
+    const schedule = buildMonthSchedule('2026-11')
+    const result = evaluateAttendancePayrollMonth({
+      month: '2026-11',
+      today: '2026-11-29',
+      timezone: TZ,
+      employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
+      employmentConfirmed: true,
+      salaryTerms: [hourly20],
+      scheduleDays: schedule,
+      approvedLeaves: [],
+      restDayPolicyTimeline: [],
+      sessions: [
+        {
+          id: 'auto-overnight',
+          workDate: '2026-11-27',
+          timezone: TZ,
+          startedAt: tbilisi('2026-11-27', '23:27:03'),
+          endedAt: tbilisi('2026-11-28', '17:27:03'),
+          autoClosedAt: tbilisi('2026-11-28', '17:27:03'),
+          reviewState: 'pending',
+        },
+      ],
+      decisionsByKey: new Map(),
+    })
+
+    const fri = result.items.find((i) => i.date === '2026-11-27')!
+    const sat = result.items.find((i) => i.date === '2026-11-28')!
+    expect(fri.flags).toContain('incomplete_attendance')
+    expect(fri.reviewStatus).toBe('needs_review')
+    expect(sat.flags).toContain('incomplete_attendance')
+    expect(sat.reviewStatus).toBe('needs_review')
+    expect(result.salaryNeedsReviewCount).toBe(2)
+  })
 })
