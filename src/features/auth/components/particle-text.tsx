@@ -417,10 +417,10 @@ const ParticleText = ({
       target: CanvasRenderingContext2D,
       group: Particle[],
       base: number,
-      shape: Shape,
+      particleShape: Shape,
     ) => {
       target.beginPath()
-      if (shape === 'line') {
+      if (particleShape === 'line') {
         for (const particle of group) {
           const dx = Math.cos(particle.angle) * particle.length * 0.5
           const dy = Math.sin(particle.angle) * particle.length * 0.5
@@ -431,7 +431,7 @@ const ParticleText = ({
         return
       }
 
-      const square = shape === 'square'
+      const square = particleShape === 'square'
       for (const particle of group) {
         const size = square
           ? base
@@ -803,7 +803,7 @@ const ParticleText = ({
       )
       const stride = Math.max(1, Math.ceil(targets.length / maxParticles))
       const selected = targets.filter((_, index) => index % stride === 0)
-      const intro = introPending && !reducedMotion
+      const playIntro = introPending && !reducedMotion
       introPending = false
 
       width = nextWidth
@@ -870,7 +870,7 @@ const ParticleText = ({
         pointer.smoothY = pointer.y
       }
 
-      if (intro) {
+      if (playIntro) {
         startIntro(true)
       } else {
         gathering = false
@@ -881,8 +881,8 @@ const ParticleText = ({
       wake()
     }
 
-    function queueSample(intro: boolean): void {
-      if (intro) introPending = true
+    function queueSample(withIntro: boolean): void {
+      if (withIntro) introPending = true
       if (sampleFrame) cancelAnimationFrame(sampleFrame)
       sampleFrame = requestAnimationFrame(() => {
         sampleFrame = 0
