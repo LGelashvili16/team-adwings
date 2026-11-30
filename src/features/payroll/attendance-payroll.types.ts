@@ -16,20 +16,10 @@ export type AttendancePayrollFlag =
   | 'stale_override'
 
 export type AttendancePayrollReviewStatus =
-  | 'ready'
-  | 'needs_review'
-  | 'approved'
-  | 'overridden'
-  | 'voided'
-  | 'resolved'
+  'ready' | 'needs_review' | 'approved' | 'overridden' | 'voided' | 'resolved'
 
 export type HourlyBandKind =
-  | 'daytime'
-  | 'daytime_excess'
-  | 'evening'
-  | 'night'
-  | 'rest_day'
-  | 'gps_job'
+  'daytime' | 'daytime_excess' | 'evening' | 'night' | 'rest_day' | 'gps_job'
 
 export type HourlyBandSegment = {
   date: string
@@ -128,6 +118,35 @@ export type AttendancePayrollBreakdown = {
   fixedBaseNeedsConfirmation: boolean
 }
 
+export type AttendancePayrollPeriod = 'all' | 'first' | 'second'
+
+export type AttendancePayrollDailySummary = {
+  date: string
+  scheduleKind: 'scheduled' | 'day_off' | 'unknown_history' | 'unconfigured'
+  employed: boolean
+  scheduledSeconds: number
+  fulfilledShift: boolean
+  standardSeconds: number
+  standardAmountMinor: number
+  eveningSeconds: number
+  eveningAmountMinor: number
+  nightSeconds: number
+  nightAmountMinor: number
+  restDaySeconds: number
+  restDayAmountMinor: number
+  gpsSeconds: number
+  gpsAmountMinor: number
+  totalWorkedSeconds: number
+  /** Attendance-driven earnings on this date (hourly + GPS + fixed rest-day bonus). */
+  earnedMinor: number
+  autoBonusMinor: number
+  hourlyEarnedMinor: number
+  needsReviewCount: number
+  itemCount: number
+  hasMissingAttendance: boolean
+  hasGps: boolean
+}
+
 export type EmployeeAttendancePayrollEvaluation = {
   userId: string
   employeeId: string
@@ -160,6 +179,8 @@ export type EmployeeAttendancePayrollEvaluation = {
   firstHalfHourlySeconds: number
   /** Per-band hours and earnings breakdown for summary tables and totals. */
   breakdown: AttendancePayrollBreakdown
+  /** Per-day breakdown across the earning month for half-month and weekly inspection. */
+  dailySummaries: AttendancePayrollDailySummary[]
   /** Unresolved items blocking the salary stage. */
   salaryNeedsReviewCount: number
   /** Unresolved items blocking the adjustments/bonus stage. */
@@ -179,12 +200,16 @@ export type AttendancePayrollReviewRow = {
   hourlyCalculatedMinor: number
   hourlyPayableSeconds: number
   breakdown: AttendancePayrollBreakdown
+  /** Per-day summaries for the active week when weekly view is selected. */
+  days?: AttendancePayrollDailySummary[]
   needsReviewCount: number
   totalItems: number
 }
 
 export type AttendancePayrollReviewDirectory = {
   month: string
+  period: AttendancePayrollPeriod
+  week: number | null
   records: AttendancePayrollReviewRow[]
   total: number
   pageSize: number

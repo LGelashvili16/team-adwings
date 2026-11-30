@@ -25,7 +25,10 @@ export const attendancePayrollFlagLabels: Record<
 
 export const attendancePayrollStatusPresentation: Record<
   AttendancePayrollReviewStatus,
-  { label: string; variant: 'green' | 'yellow' | 'orange' | 'secondary' | 'red' }
+  {
+    label: string
+    variant: 'green' | 'yellow' | 'orange' | 'secondary' | 'red'
+  }
 > = {
   ready: { label: 'მზადაა', variant: 'green' },
   approved: { label: 'დადასტურებული', variant: 'green' },
@@ -64,3 +67,24 @@ export const hourlyBandLabels: Record<HourlyBandKind, string> = {
   rest_day: 'დასვენების დღე (+30%)',
   gps_job: 'GPS ობიექტი (+20 წთ · +30%)',
 }
+
+export const hourlyBandCompactLabels: Record<HourlyBandKind, string> = {
+  daytime: 'დღე 1.0x',
+  daytime_excess: 'ზედმეტი დღე 1.0x',
+  evening: 'საღამო +10%',
+  night: 'ღამე +30%',
+  rest_day: 'დასვენება +30%',
+  gps_job: 'GPS +30%',
+}
+
+export const attendancePayrollPeriodLabels = {
+  all: 'მთელი თვე',
+  first: 'პირველი ნახევარი (1-15 რიცხვი)',
+  second: 'მეორე ნახევარი (16-დან თვის ბოლომდე)',
+} as const
+
+export const attendancePayrollPeriodCompactLabels = {
+  all: 'თვე',
+  first: '1/2',
+  second: '2/2',
+} as const

@@ -52,9 +52,7 @@ export function CompanyAttendancePage() {
     search.attendance && search.attendance !== 'all',
   )
   const filtered = Boolean(
-    search.q ||
-      (search.state && search.state !== 'all') ||
-      hasAttendanceFilter,
+    search.q || (search.state && search.state !== 'all') || hasAttendanceFilter,
   )
   const reset = {
     ...search,
@@ -250,11 +248,7 @@ export function CompanyAttendancePage() {
                 <CompanyAttendancePagination
                   page={search.page ?? 1}
                   total={query.data.total}
-                  pageSize={
-                    search.pageSize ??
-                    query.data.pageSize ??
-                    DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE
-                  }
+                  pageSize={search.pageSize ?? query.data.pageSize}
                   pageSizeOptions={COMPANY_ATTENDANCE_PAGE_SIZES}
                   onPageSizeChange={(nextPageSize) => {
                     const value = nextPageSize as CompanyAttendancePageSize

@@ -4,6 +4,7 @@ import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types
 import type { SalaryTerm } from './salary.types'
 import type {
   AttendancePayrollBreakdown,
+  AttendancePayrollDailySummary,
   AttendancePayrollDecisionRecord,
   AttendancePayrollFlag,
   AttendancePayrollItem,
@@ -341,6 +342,7 @@ export type EvaluateMonthResult = {
   firstHalfHourlyMinor: number
   firstHalfHourlySeconds: number
   breakdown: AttendancePayrollBreakdown
+  dailySummaries: AttendancePayrollDailySummary[]
   salaryNeedsReviewCount: number
   adjustmentsNeedsReviewCount: number
   items: AttendancePayrollItem[]
@@ -860,7 +862,11 @@ export function evaluateAttendancePayrollMonth(
     for (const session of ordinarySessions) {
       const isIncomplete =
         session.endedAt === null || session.autoClosedAt !== null
-      if (isIncomplete && session.workDate >= start && session.workDate <= end) {
+      if (
+        isIncomplete &&
+        session.workDate >= start &&
+        session.workDate <= end
+      ) {
         const bucket = ensureBucket(session.workDate)
         if (!bucket.incompleteSessionIds.includes(session.id)) {
           bucket.incompleteSessionIds.push(session.id)
@@ -1064,7 +1070,61 @@ export function evaluateAttendancePayrollMonth(
     workedByDate.set(date, (workedByDate.get(date) ?? 0) + seconds)
   }
 
+  const dailyMap = new Map<string, AttendancePayrollDailySummary>()
+  const ensureDaily = (date: string): AttendancePayrollDailySummary => {
+    let entry = dailyMap.get(date)
+    if (!entry) {
+      const daySchedule = scheduleByDate.get(date)
+      entry = {
+        date,
+        scheduleKind: daySchedule?.kind ?? 'unconfigured',
+        employed:
+          !input.employmentConfirmed ||
+          isDateWithinEmployment(input.employmentPeriods, date),
+        scheduledSeconds: daySchedule
+          ? scheduledDurationSeconds(daySchedule)
+          : 0,
+        fulfilledShift: false,
+        standardSeconds: 0,
+        standardAmountMinor: 0,
+        eveningSeconds: 0,
+        eveningAmountMinor: 0,
+        nightSeconds: 0,
+        nightAmountMinor: 0,
+        restDaySeconds: 0,
+        restDayAmountMinor: 0,
+        gpsSeconds: 0,
+        gpsAmountMinor: 0,
+        totalWorkedSeconds: 0,
+        earnedMinor: 0,
+        autoBonusMinor: 0,
+        hourlyEarnedMinor: 0,
+        needsReviewCount: 0,
+        itemCount: 0,
+        hasMissingAttendance: false,
+        hasGps: false,
+      }
+      dailyMap.set(date, entry)
+    }
+    return entry
+  }
+
+  for (let date = start; date <= end; date = addDays(date, 1)) {
+    ensureDaily(date)
+  }
+
   for (const item of items) {
+    const dayEntry =
+      item.date >= start && item.date <= end ? ensureDaily(item.date) : null
+    if (dayEntry) {
+      dayEntry.itemCount += 1
+      if (item.itemKind === 'missing_scheduled_day') {
+        dayEntry.hasMissingAttendance = true
+      }
+      if (item.reviewStatus === 'needs_review') {
+        dayEntry.needsReviewCount += 1
+      }
+    }
     if (item.itemKind === 'hourly_earning') {
       hourlyEarningDates.add(item.date)
     }
@@ -1080,25 +1140,52 @@ export function evaluateAttendancePayrollMonth(
     }
     if (item.reviewStatus === 'voided') continue
     if (item.itemKind === 'fixed_rest_day_bonus') {
-      autoBonusMinor += item.effectiveAmountMinor ?? 0
+      const bonus = item.effectiveAmountMinor ?? 0
+      autoBonusMinor += bonus
+      if (dayEntry) {
+        dayEntry.autoBonusMinor += bonus
+        dayEntry.restDayAmountMinor += bonus
+        dayEntry.earnedMinor += bonus
+      }
     } else if (item.itemKind === 'hourly_earning') {
-      hourlyCalculatedMinor += item.effectiveAmountMinor ?? 0
+      const effectiveAmount = item.effectiveAmountMinor ?? 0
+      hourlyCalculatedMinor += effectiveAmount
       hourlyPayableSeconds += item.effectiveSeconds ?? 0
+      if (dayEntry) {
+        dayEntry.hourlyEarnedMinor += effectiveAmount
+        dayEntry.earnedMinor += effectiveAmount
+      }
       let daySegSeconds = 0
       for (const seg of item.formula.segments ?? []) {
         daySegSeconds += seg.seconds
         if (seg.band === 'daytime' || seg.band === 'daytime_excess') {
           standardSeconds += seg.seconds
           hourlyStandardMinor += seg.amountMinor
+          if (dayEntry) {
+            dayEntry.standardSeconds += seg.seconds
+            dayEntry.standardAmountMinor += seg.amountMinor
+          }
         } else if (seg.band === 'evening') {
           eveningSeconds += seg.seconds
           eveningAmountMinor += seg.amountMinor
+          if (dayEntry) {
+            dayEntry.eveningSeconds += seg.seconds
+            dayEntry.eveningAmountMinor += seg.amountMinor
+          }
         } else if (seg.band === 'night') {
           nightSeconds += seg.seconds
           nightAmountMinor += seg.amountMinor
+          if (dayEntry) {
+            dayEntry.nightSeconds += seg.seconds
+            dayEntry.nightAmountMinor += seg.amountMinor
+          }
         } else if (seg.band === 'rest_day') {
           restDaySeconds += seg.seconds
           hourlyRestDayMinor += seg.amountMinor
+          if (dayEntry) {
+            dayEntry.restDaySeconds += seg.seconds
+            dayEntry.restDayAmountMinor += seg.amountMinor
+          }
         }
       }
       addWorkedOnDate(item.date, daySegSeconds || (item.effectiveSeconds ?? 0))
@@ -1106,11 +1193,20 @@ export function evaluateAttendancePayrollMonth(
       item.itemKind === 'gps_job_earning' ||
       item.itemKind === 'gps_conflict'
     ) {
-      hourlyCalculatedMinor += item.effectiveAmountMinor ?? 0
-      hourlyPayableSeconds += item.effectiveSeconds ?? 0
-      gpsSeconds += item.effectiveSeconds ?? 0
-      gpsAmountMinor += item.effectiveAmountMinor ?? 0
-      addWorkedOnDate(item.date, item.effectiveSeconds ?? 0)
+      const effectiveAmount = item.effectiveAmountMinor ?? 0
+      const effectiveSeconds = item.effectiveSeconds ?? 0
+      hourlyCalculatedMinor += effectiveAmount
+      hourlyPayableSeconds += effectiveSeconds
+      gpsSeconds += effectiveSeconds
+      gpsAmountMinor += effectiveAmount
+      addWorkedOnDate(item.date, effectiveSeconds)
+      if (dayEntry) {
+        dayEntry.hasGps = true
+        dayEntry.gpsSeconds += effectiveSeconds
+        dayEntry.gpsAmountMinor += effectiveAmount
+        dayEntry.hourlyEarnedMinor += effectiveAmount
+        dayEntry.earnedMinor += effectiveAmount
+      }
     }
   }
 
@@ -1135,14 +1231,22 @@ export function evaluateAttendancePayrollMonth(
       }
       addWorkedOnDate(slice.date, slice.seconds)
       const daySchedule = scheduleByDate.get(slice.date)
+      const dayEntry =
+        slice.date >= start && slice.date <= end
+          ? ensureDaily(slice.date)
+          : null
       if (daySchedule?.kind === 'day_off') {
         restDaySeconds += slice.seconds
+        if (dayEntry) dayEntry.restDaySeconds += slice.seconds
       } else if (slice.band === 'daytime') {
         standardSeconds += slice.seconds
+        if (dayEntry) dayEntry.standardSeconds += slice.seconds
       } else if (slice.band === 'evening') {
         eveningSeconds += slice.seconds
+        if (dayEntry) dayEntry.eveningSeconds += slice.seconds
       } else {
         nightSeconds += slice.seconds
+        if (dayEntry) dayEntry.nightSeconds += slice.seconds
       }
     }
   }
@@ -1164,8 +1268,22 @@ export function evaluateAttendancePayrollMonth(
     scheduledShiftSeconds += expected
     if ((workedByDate.get(day.date) ?? 0) >= expected) {
       fulfilledShiftDays += 1
+      const entry = dailyMap.get(day.date)
+      if (entry) entry.fulfilledShift = true
     }
   }
+
+  const dailySummaries = [...dailyMap.values()]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((day) => ({
+      ...day,
+      totalWorkedSeconds:
+        day.standardSeconds +
+        day.eveningSeconds +
+        day.nightSeconds +
+        day.restDaySeconds +
+        day.gpsSeconds,
+    }))
 
   const resolvedFixedTerms = resolvedDailyTerms
     .map(({ term }) => term)
@@ -1255,6 +1373,7 @@ export function evaluateAttendancePayrollMonth(
     firstHalfHourlyMinor,
     firstHalfHourlySeconds,
     breakdown,
+    dailySummaries,
     salaryNeedsReviewCount,
     adjustmentsNeedsReviewCount,
     items,
