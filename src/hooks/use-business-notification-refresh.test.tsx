@@ -6,6 +6,9 @@ import { RealtimeContext } from '#/contexts/realtime-context'
 import { useBusinessNotificationRefresh } from './use-business-notification-refresh'
 
 vi.mock('#/features/leave/leave.queries', () => ({ leaveKey: ['leave'] }))
+vi.mock('#/features/leave/day-off-allowance.queries', () => ({
+  dayOffAllowanceKey: ['day-off-allowance'],
+}))
 vi.mock('#/features/scheduling/scheduling.queries', () => ({
   ownScheduleOptions: (id: string) => ({ queryKey: ['own-schedule', id] }),
 }))
