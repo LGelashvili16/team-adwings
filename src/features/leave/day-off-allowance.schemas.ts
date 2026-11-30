@@ -7,10 +7,10 @@ export const dayOffDaysSchema = z
   .max(366, 'მაქსიმუმ 366 დღე.')
 export const paidVacationDaysSchema = dayOffDaysSchema.min(
   24,
-  'ანაზღაურებადი შვებულება უნდა იყოს მინიმუმ 24 სამუშაო დღე.',
+  'ანაზღაურებადი შვებულება უნდა იყოს მინიმუმ 24 კალენდარული დღე.',
 )
 const vacationRemainingSchema = z
-  .number({ error: 'მიუთითეთ დარჩენილი სამუშაო დღეები.' })
+  .number({ error: 'მიუთითეთ დარჩენილი კალენდარული დღეები.' })
   .int('მიუთითეთ მთელი დღეები.')
   .min(0, 'ბალანსი უარყოფითი ვერ იქნება.')
   .max(100000, 'ბალანსი ძალიან დიდია.')

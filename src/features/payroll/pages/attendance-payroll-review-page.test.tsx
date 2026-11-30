@@ -93,9 +93,34 @@ describe('AttendancePayrollReviewPage', () => {
       screen.getByRole('heading', { name: 'დასწრებით გამოთვლები' }),
     ).toBeInTheDocument()
     expect(await screen.findByText('გიორგი')).toBeInTheDocument()
+    const searchInput = screen.getByRole('searchbox', {
+      name: 'თანამშრომლის ძიება',
+    })
+    const monthButton = screen.getByRole('button', { name: /სახელფასო თვე/ })
+    const flaggedSwitch = screen.getByRole('switch', {
+      name: 'მხოლოდ გადასამოწმებელი',
+    })
+    expect(searchInput.closest('[data-slot="input-group"]')).toHaveClass(
+      'rounded-full',
+    )
     expect(
-      screen.getByRole('button', { name: /სახელფასო თვე/ }),
-    ).toBeInTheDocument()
+      Boolean(
+        searchInput.compareDocumentPosition(monthButton) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true)
+    expect(
+      Boolean(
+        monthButton.compareDocumentPosition(flaggedSwitch) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true)
+    const employeeRow = screen.getByText('გიორგი').closest('tr')
+    expect(
+      employeeRow?.querySelector('[data-slot="avatar-fallback"]'),
+    ).toHaveTextContent('Გ')
+    expect(employeeRow).toHaveTextContent('ყოველთვიური')
+    expect(employeeRow).not.toHaveTextContent('ფიქსირებული ყოველთვიური')
     expect(screen.getByRole('tablist')).toBeInTheDocument()
   })
 })

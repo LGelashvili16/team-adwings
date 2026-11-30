@@ -44,6 +44,7 @@ export const permissionSchema = z.enum(
     'payroll.configure',
     'payroll.read.all',
     'payroll.terms.manage',
+    'payroll.terms.manage.self',
     'payroll.manage',
     'payroll.attendance.review',
     'security.configure',
@@ -153,6 +154,7 @@ const roleRestrictedManagementPermissions: ReadonlySet<Permission> = new Set([
   'attendance.devices.approve.self',
   'attendance.clock.assist',
   'payroll.attendance.review',
+  'payroll.terms.manage.self',
   ...payrollManagementPermissions,
 ])
 

@@ -8,10 +8,16 @@ import {
 } from '@tanstack/react-table'
 import { IconAlertCircle, IconSearch } from '@tabler/icons-react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '#/components/ui/empty'
-import { Input } from '#/components/ui/input'
+import { Field, FieldLabel } from '#/components/ui/field'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from '#/components/ui/input-group'
 import { Label } from '#/components/ui/label'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Switch } from '#/components/ui/switch'
@@ -24,6 +30,7 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { DataPagination } from '#/components/common/data-pagination'
+import { accountInitials } from '#/features/access/access.presentation'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import { PayrollPageHeader } from '../components/payroll-page-header'
 import { PayrollMonthControl } from '../components/payroll-month-control'
@@ -94,20 +101,31 @@ export function AttendancePayrollReviewPage() {
           id: 'employee',
           header: 'თანამშრომელი',
           cell: ({ row: { original: r } }) => (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="link"
-                className="h-auto justify-start p-0 text-left"
-                aria-haspopup="dialog"
-                onClick={(event) => openEmployee(r, event.currentTarget)}
-              >
-                {r.employeeName}
-              </Button>
-              {r.hasMixedSalaryKinds ? (
-                <Badge variant="outline">შერეული (ფიქს. + საათ.)</Badge>
-              ) : r.salaryKind ? (
-                <Badge variant="outline">{salaryKindLabels[r.salaryKind]}</Badge>
-              ) : null}
+            <div className="flex min-w-40 items-center gap-3">
+              <Avatar aria-hidden="true">
+                <AvatarFallback>
+                  {accountInitials(r.employeeName)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex min-w-0 flex-col items-start gap-1">
+                <Button
+                  variant="link"
+                  className="h-auto justify-start p-0 whitespace-normal text-left"
+                  aria-haspopup="dialog"
+                  onClick={(event) => openEmployee(r, event.currentTarget)}
+                >
+                  {r.employeeName}
+                </Button>
+                {r.hasMixedSalaryKinds ? (
+                  <Badge variant="outline">შერეული (ფიქს. + საათ.)</Badge>
+                ) : r.salaryKind ? (
+                  <Badge variant="outline">
+                    {r.salaryKind === 'monthly'
+                      ? 'ყოველთვიური'
+                      : salaryKindLabels[r.salaryKind]}
+                  </Badge>
+                ) : null}
+              </div>
             </div>
           ),
         }),
@@ -187,7 +205,39 @@ export function AttendancePayrollReviewPage() {
         title="დასწრებით გამოთვლები"
       />
       <div className="flex min-w-0 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-3">
+        <form
+          aria-label="დასწრებით გამოთვლების ფილტრები"
+          className="flex min-w-0 flex-col gap-2 md:-m-1 md:flex-row md:flex-wrap md:items-center md:p-1"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (searchDraft === search.q) return
+            void navigate({
+              search: { ...search, q: searchDraft, page: 1 },
+              replace: true,
+              resetScroll: false,
+            })
+          }}
+        >
+          <Field className="min-w-0 md:w-72 md:min-w-44">
+            <FieldLabel htmlFor="review-search" className="sr-only">
+              თანამშრომლის ძიება
+            </FieldLabel>
+            <InputGroup className="h-11 rounded-full px-1 md:h-9">
+              <InputGroupAddon>
+                <IconSearch aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                id="review-search"
+                type="search"
+                className="h-full"
+                placeholder="ძიება სახელით ან მომხმარებლით"
+                maxLength={100}
+                value={searchDraft}
+                onChange={(event) => setSearchDraft(event.target.value)}
+              />
+            </InputGroup>
+          </Field>
           {displayedMonth ? (
             <PayrollMonthControl
               month={displayedMonth}
@@ -199,25 +249,15 @@ export function AttendancePayrollReviewPage() {
               }
             />
           ) : (
-            <Skeleton className="h-9 w-36 rounded-full" aria-hidden="true" />
-          )}
-          <div className="relative min-w-52 flex-1 sm:max-w-xs">
-            <IconSearch
+            <Skeleton
+              className="h-11 w-full rounded-full md:h-9 md:w-36"
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
             />
-            <Input
-              type="search"
-              aria-label="თანამშრომლის ძიება"
-              placeholder="ძიება სახელით ან მომხმარებლით"
-              value={searchDraft}
-              onChange={(event) => setSearchDraft(event.target.value)}
-              className="pl-9"
-            />
-          </div>
-          <div className="flex items-center gap-2">
+          )}
+          <div className="inline-flex h-11 w-full items-center gap-2.5 rounded-full border border-input bg-white px-3.5 transition-colors hover:bg-muted/50 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 dark:bg-input/30 dark:shadow-control-raised dark:hover:bg-input/50 md:h-9 md:w-auto">
             <Switch
               id="only-flagged-filter"
+              size="sm"
               checked={search.onlyFlagged}
               onCheckedChange={(checked) =>
                 void navigate({
@@ -226,11 +266,14 @@ export function AttendancePayrollReviewPage() {
                 })
               }
             />
-            <Label htmlFor="only-flagged-filter" className="text-sm">
+            <Label
+              htmlFor="only-flagged-filter"
+              className="cursor-pointer text-sm font-normal whitespace-nowrap"
+            >
               მხოლოდ გადასამოწმებელი
             </Label>
           </div>
-        </div>
+        </form>
         {query.isPending ? (
           <div
             role="status"
@@ -280,7 +323,7 @@ export function AttendancePayrollReviewPage() {
                         }}
                       >
                         {row.getAllCells().map((cell) => (
-                          <TableCell key={cell.id} className="px-4 py-3 align-top">
+                          <TableCell key={cell.id} className="px-4 py-3">
                             <table.FlexRender cell={cell} />
                           </TableCell>
                         ))}

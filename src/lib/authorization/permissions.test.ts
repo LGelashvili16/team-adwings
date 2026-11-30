@@ -318,3 +318,35 @@ it('grants self-correction only to administrators and owners by default', () => 
     ),
   ).toBe(false)
 })
+
+it('grants self-salary assignment only to administrators and owners by default', () => {
+  expect(hasPermission(['admin'], 'payroll.terms.manage.self')).toBe(true)
+  expect(hasPermission(['owner'], 'payroll.terms.manage.self')).toBe(true)
+  expect(hasPermission(['accountant'], 'payroll.terms.manage.self')).toBe(false)
+  expect(hasPermission(['hr_manager'], 'payroll.terms.manage.self')).toBe(false)
+  expect(hasPermission(['employee'], 'payroll.terms.manage.self')).toBe(false)
+  expect(
+    hasPermission(
+      {
+        roles: ['accountant'],
+        permissionOverrides: {
+          allow: ['payroll.terms.manage.self'],
+          deny: [],
+        },
+      },
+      'payroll.terms.manage.self',
+    ),
+  ).toBe(false)
+  expect(
+    hasPermission(
+      {
+        roles: ['owner'],
+        permissionOverrides: {
+          allow: [],
+          deny: ['payroll.terms.manage.self'],
+        },
+      },
+      'payroll.terms.manage.self',
+    ),
+  ).toBe(false)
+})

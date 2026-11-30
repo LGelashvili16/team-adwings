@@ -44,7 +44,8 @@ export function SalaryWorkspace({
   const [open, setOpen] = useState(false)
   const view = query.data?.ok ? query.data.value : null
   const canEdit =
-    actor.id !== userId && hasPermission(actor, 'payroll.terms.manage')
+    hasPermission(actor, 'payroll.terms.manage') &&
+    (actor.id !== userId || hasPermission(actor, 'payroll.terms.manage.self'))
   const header = (
     <header className="relative flex flex-wrap items-center justify-between gap-4">
       <div className="flex min-w-0 flex-1 items-center gap-4">
@@ -125,7 +126,7 @@ export function SalaryWorkspace({
             employee={view.employee}
             extra={<EmployeeRestDayPolicyCard actor={actor} userId={userId} />}
           />
-          {userId === actor.id ? (
+          {userId === actor.id && !canEdit ? (
             <p className="text-sm text-muted-foreground">
               საკუთარი ხელფასის შესაცვლელად მიმართეთ სხვა უფლებამოსილ პირს.
             </p>

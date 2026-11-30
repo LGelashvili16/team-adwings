@@ -77,7 +77,7 @@ export function OwnDayOffBalance({ actorId }: { actorId: string }) {
         variant="purple"
         className="h-auto w-full max-w-full px-3 py-1.5 text-sm whitespace-normal sm:w-fit"
       >
-        შვებულება: {query.data.vacationRemainingDays} სამუშაო დღე
+        შვებულება: {query.data.vacationRemainingDays} კალენდარული დღე
       </Badge>
     </div>
   )
@@ -252,9 +252,9 @@ function BalanceForm({
                   : name === 'remainingDays'
                     ? 'დარჩენილი დღეები'
                     : name === 'vacationAnnualDays'
-                      ? 'შვებულების წლიური ლიმიტი (სამუშაო დღე)'
+                      ? 'შვებულების წლიური ლიმიტი (კალენდარული დღე)'
                       : name === 'vacationRemainingDays'
-                        ? 'შვებულების დარჩენილი სამუშაო დღეები'
+                        ? 'შვებულების დარჩენილი კალენდარული დღეები'
                         : 'ცვლილების მიზეზი'}
               </FieldLabel>
               <Input
@@ -465,7 +465,7 @@ function SettingsForm({
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
                 <FieldLabel htmlFor="default-vacation-days">
-                  შვებულების წლიური ლიმიტი (სამუშაო დღე)
+                  შვებულების წლიური ლიმიტი (კალენდარული დღე)
                   <span aria-hidden="true" className="text-destructive">
                     *
                   </span>

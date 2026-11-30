@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   QueryClient,
   QueryClientProvider,
@@ -32,10 +33,14 @@ export function AttendanceOverview({
   actorId,
   dashboardLayout = false,
   greetingName,
+  topRightWidget,
+  bottomRightWidget,
 }: {
   actorId: string
   dashboardLayout?: boolean
   greetingName?: string
+  topRightWidget?: ReactNode
+  bottomRightWidget?: ReactNode
 }) {
   // Keep this employee cache scoped to the mounted private page, including across account changes.
   const [client] = useState(() => new QueryClient())
@@ -45,6 +50,8 @@ export function AttendanceOverview({
         actorId={actorId}
         dashboardLayout={dashboardLayout}
         greetingName={greetingName}
+        topRightWidget={topRightWidget}
+        bottomRightWidget={bottomRightWidget}
       />
     </QueryClientProvider>
   )
@@ -54,10 +61,14 @@ function OverviewContent({
   actorId,
   dashboardLayout,
   greetingName,
+  topRightWidget,
+  bottomRightWidget,
 }: {
   actorId: string
   dashboardLayout: boolean
   greetingName?: string
+  topRightWidget?: ReactNode
+  bottomRightWidget?: ReactNode
 }) {
   const query = useQuery(attendanceOptions(actorId))
   useBusinessNotificationRefresh(actorId)
@@ -144,17 +155,21 @@ function OverviewContent({
                 />
               </div>
               <div className="min-w-0">
-                <AttendanceScheduleWidget
-                  workday={result.value.workday}
-                  approvedLeave={result.value.approvedLeave}
-                  compact
-                />
+                {topRightWidget ?? (
+                  <AttendanceScheduleWidget
+                    workday={result.value.workday}
+                    approvedLeave={result.value.approvedLeave}
+                    compact
+                  />
+                )}
               </div>
               <div className={dashboardSummary}>
                 <AttendanceWeeklyWidget overview={result.value} compact />
               </div>
               <div className={dashboardSummary}>
-                <DailyGoalWidget overview={result.value} />
+                {bottomRightWidget ?? (
+                  <DailyGoalWidget overview={result.value} />
+                )}
               </div>
             </>
           ) : null}

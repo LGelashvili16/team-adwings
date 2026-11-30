@@ -308,7 +308,7 @@ export async function consumePaidVacation(
   const before = view(row, context)
   if (before.vacationRemainingDays < days)
     throw new DayOffAllowanceError(
-      'შვებულების ბალანსი არასაკმარისია მოთხოვნილი სამუშაო დღეებისთვის.',
+      'შვებულების ბალანსი არასაკმარისია მოთხოვნილი კალენდარული დღეებისთვის.',
     )
   if (row.vacationPeriodYear < context.year)
     await repository.audit(tx, {

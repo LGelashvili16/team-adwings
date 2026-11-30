@@ -59,7 +59,7 @@ export function MonthlyTable({
           id: 'employee',
           header: 'თანამშრომელი',
           cell: ({ row: { original: r } }) => (
-            <div className="flex min-w-48 flex-wrap items-center gap-x-2 gap-y-1 whitespace-normal">
+            <div className="flex min-w-40 flex-col items-start gap-1 whitespace-normal">
               <Button
                 variant="link"
                 className="h-auto justify-start p-0 whitespace-normal text-left"
