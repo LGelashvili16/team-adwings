@@ -8,6 +8,7 @@ import {
   IconChevronDown,
   IconFileTypeCsv,
   IconFileTypePdf,
+  IconFileTypeXls,
   IconPlus,
   IconInfoCircle,
   IconAlertCircle,
@@ -48,6 +49,11 @@ import { MonthlyAdjustmentsSheet } from '../components/monthly-adjustments-sheet
 import { MonthlyPaymentDialog } from '../components/monthly-payment-dialog'
 
 const route = getRouteApi('/_authenticated/manage/payroll/monthly')
+const enabledExportFormats: readonly ('xlsx' | 'csv' | 'pdf')[] = [
+  'xlsx',
+  'pdf',
+]
+const csvExportEnabled = enabledExportFormats.includes('csv')
 export function MonthlyPayrollPage() {
   const { actor } = route.useRouteContext(),
     search = route.useSearch(),
@@ -62,7 +68,7 @@ export function MonthlyPayrollPage() {
     (view?.paymentWindows.some((window) => window.stage === 'first') ??
       Boolean(search.period))
   const exportPayroll = useMutation({
-    mutationFn: async (format: 'csv' | 'pdf') => {
+    mutationFn: async (format: 'xlsx' | 'csv' | 'pdf') => {
       if (!view) throw new Error()
       const data = {
         month: view.month,
@@ -71,6 +77,9 @@ export function MonthlyPayrollPage() {
         sort: search.sort,
       }
       if (format === 'csv') {
+        if (!csvExportEnabled) {
+          return { ok: false as const, message: 'CSV ექსპორტი გამორთულია.' }
+        }
         const result = await getMonthlyPayrollCsv({
           data: { ...data, page: 1 },
         })
@@ -84,25 +93,33 @@ export function MonthlyPayrollPage() {
         }
       }
 
+      const endpoint =
+        format === 'xlsx'
+          ? '/api/payroll/monthly-xlsx'
+          : '/api/payroll/monthly-pdf'
+      const expectedType =
+        format === 'xlsx'
+          ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+          : 'application/pdf'
       const params = new URLSearchParams(data)
-      const response = await fetch(`/api/payroll/monthly-pdf?${params}`)
+      const response = await fetch(`${endpoint}?${params}`)
       if (response.status === 422) {
         return { ok: false as const, message: await response.text() }
       }
       if (
         !response.ok ||
-        response.headers.get('Content-Type') !== 'application/pdf'
+        response.headers.get('Content-Type') !== expectedType
       ) {
         throw new Error()
       }
       const filename = response.headers
         .get('Content-Disposition')
         ?.match(
-          /filename="(payroll-\d{4}-\d{2}-(?:all|first|salary)\.pdf)"/,
+          /filename="(payroll-\d{4}-\d{2}-(?:all|first|salary)\.(?:pdf|xlsx))"/,
         )?.[1]
       return {
         ok: true as const,
-        filename: filename ?? `payroll-${data.month}-${data.period}.pdf`,
+        filename: filename ?? `payroll-${data.month}-${data.period}.${format}`,
         file: await response.blob(),
       }
     },
@@ -289,11 +306,21 @@ export function MonthlyPayrollPage() {
                   <DropdownMenuItem
                     className="min-h-11 md:min-h-8"
                     disabled={exportPayroll.isPending}
-                    onClick={() => exportPayroll.mutate('csv')}
+                    onClick={() => exportPayroll.mutate('xlsx')}
                   >
-                    <IconFileTypeCsv aria-hidden="true" />
-                    CSV ჩამოტვირთვა
+                    <IconFileTypeXls aria-hidden="true" />
+                    Excel ჩამოტვირთვა
                   </DropdownMenuItem>
+                  {csvExportEnabled ? (
+                    <DropdownMenuItem
+                      className="min-h-11 md:min-h-8"
+                      disabled={exportPayroll.isPending}
+                      onClick={() => exportPayroll.mutate('csv')}
+                    >
+                      <IconFileTypeCsv aria-hidden="true" />
+                      CSV ჩამოტვირთვა
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem
                     className="min-h-11 md:min-h-8"
                     disabled={exportPayroll.isPending}

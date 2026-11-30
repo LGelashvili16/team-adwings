@@ -1220,14 +1220,16 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       reason: '',
     }
     await expect(createManualAttendance(actor, input)).rejects.toThrow()
-    const created = await createManualAttendance(administrator, input)
-    expect(await createManualAttendance(administrator, input)).toEqual(created)
+    const createdSession = await createManualAttendance(administrator, input)
+    expect(await createManualAttendance(administrator, input)).toEqual(
+      createdSession,
+    )
     const detail = await companyAttendance.readCompanyAttendanceUser(
       administrator,
       { userId: actor.id },
     )
     expect(detail?.sessions[0]).toMatchObject({
-      id: created.id,
+      id: createdSession.id,
       manuallyRecorded: true,
       startedBy: 'ადმინისტრატორი',
       endedBy: 'ადმინისტრატორი',
@@ -1240,7 +1242,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       (
         await sql().query(
           'SELECT action, actor_id, reason FROM attendance_audit WHERE target_id = $1',
-          [created.id],
+          [createdSession.id],
         )
       ).rows,
     ).toEqual([

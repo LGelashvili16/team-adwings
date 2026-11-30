@@ -44,6 +44,7 @@ Monthly Payroll now displays assigned base salaries before draft preparation, wi
 - [x] Make the monthly draft removal reason optional and retain an audit note. Verified submitting an empty field in the dialog and retaining default and entered reasons in isolated PostgreSQL.
 - [x] Refine the payroll adjustments sheet with compact entries, a grouped payment schedule, and an always-visible save footer. Verified with payroll component tests and desktop and mobile Chrome previews in both themes using sample records.
 - [x] Tint fine entries and group the fine deduction stage with its date. Separate the bonus and premium payout date with a divider. Verified date retention when changing the deduction stage and inspected desktop and mobile Chrome previews using sample records.
+- [x] Redesign the monthly payroll PDF export with a structured header, KPI summary cards, semantic row hierarchy, a totals row, and `გვერდი X / Y` footers; simplify PDF and CSV exports to single-line planned payout dates and hide the empty fines column on `1/2`; add an auto-sized Excel (`.xlsx`) export alongside CSV and PDF with frozen headers, formatted numbers and live `SUM` totals. Verified with payroll rules, table and export tests, ZIP/XML integrity validation, visual inspection of rendered `1/2`, `2/2` and multipage full-month PDFs, TypeScript, targeted lint/format, and production build.
 
 ## Historical simplified delivery, 2026-11-25
 

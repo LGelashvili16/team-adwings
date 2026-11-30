@@ -1,5 +1,9 @@
 import type { MonthlyAdjustment } from './monthly.schemas'
-import type { MonthlyDirectory, MonthlyDirectoryRow } from './monthly.types'
+import type {
+  MonthlyDirectory,
+  MonthlyDirectoryRow,
+  PayrollPayoutDates,
+} from './monthly.types'
 import type { PaymentWindow, PayStage } from './payroll-settings.schemas'
 
 export function monthlyBounds(month: string) {
@@ -67,6 +71,12 @@ export const monthlySalaryLabels = {
   salary: 'ხელფასი(2/2)',
 } as const
 
+export const monthlyPayrollPeriodLabels = {
+  all: 'მთელი თვე',
+  first: 'პირველი ნაწილი (1/2)',
+  salary: 'მეორე ნაწილი (2/2)',
+} as const
+
 export const monthlyAdjustmentColumns = [
   ['bonusMinor', 'ბონუსები'],
   ['premiumMinor', 'პრემიები'],
@@ -78,9 +88,43 @@ export function monthlyPayrollColumns(period: MonthlyDirectory['period']) {
     ['baseMinor', monthlySalaryLabels[period]],
     ...(period === 'all'
       ? monthlyAdjustmentColumns
-      : [monthlyAdjustmentColumns[2]]),
+      : period === 'salary'
+        ? [monthlyAdjustmentColumns[2]]
+        : []),
     ['totalMinor', 'ჯამი'],
   ] as const
+}
+
+export function monthlyPayrollRemainingMinor(
+  row: Pick<MonthlyDirectoryRow, 'totalMinor' | 'paidMinor'>,
+) {
+  return row.totalMinor === null
+    ? null
+    : Math.max(0, row.totalMinor - (row.paidMinor ?? 0))
+}
+
+export function formatPayrollMonth(month: string) {
+  const [year, monthNumber] = month.split('-')
+  return year && monthNumber ? `${monthNumber}-${year}` : month
+}
+
+export function formatPlannedPayoutDate(dates: PayrollPayoutDates | undefined) {
+  if (!dates?.start && !dates?.end) return ''
+  if (dates.start && dates.end && dates.start !== dates.end) {
+    return `${dates.start} - ${dates.end}`
+  }
+  return dates.start ?? dates.end ?? ''
+}
+
+export function monthlyPayrollStageDateLabel(
+  stage: PayStage,
+  split: boolean,
+  stageCount: number,
+) {
+  if (stageCount === 1) return 'დაგეგმილი თარიღი'
+  if (stage === 'first') return 'დაგეგმილი (1/2)'
+  if (stage === 'salary') return split ? 'დაგეგმილი (2/2)' : 'ხელფასის თარიღი'
+  return 'დამატებების თარიღი'
 }
 
 export function monthlyPayrollExportStages({
@@ -128,30 +172,56 @@ export function formatMonthlyPayrollCsv({
     minor === null ? '' : (minor / 100).toFixed(2)
   const columns = monthlyPayrollColumns(period)
   const stages = monthlyPayrollExportStages({ period, paymentWindows })
+  const split = paymentWindows.some((window) => window.stage === 'first')
+  const periodLabel = monthlyPayrollPeriodLabels[period]
   const headings = [
     'თანამშრომელი',
     'სახელფასო თვე',
-    ...columns.map(([, label]) => label),
+    'პერიოდი',
+    ...columns.map(([, label]) => label.replace('(', ' (')),
     'გაცემული თანხა',
-    ...stages.flatMap(([, label]) => [
-      `${label} - დაგეგმილი დასაწყისი`,
-      `${label} - დაგეგმილი დასასრული`,
-      `${label} - გაცემის თარიღი`,
-    ]),
+    'დარჩენილი',
+    ...stages.map(([stage]) =>
+      monthlyPayrollStageDateLabel(stage, split, stages.length),
+    ),
   ]
+  const sumColumn = (values: (number | null)[]) => {
+    let sum = 0
+    let count = 0
+    for (const value of values) {
+      if (value !== null) {
+        sum += value
+        count++
+      }
+    }
+    return count === 0 ? '' : (sum / 100).toFixed(2)
+  }
+  const formattedMonth = formatPayrollMonth(month)
   const rows = records.map((row) => [
     /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/u.test(row.employeeName)
       ? `'${row.employeeName}`
       : row.employeeName,
-    month,
+    formattedMonth,
+    periodLabel,
     ...columns.map(([key]) => amount(row[key])),
     amount(row.paidMinor),
-    ...stages.flatMap(([stage]) => {
-      const dates = row.payoutDates[stage]
-      return [dates?.start ?? '', dates?.end ?? '', dates?.paidOn ?? '']
-    }),
+    amount(monthlyPayrollRemainingMinor(row)),
+    ...stages.map(([stage]) => formatPlannedPayoutDate(row.payoutDates[stage])),
   ])
-  const csv = [headings, ...rows]
+  const totalsRow = records.length
+    ? [
+        [
+          `სულ (${records.length})`,
+          '',
+          '',
+          ...columns.map(([key]) => sumColumn(records.map((row) => row[key]))),
+          sumColumn(records.map((row) => row.paidMinor)),
+          sumColumn(records.map((row) => monthlyPayrollRemainingMinor(row))),
+          ...stages.map(() => ''),
+        ],
+      ]
+    : []
+  const csv = [headings, ...rows, ...totalsRow]
     .map((row) =>
       row.map((value) => `"${value.replaceAll('"', '""')}"`).join(','),
     )

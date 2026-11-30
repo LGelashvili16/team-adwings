@@ -34,7 +34,7 @@ it('uses exact hourly products and one half-up rounding with separate additions 
   })
 })
 
-it('exports matching salary columns, earning month and scheduled and actual dates', () => {
+it('exports matching salary columns, period, remaining balance, totals row and planned payout dates', () => {
   const records = [
     {
       employeeName: ' ="ანა, გია"',
@@ -43,12 +43,22 @@ it('exports matching salary columns, earning month and scheduled and actual date
       premiumMinor: 500,
       fineMinor: 0,
       totalMinor: 12345,
-      paidMinor: 12345,
+      paidMinor: 10000,
       payoutDates: {
         first: { start: '2026-11-25', end: '2026-11-29', paidOn: '2026-11-26' },
         salary: { start: '2026-12-12', end: '2026-12-12' },
         adjustments: { start: '2026-12-15', end: '2026-12-20' },
       },
+    },
+    {
+      employeeName: 'დათო კვიციანი',
+      baseMinor: null,
+      bonusMinor: null,
+      premiumMinor: null,
+      fineMinor: 0,
+      totalMinor: null,
+      paidMinor: null,
+      payoutDates: {},
     },
   ]
   const input = {
@@ -60,29 +70,54 @@ it('exports matching salary columns, earning month and scheduled and actual date
   }
   const first = formatMonthlyPayrollCsv({ ...input, period: 'first' })
   expect(first.filename).toBe('payroll-2026-11-first.csv')
-  const [firstHeader, firstRow] = first.csv.split('\r\n')
-  expect(firstHeader).toContain(
-    '"ხელფასი(1/2)","ჯარიმები","ჯამი","გაცემული თანხა"',
+  const [firstHeader, firstRow, secondRow, firstTotals] =
+    first.csv.split('\r\n')
+  expect(firstHeader).toBe(
+    '\uFEFF"თანამშრომელი","სახელფასო თვე","პერიოდი","ხელფასი (1/2)","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი თარიღი"',
   )
+  expect(firstHeader).not.toContain('ჯარიმები')
+  expect(firstHeader).not.toContain('გაცემის თარიღი')
   expect(firstRow).toBe(
-    `"' =""ანა, გია""","2026-11","123.45","0.00","123.45","123.45","2026-11-25","2026-11-29","2026-11-26"`,
+    `"' =""ანა, გია""","11-2026","პირველი ნაწილი (1/2)","123.45","123.45","100.00","23.45","2026-11-25 - 2026-11-29"`,
   )
+  expect(secondRow).toBe(
+    `"დათო კვიციანი","11-2026","პირველი ნაწილი (1/2)","","","","",""`,
+  )
+  expect(firstTotals).toBe(
+    `"სულ (2)","","","123.45","123.45","100.00","23.45",""`,
+  )
+
   const second = formatMonthlyPayrollCsv({ ...input, period: 'salary' }).csv
-  expect(second).toContain('"ხელფასი(2/2)"')
-  expect(second).toContain('"2026-12-12","2026-12-12",""')
-  expect(second).not.toContain('2026-11-26')
-  const full = formatMonthlyPayrollCsv({ ...input, period: 'all' }).csv
-  expect(full).toContain('"ხელფასი(თვე)","ბონუსები","პრემიები"')
-  expect(full).toContain(
-    '"2026-11-25","2026-11-29","2026-11-26","2026-12-12","2026-12-12","","2026-12-15","2026-12-20",""',
+  expect(second).toContain(
+    '"თანამშრომელი","სახელფასო თვე","პერიოდი","ხელფასი (2/2)","ჯარიმები","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი თარიღი"',
   )
+  expect(second).toContain('"მეორე ნაწილი (2/2)"')
+  expect(second).toContain('"2026-12-12"')
+  expect(second).not.toContain('2026-11-26')
+
+  const full = formatMonthlyPayrollCsv({ ...input, period: 'all' }).csv
+  expect(full).toContain(
+    '"ხელფასი (თვე)","ბონუსები","პრემიები","ჯარიმები","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი (1/2)","დაგეგმილი (2/2)","დამატებების თარიღი"',
+  )
+  expect(full).toContain(
+    '"2026-11-25 - 2026-11-29","2026-12-12","2026-12-15 - 2026-12-20"',
+  )
+  expect(full).not.toContain('2026-11-26')
+
   const single = formatMonthlyPayrollCsv({
     ...input,
     period: 'all',
     paymentWindows: [],
   }).csv
-  expect(single).not.toContain('ხელფასი(1/2)')
-  expect(single).toContain('ხელფასი(თვე) - გაცემის თარიღი')
+  expect(single).not.toContain('დაგეგმილი (1/2)')
+  expect(single).toContain('"ხელფასის თარიღი","დამატებების თარიღი"')
+
+  const empty = formatMonthlyPayrollCsv({
+    ...input,
+    period: 'all',
+    records: [],
+  }).csv
+  expect(empty.split('\r\n')).toHaveLength(1)
 })
 it('validates bounded URL state, exact amounts and required fine reasons', () => {
   expect(monthlySearchSchema.safeParse({ month: '2026-13' }).success).toBe(
