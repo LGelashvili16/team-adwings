@@ -97,6 +97,37 @@ export type FixedProrationSegment = {
   firstHalfAmountMinor: number
 }
 
+export type AttendancePayrollBreakdown = {
+  /** Closed working-day seconds in the 10:00-21:00 standard band (1.0x). */
+  standardSeconds: number
+  /** Earned amount in integer tetri for standard working-day work (hourly daytime 1.0x, fixed monthly/prorated base, or combined for mixed; null when unconfigured or fixed base needs confirmation). */
+  standardAmountMinor: number | null
+  /** Count of employed scheduled working days where closed worked time met or exceeded the day's scheduled shift duration. */
+  fulfilledShiftDays: number
+  /** Total employed scheduled working days in the month with a configured shift duration. */
+  scheduledShiftDays: number
+  /** Total scheduled shift seconds across employed scheduled working days in the month. */
+  scheduledShiftSeconds: number
+  /** Working-day evening band (21:00-00:00, +10% for hourly). */
+  eveningSeconds: number
+  eveningAmountMinor: number
+  /** Working-day night band (00:00-10:00, +30% for hourly). */
+  nightSeconds: number
+  nightAmountMinor: number
+  /** Rest-day (day_off) worked seconds and earned amount (+30% hourly and/or fixed automatic rest-day bonus). */
+  restDaySeconds: number
+  restDayAmountMinor: number
+  /** GPS job visit payable seconds (including 20m allowance) and earned amount (+30% hourly). */
+  gpsSeconds: number
+  gpsAmountMinor: number
+  /** Total worked/payable seconds across all sections. */
+  totalWorkedSeconds: number
+  /** Total earned salary + bonuses in integer tetri (null when salary is unconfigured and no bonuses apply). */
+  totalEarnedMinor: number | null
+  /** True when fixed base could not be resolved automatically (partial month, rate change, or gross term). */
+  fixedBaseNeedsConfirmation: boolean
+}
+
 export type EmployeeAttendancePayrollEvaluation = {
   userId: string
   employeeId: string
@@ -127,6 +158,8 @@ export type EmployeeAttendancePayrollEvaluation = {
   firstHalfHourlyMinor: number
   /** First-half payable hourly seconds. */
   firstHalfHourlySeconds: number
+  /** Per-band hours and earnings breakdown for summary tables and totals. */
+  breakdown: AttendancePayrollBreakdown
   /** Unresolved items blocking the salary stage. */
   salaryNeedsReviewCount: number
   /** Unresolved items blocking the adjustments/bonus stage. */
@@ -145,6 +178,7 @@ export type AttendancePayrollReviewRow = {
   autoBonusMinor: number
   hourlyCalculatedMinor: number
   hourlyPayableSeconds: number
+  breakdown: AttendancePayrollBreakdown
   needsReviewCount: number
   totalItems: number
 }

@@ -729,4 +729,124 @@ describe('attendance-payroll pure calculation rules', () => {
     expect(sat.reviewStatus).toBe('needs_review')
     expect(result.salaryNeedsReviewCount).toBe(2)
   })
+
+  it('computes per-band worked hours, earnings, shift fulfillment, and totals for hourly and fixed employees', () => {
+    const schedule = buildMonthSchedule('2026-11')
+
+    // Hourly: 9h daytime (10:00-19:00, full shift) + 2h evening (21:00-23:00, +10%) + 2h night (08:00-10:00, +30%) + 2h rest day (+30%)
+    const hourlyResult = evaluateAttendancePayrollMonth({
+      month: '2026-11',
+      today: '2026-11-30',
+      timezone: TZ,
+      employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
+      employmentConfirmed: true,
+      salaryTerms: [hourly20],
+      scheduleDays: schedule,
+      approvedLeaves: [],
+      restDayPolicyTimeline: [],
+      sessions: [
+        {
+          id: 'h-day-eve',
+          workDate: '2026-11-10',
+          timezone: TZ,
+          startedAt: tbilisi('2026-11-10', '10:00'),
+          endedAt: tbilisi('2026-11-10', '19:00'),
+          autoClosedAt: null,
+          reviewState: 'approved',
+        },
+        {
+          id: 'h-eve',
+          workDate: '2026-11-10',
+          timezone: TZ,
+          startedAt: tbilisi('2026-11-10', '21:00'),
+          endedAt: tbilisi('2026-11-10', '23:00'),
+          autoClosedAt: null,
+          reviewState: 'approved',
+        },
+        {
+          id: 'h-night',
+          workDate: '2026-11-11',
+          timezone: TZ,
+          startedAt: tbilisi('2026-11-11', '08:00'),
+          endedAt: tbilisi('2026-11-11', '10:00'),
+          autoClosedAt: null,
+          reviewState: 'approved',
+        },
+        {
+          id: 'h-rest',
+          workDate: '2026-11-14',
+          timezone: TZ,
+          startedAt: tbilisi('2026-11-14', '10:00'),
+          endedAt: tbilisi('2026-11-14', '12:00'),
+          autoClosedAt: null,
+          reviewState: 'approved',
+        },
+      ],
+      decisionsByKey: new Map(),
+    })
+
+    expect(hourlyResult.breakdown.standardSeconds).toBe(9 * 3600)
+    expect(hourlyResult.breakdown.standardAmountMinor).toBe(18000)
+    expect(hourlyResult.breakdown.eveningSeconds).toBe(2 * 3600)
+    expect(hourlyResult.breakdown.eveningAmountMinor).toBe(4400)
+    expect(hourlyResult.breakdown.nightSeconds).toBe(2 * 3600)
+    expect(hourlyResult.breakdown.nightAmountMinor).toBe(5200)
+    expect(hourlyResult.breakdown.restDaySeconds).toBe(2 * 3600)
+    expect(hourlyResult.breakdown.restDayAmountMinor).toBe(5200)
+    expect(hourlyResult.breakdown.fulfilledShiftDays).toBe(1)
+    expect(hourlyResult.breakdown.scheduledShiftDays).toBe(21)
+    expect(hourlyResult.breakdown.totalWorkedSeconds).toBe(15 * 3600)
+    expect(hourlyResult.breakdown.totalEarnedMinor).toBe(32800)
+
+    // Fixed monthly (2,200 GEL across 21 weekdays): 1 full 9h shift + 1 rest day (8h) with auto bonus on
+    const fixedResult = evaluateAttendancePayrollMonth({
+      month: '2026-11',
+      today: '2026-11-30',
+      timezone: TZ,
+      employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
+      employmentConfirmed: true,
+      salaryTerms: [monthly2200],
+      scheduleDays: schedule,
+      approvedLeaves: [],
+      restDayPolicyTimeline: [
+        {
+          version: 1,
+          effectiveFrom: '2026-11-01',
+          restDayClockInAllowed: true,
+          autoRestDayBonusEnabled: true,
+        },
+      ],
+      sessions: [
+        {
+          id: 'f-day',
+          workDate: '2026-11-10',
+          timezone: TZ,
+          startedAt: tbilisi('2026-11-10', '10:00'),
+          endedAt: tbilisi('2026-11-10', '19:00'),
+          autoClosedAt: null,
+          reviewState: 'approved',
+        },
+        {
+          id: 'f-rest',
+          workDate: '2026-11-14',
+          timezone: TZ,
+          startedAt: tbilisi('2026-11-14', '10:00'),
+          endedAt: tbilisi('2026-11-14', '18:00'),
+          autoClosedAt: null,
+          reviewState: 'approved',
+        },
+      ],
+      decisionsByKey: new Map(),
+    })
+
+    const expectedBonus = calculateFixedRestDayBonusMinor(220000, 21)
+    expect(fixedResult.breakdown.standardSeconds).toBe(9 * 3600)
+    expect(fixedResult.breakdown.standardAmountMinor).toBe(220000)
+    expect(fixedResult.breakdown.fulfilledShiftDays).toBe(1)
+    expect(fixedResult.breakdown.restDaySeconds).toBe(8 * 3600)
+    expect(fixedResult.breakdown.restDayAmountMinor).toBe(expectedBonus)
+    expect(fixedResult.breakdown.totalWorkedSeconds).toBe(17 * 3600)
+    expect(fixedResult.breakdown.totalEarnedMinor).toBe(220000 + expectedBonus)
+    expect(fixedResult.breakdown.fixedBaseNeedsConfirmation).toBe(false)
+  })
 })

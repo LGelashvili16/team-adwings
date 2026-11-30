@@ -71,6 +71,24 @@ describe('AttendancePayrollReviewPage', () => {
             autoBonusMinor: 13000,
             hourlyCalculatedMinor: 0,
             hourlyPayableSeconds: 0,
+            breakdown: {
+              standardSeconds: 18 * 3600,
+              standardAmountMinor: 220000,
+              fulfilledShiftDays: 2,
+              scheduledShiftDays: 21,
+              scheduledShiftSeconds: 21 * 9 * 3600,
+              eveningSeconds: 3600,
+              eveningAmountMinor: 0,
+              nightSeconds: 0,
+              nightAmountMinor: 0,
+              restDaySeconds: 8 * 3600,
+              restDayAmountMinor: 13000,
+              gpsSeconds: 0,
+              gpsAmountMinor: 0,
+              totalWorkedSeconds: 27 * 3600,
+              totalEarnedMinor: 233000,
+              fixedBaseNeedsConfirmation: false,
+            },
             needsReviewCount: 1,
             totalItems: 1,
           },
@@ -121,6 +139,15 @@ describe('AttendancePayrollReviewPage', () => {
     ).toHaveTextContent('Გ')
     expect(employeeRow).toHaveTextContent('ყოველთვიური')
     expect(employeeRow).not.toHaveTextContent('ფიქსირებული ყოველთვიური')
+    expect(screen.getByText('სტანდარტული')).toBeInTheDocument()
+    expect(screen.getByText('საღამო (+10%)')).toBeInTheDocument()
+    expect(screen.getByText('ღამე (+30%)')).toBeInTheDocument()
+    expect(screen.getByText('დასვენების დღე')).toBeInTheDocument()
+    expect(screen.getByText('ჯამი')).toBeInTheDocument()
+    expect(employeeRow).toHaveTextContent('სრული ცვლა: 2/21')
+    expect(employeeRow).toHaveTextContent('18:00:00')
+    expect(employeeRow).toHaveTextContent('08:00:00')
+    expect(employeeRow).toHaveTextContent('27:00:00')
     expect(screen.getByRole('tablist')).toBeInTheDocument()
   })
 })

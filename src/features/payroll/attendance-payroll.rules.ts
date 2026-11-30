@@ -3,6 +3,7 @@ import { monthlyBounds } from './monthly.rules'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 import type { SalaryTerm } from './salary.types'
 import type {
+  AttendancePayrollBreakdown,
   AttendancePayrollDecisionRecord,
   AttendancePayrollFlag,
   AttendancePayrollItem,
@@ -339,6 +340,7 @@ export type EvaluateMonthResult = {
   hourlyPayableSeconds: number
   firstHalfHourlyMinor: number
   firstHalfHourlySeconds: number
+  breakdown: AttendancePayrollBreakdown
   salaryNeedsReviewCount: number
   adjustmentsNeedsReviewCount: number
   items: AttendancePayrollItem[]
@@ -1043,7 +1045,35 @@ export function evaluateAttendancePayrollMonth(
   let salaryNeedsReviewCount = 0
   let adjustmentsNeedsReviewCount = 0
 
+  let standardSeconds = 0
+  let hourlyStandardMinor = 0
+  let eveningSeconds = 0
+  let eveningAmountMinor = 0
+  let nightSeconds = 0
+  let nightAmountMinor = 0
+  let restDaySeconds = 0
+  let hourlyRestDayMinor = 0
+  let gpsSeconds = 0
+  let gpsAmountMinor = 0
+
+  const hourlyEarningDates = new Set<string>()
+  const gpsOwnedSessionIds = new Set<string>()
+  const workedByDate = new Map<string, number>()
+  const addWorkedOnDate = (date: string, seconds: number) => {
+    if (seconds <= 0) return
+    workedByDate.set(date, (workedByDate.get(date) ?? 0) + seconds)
+  }
+
   for (const item of items) {
+    if (item.itemKind === 'hourly_earning') {
+      hourlyEarningDates.add(item.date)
+    }
+    if (
+      item.itemKind === 'gps_job_earning' ||
+      item.itemKind === 'gps_conflict'
+    ) {
+      for (const id of item.formula.sessionIds ?? []) gpsOwnedSessionIds.add(id)
+    }
     if (item.reviewStatus === 'needs_review') {
       if (item.stage === 'adjustments') adjustmentsNeedsReviewCount++
       else salaryNeedsReviewCount++
@@ -1051,14 +1081,165 @@ export function evaluateAttendancePayrollMonth(
     if (item.reviewStatus === 'voided') continue
     if (item.itemKind === 'fixed_rest_day_bonus') {
       autoBonusMinor += item.effectiveAmountMinor ?? 0
+    } else if (item.itemKind === 'hourly_earning') {
+      hourlyCalculatedMinor += item.effectiveAmountMinor ?? 0
+      hourlyPayableSeconds += item.effectiveSeconds ?? 0
+      let daySegSeconds = 0
+      for (const seg of item.formula.segments ?? []) {
+        daySegSeconds += seg.seconds
+        if (seg.band === 'daytime' || seg.band === 'daytime_excess') {
+          standardSeconds += seg.seconds
+          hourlyStandardMinor += seg.amountMinor
+        } else if (seg.band === 'evening') {
+          eveningSeconds += seg.seconds
+          eveningAmountMinor += seg.amountMinor
+        } else if (seg.band === 'night') {
+          nightSeconds += seg.seconds
+          nightAmountMinor += seg.amountMinor
+        } else if (seg.band === 'rest_day') {
+          restDaySeconds += seg.seconds
+          hourlyRestDayMinor += seg.amountMinor
+        }
+      }
+      addWorkedOnDate(item.date, daySegSeconds || (item.effectiveSeconds ?? 0))
     } else if (
-      item.itemKind === 'hourly_earning' ||
       item.itemKind === 'gps_job_earning' ||
       item.itemKind === 'gps_conflict'
     ) {
       hourlyCalculatedMinor += item.effectiveAmountMinor ?? 0
       hourlyPayableSeconds += item.effectiveSeconds ?? 0
+      gpsSeconds += item.effectiveSeconds ?? 0
+      gpsAmountMinor += item.effectiveAmountMinor ?? 0
+      addWorkedOnDate(item.date, item.effectiveSeconds ?? 0)
     }
+  }
+
+  // Split closed ordinary sessions on non-hourly dates (fixed monthly or unconfigured) across local bands.
+  for (const session of validSessions) {
+    if (session.endedAt === null) continue
+    if (gpsOwnedSessionIds.has(session.id)) continue
+    const slices = splitIntervalByLocalBands(
+      session.startedAt.getTime(),
+      session.endedAt.getTime(),
+      monthStartMs,
+      nextMonthStartMs,
+      input.timezone,
+    )
+    for (const slice of slices) {
+      if (hourlyEarningDates.has(slice.date)) continue
+      if (
+        input.employmentConfirmed &&
+        !isDateWithinEmployment(input.employmentPeriods, slice.date)
+      ) {
+        continue
+      }
+      addWorkedOnDate(slice.date, slice.seconds)
+      const daySchedule = scheduleByDate.get(slice.date)
+      if (daySchedule?.kind === 'day_off') {
+        restDaySeconds += slice.seconds
+      } else if (slice.band === 'daytime') {
+        standardSeconds += slice.seconds
+      } else if (slice.band === 'evening') {
+        eveningSeconds += slice.seconds
+      } else {
+        nightSeconds += slice.seconds
+      }
+    }
+  }
+
+  let fulfilledShiftDays = 0
+  let scheduledShiftDays = 0
+  let scheduledShiftSeconds = 0
+  for (const day of input.scheduleDays) {
+    if (
+      input.employmentConfirmed &&
+      !isDateWithinEmployment(input.employmentPeriods, day.date)
+    ) {
+      continue
+    }
+    if (day.kind !== 'scheduled') continue
+    const expected = scheduledDurationSeconds(day)
+    if (expected <= 0) continue
+    scheduledShiftDays += 1
+    scheduledShiftSeconds += expected
+    if ((workedByDate.get(day.date) ?? 0) >= expected) {
+      fulfilledShiftDays += 1
+    }
+  }
+
+  const resolvedFixedTerms = resolvedDailyTerms
+    .map(({ term }) => term)
+    .filter((term) => term.kind === 'monthly')
+  const fixedAllNet =
+    resolvedFixedTerms.length > 0 &&
+    resolvedFixedTerms.every((term) => term.amountBasis === 'net')
+  const fixedSingleRate =
+    resolvedFixedTerms.length > 0 &&
+    resolvedFixedTerms.every(
+      (term) => term.amountMinor === resolvedFixedTerms[0].amountMinor,
+    )
+
+  let fixedBaseMinor: number | null = null
+  let fixedBaseNeedsConfirmation = false
+  if (hasMixedSalaryKinds) {
+    fixedBaseMinor = fixedProrationComplete ? proratedFixedMinor : null
+    fixedBaseNeedsConfirmation = !fixedProrationComplete
+  } else if (hasFixed && input.employmentConfirmed) {
+    fixedBaseMinor =
+      fullMonthEmployed && fixedSingleRate && fixedAllNet
+        ? resolvedFixedTerms[0].amountMinor
+        : null
+    fixedBaseNeedsConfirmation = fixedBaseMinor === null
+  }
+
+  const standardAmountMinor = hasMixedSalaryKinds
+    ? fixedBaseMinor !== null
+      ? fixedBaseMinor + hourlyStandardMinor
+      : null
+    : hasFixed && input.employmentConfirmed
+      ? fixedBaseMinor
+      : hasHourly && input.employmentConfirmed
+        ? hourlyStandardMinor
+        : null
+
+  const restDayAmountMinor = autoBonusMinor + hourlyRestDayMinor
+  const totalWorkedSeconds =
+    standardSeconds +
+    eveningSeconds +
+    nightSeconds +
+    restDaySeconds +
+    gpsSeconds
+  const totalEarnedMinor = hasMixedSalaryKinds
+    ? fixedBaseMinor !== null
+      ? fixedBaseMinor + hourlyCalculatedMinor + autoBonusMinor
+      : hourlyCalculatedMinor + autoBonusMinor
+    : hasFixed && input.employmentConfirmed
+      ? fixedBaseMinor !== null
+        ? fixedBaseMinor + autoBonusMinor
+        : autoBonusMinor > 0
+          ? autoBonusMinor
+          : null
+      : hasHourly && input.employmentConfirmed
+        ? hourlyCalculatedMinor
+        : null
+
+  const breakdown: AttendancePayrollBreakdown = {
+    standardSeconds,
+    standardAmountMinor,
+    fulfilledShiftDays,
+    scheduledShiftDays,
+    scheduledShiftSeconds,
+    eveningSeconds,
+    eveningAmountMinor,
+    nightSeconds,
+    nightAmountMinor,
+    restDaySeconds,
+    restDayAmountMinor,
+    gpsSeconds,
+    gpsAmountMinor,
+    totalWorkedSeconds,
+    totalEarnedMinor,
+    fixedBaseNeedsConfirmation,
   }
 
   return {
@@ -1073,6 +1254,7 @@ export function evaluateAttendancePayrollMonth(
     hourlyPayableSeconds,
     firstHalfHourlyMinor,
     firstHalfHourlySeconds,
+    breakdown,
     salaryNeedsReviewCount,
     adjustmentsNeedsReviewCount,
     items,

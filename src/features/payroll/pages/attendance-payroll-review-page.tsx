@@ -94,6 +94,16 @@ export function AttendancePayrollReviewPage() {
     [view],
   )
 
+  const data: AttendancePayrollReviewRow[] = view?.records ?? []
+  const hasGpsColumn = useMemo(
+    () =>
+      data.some(
+        (row) =>
+          row.breakdown.gpsSeconds > 0 || row.breakdown.gpsAmountMinor > 0,
+      ),
+    [data],
+  )
+
   const columns = useMemo(
     () =>
       helper.columns([
@@ -144,51 +154,253 @@ export function AttendancePayrollReviewPage() {
             ),
         }),
         helper.display({
+          id: 'standard',
+          header: () => (
+            <div className="flex flex-col leading-tight">
+              <span>სტანდარტული</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                10:00-21:00 · 1.0x
+              </span>
+            </div>
+          ),
+          cell: ({ row: { original: r } }) => {
+            const b = r.breakdown
+            return (
+              <div className="flex flex-col gap-0.5 tabular-nums">
+                {b.standardAmountMinor !== null ? (
+                  <span
+                    className={
+                      b.standardAmountMinor > 0
+                        ? 'font-medium'
+                        : 'text-muted-foreground'
+                    }
+                  >
+                    {formatSalary({ amountMinor: b.standardAmountMinor })}
+                  </span>
+                ) : b.fixedBaseNeedsConfirmation ? (
+                  <span className="text-xs text-muted-foreground">
+                    დასადასტურებელია
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">-</span>
+                )}
+                {b.standardSeconds > 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {formatWorkedTime(b.standardSeconds)}
+                  </span>
+                ) : null}
+                {r.salaryKind !== null && b.scheduledShiftDays > 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    სრული ცვლა: {b.fulfilledShiftDays}/{b.scheduledShiftDays}
+                  </span>
+                ) : null}
+              </div>
+            )
+          },
+        }),
+        helper.display({
+          id: 'evening',
+          header: () => (
+            <div className="flex flex-col leading-tight">
+              <span>საღამო (+10%)</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                21:00-00:00
+              </span>
+            </div>
+          ),
+          cell: ({ row: { original: r } }) => {
+            const b = r.breakdown
+            return (
+              <div className="flex flex-col gap-0.5 tabular-nums">
+                {r.salaryKind !== null ? (
+                  <span
+                    className={
+                      b.eveningAmountMinor > 0
+                        ? 'font-medium'
+                        : 'text-muted-foreground'
+                    }
+                  >
+                    {formatSalary({ amountMinor: b.eveningAmountMinor })}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">-</span>
+                )}
+                {b.eveningSeconds > 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {formatWorkedTime(b.eveningSeconds)}
+                  </span>
+                ) : null}
+              </div>
+            )
+          },
+        }),
+        helper.display({
+          id: 'night',
+          header: () => (
+            <div className="flex flex-col leading-tight">
+              <span>ღამე (+30%)</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                00:00-10:00
+              </span>
+            </div>
+          ),
+          cell: ({ row: { original: r } }) => {
+            const b = r.breakdown
+            return (
+              <div className="flex flex-col gap-0.5 tabular-nums">
+                {r.salaryKind !== null ? (
+                  <span
+                    className={
+                      b.nightAmountMinor > 0
+                        ? 'font-medium'
+                        : 'text-muted-foreground'
+                    }
+                  >
+                    {formatSalary({ amountMinor: b.nightAmountMinor })}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">-</span>
+                )}
+                {b.nightSeconds > 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {formatWorkedTime(b.nightSeconds)}
+                  </span>
+                ) : null}
+              </div>
+            )
+          },
+        }),
+        helper.display({
           id: 'restDay',
-          header: 'დასვენების დღის წესები',
-          cell: ({ row: { original: r } }) => (
-            <div className="flex flex-wrap gap-1.5">
-              <Badge variant={r.restDayClockInAllowed ? 'secondary' : 'orange'}>
-                შესვლა: {r.restDayClockInAllowed ? 'ჩართ.' : 'გამორთ.'}
-              </Badge>
-              {r.salaryKind === 'monthly' ? (
-                <Badge
-                  variant={r.autoRestDayBonusEnabled ? 'green' : 'secondary'}
-                >
-                  ბონუსი: {r.autoRestDayBonusEnabled ? 'ჩართ.' : 'გამორთ.'}
-                </Badge>
-              ) : r.salaryKind === 'hourly' ? (
-                <Badge variant="green">დასვენების დღე: +30%</Badge>
-              ) : null}
+          header: () => (
+            <div className="flex flex-col leading-tight">
+              <span>დასვენების დღე</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                +30%
+              </span>
             </div>
           ),
+          cell: ({ row: { original: r } }) => {
+            const b = r.breakdown
+            return (
+              <div className="flex flex-col gap-0.5 tabular-nums">
+                {r.salaryKind !== null ? (
+                  <span
+                    className={
+                      b.restDayAmountMinor > 0
+                        ? 'font-medium'
+                        : 'text-muted-foreground'
+                    }
+                  >
+                    {formatSalary({ amountMinor: b.restDayAmountMinor })}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">-</span>
+                )}
+                {b.restDaySeconds > 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {formatWorkedTime(b.restDaySeconds)}
+                  </span>
+                ) : null}
+                {r.salaryKind === 'monthly' && !r.autoRestDayBonusEnabled ? (
+                  <span className="text-xs text-muted-foreground">
+                    ბონუსი გამორთ.
+                  </span>
+                ) : null}
+                {!r.restDayClockInAllowed ? (
+                  <span className="text-xs text-muted-foreground">
+                    შესვლა გამორთ.
+                  </span>
+                ) : null}
+              </div>
+            )
+          },
         }),
-        helper.accessor('autoBonusMinor', {
-          header: 'ავტომატური ბონუსი',
-          cell: ({ getValue }) => (
-            <span className="tabular-nums">
-              {formatSalary({ amountMinor: getValue() })}
-            </span>
-          ),
-        }),
-        helper.accessor('hourlyCalculatedMinor', {
-          header: 'საათობრივი დარიცხვა',
-          cell: ({ getValue, row: { original: r } }) => (
-            <div className="flex flex-col tabular-nums">
-              <span>{formatSalary({ amountMinor: getValue() })}</span>
-              {r.hourlyPayableSeconds > 0 ? (
-                <span className="text-xs text-muted-foreground">
-                  {formatWorkedTime(r.hourlyPayableSeconds)}
-                </span>
-              ) : null}
+        ...(hasGpsColumn
+          ? [
+              helper.display({
+                id: 'gps',
+                header: () => (
+                  <div className="flex flex-col leading-tight">
+                    <span>GPS (+30%)</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      +20 წთ
+                    </span>
+                  </div>
+                ),
+                cell: ({ row: { original: r } }) => {
+                  const b = r.breakdown
+                  return (
+                    <div className="flex flex-col gap-0.5 tabular-nums">
+                      {r.salaryKind !== null ? (
+                        <span
+                          className={
+                            b.gpsAmountMinor > 0
+                              ? 'font-medium'
+                              : 'text-muted-foreground'
+                          }
+                        >
+                          {formatSalary({ amountMinor: b.gpsAmountMinor })}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">-</span>
+                      )}
+                      {b.gpsSeconds > 0 ? (
+                        <span className="text-xs text-muted-foreground">
+                          {formatWorkedTime(b.gpsSeconds)}
+                        </span>
+                      ) : null}
+                    </div>
+                  )
+                },
+              }),
+            ]
+          : []),
+        helper.display({
+          id: 'total',
+          header: () => (
+            <div className="flex flex-col leading-tight">
+              <span>ჯამი</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                ხელფასი + ბონუსი
+              </span>
             </div>
           ),
+          cell: ({ row: { original: r } }) => {
+            const b = r.breakdown
+            return (
+              <div className="flex flex-col gap-0.5 tabular-nums">
+                {b.totalEarnedMinor !== null ? (
+                  <span
+                    className={
+                      b.totalEarnedMinor > 0
+                        ? 'font-semibold'
+                        : 'text-muted-foreground'
+                    }
+                  >
+                    {formatSalary({ amountMinor: b.totalEarnedMinor })}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">-</span>
+                )}
+                {b.totalWorkedSeconds > 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {formatWorkedTime(b.totalWorkedSeconds)}
+                  </span>
+                ) : null}
+                {b.fixedBaseNeedsConfirmation ? (
+                  <span className="text-xs text-muted-foreground">
+                    საბაზო დასადასტურებელია
+                  </span>
+                ) : null}
+              </div>
+            )
+          },
         }),
       ]),
-    [openEmployee],
+    [openEmployee, hasGpsColumn],
   )
 
-  const data: AttendancePayrollReviewRow[] = view?.records ?? []
   const table = useTable({
     features,
     data,
@@ -300,7 +512,11 @@ export function AttendancePayrollReviewPage() {
                     {table.getHeaderGroups().map((headerGroup) => (
                       <TableRow key={headerGroup.id}>
                         {headerGroup.headers.map((header) => (
-                          <TableHead scope="col" key={header.id} className="px-4">
+                          <TableHead
+                            scope="col"
+                            key={header.id}
+                            className="h-auto px-4 py-2.5"
+                          >
                             <table.FlexRender header={header} />
                           </TableHead>
                         ))}

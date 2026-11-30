@@ -243,6 +243,7 @@ export async function readAttendancePayrollReview(
             autoBonusMinor: evaluation.autoBonusMinor,
             hourlyCalculatedMinor: evaluation.hourlyCalculatedMinor,
             hourlyPayableSeconds: evaluation.hourlyPayableSeconds,
+            breakdown: evaluation.breakdown,
             needsReviewCount:
               evaluation.salaryNeedsReviewCount +
               evaluation.adjustmentsNeedsReviewCount,
