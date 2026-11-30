@@ -5,6 +5,7 @@ import { announcementRealtimeHandler } from '#/features/announcements/server/ann
 import { eventsResponse } from '#/lib/realtime/events-response.server'
 import { complaintRealtimeHandler } from '#/features/complaints/server/complaints-stream.server'
 import { deviceRealtimeHandler } from '#/features/attendance-security/server/devices-stream.server'
+import { attendanceRealtimeHandler } from '#/features/attendance/server/attendance-stream.server'
 
 /** Compose feature handlers here; shared transport never imports business features. */
 export function applicationEventsResponse(request: Request) {
@@ -14,5 +15,6 @@ export function applicationEventsResponse(request: Request) {
     announcementRealtimeHandler,
     complaintRealtimeHandler,
     deviceRealtimeHandler,
+    attendanceRealtimeHandler,
   ])
 }

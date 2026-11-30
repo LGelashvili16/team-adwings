@@ -2,7 +2,7 @@
 'use client'
 
 import NumberFlow from '@number-flow/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '#/lib/utils'
 
@@ -37,26 +37,38 @@ function formatStatValue(
   return `${prefix ?? ''}${formatted}${suffix ?? ''}`
 }
 
+function isNumberFlowDefined(): boolean {
+  return (
+    typeof customElements !== 'undefined' &&
+    customElements.get('number-flow-react') !== undefined
+  )
+}
+
+function subscribeNumberFlowDefined(onStoreChange: () => void): () => void {
+  if (typeof customElements === 'undefined' || isNumberFlowDefined()) {
+    return () => {}
+  }
+  let cancelled = false
+  void customElements.whenDefined('number-flow-react').then(() => {
+    if (!cancelled) {
+      onStoreChange()
+    }
+  })
+  return () => {
+    cancelled = true
+  }
+}
+
+function getServerNumberFlowSnapshot(): boolean {
+  return false
+}
+
 function useNumberFlowElementReady(): boolean {
-  const [ready, setReady] = useState(false)
-
-  // Synchronize with NumberFlow's browser custom element after hydration.
-  useEffect(() => {
-    if (ready || typeof customElements === 'undefined') {
-      return
-    }
-    let cancelled = false
-    customElements.whenDefined('number-flow-react').then(() => {
-      if (!cancelled) {
-        setReady(true)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [ready])
-
-  return ready
+  return useSyncExternalStore(
+    subscribeNumberFlowDefined,
+    isNumberFlowDefined,
+    getServerNumberFlowSnapshot,
+  )
 }
 
 export interface ChartStatFlowProps {
@@ -108,7 +120,9 @@ export function ChartStatFlow({
             value={value}
           />
         ) : (
-          staticValue
+          <span className="inline-block py-[0.25em] leading-none">
+            {staticValue}
+          </span>
         )}
       </span>
       <span className={cn('mt-0.5 text-muted-foreground', labelClassName)}>

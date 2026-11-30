@@ -25,6 +25,7 @@ import type { clockProofSchema } from '#/features/attendance-security/attendance
 import type { ClockSecurityContext } from '#/features/attendance-security/server/attendance-security-context.server'
 import type { z } from 'zod'
 import { currentActor } from '#/features/attendance-security/server/attendance-security.repository.server'
+import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 
 export async function getAssistedClockState(actor: Actor, userId: string) {
   return repository.transactAttendance(async (tx) => {
@@ -248,7 +249,7 @@ export async function checkIn(
           : approvedLeave?.kind === 'vacation'
             ? 'დაადასტურეთ შვებულების დროს მუშაობის დაწყება.'
             : approvedLeave?.kind === 'day_off'
-              ? 'დაადასტურეთ დასვენების დღეს მუშაობის დაწყება.'
+              ? 'დაადასტურეთ Day off-ის დროს მუშაობის დაწყება.'
               : 'დაადასტურეთ არასამუშაო დღეს მუშაობის დაწყება.',
       )
     if (
@@ -301,6 +302,7 @@ export async function checkIn(
       },
       security.networkExemption,
     )
+    await signalRealtime(tx, { topic: 'attendance', subjectId: employeeId })
     return created
   })
 }
@@ -380,6 +382,7 @@ export async function checkOut(
       },
       security.networkExemption,
     )
+    await signalRealtime(tx, { topic: 'attendance', subjectId: employeeId })
     return { id: open.id }
   })
 }

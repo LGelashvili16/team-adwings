@@ -7,12 +7,21 @@ import { CompanyAttendanceUsersTable } from '../components/company-attendance-us
 import { CompanyAttendancePage } from './company-attendance-page'
 import { CompanyAttendanceUserPage } from './company-attendance-user-page'
 import type { z } from 'zod'
-import type { companyAttendanceUserSearchSchema } from '../company-attendance.schemas'
+import type {
+  companyAttendanceSearchSchema,
+  companyAttendanceUserSearchSchema,
+} from '../company-attendance.schemas'
+import { companyAttendanceListSchema } from '../company-attendance.schemas'
 import type { Role, PermissionOverrides } from '#/lib/authorization/permissions'
 
 const calls = vi.hoisted(() => {
   const detailSearch: z.input<typeof companyAttendanceUserSearchSchema> = {
     date: undefined,
+  }
+  const usersSearch: z.input<typeof companyAttendanceSearchSchema> = {
+    page: 2,
+    q: 'ანა',
+    sort: 'name-asc',
   }
   const permissionOverrides: PermissionOverrides = { allow: [], deny: [] }
   return {
@@ -21,6 +30,7 @@ const calls = vi.hoisted(() => {
     navigate: vi.fn(),
     hours: vi.fn(),
     detailSearch,
+    usersSearch,
     roles: ['admin'] as Array<Role>,
     permissionOverrides,
   }
@@ -43,9 +53,7 @@ vi.mock('@tanstack/react-router', () => ({
       },
     }),
     useSearch: () =>
-      id.endsWith('$userId')
-        ? calls.detailSearch
-        : { page: 2, q: 'ანა', sort: 'name-asc' },
+      id.endsWith('$userId') ? calls.detailSearch : calls.usersSearch,
     useParams: () => ({ userId: 'worker' }),
     useNavigate: () => calls.navigate,
   }),
@@ -97,6 +105,7 @@ beforeEach(() => {
   calls.roles = ['admin']
   calls.permissionOverrides = { allow: [], deny: [] }
   calls.detailSearch = {}
+  calls.usersSearch = { page: 2, q: 'ანა', sort: 'name-asc' }
   calls.hours.mockResolvedValue({
     ok: true,
     value: {
@@ -337,7 +346,7 @@ describe('company attendance navigation', () => {
     ).not.toBeInTheDocument()
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
     expect(calls.users).toHaveBeenCalledWith({
-      data: { page: 2, q: 'ანა', sort: 'name-asc' },
+      data: { page: 2, pageSize: 20, q: 'ანა', sort: 'name-asc' },
     })
     expect(screen.getByRole('navigation', { name: 'გვერდები' })).toBeVisible()
     expect(screen.getByRole('link', { name: 'გვერდი 2' })).toHaveAttribute(
@@ -425,14 +434,14 @@ describe('company attendance navigation', () => {
 })
 
 it.each([
-  ['working', 'სამუშაოზეა'],
-  ['recorded', 'დაფიქსირებულია'],
-  ['not-recorded', 'არ დაფიქსირებულა'],
-  ['unavailable', 'წვდომა შეზღუდულია'],
+  ['working', 'სამუშაოზეა', 'active'],
+  ['recorded', 'დაფიქსირებულია', 'inactive'],
+  ['not-recorded', 'არ დაფიქსირებულა', 'inactive'],
+  ['unavailable', 'წვდომა შეზღუდულია', null],
 ] as const)(
-  'shows %s without inventing absence or a check-in',
-  (attendanceStatus, label) => {
-    render(
+  'shows %s without inventing absence or a check-in and renders the avatar status dot',
+  (attendanceStatus, label, expectedDot) => {
+    const { container } = render(
       <CompanyAttendanceUsersTable
         items={[
           {
@@ -454,11 +463,83 @@ it.each([
     expect(screen.getAllByRole('cell', { name: label }).length).toBeGreaterThan(
       0,
     )
+    const dot = container.querySelector('[data-slot="avatar-badge"]')
+    if (expectedDot === null) {
+      expect(dot).toBeNull()
+    } else {
+      expect(dot).toHaveAttribute('data-attendance-dot', expectedDot)
+      expect(dot).toHaveClass(
+        'top-0',
+        'right-0',
+        expectedDot === 'active' ? 'bg-emerald-500' : 'bg-muted-foreground/50',
+      )
+    }
     expect(screen.queryByText('დისტანციურად')).not.toBeInTheDocument()
     expect(document.querySelector('time')).not.toBeInTheDocument()
     expect(screen.queryByText('არ გამოცხადდა')).not.toBeInTheDocument()
   },
 )
+
+it('filters by attendance status, changes page size across 10-50, and resets to page 1', async () => {
+  const user = userEvent.setup()
+  calls.usersSearch = { page: 2, q: 'ანა', sort: 'name-asc', pageSize: 30 }
+  mount('users')
+  await screen.findByRole('table')
+
+  expect(calls.users).toHaveBeenCalledWith({
+    data: { page: 2, pageSize: 30, q: 'ანა', sort: 'name-asc' },
+  })
+  expect(linkSearch('წინა გვერდი').get('pageSize')).toBe('30')
+
+  expect(
+    screen.queryByRole('combobox', { name: 'ანგარიშის სტატუსი' }),
+  ).not.toBeInTheDocument()
+  await user.click(screen.getByRole('combobox', { name: 'დასწრების სტატუსი' }))
+  await user.click(
+    await screen.findByRole('option', { name: 'არ არის სამუშაოზე' }),
+  )
+  const attendanceUpdater = calls.navigate.mock.calls.at(-1)?.[0]?.search
+  expect(typeof attendanceUpdater).toBe('function')
+  expect(attendanceUpdater(calls.usersSearch)).toEqual({
+    page: 1,
+    q: 'ანა',
+    sort: 'name-asc',
+    pageSize: 30,
+    attendance: 'inactive',
+  })
+
+  await user.click(screen.getByRole('combobox', { name: 'გვერდზე:' }))
+  for (const size of ['10', '20', '30', '40', '50']) {
+    expect(await screen.findByRole('option', { name: size })).toBeVisible()
+  }
+  await user.click(screen.getByRole('option', { name: '50' }))
+  const pageSizeUpdater = calls.navigate.mock.calls.at(-1)?.[0]?.search
+  expect(typeof pageSizeUpdater).toBe('function')
+  expect(pageSizeUpdater(calls.usersSearch)).toEqual({
+    page: 1,
+    q: 'ანა',
+    sort: 'name-asc',
+    pageSize: 50,
+  })
+})
+
+it('validates allowed attendance page sizes and defaults to 20', () => {
+  expect(companyAttendanceListSchema.parse({}).pageSize).toBe(20)
+  for (const size of [10, 20, 30, 40, 50]) {
+    expect(companyAttendanceListSchema.parse({ pageSize: size }).pageSize).toBe(
+      size,
+    )
+  }
+  expect(
+    companyAttendanceListSchema.safeParse({ pageSize: 25 }).success,
+  ).toBe(false)
+  expect(
+    companyAttendanceListSchema.safeParse({ attendance: 'inactive' }).success,
+  ).toBe(true)
+  expect(
+    companyAttendanceListSchema.safeParse({ attendance: 'bogus' }).success,
+  ).toBe(false)
+})
 
 it.each([true, false])(
   'shows the remote badge beside today’s attendance status when remoteWorkday is %s',

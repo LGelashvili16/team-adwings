@@ -56,7 +56,7 @@ function BalanceError() {
   return (
     <Alert variant="destructive">
       <AlertDescription>
-        დასვენების დღეების ბალანსი ვერ ჩაიტვირთა. განაახლეთ გვერდი.
+        Day off ბალანსი ვერ ჩაიტვირთა. განაახლეთ გვერდი.
       </AlertDescription>
     </Alert>
   )
@@ -71,7 +71,7 @@ export function OwnDayOffBalance({ actorId }: { actorId: string }) {
         variant="blue"
         className="h-auto w-full max-w-full px-3 py-1.5 text-sm whitespace-normal sm:w-fit"
       >
-        დასვენების დღეები: {query.data.remainingDays}
+        Day off: {query.data.remainingDays}
       </Badge>
       <Badge
         variant="purple"
@@ -100,7 +100,7 @@ export function EmployeeDayOffBalanceCard({
           <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
             <IconCalendarPause className="size-4" aria-hidden="true" />
           </span>
-          <h2>დასვენება და შვებულება</h2>
+          <h2>Day off და შვებულება</h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 sm:px-5">
@@ -122,7 +122,7 @@ export function EmployeeDayOffBalanceCard({
               <div className="rounded-xl border border-badge-blue-foreground/15 bg-badge-blue/40 p-3.5">
                 <dt className="flex items-center gap-1.5 text-xs font-medium text-badge-blue-foreground">
                   <IconCalendarPause className="size-3.5 shrink-0" aria-hidden="true" />
-                  დასვენების დღეები
+                  Day off
                 </dt>
                 <dd className="mt-2 flex items-baseline gap-1.5 text-badge-blue-foreground">
                   <span className="text-3xl font-semibold tracking-tight tabular-nums">
@@ -310,7 +310,7 @@ export function DayOffSettingsCard({ canEdit }: { canEdit: boolean }) {
     <Card className="rounded-2xl [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
       <CardHeader className="border-b">
         <CardTitle className="font-semibold">
-          დასვენებისა და შვებულების ლიმიტები
+          Day off-ისა და შვებულების ლიმიტები
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -368,7 +368,7 @@ function SettingsForm({
           return
         }
         await client.invalidateQueries({ queryKey: dayOffAllowanceKey })
-        toast.success('დასვენების დღეების წესი შენახულია.')
+        toast.success('Day off წესი შენახულია.')
       } catch {
         const message =
           'წესი ვერ შეინახა. განაახლეთ მონაცემები და სცადეთ ხელახლა.'
@@ -392,7 +392,7 @@ function SettingsForm({
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
               <IconCalendarPause className="size-5" aria-hidden="true" />
             </span>
-            დასვენების დღეები
+            Day off
           </FieldLegend>
           <form.Field name="defaultDays">
             {(field) => (
@@ -498,7 +498,7 @@ function SettingsForm({
             <IconInfoCircle aria-hidden="true" />
             <AlertDescription>
               ლიმიტი ახალი თანამშრომლებისთვისაა. დღეები ყოველ 1 იანვარს ემატება,
-              გამოუყენებელი ნაშთი ინახება და დასვენების დღეები არ მცირდება.
+              გამოუყენებელი ნაშთი ინახება და Day off არ მცირდება.
             </AlertDescription>
           </Alert>
         </FieldSet>

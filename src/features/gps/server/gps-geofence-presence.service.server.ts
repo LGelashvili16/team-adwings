@@ -477,10 +477,10 @@ export async function processGpsGeofencePresence(options?: {
     conflictsRecorded: 0,
   }
 
-  let anyTransition = false
-
   for (const [deviceId, deviceJobs] of jobsByDevice) {
     await db.transaction(async (tx) => {
+      let deviceTransition = false
+      let deviceAttendanceTransition = false
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext('gps-geofence-presence'), hashtext(${deviceId}))`,
       )
@@ -595,7 +595,8 @@ export async function processGpsGeofencePresence(options?: {
               summary.visitsOpened++
               summary.sessionsClockedIn += entryRes.clockedIn
               summary.conflictsRecorded += entryRes.conflicts
-              anyTransition = true
+              deviceTransition = true
+              if (entryRes.clockedIn > 0) deviceAttendanceTransition = true
             }
           } else if (step.action.kind === 'confirm_exit' && activeVisitId) {
             const exitRes = await handleVisitExit(tx, {
@@ -607,7 +608,8 @@ export async function processGpsGeofencePresence(options?: {
             if (exitRes.completed) {
               summary.visitsCompleted++
               summary.sessionsClockedOut += exitRes.clockedOut
-              anyTransition = true
+              deviceTransition = true
+              if (exitRes.clockedOut > 0) deviceAttendanceTransition = true
             }
             activeVisitId = null
           }
@@ -653,8 +655,11 @@ export async function processGpsGeofencePresence(options?: {
         }
       }
 
-      if (anyTransition) {
+      if (deviceTransition) {
         await signalRealtime(tx, { topic: 'jobs' })
+      }
+      if (deviceAttendanceTransition) {
+        await signalRealtime(tx, { topic: 'attendance' })
       }
     })
   }

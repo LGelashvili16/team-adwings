@@ -103,9 +103,7 @@ describe('work schedule page states', () => {
     await user.clear(reminder)
     await user.type(reminder, '7')
     expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
-    await user.click(
-      screen.getByRole('tab', { name: 'დასვენება და შვებულება' }),
-    )
+    await user.click(screen.getByRole('tab', { name: 'Day off და შვებულება' }))
     expect(
       screen.queryByRole('button', { name: 'განრიგის შენახვა' }),
     ).not.toBeInTheDocument()
@@ -145,9 +143,7 @@ describe('work schedule page states', () => {
         name: 'შესვლის შეხსენება დაწყებამდე (წუთი)',
       }),
     ).toHaveValue(7)
-    await user.click(
-      screen.getByRole('tab', { name: 'დასვენება და შვებულება' }),
-    )
+    await user.click(screen.getByRole('tab', { name: 'Day off და შვებულება' }))
     expect(
       screen.getByRole('spinbutton', { name: 'საწყისი ლიმიტი (დღე)' }),
     ).toHaveValue(6)

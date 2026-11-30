@@ -1,8 +1,11 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PwaContext } from '#/contexts/pwa-context'
-import { PwaInstallButton } from './pwa-install-button'
+import {
+  PWA_INSTALL_AUTO_COLLAPSE_MS,
+  PwaInstallButton,
+} from './pwa-install-button'
 import { usePwaBrowser } from '#/hooks/use-pwa-browser'
 import { APP_NAME } from '#/lib/app'
 
@@ -24,7 +27,10 @@ beforeEach(() => {
     })),
   )
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('PWA installation', () => {
   it('hides the desktop install button until the browser offers installation', () => {
@@ -149,5 +155,81 @@ describe('PWA installation', () => {
     expect(
       screen.getByRole('button', { name: 'აპის დაყენება' }),
     ).toBeInTheDocument()
+  })
+
+  it('automatically collapses after the configured timeout and can be reopened', () => {
+    vi.useFakeTimers()
+    render(
+      <PwaContext
+        value={{
+          online: true,
+          installed: false,
+          ios: true,
+          requestInstall: null,
+        }}
+      >
+        <PwaInstallButton />
+      </PwaContext>,
+    )
+
+    expect(
+      screen.getByRole('button', { name: 'აპის დაყენება' }),
+    ).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(PWA_INSTALL_AUTO_COLLAPSE_MS - 1)
+    })
+    expect(
+      screen.getByRole('button', { name: 'აპის დაყენება' }),
+    ).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(
+      screen.queryByRole('button', { name: 'აპის დაყენება' }),
+    ).not.toBeInTheDocument()
+
+    const show = screen.getByRole('button', { name: 'აპის დაყენების ჩვენება' })
+    expect(show).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(show)
+    expect(
+      screen.getByRole('button', { name: 'აპის დაყენება' }),
+    ).toBeInTheDocument()
+  })
+
+  it('pauses auto-collapse while hovered and collapses after pointer leaves', () => {
+    vi.useFakeTimers()
+    render(
+      <PwaContext
+        value={{
+          online: true,
+          installed: false,
+          ios: true,
+          requestInstall: null,
+        }}
+      >
+        <PwaInstallButton />
+      </PwaContext>,
+    )
+
+    const installButton = screen.getByRole('button', { name: 'აპის დაყენება' })
+    fireEvent.pointerEnter(installButton, { pointerType: 'mouse' })
+
+    act(() => {
+      vi.advanceTimersByTime(PWA_INSTALL_AUTO_COLLAPSE_MS * 2)
+    })
+    expect(
+      screen.getByRole('button', { name: 'აპის დაყენება' }),
+    ).toBeInTheDocument()
+
+    fireEvent.pointerLeave(installButton, { pointerType: 'mouse' })
+    act(() => {
+      vi.advanceTimersByTime(PWA_INSTALL_AUTO_COLLAPSE_MS)
+    })
+    expect(
+      screen.queryByRole('button', { name: 'აპის დაყენება' }),
+    ).not.toBeInTheDocument()
   })
 })

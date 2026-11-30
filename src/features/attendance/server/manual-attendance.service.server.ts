@@ -16,6 +16,7 @@ import {
   getEmployeeWorkday,
 } from '#/features/scheduling/server/scheduling.service.server'
 import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
+import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import { manualAttendanceSchema } from '../attendance.schemas'
 import { MAX_WORKDAY_SECONDS } from '../attendance.rules'
 import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
@@ -185,6 +186,7 @@ export async function createManualAttendance(
         workDate: workday.date,
       },
     })
+    await signalRealtime(tx, { topic: 'attendance', subjectId: person.id })
     return created
   })
 }

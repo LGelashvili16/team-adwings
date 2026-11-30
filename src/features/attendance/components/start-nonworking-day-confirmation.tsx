@@ -33,7 +33,7 @@ export function StartNonworkingDayConfirmation({
     <div className="flex flex-col gap-6">
       <p className="text-sm leading-relaxed text-muted-foreground">
         {leaveKind
-          ? `${leaveKind === 'sick_leave' ? 'დღეს ბიულეტენზე ხართ.' : leaveKind === 'vacation' ? 'დღეს შვებულებაში ხართ.' : 'დღეს დასვენების დღე გაქვთ.'} გსურთ მუშაობის დაწყება? გაგრძელების შემთხვევაში სამუშაო დრო აღირიცხება.`
+          ? `${leaveKind === 'sick_leave' ? 'დღეს ბიულეტენზე ხართ.' : leaveKind === 'vacation' ? 'დღეს შვებულებაში ხართ.' : 'დღეს Day off გაქვთ.'} გსურთ მუშაობის დაწყება? გაგრძელების შემთხვევაში სამუშაო დრო აღირიცხება.`
           : 'დღეს თქვენი განრიგით არასამუშაო დღეა. დაწყების შემთხვევაში დრო აღირიცხება განრიგის გარეთ მუშაობად და საჭიროებს ხელმძღვანელის განხილვას.'}
       </p>
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

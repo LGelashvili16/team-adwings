@@ -77,6 +77,7 @@ export async function listCompanyAttendanceUsers(
           }),
         ),
         scope: access.company ? ('company' as const) : ('assigned' as const),
+        canReadAttendance: access.canReadAttendance,
       }
     },
     { isolationLevel: 'repeatable read' },

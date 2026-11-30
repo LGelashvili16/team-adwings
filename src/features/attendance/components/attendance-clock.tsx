@@ -164,7 +164,7 @@ export function AttendanceClock({
         >
           {compact ? <AttendanceClockPattern /> : null}
           <ClockTimer
-            key={`${overview.serverNow}:${open?.id ?? 'stopped'}`}
+            sampleKey={`${overview.serverNow}:${open?.id ?? 'stopped'}`}
             seconds={initialSeconds}
             running={open !== null}
             onStart={recordClockStart}
@@ -203,7 +203,7 @@ export function AttendanceClock({
                         : overview.approvedLeave?.kind === 'vacation'
                           ? 'შვებულების დროს მუშაობა'
                           : overview.approvedLeave?.kind === 'day_off'
-                            ? 'დასვენების დღეს მუშაობა'
+                            ? 'Day off-ის დროს მუშაობა'
                             : 'არასამუშაო დღეს მუშაობა',
                     canClose: () => !submitting.current,
                   },
@@ -346,6 +346,7 @@ export function AttendanceClock({
 export function ClockTimer({
   seconds,
   running,
+  sampleKey,
   onStart,
   compact = false,
   workLog = false,
@@ -353,12 +354,14 @@ export function ClockTimer({
 }: {
   seconds: number
   running: boolean
+  sampleKey?: string
   onStart?: (startedAt: number) => void
   compact?: boolean
   workLog?: boolean
   showWorkTarget?: boolean
 }) {
-  const total = seconds + useElapsedSeconds(running, undefined, onStart)
+  const total =
+    seconds + useElapsedSeconds(running, undefined, onStart, sampleKey)
   const durationStatus = workDurationStatus(total)
   const values = [
     Math.floor(total / 3600),

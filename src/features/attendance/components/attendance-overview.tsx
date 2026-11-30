@@ -151,17 +151,10 @@ function OverviewContent({
                 />
               </div>
               <div className={dashboardSummary}>
-                <AttendanceWeeklyWidget
-                  key={result.value.serverNow}
-                  overview={result.value}
-                  compact
-                />
+                <AttendanceWeeklyWidget overview={result.value} compact />
               </div>
               <div className={dashboardSummary}>
-                <DailyGoalWidget
-                  key={result.value.serverNow}
-                  overview={result.value}
-                />
+                <DailyGoalWidget overview={result.value} />
               </div>
             </>
           ) : null}

@@ -1000,3 +1000,118 @@ a {
   background-color: transparent;
   filter: invert(1);
 }
+
+@keyframes pwa-install-border-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.pwa-install-border {
+  --pwa-border-width: 1.5px;
+  --pwa-border-base: color-mix(in srgb, var(--primary) 20%, var(--border));
+  --pwa-border-glow: color-mix(in srgb, var(--primary) 24%, transparent);
+  position: relative;
+  display: inline-flex;
+  padding: var(--pwa-border-width);
+  border-radius: calc(var(--radius-lg) + var(--pwa-border-width));
+  box-shadow:
+    0 8px 20px -6px rgb(0 0 0 / 18%),
+    0 0 0 1px color-mix(in srgb, var(--primary) 10%, transparent),
+    0 0 18px -4px var(--pwa-border-glow);
+  transition: box-shadow 150ms ease;
+}
+
+.dark .pwa-install-border {
+  --pwa-border-base: color-mix(in srgb, var(--primary) 26%, var(--border));
+  --pwa-border-glow: color-mix(in srgb, var(--primary) 30%, transparent);
+  box-shadow:
+    0 10px 24px -6px rgb(0 0 0 / 55%),
+    0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent),
+    0 0 22px -4px var(--pwa-border-glow);
+}
+
+.pwa-install-border-track {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--pwa-border-base);
+}
+
+.pwa-install-border-track::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(220%, 16rem);
+  aspect-ratio: 1;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 255deg,
+    color-mix(in srgb, var(--primary) 40%, transparent) 295deg,
+    var(--primary) 340deg,
+    color-mix(in srgb, var(--primary) 80%, var(--foreground)) 354deg,
+    transparent 360deg
+  );
+  animation: pwa-install-border-spin 3.2s linear infinite;
+  will-change: transform;
+}
+
+.dark .pwa-install-border-track::before {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 250deg,
+    color-mix(in srgb, var(--primary) 45%, transparent) 295deg,
+    color-mix(in srgb, var(--primary) 85%, white) 340deg,
+    color-mix(in srgb, white 92%, var(--primary)) 354deg,
+    transparent 360deg
+  );
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pwa-install-border:hover {
+    box-shadow:
+      0 10px 24px -6px rgb(0 0 0 / 22%),
+      0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent),
+      0 0 24px -3px color-mix(in srgb, var(--primary) 34%, transparent);
+  }
+
+  .dark .pwa-install-border:hover {
+    box-shadow:
+      0 12px 28px -6px rgb(0 0 0 / 60%),
+      0 0 0 1px color-mix(in srgb, var(--primary) 24%, transparent),
+      0 0 28px -3px color-mix(in srgb, var(--primary) 40%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pwa-install-border {
+    transition: none;
+  }
+
+  .pwa-install-border-track::before {
+    animation: none;
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--primary) 55%, var(--border)),
+      var(--primary)
+    );
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (forced-colors: active) {
+  .pwa-install-border {
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .pwa-install-border-track {
+    display: none;
+  }
+}

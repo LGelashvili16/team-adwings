@@ -39,7 +39,7 @@ export const saveDayOffSettingSchema = z.object(
     resetYearly: z.boolean({ error: 'აირჩიეთ წლიური განახლების წესი.' }),
     revision,
   },
-  { error: 'დასვენების დღეების წესი არასწორია.' },
+  { error: 'Day off წესი არასწორია.' },
 )
 export const adjustDayOffBalanceSchema = allowanceTargetSchema.extend({
   annualDays: dayOffDaysSchema,

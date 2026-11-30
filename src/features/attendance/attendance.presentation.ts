@@ -55,7 +55,7 @@ export function attendanceStatus(overview: AttendanceOverview): {
       ? { label: 'ბიულეტენი', variant: 'blue' }
       : overview.approvedLeave.kind === 'vacation'
         ? { label: 'შვებულება', variant: 'blue' }
-        : { label: 'დასვენების დღე', variant: 'secondary' }
+        : { label: 'Day off', variant: 'secondary' }
   }
   if (overview.workday.kind === 'unconfigured') {
     return { label: 'განრიგი არ არის', variant: 'orange' }

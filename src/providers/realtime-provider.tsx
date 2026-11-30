@@ -33,6 +33,7 @@ export function RealtimeProvider({
       }
     },
   )
+  const topicsKey = realtimeTopicSchema.options.join(',')
   useEffect(() => {
     if (typeof EventSource === 'undefined') return
     const source = new EventSource('/api/events')
@@ -49,6 +50,6 @@ export function RealtimeProvider({
     }
     source.addEventListener('session-ended', () => source.close())
     return () => source.close()
-  }, [actorId, subscribers])
+  }, [actorId, subscribers, topicsKey])
   return <RealtimeContext value={subscribe}>{children}</RealtimeContext>
 }

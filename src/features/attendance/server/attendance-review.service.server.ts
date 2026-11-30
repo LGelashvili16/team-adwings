@@ -1,4 +1,5 @@
 import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
+import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import '@tanstack/react-start/server-only'
 import { and, or, eq, sql } from 'drizzle-orm'
 import { attendanceAudit, attendanceSession, employee, gpsJobVisitCrew, user } from '#/db/schema'
@@ -404,6 +405,10 @@ export async function correctAttendance(actor: Actor | null, input: unknown) {
           workDate: record.workDate,
         },
       })
+    await signalRealtime(tx, {
+      topic: 'attendance',
+      subjectId: record.employeeId,
+    })
     return { id: record.id }
   })
 }

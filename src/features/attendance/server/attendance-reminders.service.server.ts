@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm'
 import { attendanceSession } from '#/db/schema/attendance/attendance.schema'
 import type { DeliverNotificationsInput } from '#/features/notifications/notifications.schemas'
 import { deliverNotificationBatch } from '#/features/notifications/server/notifications.service.server'
+import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import {
   transactAttendance,
   workdayAutomaticCutoffSql,
@@ -29,7 +30,7 @@ export async function closeAttendanceAtDeparture(
     sql`${attendanceSession.startedAt}`,
   )
   const end = sql`greatest(${attendanceSession.startedAt}, least(${cutoff.toISOString()}::timestamptz, ${automaticCutoff}))`
-  await tx
+  const closed = await tx
     .update(attendanceSession)
     .set({
       endedAt: end,
@@ -44,6 +45,9 @@ export async function closeAttendanceAtDeparture(
         isNull(attendanceSession.endedAt),
       ),
     )
+    .returning({ id: attendanceSession.id })
+  if (closed.length)
+    await signalRealtime(tx, { topic: 'attendance', subjectId: employeeId })
 }
 
 /** Called only by the server clock. Serializable snapshots order eligibility against concurrent domain writes. */
@@ -78,12 +82,14 @@ export function runAttendanceReminders(now = new Date()) {
           },
         })
       }
-      for (const row of await autoCloseSessions(tx, instant))
+      const autoClosed = await autoCloseSessions(tx, instant)
+      for (const row of autoClosed)
         notify(
           row,
           'სამუშაო სესია ავტომატურად დასრულდა',
           'სამუშაო დღის ჯამურმა დრომ 18 საათს მიაღწია და სესია ავტომატურად დასრულდა. გასვლის დრო სავარაუდოა და საჭიროებს გადამოწმებას.',
         )
+      if (autoClosed.length) await signalRealtime(tx, { topic: 'attendance' })
       for (const row of await autoCloseWarnings(tx, instant))
         notify(
           row,
