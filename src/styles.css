@@ -821,8 +821,17 @@ a {
     0 6px 20px rgb(0 0 0 / 3%);
 }
 
-[data-slot='sidebar-content']:not(:hover):not(:focus-within) {
-  scrollbar-color: transparent transparent;
+[data-slot='sidebar-content'] {
+  scrollbar-gutter: stable;
+}
+
+/* Keep WebKit/Chromium on its 6px custom scrollbar at all times; setting
+   scrollbar-color on Chromium disables ::-webkit-scrollbar and reverts to the
+   wider native gutter when idle, shifting sidebar items on hover. */
+@supports not selector(::-webkit-scrollbar) {
+  [data-slot='sidebar-content']:not(:hover):not(:focus-within) {
+    scrollbar-color: transparent transparent;
+  }
 }
 
 @supports selector(::-webkit-scrollbar) {
@@ -847,6 +856,16 @@ a {
 
   .sidebar-brand-halo {
     display: none;
+  }
+
+  [data-slot='sidebar-content']:not(:hover):not(:focus-within) {
+    scrollbar-color: auto;
+  }
+
+  [data-slot='sidebar-content']:not(:hover):not(
+      :focus-within
+    )::-webkit-scrollbar-thumb {
+    background: CanvasText;
   }
 }
 
