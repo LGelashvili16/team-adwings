@@ -35,6 +35,17 @@ vi.mock('#/features/leave/server/day-off-allowance.service.server', () => ({
   initializeEmployeeDayOffBalance: (...args: Array<unknown>) =>
     mocks.initializeEmployeeDayOffBalance(...args),
 }))
+vi.mock('#/features/employees/server/employment.service.server', () => ({
+  closeEmploymentForDeparture: vi.fn(),
+  createInitialEmployeeEmployment: vi.fn(),
+  EmploymentError: class EmploymentError extends Error {},
+}))
+vi.mock(
+  '#/features/attendance/server/attendance-reminders.service.server',
+  () => ({
+    closeAttendanceAtDeparture: vi.fn(),
+  }),
+)
 vi.mock('#/features/scheduling/server/scheduling.service.server', () => ({
   assignInitialEmployeeWeek: (...args: Array<unknown>) =>
     mocks.assignInitialEmployeeWeek(...args),

@@ -7,10 +7,16 @@ import {
   MonthlyPayrollError,
   readMonthlyPayroll,
 } from './monthly.service.server'
+import type { MonthlyDirectory } from '../monthly.types'
 
 const privateHeaders = { 'Cache-Control': 'private, no-store' }
+const xlsxContentType =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-export async function monthlyPayrollPdfResponse(request: Request) {
+async function exportPayrollReport(
+  request: Request,
+  buildResponse: (report: MonthlyDirectory) => Promise<Response> | Response,
+) {
   const fail = (message: string, status: number) =>
     new Response(message, { status, headers: privateHeaders })
 
@@ -24,6 +30,16 @@ export async function monthlyPayrollPdfResponse(request: Request) {
     if (!input.success) return fail(input.error.issues[0].message, 400)
 
     const report = await readMonthlyPayroll(actor, input.data, true)
+    return await buildResponse(report)
+  } catch (error) {
+    if (error instanceof AuthorizationError) return fail(error.message, 403)
+    if (error instanceof MonthlyPayrollError) return fail(error.message, 422)
+    return fail('უწყისის ექსპორტი ვერ შესრულდა. სცადეთ ხელახლა.', 500)
+  }
+}
+
+export function monthlyPayrollPdfResponse(request: Request) {
+  return exportPayrollReport(request, async (report) => {
     const { streamMonthlyPayrollPdf } = await import('./monthly-pdf.server')
     return new Response(streamMonthlyPayrollPdf(report), {
       headers: {
@@ -33,9 +49,20 @@ export async function monthlyPayrollPdfResponse(request: Request) {
         'X-Content-Type-Options': 'nosniff',
       },
     })
-  } catch (error) {
-    if (error instanceof AuthorizationError) return fail(error.message, 403)
-    if (error instanceof MonthlyPayrollError) return fail(error.message, 422)
-    return fail('უწყისის ექსპორტი ვერ შესრულდა. სცადეთ ხელახლა.', 500)
-  }
+  })
+}
+
+export function monthlyPayrollXlsxResponse(request: Request) {
+  return exportPayrollReport(request, async (report) => {
+    const { buildMonthlyPayrollXlsx } = await import('./monthly-xlsx.server')
+    const xlsx = buildMonthlyPayrollXlsx(report)
+    return new Response(new Uint8Array(xlsx), {
+      headers: {
+        ...privateHeaders,
+        'Content-Type': xlsxContentType,
+        'Content-Disposition': `attachment; filename="payroll-${report.month}-${report.period}.xlsx"`,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    })
+  })
 }
