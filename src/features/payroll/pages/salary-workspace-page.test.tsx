@@ -151,13 +151,33 @@ it('shows finalized statement components and monthly pagination', async () => {
   expect(screen.getByRole('button', { name: /ყველა თვე/ })).toBeVisible()
   expect(screen.getByRole('link', { name: 'შემდეგი გვერდი' })).toBeVisible()
 })
-it('keeps an owner’s own salary read-only on the management screen', async () => {
-  mount({ ...actor, roles: ['owner'] }, actor.id)
+it.each(['admin', 'owner'] as const)(
+  'allows %s to set their own salary on the management screen',
+  async (role) => {
+    mount({ ...actor, roles: [role] }, actor.id)
+    await screen.findByText('ხელფასი არ არის განსაზღვრული')
+    expect(
+      screen.getByRole('button', { name: 'ხელფასის განსაზღვრა' }),
+    ).toBeVisible()
+    expect(
+      screen.queryByText(
+        'საკუთარი ხელფასის შესაცვლელად მიმართეთ სხვა უფლებამოსილ პირს.',
+      ),
+    ).not.toBeInTheDocument()
+    expect(getEmployeeSalary).toHaveBeenCalledWith({
+      data: { userId: actor.id, page: 1 },
+    })
+  },
+)
+it('keeps an accountant or explicitly denied owner read-only on their own salary', async () => {
+  mount({ ...actor, roles: ['accountant'] }, actor.id)
   await screen.findByText('ხელფასი არ არის განსაზღვრული')
   expect(
     screen.queryByRole('button', { name: 'ხელფასის განსაზღვრა' }),
   ).not.toBeInTheDocument()
-  expect(getEmployeeSalary).toHaveBeenCalledWith({
-    data: { userId: actor.id, page: 1 },
-  })
+  expect(
+    screen.getByText(
+      'საკუთარი ხელფასის შესაცვლელად მიმართეთ სხვა უფლებამოსილ პირს.',
+    ),
+  ).toBeVisible()
 })

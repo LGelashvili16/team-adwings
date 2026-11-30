@@ -243,7 +243,7 @@ export function ProvisionAccountForm({
                 <Field orientation="horizontal">
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <FieldLabel htmlFor="inherit-day-offs">
-                      კომპანიის დასვენების დღეების ლიმიტის გამოყენება
+                      კომპანიის Day off ლიმიტის გამოყენება
                     </FieldLabel>
                     {field.state.value == null ? (
                       <FieldDescription id="inherit-day-offs-description">
@@ -272,7 +272,7 @@ export function ProvisionAccountForm({
                 {field.state.value != null ? (
                   <Field data-invalid={!field.state.meta.isValid}>
                     <FieldLabel htmlFor="initial-day-offs">
-                      დასვენების დღეების საწყისი ბალანსი
+                      Day off საწყისი ბალანსი
                     </FieldLabel>
                     <Input
                       id="initial-day-offs"

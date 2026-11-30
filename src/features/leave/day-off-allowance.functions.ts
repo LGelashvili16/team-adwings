@@ -31,7 +31,7 @@ async function safely<T>(action: () => Promise<T>) {
       message:
         error instanceof DayOffAllowanceError
           ? error.message
-          : 'დასვენების დღეების მონაცემები ვერ განახლდა. სცადეთ ხელახლა.',
+          : 'Day off მონაცემები ვერ განახლდა. სცადეთ ხელახლა.',
     }
   }
 }

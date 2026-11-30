@@ -203,53 +203,17 @@ describe('role and permission boundaries', () => {
         permission === 'jobs.claim',
       )
   })
-  it('grants administrators platform configuration, company reads, vacation review, and GPS management', () => {
-    const platformPermissions = [
-      'gps.read',
-      'gps.manage',
-      'teams.manage',
-      'attendance.record.manage',
-      'attendance.gps.correct',
-      'attendance.correct.self',
-      'attendance.clock.assist',
-      'attendance.devices.manage',
-      'attendance.devices.approve.self',
-      'complaints.review.all',
-      'announcements.manage',
-      'manage.access',
-      'employees.read',
-      'employees.manage',
-      'employees.employment.manage',
-      'jobs.claim',
-      'jobs.complete.manage',
-      'jobs.edit.all',
-      'jobs.assign',
-      'attendance.read.all',
-      'admin.access',
-      'users.manage',
-      'invitations.manage',
-      'roles.manage',
-      'company.configure',
-      'attendance.configure',
-      'approvals.configure',
-      'leave.configure',
-      'payroll.configure',
-      'payroll.read.all',
-      'payroll.terms.manage',
-      'payroll.manage',
-      'payroll.attendance.review',
-      'leave.review',
-      'security.configure',
-      'notifications.configure',
-      'locations.manage',
-      'integrations.manage',
-      'audit.read',
-    ] as const
-    for (const permission of permissionSchema.options) {
-      expect(hasPermission(['admin'], permission), permission).toBe(
-        platformPermissions.some((platform) => platform === permission),
-      )
-    }
+  it('grants administrators all declared permissions while honoring explicit denials', () => {
+    expect(hasEveryPermission(['admin'], permissionSchema.options)).toBe(true)
+    expect(
+      hasPermission(
+        {
+          roles: ['admin'],
+          permissionOverrides: { allow: [], deny: ['reports.read'] },
+        },
+        'reports.read',
+      ),
+    ).toBe(false)
     expect(hasPermission(['supervisor'], 'timesheets.review.team')).toBe(false)
     expect(hasPermission(['supervisor'], 'roles.manage')).toBe(false)
   })
@@ -266,7 +230,7 @@ describe('role and permission boundaries', () => {
   it('lets HR manage employees without granting platform or role administration', () => {
     expect(hasPermission(['hr_manager'], 'attendance.correct.all')).toBe(true)
     expect(hasPermission(['owner'], 'attendance.correct.all')).toBe(true)
-    expect(hasPermission(['admin'], 'attendance.correct.all')).toBe(false)
+    expect(hasPermission(['admin'], 'attendance.correct.all')).toBe(true)
     expect(hasPermission(['supervisor'], 'attendance.correct.all')).toBe(false)
     expect(
       hasEveryPermission(['hr_manager'], ['manage.access', 'employees.manage']),
@@ -351,6 +315,38 @@ it('grants self-correction only to administrators and owners by default', () => 
         permissionOverrides: { allow: [], deny: ['attendance.correct.self'] },
       },
       'attendance.correct.self',
+    ),
+  ).toBe(false)
+})
+
+it('grants self-salary assignment only to administrators and owners by default', () => {
+  expect(hasPermission(['admin'], 'payroll.terms.manage.self')).toBe(true)
+  expect(hasPermission(['owner'], 'payroll.terms.manage.self')).toBe(true)
+  expect(hasPermission(['accountant'], 'payroll.terms.manage.self')).toBe(false)
+  expect(hasPermission(['hr_manager'], 'payroll.terms.manage.self')).toBe(false)
+  expect(hasPermission(['employee'], 'payroll.terms.manage.self')).toBe(false)
+  expect(
+    hasPermission(
+      {
+        roles: ['accountant'],
+        permissionOverrides: {
+          allow: ['payroll.terms.manage.self'],
+          deny: [],
+        },
+      },
+      'payroll.terms.manage.self',
+    ),
+  ).toBe(false)
+  expect(
+    hasPermission(
+      {
+        roles: ['owner'],
+        permissionOverrides: {
+          allow: [],
+          deny: ['payroll.terms.manage.self'],
+        },
+      },
+      'payroll.terms.manage.self',
     ),
   ).toBe(false)
 })

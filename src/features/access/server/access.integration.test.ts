@@ -1127,7 +1127,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     expect(replay.status).toBe(400)
     const attempts = []
     for (let index = 0; index < 6; index++)
-      attempts.push((await auth.handler(request('A'.repeat(12), base))).status)
+      attempts.push((await auth.handler(request('A'.repeat(6), base))).status)
     expect(attempts).toContain(429)
   })
   it('lets a database operator recover the existing owner without provisioning another identity', async () => {

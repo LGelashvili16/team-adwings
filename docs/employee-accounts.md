@@ -76,11 +76,14 @@ The first activation code expires after 24 hours. It is shown only in the respon
 dialog and is not persisted in Query or browser storage. Close the dialog to discard
 the UI copy. Deliver the code privately after verifying the employee's identity.
 
-Codes are 12 characters from a 32-symbol alphabet without look-alikes (no I, O, 0, 1),
-about 60 bits of randomness, displayed as `XXXX-XXXX-XXXX`. Employees may type them in
-lowercase, with or without dashes or spaces. That is ample because a code is single-use,
+Codes are 6 characters from a 32-symbol alphabet without look-alikes (no I, O, 0, 1),
+30 bits of randomness, displayed as `XXX-XXX`. Before storing a newly generated code,
+the server verifies that its hash is not already present in `account_setup` and retries
+on any collision (including concurrent insert races inside a savepoint). Employees may
+type them in lowercase, with or without dashes or spaces. Because a code is single-use,
 stored only as a SHA-256 hash, expires within hours, and the redeem endpoints are
-rate limited. The rules live in `access.rules.ts`.
+rate limited, this keeps hand entry easy while staying protected. The rules live in
+`access.rules.ts`.
 
 - An invited employee can receive a replacement activation code.
 - An active employee can receive a password-reset code that expires after 15 minutes.

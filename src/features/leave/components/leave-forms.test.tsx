@@ -137,9 +137,7 @@ describe('vacation request and review forms', () => {
       }),
     )
     await user.click(screen.getByRole('combobox', { name: 'მოთხოვნის ტიპი' }))
-    await user.click(
-      await screen.findByRole('option', { name: 'დასვენების დღე' }),
-    )
+    await user.click(await screen.findByRole('option', { name: 'Day off' }))
     expect(screen.getByRole('button', { name: 'თარიღი' })).toBeVisible()
     expect(
       screen.queryByRole('button', { name: 'დასრულება' }),

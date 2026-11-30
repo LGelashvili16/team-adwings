@@ -124,6 +124,25 @@ it.each(['supervisor', 'admin'] as const)(
     ).toBeVisible()
   },
 )
+it('offers full pending job actions including editing and rejecting to an administrator', async () => {
+  const admin: Actor = { ...manager, id: 'admin-actor', roles: ['admin'] }
+  const { marker } = setup(admin, {
+    ...job,
+    createdBy: 'another-creator',
+    status: 'pending',
+  })
+  fireEvent.contextMenu(marker)
+  expect(
+    await screen.findByRole('menuitem', { name: 'სამუშაოს დასრულება' }),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('menuitem', { name: 'მივდივარ ობიექტზე' }),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('menuitem', { name: 'სამუშაოს უარყოფა' }),
+  ).toBeVisible()
+  expect(screen.getByRole('menuitem', { name: 'რედაქტირება' })).toBeVisible()
+})
 
 it.each(['installation', 'measurement', 'other'] as const)(
   'uses the completed green for the %s pin body and pointer',

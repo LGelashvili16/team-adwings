@@ -12,7 +12,7 @@ import {
   IconArrowUp,
   IconArrowDown,
 } from '@tabler/icons-react'
-import { Avatar, AvatarFallback } from '#/components/ui/avatar'
+import { Avatar, AvatarBadge, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { workLocationLabel } from '#/features/scheduling/scheduling.content'
@@ -87,6 +87,20 @@ export function CompanyAttendanceUsersTable({
                     .join('')
                     .toLocaleUpperCase('ka-GE')}
                 </AvatarFallback>
+                {row.original.attendanceStatus !== 'unavailable' ? (
+                  <AvatarBadge
+                    data-attendance-dot={
+                      row.original.attendanceStatus === 'working'
+                        ? 'active'
+                        : 'inactive'
+                    }
+                    className={
+                      row.original.attendanceStatus === 'working'
+                        ? 'top-0 right-0 bottom-auto bg-emerald-500 bg-blend-normal ring-card'
+                        : 'top-0 right-0 bottom-auto bg-muted-foreground/50 bg-blend-normal ring-card'
+                    }
+                  />
+                ) : null}
               </Avatar>
               <div className="flex min-w-0 flex-col">
                 <Link

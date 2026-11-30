@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useEffect, useEffectEvent, useId, useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { IconSearch, IconX } from '@tabler/icons-react'
@@ -41,16 +42,22 @@ const signature = (search: Search) =>
     search.sort ?? 'name-asc',
   ])
 
-export function AccountDirectorySearch({
+export function AccountDirectorySearch<TSearch extends Search = Search>({
   search,
   onChange,
   searchLabel = 'თანამშრომლის ძიება',
   showAccountState = true,
+  extraFilters,
+  hasExtraFilters = false,
+  onReset,
 }: {
-  search: Search
-  onChange: (search: Search, replace: boolean) => void
+  search: TSearch
+  onChange: (search: TSearch, replace: boolean) => void
   searchLabel?: string
   showAccountState?: boolean
+  extraFilters?: ReactNode
+  hasExtraFilters?: boolean
+  onReset?: () => void
 }) {
   const id = useId()
   const pending = useRef(new Set<string>())
@@ -110,11 +117,11 @@ export function AccountDirectorySearch({
       }}
       className="min-w-0 flex-1"
     >
-      <FieldGroup className="flex flex-col gap-3 sm:flex-row sm:items-start">
+      <FieldGroup className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
         <form.Field name="q">
           {(field) => (
             <Field
-              className="min-w-0 flex-1 sm:max-w-md"
+              className="min-w-0 flex-1 sm:min-w-56 sm:max-w-md"
               data-invalid={!field.state.meta.isValid}
             >
               <FieldLabel htmlFor={`${id}-query`} className="sr-only">
@@ -196,7 +203,10 @@ export function AccountDirectorySearch({
             )}
           </form.Field>
         ) : null}
-        {search.q || (search.state && search.state !== 'all') ? (
+        {extraFilters}
+        {search.q ||
+        (search.state && search.state !== 'all') ||
+        hasExtraFilters ? (
           <Button
             type="button"
             variant="outline"
@@ -204,10 +214,12 @@ export function AccountDirectorySearch({
             onClick={() => {
               pending.current.clear()
               form.reset({ q: '', state: 'all' })
-              onChange(
-                { ...search, q: undefined, state: undefined, page: 1 },
-                false,
-              )
+              if (onReset) onReset()
+              else
+                onChange(
+                  { ...search, q: undefined, state: undefined, page: 1 },
+                  false,
+                )
             }}
           >
             <IconX data-icon="inline-start" aria-hidden="true" />

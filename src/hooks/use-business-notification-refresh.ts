@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRealtimeEvents } from '#/hooks/use-realtime-events'
 import { notificationRealtimeSchema } from '#/features/notifications/notifications.schemas'
 import { leaveKey } from '#/features/leave/leave.queries'
+import { dayOffAllowanceKey } from '#/features/leave/day-off-allowance.queries'
 import { ownScheduleOptions } from '#/features/scheduling/scheduling.queries'
 import { attendanceKey } from '#/features/attendance/attendance.queries'
 import { salaryKey } from '#/features/payroll/salary.queries'
@@ -34,8 +35,12 @@ export function useBusinessNotificationRefresh(actorId: string) {
         queryKey: ['company-attendance-user', actorId],
       })
     }
-    if (snapshot || kind === 'leave')
+    if (snapshot || kind === 'leave') {
       void client.invalidateQueries({ queryKey: [...leaveKey, actorId] })
+      void client.invalidateQueries({
+        queryKey: [...dayOffAllowanceKey, 'own', actorId],
+      })
+    }
     if (snapshot || kind === 'schedule')
       void client.invalidateQueries({
         queryKey: ownScheduleOptions(actorId).queryKey,

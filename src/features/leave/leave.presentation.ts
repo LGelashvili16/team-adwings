@@ -2,7 +2,7 @@ import { format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
 
 export const kindLabels = {
-  day_off: 'დასვენების დღე',
+  day_off: 'Day off',
   vacation: 'შვებულება',
   sick_leave: 'ბიულეტენი',
 } as const
@@ -24,7 +24,7 @@ export function formatLeaveDate(value: string) {
 }
 
 export const todayLeaveMessages = {
-  day_off: 'დღეს დასვენების დღე გაქვთ',
+  day_off: 'დღეს Day off გაქვთ',
   vacation: 'დღეს შვებულებაში ხართ',
   sick_leave: 'დღეს ბიულეტენზე ხართ',
 } as const

@@ -15,6 +15,10 @@ import {
 } from '#/features/scheduling/server/scheduling.service.server'
 import { monthlyBounds } from '../monthly.rules'
 import {
+  resolveReviewDateRange,
+  sliceAttendancePayrollSummary,
+} from '../attendance-payroll.calendar'
+import {
   evaluateAttendancePayrollMonth,
   resolveRestDayPolicy,
   resolveSalaryTermOnDate,
@@ -65,7 +69,10 @@ async function authorize(
   if (write) {
     assertPermission(current, 'payroll.attendance.review')
   } else if (
-    !hasAnyPermission(current, ['payroll.attendance.review', 'payroll.read.all'])
+    !hasAnyPermission(current, [
+      'payroll.attendance.review',
+      'payroll.read.all',
+    ])
   ) {
     throw new AuthorizationError()
   }
@@ -131,7 +138,12 @@ export async function evaluateEmployeeAttendancePayroll(
       params.employeeId,
       end,
     ),
-    repository.readMonthAttendanceSessions(tx, params.employeeId, prevDay, nextDay),
+    repository.readMonthAttendanceSessions(
+      tx,
+      params.employeeId,
+      prevDay,
+      nextDay,
+    ),
     repository.readEmployeeMonthDecisions(tx, params.employeeId, params.month),
     registeredGpsVisitsReader
       ? registeredGpsVisitsReader(tx, params.employeeId, start, end)
@@ -220,6 +232,7 @@ export async function readAttendancePayrollReview(
       const currentActor = await authorize(tx, actor, false)
       const workday = await getCompanyWorkday(new Date(), tx)
       const month = data.month ?? workday.date.slice(0, 7)
+      const range = resolveReviewDateRange(month, data.period, data.week)
       const people = await repository.listReviewEmployees(tx, data.q)
 
       const evaluated = await Promise.all(
@@ -232,21 +245,38 @@ export async function readAttendancePayrollReview(
             today: workday.date,
             timezone: workday.timezone,
           })
+          const salaryKind = evaluation.salary?.kind ?? null
+          const sliced = sliceAttendancePayrollSummary(
+            {
+              month,
+              salaryKind,
+              hasMixedSalaryKinds: evaluation.hasMixedSalaryKinds,
+              fixedProrationComplete: evaluation.fixedProrationComplete,
+              proratedFixedMinor: evaluation.proratedFixedMinor,
+              firstHalfProratedFixedMinor:
+                evaluation.firstHalfProratedFixedMinor,
+              breakdown: evaluation.breakdown,
+              dailySummaries: evaluation.dailySummaries,
+              items: evaluation.items,
+            },
+            range.activePeriod,
+            range.activeWeek?.weekNumber ?? null,
+          )
           return {
             userId: evaluation.userId,
             employeeName: evaluation.employeeName,
-            salaryKind: evaluation.salary?.kind ?? null,
+            salaryKind,
             hasMixedSalaryKinds: evaluation.hasMixedSalaryKinds,
             proratedFixedMinor: evaluation.proratedFixedMinor,
             autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
             restDayClockInAllowed: evaluation.restDayClockInAllowed,
-            autoBonusMinor: evaluation.autoBonusMinor,
-            hourlyCalculatedMinor: evaluation.hourlyCalculatedMinor,
-            hourlyPayableSeconds: evaluation.hourlyPayableSeconds,
-            needsReviewCount:
-              evaluation.salaryNeedsReviewCount +
-              evaluation.adjustmentsNeedsReviewCount,
-            totalItems: evaluation.items.length,
+            autoBonusMinor: sliced.autoBonusMinor,
+            hourlyCalculatedMinor: sliced.hourlyCalculatedMinor,
+            hourlyPayableSeconds: sliced.hourlyPayableSeconds,
+            breakdown: sliced.breakdown,
+            ...(range.activeWeek ? { days: sliced.days } : {}),
+            needsReviewCount: sliced.needsReviewCount,
+            totalItems: sliced.totalItems,
           }
         }),
       )
@@ -272,6 +302,8 @@ export async function readAttendancePayrollReview(
 
       return {
         month,
+        period: range.activePeriod,
+        week: range.activeWeek?.weekNumber ?? null,
         records,
         total,
         pageSize: repository.reviewPageSize,
@@ -405,7 +437,9 @@ export async function saveAttendancePayrollDecision(
         data.action === 'overridden' ? (data.overrideSeconds ?? null) : null,
       calculatedAmountMinor: item.calculatedAmountMinor,
       overrideAmountMinor:
-        data.action === 'overridden' ? (data.overrideAmountMinor ?? null) : null,
+        data.action === 'overridden'
+          ? (data.overrideAmountMinor ?? null)
+          : null,
       note: data.note ?? '',
       reason: data.reason,
       actorId: currentActor.id,

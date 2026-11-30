@@ -203,23 +203,56 @@ export async function revokeAccess(tx: AccessTransaction, userId: string) {
   await tx.delete(session).where(eq(session.userId, userId))
   await tx.delete(accountSetup).where(eq(accountSetup.userId, userId))
 }
+export async function challengeCodeExists(
+  tx: AccessTransaction,
+  codeHash: string,
+) {
+  const rows = await tx
+    .select({ userId: accountSetup.userId })
+    .from(accountSetup)
+    .where(eq(accountSetup.codeHash, codeHash))
+    .limit(1)
+  return rows.length > 0
+}
+
+function isCodeHashConflict(error: unknown) {
+  if (typeof error !== 'object' || error === null) return false
+  const pgError =
+    'cause' in error && typeof error.cause === 'object' && error.cause !== null
+      ? (error.cause as { code?: unknown; constraint?: unknown })
+      : (error as { code?: unknown; constraint?: unknown })
+  return (
+    pgError.code === '23505' &&
+    pgError.constraint === 'account_setup_code_hash_unique'
+  )
+}
+
+/** Inserts or replaces a user's challenge inside a savepoint so a concurrent code_hash collision can retry safely. */
 export async function storeChallenge(
   tx: AccessTransaction,
   values: typeof accountSetup.$inferInsert,
 ) {
-  await tx
-    .insert(accountSetup)
-    .values(values)
-    .onConflictDoUpdate({
-      target: accountSetup.userId,
-      set: {
-        codeHash: values.codeHash,
-        purpose: values.purpose,
-        expiresAt: values.expiresAt,
-        issuedBy: values.issuedBy,
-        createdAt: new Date(),
-      },
+  try {
+    await tx.transaction(async (savepoint) => {
+      await savepoint
+        .insert(accountSetup)
+        .values(values)
+        .onConflictDoUpdate({
+          target: accountSetup.userId,
+          set: {
+            codeHash: values.codeHash,
+            purpose: values.purpose,
+            expiresAt: values.expiresAt,
+            issuedBy: values.issuedBy,
+            createdAt: new Date(),
+          },
+        })
     })
+    return true
+  } catch (error) {
+    if (isCodeHashConflict(error)) return false
+    throw error
+  }
 }
 export async function lookupChallenge(codeHash: string) {
   const challenge = await db

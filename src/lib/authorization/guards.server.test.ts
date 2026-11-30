@@ -81,21 +81,31 @@ describe('direct server authorization guards', () => {
       ).resolves.toMatchObject({ id: actor.id })
     }
   })
-  it('denies direct operational access to platform-only administrators', async () => {
+  it('allows all declared permissions for administrators while honoring explicit denials', async () => {
     mocks.readActor.mockResolvedValue({ ...actor, roles: ['admin'] })
     for (const permission of [
       'attendance.read.team',
       'attendance.review.team',
+      'attendance.correct.all',
       'timesheets.review.team',
       'schedule.manage',
       'jobs.manage',
+      'complaints.read.confidential',
       'reports.read',
     ] as const) {
-      await expect(requirePermissions(permission)).rejects.toThrow(
-        AuthorizationError,
-      )
-      expect(mocks.status).toHaveBeenLastCalledWith(403)
+      await expect(requirePermissions(permission)).resolves.toMatchObject({
+        id: actor.id,
+      })
     }
+    mocks.readActor.mockResolvedValue({
+      ...actor,
+      roles: ['admin'],
+      permissionOverrides: { allow: [], deny: ['reports.read'] },
+    })
+    await expect(requirePermissions('reports.read')).rejects.toThrow(
+      AuthorizationError,
+    )
+    expect(mocks.status).toHaveBeenLastCalledWith(403)
   })
   it('rejects authenticated calls lacking a grant with 403', async () => {
     mocks.readActor.mockResolvedValue(actor)

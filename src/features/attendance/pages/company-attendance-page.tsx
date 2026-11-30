@@ -1,5 +1,5 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { IconRefresh, IconSearch, IconUsers } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import {
@@ -9,6 +9,14 @@ import {
   AlertAction,
 } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#/components/ui/select'
 import { Spinner } from '#/components/ui/spinner'
 import { Skeleton } from '#/components/ui/skeleton'
 import { EmploymentDirectoryFilter } from '#/features/employees/components/employment-directory-filter'
@@ -16,15 +24,45 @@ import { CompanyAttendanceSearch } from '../components/company-attendance-search
 import { CompanyAttendanceUsersTable } from '../components/company-attendance-users-table'
 import { CompanyAttendancePagination } from '../components/company-attendance-pagination'
 import { companyAttendanceUsersQuery } from '../company-attendance.queries'
+import {
+  COMPANY_ATTENDANCE_PAGE_SIZES,
+  DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE,
+  companyAttendanceStatusFilterSchema,
+} from '../company-attendance.schemas'
+import type { CompanyAttendancePageSize } from '../company-attendance.schemas'
+
+const attendanceStatuses = [
+  { value: 'all', label: 'ყველა დასწრება' },
+  { value: 'working', label: 'სამუშაოზეა' },
+  { value: 'inactive', label: 'არ არის სამუშაოზე' },
+  { value: 'recorded', label: 'დაფიქსირებულია' },
+  { value: 'not-recorded', label: 'არ დაფიქსირებულა' },
+] as const
 
 const route = getRouteApi('/_authenticated/manage/attendance/')
 export function CompanyAttendancePage() {
   const { actor } = route.useRouteContext()
   const search = route.useSearch()
   const navigate = route.useNavigate()
-  const query = useQuery(companyAttendanceUsersQuery(actor.id, search))
-  const filtered = Boolean(search.q || (search.state && search.state !== 'all'))
-  const reset = { ...search, page: 1, q: undefined, state: undefined }
+  const query = useQuery({
+    ...companyAttendanceUsersQuery(actor.id, search),
+    placeholderData: keepPreviousData,
+  })
+  const hasAttendanceFilter = Boolean(
+    search.attendance && search.attendance !== 'all',
+  )
+  const filtered = Boolean(
+    search.q || (search.state && search.state !== 'all') || hasAttendanceFilter,
+  )
+  const reset = {
+    ...search,
+    page: 1,
+    q: undefined,
+    state: undefined,
+    attendance: undefined,
+  }
+  const showAttendanceFilter =
+    search.employment !== 'former' && query.data?.canReadAttendance !== false
   async function refresh() {
     const result = await query.refetch()
     if (result.isError)
@@ -42,9 +80,51 @@ export function CompanyAttendancePage() {
         </Alert>
       ) : null}
       <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-        <div className="flex flex-col gap-3 border-b p-4 sm:flex-row">
+        <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-start">
           <CompanyAttendanceSearch
             search={search}
+            showAccountState={false}
+            hasExtraFilters={hasAttendanceFilter}
+            onReset={() => void navigate({ search: reset, replace: false })}
+            extraFilters={
+              showAttendanceFilter ? (
+                <div className="w-full sm:w-48">
+                  <Select
+                    items={attendanceStatuses}
+                    value={search.attendance ?? 'all'}
+                    onValueChange={(value) => {
+                      const parsed =
+                        companyAttendanceStatusFilterSchema.safeParse(value)
+                      if (!parsed.success) return
+                      void navigate({
+                        search: (previous) => ({
+                          ...previous,
+                          attendance:
+                            parsed.data === 'all' ? undefined : parsed.data,
+                          page: 1,
+                        }),
+                      })
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label="დასწრების სტატუსი"
+                      className="w-full dark:shadow-control-raised dark:active:shadow-control-pressed"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {attendanceStatuses.map((status) => (
+                          <SelectItem key={status.value} value={status.value}>
+                            {status.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null
+            }
             onChange={(value, replace) => {
               void navigate({ search: value, replace })
             }}
@@ -53,7 +133,13 @@ export function CompanyAttendancePage() {
             value={search.employment}
             onChange={(employment) =>
               void navigate({
-                search: (previous) => ({ ...previous, employment, page: 1 }),
+                search: (previous) => ({
+                  ...previous,
+                  employment,
+                  attendance:
+                    employment === 'former' ? undefined : previous.attendance,
+                  page: 1,
+                }),
               })
             }
           />
@@ -140,7 +226,7 @@ export function CompanyAttendancePage() {
                   </h2>
                   {filtered ? (
                     <p className="max-w-sm text-sm leading-6 text-muted-foreground">
-                      შეცვალეთ ძიება ან ანგარიშის სტატუსი.
+                      შეცვალეთ ძიება ან ფილტრები.
                     </p>
                   ) : null}
                   {filtered || (search.page ?? 1) > 1 ? (
@@ -162,7 +248,21 @@ export function CompanyAttendancePage() {
                 <CompanyAttendancePagination
                   page={search.page ?? 1}
                   total={query.data.total}
-                  pageSize={query.data.pageSize}
+                  pageSize={search.pageSize ?? query.data.pageSize}
+                  pageSizeOptions={COMPANY_ATTENDANCE_PAGE_SIZES}
+                  onPageSizeChange={(nextPageSize) => {
+                    const value = nextPageSize as CompanyAttendancePageSize
+                    void navigate({
+                      search: (previous) => ({
+                        ...previous,
+                        pageSize:
+                          value === DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE
+                            ? undefined
+                            : value,
+                        page: 1,
+                      }),
+                    })
+                  }}
                   renderLink={(page) => (
                     <Link
                       to="/manage/attendance"

@@ -1,11 +1,12 @@
 /**
  * One-time setup codes are read aloud or typed by hand, so the alphabet drops
- * look-alike characters (I, O, 0, 1). 32 symbols over 12 positions give 60 bits,
- * which is ample for a single-use, hashed, rate-limited, short-lived code.
+ * look-alike characters (I, O, 0, 1). 32 symbols over 6 positions give 30 bits,
+ * which is easy to type and protected by single-use hashing, short expiry, and
+ * database-backed rate limits on redemption endpoints.
  */
 export const setupCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-export const setupCodeLength = 12
-const setupCodeGroupSize = 4
+export const setupCodeLength = 6
+const setupCodeGroupSize = 3
 
 /** Keep the reserved, undeliverable domain stable so both release slots recognize accounts without email. */
 export const syntheticAuthEmailSuffix = '@accounts.teamwork.invalid'
@@ -22,7 +23,7 @@ export const setupCodeLifetimeMinutes = {
   reset: 15,
 } as const
 
-/** Accepts the grouped display form (XXXX-XXXX-XXXX), spaces, and lowercase input. */
+/** Accepts the grouped display form (XXX-XXX), spaces, and lowercase input. */
 export function normalizeSetupCode(input: string) {
   return input.replace(/[\s-]/g, '').toUpperCase()
 }

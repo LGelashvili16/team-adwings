@@ -886,9 +886,15 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         )
       ).totals.seconds,
     ).toBe(0)
-    await expect(
-      timesheets.readTimesheets(administrator, { month: '2026-11' }, 'team'),
-    ).rejects.toThrow()
+    expect(
+      (
+        await timesheets.readTimesheets(
+          administrator,
+          { month: '2026-11' },
+          'team',
+        )
+      ).rows,
+    ).toEqual([])
     await sql().query(
       `UPDATE "user" SET roles = 'employee' WHERE id = 'review-manager'`,
     )
@@ -1968,7 +1974,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       }
     },
   )
-  it('lets HR and owners correct company attendance with employee-visible exact changes, without self-correction or admin inheritance', async () => {
+  it('lets HR, admins and owners correct company attendance with employee-visible exact changes while honoring explicit denials', async () => {
     const record = await service.checkIn(actor, request())
     time('2026-11-04T17:00:00Z')
     const input = {
@@ -1978,9 +1984,6 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       end: '2026-11-04T19:00',
       reason: 'დროის აღრიცხვის შეცდომა შესწორდა',
     }
-    await expect(
-      review.correctAttendance(administrator, input),
-    ).rejects.toThrow()
     await expect(review.correctAttendance(manager, input)).rejects.toThrow()
     try {
       await sql().query(
@@ -2053,13 +2056,13 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         review.correctAttendance(actor, { ...input, revision: 2 }),
       ).rejects.toThrow()
       await sql().query(
-        `UPDATE "user" SET permission_overrides='{"allow":[],"deny":["attendance.correct.all"]}' WHERE id='review-admin'`,
+        `UPDATE "user" SET roles='admin', permission_overrides='{"allow":[],"deny":["attendance.correct.all"]}' WHERE id='review-admin'`,
       )
       await expect(
         review.correctAttendance(administrator, { ...input, revision: 2 }),
       ).rejects.toThrow()
       await sql().query(
-        `UPDATE "user" SET roles='admin', permission_overrides='{"allow":["attendance.correct.all"],"deny":[]}' WHERE id='review-admin'`,
+        `UPDATE "user" SET roles='admin', permission_overrides='{"allow":[],"deny":[]}' WHERE id='review-admin'`,
       )
       await review.correctAttendance(administrator, { ...input, revision: 2 })
     } finally {

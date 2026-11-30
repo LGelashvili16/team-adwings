@@ -172,9 +172,9 @@ describe.runIf(process.env.RUN_COMPLAINTS_DB_TESTS === '1')(
       await expect(
         service.complaintDetail(supervisor, { id }),
       ).rejects.toThrow()
-      await expect(
-        service.complaintDetail(platformAdmin, { id }),
-      ).rejects.toThrow()
+      expect(
+        (await service.complaintDetail(platformAdmin, { id })).visibility,
+      ).toBe('hr_only')
       expect(await service.complaintRealtimeState(supervisor, id)).toBeNull()
       expect(await service.complaintRealtimeState(hr, id)).toMatchObject({
         changed: true,

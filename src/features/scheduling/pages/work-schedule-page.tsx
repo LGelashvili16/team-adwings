@@ -98,7 +98,7 @@ function SettingsContent({
             </TabsTrigger>
             <TabsTrigger value="leave" className="min-h-10 px-4">
               <IconCalendarOff aria-hidden="true" />
-              დასვენება და შვებულება
+              Day off და შვებულება
             </TabsTrigger>
             <TabsTrigger value="attendance" className="min-h-10 px-4">
               <IconChecklist aria-hidden="true" />

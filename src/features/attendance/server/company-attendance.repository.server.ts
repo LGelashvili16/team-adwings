@@ -21,13 +21,14 @@ import {
 } from '#/db/schema'
 import { effectiveEmploymentStatus } from '#/features/employees/server/employment-status.server'
 import type { z } from 'zod'
+import { DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE } from '../company-attendance.schemas'
 import type {
   companyAttendanceListSchema,
   companyAttendanceUserSchema,
 } from '../company-attendance.schemas'
 import type { AttendanceTransaction } from './attendance.repository.server'
 
-export const COMPANY_ATTENDANCE_PAGE_SIZE = 20
+export const COMPANY_ATTENDANCE_PAGE_SIZE = DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE
 
 function assignedEmployee(reviewerId: string) {
   return sql<boolean>`${user.id} <> ${reviewerId} and exists (select 1 from ${attendanceReviewer} where ${attendanceReviewer.reviewerId} = ${reviewerId} and ${attendanceReviewer.employeeId} = ${employee.id})`
@@ -65,6 +66,23 @@ export async function companyAttendanceUsers(
   const pattern = `%${input.q.replace(/[\\%_]/g, '\\$&')}%`
   const name = sql<string>`coalesce(${employee.fullName}, ${user.name})`
   const username = sql<string>`coalesce(${user.username}, '')`
+  const hasOpenSessionSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.endedAt} is null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+  const hasTodaySessionSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+  const attendanceFilter =
+    !input.attendance || input.attendance === 'all'
+      ? undefined
+      : !summary.canReadAttendance || input.employment === 'former'
+        ? sql`false`
+        : input.attendance === 'working'
+          ? hasOpenSessionSql
+          : input.attendance === 'inactive'
+            ? sql`not (${hasOpenSessionSql})`
+            : input.attendance === 'recorded'
+              ? and(sql`not (${hasOpenSessionSql})`, hasTodaySessionSql)
+              : and(
+                  sql`not (${hasOpenSessionSql})`,
+                  sql`not (${hasTodaySessionSql})`,
+                )
   const where = and(
     reviewerId ? assignedEmployee(reviewerId) : undefined,
     input.q ? or(ilike(name, pattern), ilike(username, pattern)) : undefined,
@@ -74,7 +92,9 @@ export async function companyAttendanceUsers(
     input.employment === 'former'
       ? eq(effectiveEmploymentStatus, 'inactive')
       : or(isNull(employee.id), eq(effectiveEmploymentStatus, 'active')),
+    attendanceFilter,
   )
+  const pageSize = input.pageSize
   const order = input.sort.endsWith('desc') ? desc : asc
   // Preserve existing code-sort URLs as aliases for the username column.
   const sortField =
@@ -92,10 +112,10 @@ export async function companyAttendanceUsers(
       salaryKind: sql<'monthly' | 'hourly' | null>`(select ${employeeSalaryTerm.kind} from ${employeeSalaryTerm} where ${employeeSalaryTerm.employeeId} = ${employee.id} and ${employeeSalaryTerm.effectiveFrom} <= ${summary.date}::date order by ${employeeSalaryTerm.effectiveFrom} desc, ${employeeSalaryTerm.version} desc limit 1)`,
       employmentStatus: effectiveEmploymentStatus,
       hasOpenSession: summary.canReadAttendance
-        ? sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.endedAt} is null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+        ? hasOpenSessionSql
         : sql<boolean>`false`,
       hasTodaySession: summary.canReadAttendance
-        ? sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+        ? hasTodaySessionSql
         : sql<boolean>`false`,
       latestCheckIn: summary.canReadAttendance
         ? sql<
@@ -107,8 +127,8 @@ export async function companyAttendanceUsers(
     .leftJoin(employee, eq(employee.userId, user.id))
     .where(where)
     .orderBy(order(sortField), asc(user.id))
-    .limit(COMPANY_ATTENDANCE_PAGE_SIZE)
-    .offset((input.page - 1) * COMPANY_ATTENDANCE_PAGE_SIZE)
+    .limit(pageSize)
+    .offset((input.page - 1) * pageSize)
   const [total] = await tx
     .select({ count: count() })
     .from(user)
@@ -118,7 +138,7 @@ export async function companyAttendanceUsers(
     items,
     total: total.count,
     page: input.page,
-    pageSize: COMPANY_ATTENDANCE_PAGE_SIZE,
+    pageSize,
   }
 }
 

@@ -12,7 +12,7 @@ it.each(['issue_activation', 'issue_reset'] as const)(
   'issues %s with the reason left empty',
   async (action) => {
     const issued: IssuedAccountCode = {
-      code: 'ABCDEFGH2345',
+      code: 'ABC234',
       expiresAt: '2026-11-25T10:00:00Z',
       purpose: action === 'issue_activation' ? 'activation' : 'reset',
     }

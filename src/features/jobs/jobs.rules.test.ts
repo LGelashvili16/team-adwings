@@ -95,7 +95,14 @@ describe('shared map work policy', () => {
     expect(hasPermission(manager.roles, 'admin.access')).toBe(false)
     expect(hasPermission(manager.roles, 'jobs.claim')).toBe(false)
     expect(canManageJobs(manager)).toBe(true)
-    expect(canManageJobs({ ...employee, roles: ['admin'] })).toBe(false)
+    expect(canManageJobs({ ...employee, roles: ['admin'] })).toBe(true)
+    expect(
+      canManageJobs({
+        ...employee,
+        roles: ['admin'],
+        permissionOverrides: { allow: [], deny: ['jobs.manage'] },
+      }),
+    ).toBe(false)
   })
   it('allows only production specialists and administrators to claim unassigned work', () => {
     for (const roles of [['production_specialist'], ['admin']] as const)
@@ -197,22 +204,29 @@ describe('shared map work policy', () => {
     }
   })
 
-  it('lets admins finish other workers’ jobs and reopen terminal jobs', () => {
+  it('lets admins manage, progress, finish and reopen any job while honoring explicit denials', () => {
     const admin: Actor = { ...employee, roles: ['admin'] }
+    expect(
+      allowedJobTransitions(admin, {
+        createdBy: manager.id,
+        status: 'pending',
+        assigneeId: null,
+      }),
+    ).toEqual(['completed', 'en_route', 'rejected'])
     expect(
       allowedJobTransitions(admin, {
         createdBy: manager.id,
         status: 'en_route',
         assigneeId: 'other',
       }),
-    ).toEqual(['completed'])
+    ).toEqual(['completed', 'on_site', 'rejected', 'pending'])
     expect(
       allowedJobTransitions(admin, {
         createdBy: manager.id,
         status: 'on_site',
         assigneeId: 'other',
       }),
-    ).toEqual(['completed'])
+    ).toEqual(['completed', 'rejected', 'pending'])
     expect(
       allowedJobTransitions(admin, {
         createdBy: manager.id,
@@ -227,6 +241,19 @@ describe('shared map work policy', () => {
         assigneeId: 'other',
       }),
     ).toEqual(['pending'])
+    expect(
+      allowedJobTransitions(
+        {
+          ...admin,
+          permissionOverrides: { allow: [], deny: ['jobs.manage'] },
+        },
+        {
+          createdBy: manager.id,
+          status: 'en_route',
+          assigneeId: 'other',
+        },
+      ),
+    ).toEqual(['completed'])
     expect(
       allowedJobTransitions(
         { ...employee, roles: ['sales_manager'] },

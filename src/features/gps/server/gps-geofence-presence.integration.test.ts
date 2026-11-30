@@ -312,7 +312,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         })
       expect(detailC.hourlyCalculatedMinor).toBe(0)
 
-      // Admin (without attendance.correct.all) CAN correct gps-hourly-a's GPS-created session via attendance.gps.correct!
+      // Admin CAN correct gps-hourly-a's GPS-created session.
       const gpsSession = (
         await sql().query(
           `select id, revision from attendance_session where gps_visit_id is not null and employee_id = (select id from employee where user_id = 'gps-hourly-a')`,

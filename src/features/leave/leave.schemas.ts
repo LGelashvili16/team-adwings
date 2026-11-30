@@ -24,7 +24,7 @@ const endDate = date
   .nullable()
   .transform((value) => value || null)
 const dates = { startDate: date, endDate }
-export const singleDayError = 'დასვენების დღისთვის აირჩიეთ მხოლოდ ერთი თარიღი.'
+export const singleDayError = 'Day off-ისთვის აირჩიეთ მხოლოდ ერთი თარიღი.'
 export function hasValidDayOffDates(value: {
   kind: string
   startDate: string

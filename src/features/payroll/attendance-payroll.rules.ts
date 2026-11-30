@@ -3,6 +3,8 @@ import { monthlyBounds } from './monthly.rules'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 import type { SalaryTerm } from './salary.types'
 import type {
+  AttendancePayrollBreakdown,
+  AttendancePayrollDailySummary,
   AttendancePayrollDecisionRecord,
   AttendancePayrollFlag,
   AttendancePayrollItem,
@@ -339,6 +341,8 @@ export type EvaluateMonthResult = {
   hourlyPayableSeconds: number
   firstHalfHourlyMinor: number
   firstHalfHourlySeconds: number
+  breakdown: AttendancePayrollBreakdown
+  dailySummaries: AttendancePayrollDailySummary[]
   salaryNeedsReviewCount: number
   adjustmentsNeedsReviewCount: number
   items: AttendancePayrollItem[]
@@ -858,7 +862,11 @@ export function evaluateAttendancePayrollMonth(
     for (const session of ordinarySessions) {
       const isIncomplete =
         session.endedAt === null || session.autoClosedAt !== null
-      if (isIncomplete && session.workDate >= start && session.workDate <= end) {
+      if (
+        isIncomplete &&
+        session.workDate >= start &&
+        session.workDate <= end
+      ) {
         const bucket = ensureBucket(session.workDate)
         if (!bucket.incompleteSessionIds.includes(session.id)) {
           bucket.incompleteSessionIds.push(session.id)
@@ -1043,22 +1051,313 @@ export function evaluateAttendancePayrollMonth(
   let salaryNeedsReviewCount = 0
   let adjustmentsNeedsReviewCount = 0
 
+  let standardSeconds = 0
+  let hourlyStandardMinor = 0
+  let eveningSeconds = 0
+  let eveningAmountMinor = 0
+  let nightSeconds = 0
+  let nightAmountMinor = 0
+  let restDaySeconds = 0
+  let hourlyRestDayMinor = 0
+  let gpsSeconds = 0
+  let gpsAmountMinor = 0
+
+  const hourlyEarningDates = new Set<string>()
+  const gpsOwnedSessionIds = new Set<string>()
+  const workedByDate = new Map<string, number>()
+  const addWorkedOnDate = (date: string, seconds: number) => {
+    if (seconds <= 0) return
+    workedByDate.set(date, (workedByDate.get(date) ?? 0) + seconds)
+  }
+
+  const dailyMap = new Map<string, AttendancePayrollDailySummary>()
+  const ensureDaily = (date: string): AttendancePayrollDailySummary => {
+    let entry = dailyMap.get(date)
+    if (!entry) {
+      const daySchedule = scheduleByDate.get(date)
+      entry = {
+        date,
+        scheduleKind: daySchedule?.kind ?? 'unconfigured',
+        employed:
+          !input.employmentConfirmed ||
+          isDateWithinEmployment(input.employmentPeriods, date),
+        scheduledSeconds: daySchedule
+          ? scheduledDurationSeconds(daySchedule)
+          : 0,
+        fulfilledShift: false,
+        standardSeconds: 0,
+        standardAmountMinor: 0,
+        eveningSeconds: 0,
+        eveningAmountMinor: 0,
+        nightSeconds: 0,
+        nightAmountMinor: 0,
+        restDaySeconds: 0,
+        restDayAmountMinor: 0,
+        gpsSeconds: 0,
+        gpsAmountMinor: 0,
+        totalWorkedSeconds: 0,
+        earnedMinor: 0,
+        autoBonusMinor: 0,
+        hourlyEarnedMinor: 0,
+        needsReviewCount: 0,
+        itemCount: 0,
+        hasMissingAttendance: false,
+        hasGps: false,
+      }
+      dailyMap.set(date, entry)
+    }
+    return entry
+  }
+
+  for (let date = start; date <= end; date = addDays(date, 1)) {
+    ensureDaily(date)
+  }
+
   for (const item of items) {
+    const dayEntry =
+      item.date >= start && item.date <= end ? ensureDaily(item.date) : null
+    if (dayEntry) {
+      dayEntry.itemCount += 1
+      if (item.itemKind === 'missing_scheduled_day') {
+        dayEntry.hasMissingAttendance = true
+      }
+      if (item.reviewStatus === 'needs_review') {
+        dayEntry.needsReviewCount += 1
+      }
+    }
+    if (item.itemKind === 'hourly_earning') {
+      hourlyEarningDates.add(item.date)
+    }
+    if (
+      item.itemKind === 'gps_job_earning' ||
+      item.itemKind === 'gps_conflict'
+    ) {
+      for (const id of item.formula.sessionIds ?? []) gpsOwnedSessionIds.add(id)
+    }
     if (item.reviewStatus === 'needs_review') {
       if (item.stage === 'adjustments') adjustmentsNeedsReviewCount++
       else salaryNeedsReviewCount++
     }
     if (item.reviewStatus === 'voided') continue
     if (item.itemKind === 'fixed_rest_day_bonus') {
-      autoBonusMinor += item.effectiveAmountMinor ?? 0
+      const bonus = item.effectiveAmountMinor ?? 0
+      autoBonusMinor += bonus
+      if (dayEntry) {
+        dayEntry.autoBonusMinor += bonus
+        dayEntry.restDayAmountMinor += bonus
+        dayEntry.earnedMinor += bonus
+      }
+    } else if (item.itemKind === 'hourly_earning') {
+      const effectiveAmount = item.effectiveAmountMinor ?? 0
+      hourlyCalculatedMinor += effectiveAmount
+      hourlyPayableSeconds += item.effectiveSeconds ?? 0
+      if (dayEntry) {
+        dayEntry.hourlyEarnedMinor += effectiveAmount
+        dayEntry.earnedMinor += effectiveAmount
+      }
+      let daySegSeconds = 0
+      for (const seg of item.formula.segments ?? []) {
+        daySegSeconds += seg.seconds
+        if (seg.band === 'daytime' || seg.band === 'daytime_excess') {
+          standardSeconds += seg.seconds
+          hourlyStandardMinor += seg.amountMinor
+          if (dayEntry) {
+            dayEntry.standardSeconds += seg.seconds
+            dayEntry.standardAmountMinor += seg.amountMinor
+          }
+        } else if (seg.band === 'evening') {
+          eveningSeconds += seg.seconds
+          eveningAmountMinor += seg.amountMinor
+          if (dayEntry) {
+            dayEntry.eveningSeconds += seg.seconds
+            dayEntry.eveningAmountMinor += seg.amountMinor
+          }
+        } else if (seg.band === 'night') {
+          nightSeconds += seg.seconds
+          nightAmountMinor += seg.amountMinor
+          if (dayEntry) {
+            dayEntry.nightSeconds += seg.seconds
+            dayEntry.nightAmountMinor += seg.amountMinor
+          }
+        } else if (seg.band === 'rest_day') {
+          restDaySeconds += seg.seconds
+          hourlyRestDayMinor += seg.amountMinor
+          if (dayEntry) {
+            dayEntry.restDaySeconds += seg.seconds
+            dayEntry.restDayAmountMinor += seg.amountMinor
+          }
+        }
+      }
+      addWorkedOnDate(item.date, daySegSeconds || (item.effectiveSeconds ?? 0))
     } else if (
-      item.itemKind === 'hourly_earning' ||
       item.itemKind === 'gps_job_earning' ||
       item.itemKind === 'gps_conflict'
     ) {
-      hourlyCalculatedMinor += item.effectiveAmountMinor ?? 0
-      hourlyPayableSeconds += item.effectiveSeconds ?? 0
+      const effectiveAmount = item.effectiveAmountMinor ?? 0
+      const effectiveSeconds = item.effectiveSeconds ?? 0
+      hourlyCalculatedMinor += effectiveAmount
+      hourlyPayableSeconds += effectiveSeconds
+      gpsSeconds += effectiveSeconds
+      gpsAmountMinor += effectiveAmount
+      addWorkedOnDate(item.date, effectiveSeconds)
+      if (dayEntry) {
+        dayEntry.hasGps = true
+        dayEntry.gpsSeconds += effectiveSeconds
+        dayEntry.gpsAmountMinor += effectiveAmount
+        dayEntry.hourlyEarnedMinor += effectiveAmount
+        dayEntry.earnedMinor += effectiveAmount
+      }
     }
+  }
+
+  // Split closed ordinary sessions on non-hourly dates (fixed monthly or unconfigured) across local bands.
+  for (const session of validSessions) {
+    if (session.endedAt === null) continue
+    if (gpsOwnedSessionIds.has(session.id)) continue
+    const slices = splitIntervalByLocalBands(
+      session.startedAt.getTime(),
+      session.endedAt.getTime(),
+      monthStartMs,
+      nextMonthStartMs,
+      input.timezone,
+    )
+    for (const slice of slices) {
+      if (hourlyEarningDates.has(slice.date)) continue
+      if (
+        input.employmentConfirmed &&
+        !isDateWithinEmployment(input.employmentPeriods, slice.date)
+      ) {
+        continue
+      }
+      addWorkedOnDate(slice.date, slice.seconds)
+      const daySchedule = scheduleByDate.get(slice.date)
+      const dayEntry =
+        slice.date >= start && slice.date <= end
+          ? ensureDaily(slice.date)
+          : null
+      if (daySchedule?.kind === 'day_off') {
+        restDaySeconds += slice.seconds
+        if (dayEntry) dayEntry.restDaySeconds += slice.seconds
+      } else if (slice.band === 'daytime') {
+        standardSeconds += slice.seconds
+        if (dayEntry) dayEntry.standardSeconds += slice.seconds
+      } else if (slice.band === 'evening') {
+        eveningSeconds += slice.seconds
+        if (dayEntry) dayEntry.eveningSeconds += slice.seconds
+      } else {
+        nightSeconds += slice.seconds
+        if (dayEntry) dayEntry.nightSeconds += slice.seconds
+      }
+    }
+  }
+
+  let fulfilledShiftDays = 0
+  let scheduledShiftDays = 0
+  let scheduledShiftSeconds = 0
+  for (const day of input.scheduleDays) {
+    if (
+      input.employmentConfirmed &&
+      !isDateWithinEmployment(input.employmentPeriods, day.date)
+    ) {
+      continue
+    }
+    if (day.kind !== 'scheduled') continue
+    const expected = scheduledDurationSeconds(day)
+    if (expected <= 0) continue
+    scheduledShiftDays += 1
+    scheduledShiftSeconds += expected
+    if ((workedByDate.get(day.date) ?? 0) >= expected) {
+      fulfilledShiftDays += 1
+      const entry = dailyMap.get(day.date)
+      if (entry) entry.fulfilledShift = true
+    }
+  }
+
+  const dailySummaries = [...dailyMap.values()]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((day) => ({
+      ...day,
+      totalWorkedSeconds:
+        day.standardSeconds +
+        day.eveningSeconds +
+        day.nightSeconds +
+        day.restDaySeconds +
+        day.gpsSeconds,
+    }))
+
+  const resolvedFixedTerms = resolvedDailyTerms
+    .map(({ term }) => term)
+    .filter((term) => term.kind === 'monthly')
+  const fixedAllNet =
+    resolvedFixedTerms.length > 0 &&
+    resolvedFixedTerms.every((term) => term.amountBasis === 'net')
+  const fixedSingleRate =
+    resolvedFixedTerms.length > 0 &&
+    resolvedFixedTerms.every(
+      (term) => term.amountMinor === resolvedFixedTerms[0].amountMinor,
+    )
+
+  let fixedBaseMinor: number | null = null
+  let fixedBaseNeedsConfirmation = false
+  if (hasMixedSalaryKinds) {
+    fixedBaseMinor = fixedProrationComplete ? proratedFixedMinor : null
+    fixedBaseNeedsConfirmation = !fixedProrationComplete
+  } else if (hasFixed && input.employmentConfirmed) {
+    fixedBaseMinor =
+      fullMonthEmployed && fixedSingleRate && fixedAllNet
+        ? resolvedFixedTerms[0].amountMinor
+        : null
+    fixedBaseNeedsConfirmation = fixedBaseMinor === null
+  }
+
+  const standardAmountMinor = hasMixedSalaryKinds
+    ? fixedBaseMinor !== null
+      ? fixedBaseMinor + hourlyStandardMinor
+      : null
+    : hasFixed && input.employmentConfirmed
+      ? fixedBaseMinor
+      : hasHourly && input.employmentConfirmed
+        ? hourlyStandardMinor
+        : null
+
+  const restDayAmountMinor = autoBonusMinor + hourlyRestDayMinor
+  const totalWorkedSeconds =
+    standardSeconds +
+    eveningSeconds +
+    nightSeconds +
+    restDaySeconds +
+    gpsSeconds
+  const totalEarnedMinor = hasMixedSalaryKinds
+    ? fixedBaseMinor !== null
+      ? fixedBaseMinor + hourlyCalculatedMinor + autoBonusMinor
+      : hourlyCalculatedMinor + autoBonusMinor
+    : hasFixed && input.employmentConfirmed
+      ? fixedBaseMinor !== null
+        ? fixedBaseMinor + autoBonusMinor
+        : autoBonusMinor > 0
+          ? autoBonusMinor
+          : null
+      : hasHourly && input.employmentConfirmed
+        ? hourlyCalculatedMinor
+        : null
+
+  const breakdown: AttendancePayrollBreakdown = {
+    standardSeconds,
+    standardAmountMinor,
+    fulfilledShiftDays,
+    scheduledShiftDays,
+    scheduledShiftSeconds,
+    eveningSeconds,
+    eveningAmountMinor,
+    nightSeconds,
+    nightAmountMinor,
+    restDaySeconds,
+    restDayAmountMinor,
+    gpsSeconds,
+    gpsAmountMinor,
+    totalWorkedSeconds,
+    totalEarnedMinor,
+    fixedBaseNeedsConfirmation,
   }
 
   return {
@@ -1073,6 +1372,8 @@ export function evaluateAttendancePayrollMonth(
     hourlyPayableSeconds,
     firstHalfHourlyMinor,
     firstHalfHourlySeconds,
+    breakdown,
+    dailySummaries,
     salaryNeedsReviewCount,
     adjustmentsNeedsReviewCount,
     items,

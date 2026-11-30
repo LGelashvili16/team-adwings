@@ -19,7 +19,14 @@ export function DailyGoalWidget({
 }) {
   // Yesterday's open session keeps its own workday and must not advance today's goal.
   const running = overview.openSession?.workDate === overview.workday.date
-  const total = (overview.today?.seconds ?? 0) + useElapsedSeconds(running)
+  const total =
+    (overview.today?.seconds ?? 0) +
+    useElapsedSeconds(
+      running,
+      undefined,
+      undefined,
+      `${overview.serverNow}:${overview.openSession?.id ?? 'stopped'}`,
+    )
   const remaining = Math.max(0, DAILY_WORK_TARGET_SECONDS - total)
   const percent = Math.min(
     100,
@@ -45,7 +52,7 @@ export function DailyGoalWidget({
               ? 'დღეს ბიულეტენზე ხართ.'
               : overview.approvedLeave.kind === 'vacation'
                 ? 'დღეს შვებულებაში ხართ.'
-                : 'დღეს დასვენების დღე გაქვთ.'}{' '}
+                : 'დღეს Day off გაქვთ.'}{' '}
             სამუშაო მიზანი არ არის განსაზღვრული.
           </p>
         ) : overview.workday.kind !== 'scheduled' ? (

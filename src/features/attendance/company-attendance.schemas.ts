@@ -5,6 +5,28 @@ import { employeeTimesheetSearchSchema } from '#/features/timesheets/timesheets.
 import { scheduleDateSchema } from '#/features/scheduling/scheduling.schemas'
 import { employmentDirectoryStatusSchema } from '#/features/employees/employment.schemas'
 
+export const COMPANY_ATTENDANCE_PAGE_SIZES = [10, 20, 30, 40, 50] as const
+export type CompanyAttendancePageSize =
+  (typeof COMPANY_ATTENDANCE_PAGE_SIZES)[number]
+export const DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE: CompanyAttendancePageSize = 20
+
+export const companyAttendanceStatusFilterSchema = z.enum(
+  ['all', 'working', 'inactive', 'recorded', 'not-recorded'],
+  { error: 'დასწრების სტატუსი არასწორია.' },
+)
+export type CompanyAttendanceStatusFilter = z.infer<
+  typeof companyAttendanceStatusFilterSchema
+>
+
+const pageSize = z
+  .number({ error: 'ჩანაწერების რაოდენობა არასწორია.' })
+  .int('ჩანაწერების რაოდენობა არასწორია.')
+  .refine(
+    (value): value is CompanyAttendancePageSize =>
+      (COMPANY_ATTENDANCE_PAGE_SIZES as ReadonlyArray<number>).includes(value),
+    'აირჩიეთ დასაშვები რაოდენობა.',
+  )
+
 const page = z
   .number({ error: 'გვერდი არასწორია.' })
   .int('გვერდი არასწორია.')
@@ -14,6 +36,8 @@ export const companyAttendanceSearchSchema =
   accountDirectorySearchSchema.extend({
     userId: recordIdSchema.optional(),
     employment: employmentDirectoryStatusSchema.optional(),
+    attendance: companyAttendanceStatusFilterSchema.optional(),
+    pageSize: pageSize.optional(),
   })
 export const companyAttendanceListSchema = companyAttendanceSearchSchema
   .omit({ userId: true })
@@ -21,7 +45,14 @@ export const companyAttendanceListSchema = companyAttendanceSearchSchema
     page: page.default(1),
     q: companyAttendanceSearchSchema.shape.q.default(''),
     sort: companyAttendanceSearchSchema.shape.sort.default('name-asc'),
+    pageSize: pageSize.default(DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE),
   })
+export const attendanceRealtimeSchema = z
+  .object({
+    recipientId: z.string().min(1).max(256),
+    changed: z.boolean(),
+  })
+  .strict()
 export const attendanceDaySchema = scheduleDateSchema.refine(
   (value) => value >= '2000-01-01' && value <= '2100-12-31',
   'თარიღი დასაშვებ დიაპაზონს სცდება.',

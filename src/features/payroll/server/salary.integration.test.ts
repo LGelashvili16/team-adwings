@@ -212,6 +212,35 @@ describe.runIf(process.env.RUN_SALARY_DB_TESTS === '1')(
           input({ targets: [{ userId: actor.id, expectedVersion: 0 }] }),
         ),
       ).rejects.toThrow()
+      const adminActor: Actor = {
+        ...actor,
+        id: 'salary-admin',
+        roles: ['admin'],
+      }
+      await expect(
+        service.saveSalaryTerms(
+          adminActor,
+          input({ targets: [{ userId: adminActor.id, expectedVersion: 0 }] }),
+        ),
+      ).resolves.toEqual({ saved: 1 })
+      await sql().query(
+        `update "user" set roles='owner' where id='salary-admin'`,
+      )
+      await expect(
+        service.saveSalaryTerms(
+          { ...adminActor, roles: ['owner'] },
+          input({ targets: [{ userId: adminActor.id, expectedVersion: 1 }] }),
+        ),
+      ).resolves.toEqual({ saved: 1 })
+      await sql().query(
+        `update "user" set permission_overrides='{"allow":[],"deny":["payroll.terms.manage.self"]}' where id='salary-admin'`,
+      )
+      await expect(
+        service.saveSalaryTerms(
+          { ...adminActor, roles: ['owner'] },
+          input({ targets: [{ userId: adminActor.id, expectedVersion: 2 }] }),
+        ),
+      ).rejects.toThrow()
       await sql().query(
         `update "user" set permission_overrides='{"allow":[],"deny":["payroll.terms.manage"]}' where id=$1`,
         [actor.id],

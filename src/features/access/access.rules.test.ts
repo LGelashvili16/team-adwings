@@ -10,7 +10,7 @@ import { formatSetupCode, normalizeSetupCode } from './access.rules'
 it('normalizes activation usernames before the server looks them up', () => {
   expect(
     activateAccountSchema.parse({
-      code: 'ABCDEFGH2345',
+      code: 'ABC234',
       username: '  Giorgi   Beridze.2  ',
       newPassword: 'example-password-123',
     }).username,
@@ -18,17 +18,19 @@ it('normalizes activation usernames before the server looks them up', () => {
 })
 
 describe('setup codes', () => {
-  it('groups a code for display and reads it back unchanged', () => {
-    const grouped = formatSetupCode('ABCDEFGH2345')
-    expect(grouped).toBe('ABCD-EFGH-2345')
-    expect(normalizeSetupCode(grouped)).toBe('ABCDEFGH2345')
+  it('groups a 6-character code for display and reads it back unchanged', () => {
+    const grouped = formatSetupCode('ABC234')
+    expect(grouped).toBe('ABC-234')
+    expect(normalizeSetupCode(grouped)).toBe('ABC234')
   })
 
-  it('accepts typed variations of a valid code', () => {
-    expect(accountCodeSchema.parse(' abcd-efgh 2345 ')).toBe('ABCDEFGH2345')
+  it('accepts typed variations of a valid 6-character code', () => {
+    expect(accountCodeSchema.parse(' abc-234 ')).toBe('ABC234')
+    expect(accountCodeSchema.parse('abc 234')).toBe('ABC234')
+    expect(accountCodeSchema.parse('abc234')).toBe('ABC234')
   })
 
-  it.each(['ABCDEFGH234', 'ABCDEFGH23456', 'ABCDEFGH234O', 'ABCDEFGH2341'])(
+  it.each(['ABC23', 'ABC2345', 'ABCDEFGH2345', 'ABC23O', 'ABC231'])(
     'rejects %s',
     (code) => {
       expect(accountCodeSchema.safeParse(code).success).toBe(false)

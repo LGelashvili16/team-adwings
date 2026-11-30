@@ -21,7 +21,12 @@ export function AttendanceWeeklyWidget({
     overview.openSession !== null &&
     overview.openSession.workDate >= monday &&
     overview.openSession.workDate <= overview.workday.date
-  const elapsed = useElapsedSeconds(running)
+  const elapsed = useElapsedSeconds(
+    running,
+    undefined,
+    undefined,
+    `${overview.serverNow}:${overview.openSession?.id ?? 'stopped'}`,
+  )
   const seconds = overview.week.seconds + elapsed
   // An existing private query cache may predate this projection. Keep totals visible without inventing daily data.
   const daily = Array.isArray(overview.week.daily) ? overview.week.daily : null

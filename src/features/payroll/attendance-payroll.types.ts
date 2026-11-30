@@ -16,20 +16,10 @@ export type AttendancePayrollFlag =
   | 'stale_override'
 
 export type AttendancePayrollReviewStatus =
-  | 'ready'
-  | 'needs_review'
-  | 'approved'
-  | 'overridden'
-  | 'voided'
-  | 'resolved'
+  'ready' | 'needs_review' | 'approved' | 'overridden' | 'voided' | 'resolved'
 
 export type HourlyBandKind =
-  | 'daytime'
-  | 'daytime_excess'
-  | 'evening'
-  | 'night'
-  | 'rest_day'
-  | 'gps_job'
+  'daytime' | 'daytime_excess' | 'evening' | 'night' | 'rest_day' | 'gps_job'
 
 export type HourlyBandSegment = {
   date: string
@@ -97,6 +87,66 @@ export type FixedProrationSegment = {
   firstHalfAmountMinor: number
 }
 
+export type AttendancePayrollBreakdown = {
+  /** Closed working-day seconds in the 10:00-21:00 standard band (1.0x). */
+  standardSeconds: number
+  /** Earned amount in integer tetri for standard working-day work (hourly daytime 1.0x, fixed monthly/prorated base, or combined for mixed; null when unconfigured or fixed base needs confirmation). */
+  standardAmountMinor: number | null
+  /** Count of employed scheduled working days where closed worked time met or exceeded the day's scheduled shift duration. */
+  fulfilledShiftDays: number
+  /** Total employed scheduled working days in the month with a configured shift duration. */
+  scheduledShiftDays: number
+  /** Total scheduled shift seconds across employed scheduled working days in the month. */
+  scheduledShiftSeconds: number
+  /** Working-day evening band (21:00-00:00, +10% for hourly). */
+  eveningSeconds: number
+  eveningAmountMinor: number
+  /** Working-day night band (00:00-10:00, +30% for hourly). */
+  nightSeconds: number
+  nightAmountMinor: number
+  /** Rest-day (day_off) worked seconds and earned amount (+30% hourly and/or fixed automatic rest-day bonus). */
+  restDaySeconds: number
+  restDayAmountMinor: number
+  /** GPS job visit payable seconds (including 20m allowance) and earned amount (+30% hourly). */
+  gpsSeconds: number
+  gpsAmountMinor: number
+  /** Total worked/payable seconds across all sections. */
+  totalWorkedSeconds: number
+  /** Total earned salary + bonuses in integer tetri (null when salary is unconfigured and no bonuses apply). */
+  totalEarnedMinor: number | null
+  /** True when fixed base could not be resolved automatically (partial month, rate change, or gross term). */
+  fixedBaseNeedsConfirmation: boolean
+}
+
+export type AttendancePayrollPeriod = 'all' | 'first' | 'second'
+
+export type AttendancePayrollDailySummary = {
+  date: string
+  scheduleKind: 'scheduled' | 'day_off' | 'unknown_history' | 'unconfigured'
+  employed: boolean
+  scheduledSeconds: number
+  fulfilledShift: boolean
+  standardSeconds: number
+  standardAmountMinor: number
+  eveningSeconds: number
+  eveningAmountMinor: number
+  nightSeconds: number
+  nightAmountMinor: number
+  restDaySeconds: number
+  restDayAmountMinor: number
+  gpsSeconds: number
+  gpsAmountMinor: number
+  totalWorkedSeconds: number
+  /** Attendance-driven earnings on this date (hourly + GPS + fixed rest-day bonus). */
+  earnedMinor: number
+  autoBonusMinor: number
+  hourlyEarnedMinor: number
+  needsReviewCount: number
+  itemCount: number
+  hasMissingAttendance: boolean
+  hasGps: boolean
+}
+
 export type EmployeeAttendancePayrollEvaluation = {
   userId: string
   employeeId: string
@@ -127,6 +177,10 @@ export type EmployeeAttendancePayrollEvaluation = {
   firstHalfHourlyMinor: number
   /** First-half payable hourly seconds. */
   firstHalfHourlySeconds: number
+  /** Per-band hours and earnings breakdown for summary tables and totals. */
+  breakdown: AttendancePayrollBreakdown
+  /** Per-day breakdown across the earning month for half-month and weekly inspection. */
+  dailySummaries: AttendancePayrollDailySummary[]
   /** Unresolved items blocking the salary stage. */
   salaryNeedsReviewCount: number
   /** Unresolved items blocking the adjustments/bonus stage. */
@@ -145,12 +199,17 @@ export type AttendancePayrollReviewRow = {
   autoBonusMinor: number
   hourlyCalculatedMinor: number
   hourlyPayableSeconds: number
+  breakdown: AttendancePayrollBreakdown
+  /** Per-day summaries for the active week when weekly view is selected. */
+  days?: AttendancePayrollDailySummary[]
   needsReviewCount: number
   totalItems: number
 }
 
 export type AttendancePayrollReviewDirectory = {
   month: string
+  period: AttendancePayrollPeriod
+  week: number | null
   records: AttendancePayrollReviewRow[]
   total: number
   pageSize: number

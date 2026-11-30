@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import {
   getAttendancePayrollReview,
   getEmployeeAttendancePayroll,
@@ -15,6 +15,7 @@ export const attendancePayrollReviewQuery = (
   queryOptions({
     queryKey: [...attendancePayrollKey(actorId), 'directory', search] as const,
     queryFn: () => getAttendancePayrollReview({ data: search }),
+    placeholderData: keepPreviousData,
     staleTime: 0,
     retry: false,
   })
@@ -25,7 +26,12 @@ export const employeeAttendancePayrollQuery = (
   userId: string,
 ) =>
   queryOptions({
-    queryKey: [...attendancePayrollKey(actorId), 'employee', month, userId] as const,
+    queryKey: [
+      ...attendancePayrollKey(actorId),
+      'employee',
+      month,
+      userId,
+    ] as const,
     queryFn: () => getEmployeeAttendancePayroll({ data: { month, userId } }),
     staleTime: 0,
     retry: false,

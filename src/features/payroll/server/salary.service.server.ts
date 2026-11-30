@@ -1,7 +1,10 @@
 import '@tanstack/react-start/server-only'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { assertPermissions } from '#/lib/authorization/access'
-import { currentAuthorization } from '#/lib/authorization/permissions'
+import {
+  currentAuthorization,
+  hasPermission,
+} from '#/lib/authorization/permissions'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import {
   salaryDetailSchema,
@@ -142,7 +145,10 @@ export async function saveSalaryTerms(actor: Actor | null, input: unknown) {
   const data = salarySaveSchema.parse(input)
   return repository.transactSalaries(async (tx) => {
     const current = await authorize(tx, actor, 'payroll.terms.manage')
-    if (data.targets.some((target) => target.userId === current.id))
+    if (
+      data.targets.some((target) => target.userId === current.id) &&
+      !hasPermission(current, 'payroll.terms.manage.self')
+    )
       throw new SalaryError(
         'საკუთარი ხელფასის განსაზღვრა დაუშვებელია. მიმართეთ სხვა უფლებამოსილ პირს.',
       )

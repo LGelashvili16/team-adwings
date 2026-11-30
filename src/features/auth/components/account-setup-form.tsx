@@ -211,7 +211,7 @@ export function AccountSetupForm({
                           aria-invalid={invalid}
                           aria-describedby={`${id}-error`}
                           className="h-10 font-mono uppercase tracking-wider"
-                          placeholder="XXXX-XXXX-XXXX"
+                          placeholder="XXX-XXX"
                         />
                       ) : name === 'username' ? (
                         <Input

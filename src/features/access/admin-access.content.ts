@@ -45,6 +45,7 @@ export const permissionLabels: Record<Permission, string> = {
   'payroll.configure': 'ხელფასების პარამეტრების მართვა',
   'payroll.read.all': 'თანამშრომლების ხელფასების ნახვა',
   'payroll.terms.manage': 'თანამშრომლების ხელფასების განსაზღვრა',
+  'payroll.terms.manage.self': 'საკუთარი ხელფასის განსაზღვრა',
   'payroll.manage': 'თვის სახელფასო უწყისის მართვა',
   'payroll.attendance.review':
     'დასწრებით ხელფასების გადამოწმება და დასვენების დღის წესები',

@@ -43,7 +43,7 @@ async function authorize(tx: Tx, actor: Actor | null, permission?: Permission) {
 export async function prepareDayOffAllowance(tx: Tx, write = true) {
   const policy = await repository.settings(tx, write ? 'share' : false)
   if (!policy)
-    throw new DayOffAllowanceError('დასვენების დღეების წესი ვერ მოიძებნა.')
+    throw new DayOffAllowanceError('Day off წესი ვერ მოიძებნა.')
   const workday = await getCompanyWorkday(new Date(), tx)
   return {
     policy,
@@ -134,7 +134,7 @@ export async function initializeEmployeeDayOffBalance(
     actorId,
     targetUserId: userId,
     action: 'initialized',
-    reason: 'დასვენების დღეების საწყისი ლიმიტი',
+    reason: 'Day off საწყისი ლიმიტი',
     before: null,
     after: view(row, context),
   })
@@ -153,7 +153,7 @@ export async function consumeDayOff(
   const before = view(row, context)
   if (before.remainingDays < 1)
     throw new DayOffAllowanceError(
-      'თანამშრომლის დასვენების დღეების ბალანსი ამოწურულია.',
+      'თანამშრომლის Day off ბალანსი ამოწურულია.',
     )
   if (context.policy.resetYearly && row.periodYear < context.year)
     await repository.audit(tx, {
@@ -175,7 +175,7 @@ export async function consumeDayOff(
     actorId,
     targetUserId: userId,
     action: 'consumed',
-    reason: 'დასვენების დღის მოთხოვნის დამტკიცება',
+    reason: 'Day off მოთხოვნის დამტკიცება',
     before,
     after: { ...view(saved, context), requestId },
   })
@@ -277,7 +277,7 @@ export async function saveDayOffSettings(actor: Actor | null, input: unknown) {
       actorId: current.id,
       targetUserId: null,
       action: 'configured',
-      reason: 'დასვენებისა და შვებულების ლიმიტების ცვლილება',
+      reason: 'Day off-ისა და შვებულების ლიმიტების ცვლილება',
       before: policy,
       after: saved,
     })
@@ -308,7 +308,7 @@ export async function consumePaidVacation(
   const before = view(row, context)
   if (before.vacationRemainingDays < days)
     throw new DayOffAllowanceError(
-      'შვებულების ბალანსი არასაკმარისია მოთხოვნილი სამუშაო დღეებისთვის.',
+      'შვებულების ბალანსი არასაკმარისია მოთხოვნილი კალენდარული დღეებისთვის.',
     )
   if (row.vacationPeriodYear < context.year)
     await repository.audit(tx, {

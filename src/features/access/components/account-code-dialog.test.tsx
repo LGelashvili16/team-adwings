@@ -6,7 +6,7 @@ import { AccountCodeDialog } from './account-code-dialog'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const issued = {
-  code: 'ABCDEFGH2345',
+  code: 'ABC234',
   expiresAt: '2026-11-06T10:00:00Z',
   purpose: 'activation',
 } as const
@@ -15,7 +15,7 @@ describe('account code dialog', () => {
   it('shows the grouped code and copies it', async () => {
     const user = userEvent.setup()
     render(<AccountCodeDialog value={issued} onClose={vi.fn()} />)
-    expect(screen.getByText('ABCD-EFGH-2345')).toBeInTheDocument()
+    expect(screen.getByText('ABC-234')).toBeInTheDocument()
     expect(screen.getByText('ვადა: 24 საათი')).toBeInTheDocument()
     expect(
       screen.getByText(/გაუქმდება: \d+ ნოემბერი, \d{2}:\d{2}/),
@@ -24,7 +24,7 @@ describe('account code dialog', () => {
     expect(
       await screen.findByRole('button', { name: 'დაკოპირდა' }),
     ).toBeVisible()
-    await expect(navigator.clipboard.readText()).resolves.toBe('ABCD-EFGH-2345')
+    await expect(navigator.clipboard.readText()).resolves.toBe('ABC-234')
   })
 
   it('closes from the close button', async () => {

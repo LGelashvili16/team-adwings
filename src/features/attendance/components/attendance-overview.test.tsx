@@ -1,8 +1,10 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AttendanceOverview } from './attendance-overview'
-import { ClockTimer } from './attendance-clock'
+import { AttendanceClock, ClockTimer } from './attendance-clock'
+import { ChartStatFlow } from '#/components/charts/chart-stat-flow'
 import { FinishWorkConfirmation } from './finish-work-confirmation'
 import { DailyGoalWidget } from './daily-goal-widget'
 import { AttendanceWeeklyWidget } from './attendance-weekly-widget'
@@ -54,7 +56,9 @@ vi.mock('sonner', () => ({
   toast: { success: calls.success, error: calls.error },
 }))
 vi.mock('@number-flow/react', () => ({
-  default: ({ value }: { value: number }) => <span>{value}</span>,
+  default: ({ value }: { value: number }) => (
+    <span data-number-flow="">{value}</span>
+  ),
 }))
 vi.mock('motion/react', () => ({
   useReducedMotion: () => true,
@@ -638,7 +642,7 @@ describe('persisted attendance dashboard', () => {
             ? 'დღეს ბიულეტენზე ხართ'
             : kind === 'vacation'
               ? 'დღეს შვებულება გაქვთ'
-              : 'დღეს დასვენების დღე გაქვთ',
+              : 'დღეს Day off გაქვთ',
           { selector: '[data-slot="alert-title"]' },
         ),
       ).toBeVisible()
@@ -1033,7 +1037,7 @@ describe('persisted attendance dashboard', () => {
           ? 'ბიულეტენის დროს მუშაობა'
           : kind === 'vacation'
             ? 'შვებულების დროს მუშაობა'
-            : 'დასვენების დღეს მუშაობა'
+            : 'Day off-ის დროს მუშაობა'
       const dialog = await screen.findByRole('dialog', { name: title })
       expect(
         within(dialog).getByText(
@@ -1041,7 +1045,7 @@ describe('persisted attendance dashboard', () => {
             ? /დღეს ბიულეტენზე ხართ/
             : kind === 'vacation'
               ? /დღეს შვებულებაში ხართ/
-              : /დღეს დასვენების დღე გაქვთ/,
+              : /დღეს Day off გაქვთ/,
         ),
       ).toBeVisible()
       expect(calls.start).not.toHaveBeenCalled()
@@ -1479,5 +1483,49 @@ describe('persisted attendance dashboard', () => {
       screen.queryByText('გასვლა აღირიცხება ადრე დასრულებად.'),
     ).not.toBeInTheDocument()
     expect(calls.finish).not.toHaveBeenCalled()
+  })
+  it('keeps the timer mounted and resynchronizes without double-counting when a new server sample arrives', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const client = new QueryClient()
+    const initial = working()
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <ModalProvider>
+          <AttendanceClock overview={initial} actorId="employee" compact />
+        </ModalProvider>
+      </QueryClientProvider>,
+    )
+    const timer = screen.getByRole('timer', { name: 'ნამუშევარი დრო' })
+    expect(timer).toHaveTextContent('01:00:00')
+    act(() => vi.advanceTimersByTime(5000))
+    expect(timer).toHaveTextContent('01:00:05')
+
+    const refreshed = working()
+    refreshed.serverNow = '2026-11-04T07:01:00.000Z'
+    refreshed.today!.seconds = 3660
+    rerender(
+      <QueryClientProvider client={client}>
+        <ModalProvider>
+          <AttendanceClock overview={refreshed} actorId="employee" compact />
+        </ModalProvider>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByRole('timer', { name: 'ნამუშევარი დრო' })).toBe(timer)
+    expect(timer).toHaveTextContent('01:01:00')
+    act(() => vi.advanceTimersByTime(2000))
+    expect(timer).toHaveTextContent('01:01:02')
+  })
+  it('renders NumberFlow on the initial client render once its custom element is defined', () => {
+    vi.spyOn(customElements, 'get').mockImplementation((name) =>
+      name === 'number-flow-react' ? HTMLElement : undefined,
+    )
+    const { container } = render(
+      <ChartStatFlow
+        value={7}
+        label="წამი"
+        formatOptions={{ minimumIntegerDigits: 2, maximumFractionDigits: 0 }}
+      />,
+    )
+    expect(container.querySelector('[data-number-flow]')).toHaveTextContent('7')
   })
 })

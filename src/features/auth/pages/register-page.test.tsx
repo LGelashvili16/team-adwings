@@ -56,7 +56,7 @@ describe('employee account activation', () => {
     submit.mockResolvedValue({ data: { status: true }, error: null })
     const user = userEvent.setup()
     render(<RegisterPage />)
-    await user.type(screen.getByLabelText(/ერთჯერადი კოდი/), 'A'.repeat(12))
+    await user.type(screen.getByLabelText(/ერთჯერადი კოდი/), 'A'.repeat(6))
     const username = screen.getByLabelText(/მომხმარებლის სახელი/)
     await user.type(username, 'Giorgi Beridze')
     expect(username).toHaveValue('Giorgi-Beridze')
@@ -77,7 +77,7 @@ describe('employee account activation', () => {
     expect(submit).toHaveBeenCalledWith('/employee-activate', {
       method: 'POST',
       body: {
-        code: 'A'.repeat(12),
+        code: 'A'.repeat(6),
         username: 'giorgi-beridze',
         newPassword: 'example-password-123',
       },
@@ -120,7 +120,7 @@ describe('employee account activation', () => {
     )
     const user = userEvent.setup()
     render(<RegisterPage />)
-    await user.type(screen.getByLabelText(/ერთჯერადი კოდი/), 'A'.repeat(12))
+    await user.type(screen.getByLabelText(/ერთჯერადი კოდი/), 'A'.repeat(6))
     await user.type(screen.getByLabelText(/მომხმარებლის სახელი/), 'worker-01')
     await user.type(
       screen.getByLabelText(/ახალი პაროლი/, { selector: 'input' }),
@@ -160,7 +160,7 @@ describe('employee account activation', () => {
     expect(
       screen.queryByLabelText(/მომხმარებლის სახელი/),
     ).not.toBeInTheDocument()
-    await user.type(screen.getByLabelText(/ერთჯერადი კოდი/), 'A'.repeat(12))
+    await user.type(screen.getByLabelText(/ერთჯერადი კოდი/), 'A'.repeat(6))
     await user.type(
       screen.getByLabelText(/ახალი პაროლი/, { selector: 'input' }),
       'example-password-123',
@@ -182,7 +182,7 @@ describe('employee account activation', () => {
     ).not.toBeInTheDocument()
     expect(submit).toHaveBeenCalledWith('/employee-reset', {
       method: 'POST',
-      body: { code: 'A'.repeat(12), newPassword: 'example-password-123' },
+      body: { code: 'A'.repeat(6), newPassword: 'example-password-123' },
     })
   })
 

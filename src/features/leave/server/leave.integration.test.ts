@@ -689,7 +689,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
           "select reason from day_off_allowance_audit where action = 'configured' order by created_at desc limit 1",
         )
       ).rows[0].reason,
-    ).toBe('დასვენებისა და შვებულების ლიმიტების ცვლილება')
+    ).toBe('Day off-ისა და შვებულების ლიმიტების ცვლილება')
     await expect(
       allowance.saveDayOffSettings(hr, { ...policy, reason: 'წესის ცვლილება' }),
     ).rejects.toThrow()

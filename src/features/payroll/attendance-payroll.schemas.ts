@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { payrollMonthSchema, salaryDetailSchema, salaryDirectorySchema, salaryToMinor } from './salary.schemas'
+import {
+  payrollMonthSchema,
+  salaryDetailSchema,
+  salaryDirectorySchema,
+  salaryToMinor,
+} from './salary.schemas'
 
 export const attendancePayrollItemKindSchema = z.enum(
   [
@@ -17,9 +22,24 @@ export const attendancePayrollActionSchema = z.enum(
   { error: 'გადაწყვეტილების ტიპი არასწორია.' },
 )
 
+export const attendancePayrollPeriodSchema = z.enum(
+  ['all', 'first', 'second'],
+  { error: 'პერიოდი არასწორია.' },
+)
+
 export const attendancePayrollReviewSearchSchema = z.object(
   {
     month: payrollMonthSchema.optional(),
+    period: attendancePayrollPeriodSchema.optional().default('all'),
+    week: z
+      .union([z.number(), z.string()])
+      .optional()
+      .transform((value) => {
+        if (value === undefined || value === '' || value === 'all')
+          return undefined
+        const num = typeof value === 'number' ? value : Number(value)
+        return Number.isInteger(num) && num >= 1 && num <= 6 ? num : undefined
+      }),
     q: salaryDirectorySchema.shape.q,
     onlyFlagged: z
       .union([z.boolean(), z.enum(['true', 'false'])])
@@ -126,10 +146,13 @@ export const attendancePayrollDecisionFormSchema = z
     note: noteText,
     reason: decisionReason,
   })
-  .refine((value) => value.action !== 'overridden' || value.overrideAmount !== '', {
-    path: ['overrideAmount'],
-    message: 'კორექტირებისას მიუთითეთ ახალი თანხა ლარში.',
-  })
+  .refine(
+    (value) => value.action !== 'overridden' || value.overrideAmount !== '',
+    {
+      path: ['overrideAmount'],
+      message: 'კორექტირებისას მიუთითეთ ახალი თანხა ლარში.',
+    },
+  )
 
 export type AttendancePayrollReviewSearch = z.infer<
   typeof attendancePayrollReviewSearchSchema

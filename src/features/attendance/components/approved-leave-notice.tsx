@@ -13,7 +13,7 @@ export function ApprovedLeaveNotice({ leave }: { leave: ApprovedLeave }) {
           ? 'დღეს ბიულეტენზე ხართ'
           : leave.kind === 'vacation'
             ? 'დღეს შვებულება გაქვთ'
-            : 'დღეს დასვენების დღე გაქვთ'}
+            : 'დღეს Day off გაქვთ'}
       </AlertTitle>
       <AlertDescription>
         {leave.startDate === leave.endDate
