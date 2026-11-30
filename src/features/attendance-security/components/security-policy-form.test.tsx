@@ -93,7 +93,7 @@ it('keeps malformed addresses out of the request and shows Georgian field valida
   await user.click(screen.getByRole('button', { name: 'წესების შენახვა' }))
   expect(
     await screen.findByText(
-      'მიუთითეთ მაქსიმუმ 100 ზუსტი IPv4 ან IPv6 მისამართი, თითო ახალ ხაზზე.',
+      'მიუთითეთ მაქსიმუმ 100 ზუსტი IPv4 ან IPv6 მისამართი, გამოყოფილი მძიმით ან ახალი ხაზით.',
     ),
   ).toBeVisible()
   expect(calls.save).not.toHaveBeenCalled()
@@ -211,4 +211,76 @@ it('turns off Passkey when token verification is disabled and keeps it off when 
   await user.click(token)
   expect(passkey).not.toHaveAttribute('aria-disabled', 'true')
   expect(passkey).not.toBeChecked()
+})
+
+it('accepts comma-separated IPs, adds current IP, removes chips, and warns on self-block', async () => {
+  calls.read.mockResolvedValue({
+    ok: true,
+    value: {
+      ...policy,
+      allowedIps: ['92.51.119.134'],
+      blockedIps: [],
+      currentIp: '203.0.113.55',
+    },
+  })
+  const user = userEvent.setup()
+  mount()
+
+  expect(await screen.findByText('თქვენი IP: 203.0.113.55')).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'მიმდინარე IP' }))
+  expect(
+    screen.queryByRole('button', { name: 'მიმდინარე IP' }),
+  ).not.toBeInTheDocument()
+
+  const allowedInput = screen.getByLabelText(
+    'დასწრებისთვის დაშვებული IP მისამართები',
+  )
+  await user.clear(allowedInput)
+  await user.type(allowedInput, '92.51.119.134, 185.10.20.30, 203.0.113.55')
+
+  await user.click(
+    screen.getByRole('button', { name: '185.10.20.30-ის წაშლა' }),
+  )
+
+  const blockedInput = screen.getByLabelText('სრულად დაბლოკილი IP მისამართები')
+  await user.type(blockedInput, '203.0.113.55')
+  expect(
+    screen.getByText(
+      'მიმდინარე IP მისამართის (203.0.113.55) დაბლოკვა დაუშვებელია.',
+    ),
+  ).toBeVisible()
+  await user.clear(blockedInput)
+
+  await user.click(screen.getByRole('button', { name: 'წესების შენახვა' }))
+  await waitFor(() =>
+    expect(calls.save).toHaveBeenCalledWith({
+      data: {
+        ...policy,
+        allowedIps: ['92.51.119.134', '203.0.113.55'],
+        blockedIps: [],
+      },
+    }),
+  )
+})
+
+it('shows empty-allowlist warning and resets dirty changes on cancel', async () => {
+  const user = userEvent.setup()
+  mount()
+
+  const allowedInput = await screen.findByLabelText(
+    'დასწრებისთვის დაშვებული IP მისამართები',
+  )
+  await user.clear(allowedInput)
+
+  expect(
+    screen.getByText(
+      'დაშვებული სია ცარიელია. ქსელის შეზღუდვის ჩართვისას თანამშრომლები დასწრებას ვერ აღრიცხავენ.',
+    ),
+  ).toBeVisible()
+  expect(screen.getByText('შეუნახავი ცვლილებები')).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'გაუქმება' }))
+  expect(allowedInput).toHaveValue('192.0.2.10')
+  expect(screen.getByText('ყველა ცვლილება შენახულია')).toBeVisible()
 })

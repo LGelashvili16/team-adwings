@@ -181,3 +181,9 @@ to build from a clean Windows worktree, upload the image and both Compose files,
 test PostgreSQL, and recreate the GPS service as `team-adwings-deploy`.
 See [when to rebuild the GPS image](docs/vps-deployment.md#when-to-rebuild-the-gps-image)
 before preparing an upload.
+
+This role is necessary for GPS
+
+```
+CREATE ROLE gps_receiver NOLOGIN;
+```

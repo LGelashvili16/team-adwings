@@ -32,6 +32,22 @@ This operator-only path revokes existing sessions and challenges, restores the s
 owner identity, audits the reason, and displays an activation or reset code once.
 It is never exposed by an HTTP route or server function.
 
+### Initial administrator
+
+To bootstrap an initial administrator instead of an owner on a clean database, run:
+
+```powershell
+pnpm exec tsx scripts/bootstrap-admin.ts --code admin-code --name "Your name"
+```
+
+It accepts the same optional `--email` flag, shares the same advisory lock, and
+refuses to run if any owner or administrator already exists. To recover an existing
+administrator account:
+
+```powershell
+pnpm exec tsx scripts/bootstrap-admin.ts --recover --code admin-code --reason "Verified admin identity in person"
+```
+
 ## Employee management workflow
 
 Employee creation and account management live under the management sidebar group. HR, administrators, and owners can use this workflow. HR can assign employee roles and manage accounts within its scope. Assigning or removing the accountant or administrator role requires platform role-assignment authority. The owner role uses protected platform administration or bootstrap. Company schedule changes require `attendance.configure`. The `$employeeId` route parameter carries the linked auth user ID.

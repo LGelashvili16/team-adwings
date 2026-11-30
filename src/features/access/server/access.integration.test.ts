@@ -154,6 +154,13 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       }),
     ).rejects.toThrow()
     await expect(
+      service.bootstrapAdmin({
+        code: 'second-admin',
+        name: 'მეორე ადმინისტრატორი',
+        contactEmail: '',
+      }),
+    ).rejects.toThrow()
+    await expect(
       auth.api.signUpEmail({
         body: { name: 'უარყოფილი', email: 'blocked@example.com', password },
       }),
@@ -1138,6 +1145,34 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       service.recoverOwnerCode({
         code: 'worker-one',
         reason: 'არამფლობელის აღდგენის მცდელობა.',
+      }),
+    ).rejects.toThrow()
+    const provisionedAdmin = await service.provisionEmployee(owner, {
+      name: 'აღსადგენი ადმინისტრატორი',
+      contactEmail: '',
+      roles: ['admin'],
+    })
+    await service.completeEmployeeActivation(
+      {
+        code: provisionedAdmin.code,
+        username: 'admin-recovery-test',
+        newPassword: password,
+      },
+      hashPassword,
+    )
+    const adminIssued = await service.recoverAdminCode({
+      code: 'admin-recovery-test',
+      reason: 'ადმინისტრატორის პირადობა გადამოწმებულია.',
+    })
+    expect(adminIssued.purpose).toBe('reset')
+    await service.completeEmployeeReset(
+      { code: adminIssued.code, newPassword: password },
+      hashPassword,
+    )
+    await expect(
+      service.recoverAdminCode({
+        code: 'owner-test',
+        reason: 'მფლობელის აღდგენა ადმინისტრატორის სკრიპტით.',
       }),
     ).rejects.toThrow()
   })

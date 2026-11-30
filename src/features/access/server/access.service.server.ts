@@ -198,7 +198,9 @@ async function createEmployee(
     reason:
       storedRoles === 'owner'
         ? 'კომპანიის პირველი მფლობელის პირველადი შექმნა.'
-        : 'თანამშრომლის ანგარიშის შექმნა.',
+        : storedRoles === 'admin' && actorId === null
+          ? 'პირველი ადმინისტრატორის პირველადი შექმნა.'
+          : 'თანამშრომლის ანგარიშის შექმნა.',
   })
   return challenge
 }
@@ -632,20 +634,21 @@ export async function completeEmployeeReset(
   )
 }
 
-/** Operator-only entry point. No route or server-function exposes first-owner creation. */
-export async function bootstrapOwner(
+async function bootstrapPrivilegedAccount(
   untrusted: z.input<typeof bootstrapOwnerSchema>,
+  role: 'owner' | 'admin',
 ) {
-  const ownerInput = bootstrapOwnerSchema.parse(untrusted)
+  const bootstrapInput = bootstrapOwnerSchema.parse(untrusted)
   const input = {
     ...provisionAccountSchema.parse({
-      name: ownerInput.name,
-      contactEmail: ownerInput.contactEmail,
+      name: bootstrapInput.name,
+      contactEmail: bootstrapInput.contactEmail,
       roles: ['employee'],
     }),
-    code: ownerInput.code,
+    code: bootstrapInput.code,
   }
   return repository.transactAccounts(async (tx) => {
+    // Owner and admin bootstrap share one advisory lock so concurrent runs cannot create two initial privileged accounts.
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext('teamwork-owner-bootstrap'))`,
     )
@@ -658,20 +661,25 @@ export async function bootstrapOwner(
       throw new AccountWorkflowError(
         'პრივილეგირებული ანგარიში უკვე არსებობს. გამოიყენეთ ანგარიშების მართვის გვერდი.',
       )
-    return createEmployee(tx, input, null, ['owner'])
+    return createEmployee(tx, input, null, [role])
   })
 }
 
-/** Database operators can recover an existing owner without creating another identity. Never expose this as an application endpoint. */
-export async function recoverOwnerCode(
+async function recoverPrivilegedCode(
   untrusted: z.infer<typeof ownerRecoverySchema>,
+  role: 'owner' | 'admin',
 ) {
   const input = ownerRecoverySchema.parse(untrusted)
   const id = await repository.userIdForCode(input.code)
-  if (!id) throw new AccountWorkflowError('მფლობელის ანგარიში ვერ მოიძებნა.')
+  if (!id)
+    throw new AccountWorkflowError(
+      role === 'owner'
+        ? 'მფლობელის ანგარიში ვერ მოიძებნა.'
+        : 'ადმინისტრატორის ანგარიში ვერ მოიძებნა.',
+    )
   return repository.transactAccounts(async (tx) => {
     const target = await repository.lockedAccount(tx, id)
-    if (!target?.person || !parseRoles(target.identity.roles).includes('owner'))
+    if (!target?.person || !parseRoles(target.identity.roles).includes(role))
       throw new AuthorizationError()
     await repository.revokeAccess(tx, id)
     const purpose = target.identity.activatedAt ? 'reset' : 'activation'
@@ -690,4 +698,32 @@ export async function recoverOwnerCode(
     })
     return code
   })
+}
+
+/** Operator-only entry point. No route or server-function exposes first-owner creation. */
+export async function bootstrapOwner(
+  untrusted: z.input<typeof bootstrapOwnerSchema>,
+) {
+  return bootstrapPrivilegedAccount(untrusted, 'owner')
+}
+
+/** Operator-only entry point. No route or server-function exposes first-admin creation. */
+export async function bootstrapAdmin(
+  untrusted: z.input<typeof bootstrapOwnerSchema>,
+) {
+  return bootstrapPrivilegedAccount(untrusted, 'admin')
+}
+
+/** Database operators can recover an existing owner without creating another identity. Never expose this as an application endpoint. */
+export async function recoverOwnerCode(
+  untrusted: z.infer<typeof ownerRecoverySchema>,
+) {
+  return recoverPrivilegedCode(untrusted, 'owner')
+}
+
+/** Database operators can recover an existing administrator without creating another identity. Never expose this as an application endpoint. */
+export async function recoverAdminCode(
+  untrusted: z.infer<typeof ownerRecoverySchema>,
+) {
+  return recoverPrivilegedCode(untrusted, 'admin')
 }

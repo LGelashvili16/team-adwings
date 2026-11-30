@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { setResponseHeader } from '@tanstack/react-start/server'
+import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { authenticatedMiddleware } from '#/lib/auth/auth.middleware'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { enforcePolicy } from '#/lib/authorization/guards.server'
@@ -20,6 +20,7 @@ import {
   clockSecurityContext,
   issueBrowserCookie,
 } from './server/attendance-security-context.server'
+import { currentRequestIp } from './server/network.server'
 
 async function safelySecurity<T>(action: () => Promise<T>) {
   setResponseHeader('Cache-Control', 'private, no-store')
@@ -144,7 +145,10 @@ export const reviewAttendanceDevice = createServerFn({ method: 'POST' })
 export const readAttendanceSecurityPolicy = createServerFn({ method: 'GET' })
   .middleware([authenticatedMiddleware])
   .handler(({ context }) =>
-    safelySecurity(() => service.securitySettings(context.actor)),
+    safelySecurity(async () => ({
+      ...(await service.securitySettings(context.actor)),
+      currentIp: currentRequestIp(getRequest()),
+    })),
   )
 export const updateAttendanceSecurityPolicy = createServerFn({ method: 'POST' })
   .middleware([authenticatedMiddleware])
