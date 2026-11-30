@@ -104,24 +104,37 @@ function assertAssignableRoles(actor: Actor, roles: ReadonlyArray<Role>) {
     assertPermissions(actor, ['admin.access', 'users.manage', 'roles.manage'])
 }
 
-async function issueChallenge(
+const maxSetupCodeAttempts = 16
+
+/** Generates a one-time setup code after checking that its hash is not already present in account_setup. */
+export async function issueChallenge(
   tx: repository.AccessTransaction,
   userId: string,
   issuer: string | null,
   purpose: 'activation' | 'reset',
+  nextCode: () => string = generateSetupCode,
 ) {
-  const code = generateSetupCode()
   const expiresAt = new Date(
     Date.now() + setupCodeLifetimeMinutes[purpose] * 60_000,
   )
-  await repository.storeChallenge(tx, {
-    userId,
-    codeHash: hashSetupCode(code),
-    purpose,
-    expiresAt,
-    issuedBy: issuer,
-  })
-  return { code, expiresAt: expiresAt.toISOString(), purpose }
+  for (let attempt = 0; attempt < maxSetupCodeAttempts; attempt++) {
+    const code = nextCode()
+    const codeHash = hashSetupCode(code)
+    if (await repository.challengeCodeExists(tx, codeHash)) continue
+    const stored = await repository.storeChallenge(tx, {
+      userId,
+      codeHash,
+      purpose,
+      expiresAt,
+      issuedBy: issuer,
+    })
+    if (stored) {
+      return { code, expiresAt: expiresAt.toISOString(), purpose }
+    }
+  }
+  throw new AccountWorkflowError(
+    'უნიკალური ერთჯერადი კოდის გენერირება ვერ მოხერხდა. სცადეთ ხელახლა.',
+  )
 }
 
 async function createEmployee(

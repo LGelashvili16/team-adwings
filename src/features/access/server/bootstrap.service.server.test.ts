@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   updateIdentity: vi.fn(),
   setEmployment: vi.fn(),
   revokeAccess: vi.fn(),
+  challengeCodeExists: vi.fn(),
   storeChallenge: vi.fn(),
   auditAccess: vi.fn(),
   provisionIdentity: vi.fn(),
@@ -82,6 +83,8 @@ vi.mock('./access.repository.server', () => ({
   updateIdentity: (...args: Array<unknown>) => mocks.updateIdentity(...args),
   setEmployment: (...args: Array<unknown>) => mocks.setEmployment(...args),
   revokeAccess: (...args: Array<unknown>) => mocks.revokeAccess(...args),
+  challengeCodeExists: (...args: Array<unknown>) =>
+    mocks.challengeCodeExists(...args),
   storeChallenge: (...args: Array<unknown>) => mocks.storeChallenge(...args),
   auditAccess: (...args: Array<unknown>) => mocks.auditAccess(...args),
   readAccountAccess: vi.fn(),
@@ -97,7 +100,8 @@ beforeEach(() => {
   mocks.updateIdentity.mockResolvedValue(undefined)
   mocks.setEmployment.mockResolvedValue(undefined)
   mocks.revokeAccess.mockResolvedValue(undefined)
-  mocks.storeChallenge.mockResolvedValue(undefined)
+  mocks.challengeCodeExists.mockResolvedValue(false)
+  mocks.storeChallenge.mockResolvedValue(true)
   mocks.auditAccess.mockResolvedValue(undefined)
   mocks.execute.mockResolvedValue(undefined)
 })
@@ -111,7 +115,7 @@ describe('operator bootstrap and recovery', () => {
     })
 
     expect(challenge.purpose).toBe('activation')
-    expect(challenge.code).toHaveLength(12)
+    expect(challenge.code).toHaveLength(6)
     expect(mocks.execute).toHaveBeenCalledTimes(1)
     expect(mocks.provisionIdentity).toHaveBeenCalledWith(
       expect.anything(),

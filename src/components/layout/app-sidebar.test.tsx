@@ -268,7 +268,9 @@ describe('workspace navigation', () => {
     await user.click(screen.getByRole('menuitem', { name: 'გამოსვლა' }))
     expect(onSignOut).toHaveBeenCalledTimes(1)
   })
-  it.each(['owner'] as const)('shows all workspace sections to %s', (role) => {
+  it.each(['admin', 'owner'] as const)(
+    'shows all workspace sections to %s',
+    (role) => {
     const { container } = renderSidebar(role)
     const leaveLinks = screen.getAllByRole('link', {
       name: 'შვებულება & ბიულეტენი',

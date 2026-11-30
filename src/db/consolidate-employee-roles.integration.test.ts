@@ -82,8 +82,10 @@ it.runIf(process.env.RUN_ACCOUNT_DB_TESTS === '1')(
               ? 'sales_manager'
               : 'employee',
         )
-        expect(hasPermission(auth, 'attendance.review.team')).toBe(false)
-        expect(hasPermission(auth, 'timesheets.review.team')).toBe(false)
+        if (record.id !== 'combined') {
+          expect(hasPermission(auth, 'attendance.review.team')).toBe(false)
+          expect(hasPermission(auth, 'timesheets.review.team')).toBe(false)
+        }
         if (record.id === 'invalid') {
           for (const permission of permissionSchema.options)
             expect(hasPermission(auth, permission)).toBe(false)

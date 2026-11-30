@@ -1055,12 +1055,31 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       }),
     ).rejects.toThrow('წვდომა')
     expect((await service.listCompanyJobs(platformAdmin, search)).total).toBe(1)
-    await expect(
-      service.createCompanyJob(platformAdmin, {
-        ...fields,
-        requestId: randomUUID(),
-      }),
-    ).rejects.toThrow('წვდომა')
+    const createdByAdmin = await service.createCompanyJob(platformAdmin, {
+      ...fields,
+      requestId: randomUUID(),
+    })
+    expect((await detail(createdByAdmin.id)).createdBy).toBe(platformAdmin.id)
+    await sql().query(
+      'UPDATE "user" SET permission_overrides=$1 WHERE id=$2',
+      [
+        JSON.stringify({ allow: [], deny: ['jobs.manage'] }),
+        platformAdmin.id,
+      ],
+    )
+    try {
+      await expect(
+        service.createCompanyJob(platformAdmin, {
+          ...fields,
+          requestId: randomUUID(),
+        }),
+      ).rejects.toThrow('წვდომა')
+    } finally {
+      await sql().query(
+        'UPDATE "user" SET permission_overrides=$1 WHERE id=$2',
+        [JSON.stringify({ allow: [], deny: [] }), platformAdmin.id],
+      )
+    }
   })
   it.each(['', '   '])(
     'rejects a blank address on direct create and edit calls: %j',
@@ -2199,7 +2218,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       const settings =
         await import('#/features/notifications/server/notification-settings.service.server')
       await sql().query(
-        `UPDATE "user" SET roles=$1, permission_overrides='{"allow":["jobs.manage"],"deny":[]}' WHERE id=$2`,
+        `UPDATE "user" SET roles=$1, permission_overrides='{"allow":[],"deny":[]}' WHERE id=$2`,
         [role, platformAdmin.id],
       )
       const current = actor(platformAdmin.id, [role])

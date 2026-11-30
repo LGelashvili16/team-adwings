@@ -21,7 +21,7 @@ Management access comes from the account's assigned roles. Each management page 
 | Accountant | ხელფასები |
 | HR | დასწრებები, თანამშრომლები, GPS მოწყობილობები, დასწრების მოწყობილობები, შვებულება & ბიულეტინი, სამუშაო განრიგი, განცხადებების მართვა, საჩივრების მართვა, and რეპორტები |
 | Employee, production specialist, sales manager | Personal workspace |
-| Administrator | All working management pages, subject to each operation's grants |
+| Administrator | All declared permissions across personal, management and administration workspaces, subject to resource policies and owner-account protection |
 | Owner | All declared permissions, subject to resource policies |
 
 Reports currently display a placeholder. Supervisors continue to manage supported jobs from the shared jobs workspace. GPS reads require `gps.read` and registry updates additionally require `gps.manage`. Both grants belong to supervisors, HR, administrators, and owners.
@@ -57,7 +57,7 @@ Production team management uses `teams.manage` independently of attendance revie
 
 ## Better Auth plugins and provisioning
 
-Shared company pins are readable by every active account. Claiming pending work requires `jobs.claim`, granted to production specialists, administrators and owners. Supervisors and sales managers keep their explicit job management grants in the shared jobs workspace. Job policies reload current account and employment state and grants inside their transactions. See [jobs map workflow](jobs-map.md).
+Shared company pins are readable by every active account. Claiming pending work requires `jobs.claim`, granted to production specialists, administrators and owners. Administrators, owners, supervisors and sales managers hold explicit `jobs.manage` grants in the shared jobs workspace, and administrators and owners also hold `jobs.complete.manage`, `jobs.edit.all` and `jobs.assign`. Job policies reload current account and employment state and grants inside their transactions. See [jobs map workflow](jobs-map.md).
 
 Migration `0026_consolidate_employee_roles.sql` retires `operations_manager` from role validation and all assignment controls. Existing accounts retain any other roles, or become `employee` when none remain. Their former grants move to individual allow exceptions, respecting existing denials and retaining invalid exceptions as fail-closed data. This avoids promoting former operations accounts to attendance reviewers. Affected sessions are revoked. Apply this migration together with the application release; administrators can subsequently assign the appropriate current role through the audited access workflow. Existing owner protection and bootstrap/recovery remain unchanged.
 
@@ -69,7 +69,7 @@ Invitation acceptance remains unavailable. Role assignment and individual allow/
 
 `/dashboard` remains the shared personal workspace for every authenticated role. The shared sidebar shows personal and permitted management links. Company attendance, timesheets, and attendance rules appear in management alongside employees. A separate administration group contains working account-access controls, the role permission matrix, and clearly marked future-work pages for platform concerns. The `/admin/*` layout requires the server-validated `admin.access` permission, granted only to admins and owners. It has no landing page. Employee list/detail pages and their server functions require `manage.access` and `employees.manage`. Obsolete admin employee routes and their redirects have been deleted. The obsolete overview screen has been removed; see the [route audit](application-routes.md#route-audit-2026-11-09) for retained unfinished workflows.
 
-Daily team operations belong under `/manage/*`, independently guarded by `manage.access` and each operation's permission. Administration configures the platform and workflow rules; it does not perform attendance approval or job assignment. Attendance exceptions are linked from the team-attendance section. Job creation opens in the shared jobs workspace; its service permission checks remain intact. Administrators retain explicit employee-management grants but no implicit attendance review or other operational grants; assign any additional management role through an authorized provisioning process rather than bypassing guards or granting new roles automatically.
+Daily team operations belong under `/manage/*`, independently guarded by `manage.access` and each operation's permission. Administration configures the platform and workflow rules. Attendance exceptions are linked from the team-attendance section. Job creation opens in the shared jobs workspace; its service permission checks remain intact. Administrators hold all declared permissions (`permissionSchema.options`), subject to resource policies (such as reviewer assignments, self-review exclusion, and owner-account protection) and explicit per-user denials.
 
 ## Account access administration
 

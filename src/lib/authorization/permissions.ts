@@ -156,45 +156,6 @@ const roleRestrictedManagementPermissions: ReadonlySet<Permission> = new Set([
   ...payrollManagementPermissions,
 ])
 
-const administrationPermissions = [
-  'gps.read',
-  'gps.manage',
-  'teams.manage',
-  'attendance.record.manage',
-  'attendance.gps.correct',
-  'attendance.correct.self',
-  'attendance.devices.manage',
-  'attendance.devices.approve.self',
-  'attendance.clock.assist',
-  'complaints.review.all',
-  'announcements.manage',
-  'manage.access',
-  'employees.read',
-  'employees.manage',
-  'employees.employment.manage',
-  'jobs.claim',
-  'jobs.complete.manage',
-  'jobs.edit.all',
-  'jobs.assign',
-  'attendance.read.all',
-  'admin.access',
-  'users.manage',
-  'invitations.manage',
-  'roles.manage',
-  'company.configure',
-  'attendance.configure',
-  'approvals.configure',
-  'leave.configure',
-  ...payrollManagementPermissions,
-  'payroll.attendance.review',
-  'leave.review',
-  'security.configure',
-  'notifications.configure',
-  'locations.manage',
-  'integrations.manage',
-  'audit.read',
-] as const satisfies ReadonlyArray<Permission>
-
 const managementPermissions: Record<
   'supervisor' | 'hr_manager',
   ReadonlyArray<Permission>
@@ -277,8 +238,8 @@ export const roles = {
   accountant: accessControl.newRole({
     'team-adwings': ['manage.access', ...payrollManagementPermissions],
   }),
-  // Employee account management is explicit; attendance review and job management remain separate.
-  admin: accessControl.newRole({ 'team-adwings': administrationPermissions }),
+  // Administrators hold every declared permission; owner-account protection stays in access policies.
+  admin: accessControl.newRole({ 'team-adwings': permissionSchema.options }),
   owner: accessControl.newRole({ 'team-adwings': permissionSchema.options }),
 } satisfies Record<Role, unknown>
 

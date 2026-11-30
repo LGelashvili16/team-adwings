@@ -49,7 +49,22 @@ it('keeps ownership, assigned review and confidential permissions separate', () 
     canReadComplaint(actor('supervisor', 'supervisor'), confidential),
   ).toBe(false)
   expect(canReadComplaint(actor('hr', 'hr_manager'), confidential)).toBe(true)
-  expect(canReadComplaint(actor('admin', 'admin'), confidential)).toBe(false)
+  expect(canReadComplaint(actor('admin', 'admin'), confidential)).toBe(true)
+  expect(
+    canReadComplaint(
+      {
+        id: 'admin',
+        authorization: {
+          roles: ['admin'],
+          permissionOverrides: {
+            allow: [],
+            deny: ['complaints.read.confidential'],
+          },
+        },
+      },
+      confidential,
+    ),
+  ).toBe(false)
   expect(canReadComplaint(actor('owner', 'owner'), confidential)).toBe(true)
 })
 it('requires review before resolution and allows explicit reopening', () => {
