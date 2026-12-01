@@ -36,7 +36,6 @@ export function RealtimeProvider({
   const topicsKey = realtimeTopicSchema.options.join(',')
   useEffect(() => {
     if (typeof EventSource === 'undefined') return
-    const closedState = EventSource.CLOSED ?? 2
     let sessionEnded = false
     let hiddenAt: number | null = null
 
@@ -64,7 +63,7 @@ export function RealtimeProvider({
 
     function reconnect(force = false) {
       if (sessionEnded) return
-      if (!force && source.readyState !== closedState) return
+      if (!force && source.readyState !== EventSource.CLOSED) return
       source.close()
       source = connect()
     }
