@@ -118,10 +118,14 @@ function DeviceReviewWorkspace() {
                 : 'დამატებულია'
               : 'არ არის დამატებული',
         }),
-        helper.accessor('requestedIp', {
-          header: 'მოთხოვნის IP',
-          cell: ({ row }) => row.original.requestedIp ?? 'უცნობია',
-        }),
+        ...(result?.canViewIp
+          ? [
+              helper.accessor('requestedIp', {
+                header: 'მოთხოვნის IP',
+                cell: ({ row }) => row.original.requestedIp ?? 'უცნობია',
+              }),
+            ]
+          : []),
         helper.accessor('createdAt', {
           header: 'მოთხოვნის დრო',
           cell: ({ row }) =>
@@ -213,6 +217,7 @@ function DeviceReviewWorkspace() {
       result?.browserApprovalRequired,
       result?.passkeyRequired,
       result?.canApproveOwn,
+      result?.canViewIp,
     ],
   )
   const table = useTable({
@@ -261,79 +266,81 @@ function DeviceReviewWorkspace() {
           </TabsList>
         </div>
       </Tabs>
-      <DeviceFilters
-        showState={false}
-        search={search}
-        onChange={(next) => {
-          void navigate({ search: next })
-        }}
-      />
-      {query.isPending ? (
-        <div
-          role="status"
-          aria-busy="true"
-          aria-label="მოწყობილობები იტვირთება"
-        >
-          <Skeleton
-            className="h-72 motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-        </div>
-      ) : !result ? (
-        <Alert variant="destructive">
-          <AlertDescription>მოწყობილობების სია ვერ ჩაიტვირთა.</AlertDescription>
-        </Alert>
-      ) : (
-        <div
-          className="min-w-0 overflow-hidden rounded-xl border bg-card"
-          aria-busy={query.isFetching}
-        >
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => (
-                    <TableHead key={header.id} className="px-4">
-                      <table.FlexRender header={header} />
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getAllCells().map((cell) => (
-                    <TableCell key={cell.id} className="px-4">
-                      <table.FlexRender cell={cell} />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-              {!result.items.length ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={columns.length}
-                    className="p-8 text-center text-muted-foreground"
-                  >
-                    შესაბამისი მოწყობილობები არ მოიძებნა.
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </Table>
-          <div className="border-t px-4 py-3">
-            <DataPagination
-              page={search.page}
-              total={result.total}
-              pageSize={result.pageSize}
-              renderLink={(page) => (
-                <Link to="/manage/devices" search={{ ...search, page }} />
-              )}
+      <div className="flex min-w-0 flex-col gap-2">
+        <DeviceFilters
+          showState={false}
+          search={search}
+          onChange={(next) => {
+            void navigate({ search: next })
+          }}
+        />
+        {query.isPending ? (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="მოწყობილობები იტვირთება"
+          >
+            <Skeleton
+              className="h-72 motion-reduce:animate-none"
+              aria-hidden="true"
             />
           </div>
-        </div>
-      )}
+        ) : !result ? (
+          <Alert variant="destructive">
+            <AlertDescription>მოწყობილობების სია ვერ ჩაიტვირთა.</AlertDescription>
+          </Alert>
+        ) : (
+          <div
+            className="min-w-0 overflow-hidden rounded-xl border bg-card"
+            aria-busy={query.isFetching}
+          >
+            <Table>
+              <TableHeader>
+                {table.getHeaderGroups().map((group) => (
+                  <TableRow key={group.id}>
+                    {group.headers.map((header) => (
+                      <TableHead key={header.id} className="px-4">
+                        <table.FlexRender header={header} />
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.map((row) => (
+                  <TableRow key={row.id}>
+                    {row.getAllCells().map((cell) => (
+                      <TableCell key={cell.id} className="px-4">
+                        <table.FlexRender cell={cell} />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+                {!result.items.length ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={columns.length}
+                      className="p-8 text-center text-muted-foreground"
+                    >
+                      შესაბამისი მოწყობილობები არ მოიძებნა.
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </Table>
+            <div className="border-t px-4 py-3">
+              <DataPagination
+                page={search.page}
+                total={result.total}
+                pageSize={result.pageSize}
+                renderLink={(page) => (
+                  <Link to="/manage/devices" search={{ ...search, page }} />
+                )}
+              />
+            </div>
+          </div>
+        )}
+      </div>
       <Dialog
         open={Boolean(selection)}
         onOpenChange={(open) => {
