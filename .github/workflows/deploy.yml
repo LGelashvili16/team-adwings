@@ -50,7 +50,9 @@ jobs:
             echo "=== pnpm exec tsc --noEmit ==="
             docker run --rm "$BUILD_IMAGE" pnpm exec tsc --noEmit
             echo "=== pnpm run db:check ==="
-            docker run --rm "$BUILD_IMAGE" pnpm run db:check
+            docker run --rm \
+              -e DATABASE_URL=postgresql://fixture:fixture@127.0.0.1:1/fixture \
+              "$BUILD_IMAGE" pnpm run db:check
           ) >"$static_log" 2>&1 &
           static_pid=$!
 
