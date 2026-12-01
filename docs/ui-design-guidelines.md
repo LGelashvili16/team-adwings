@@ -1,6 +1,6 @@
 # Team Adwings UI and design guidelines
 
-Status: required project instructions. Version: 99. Last updated: 2026-11-26.
+Status: required project instructions. Version: 100. Last updated: 2026-12-01.
 
 Read this guide before designing, implementing, changing, or reviewing application UI. Apply it alongside `AGENTS.md`, feature rules, and the installed library versions. This is a living standard, not a claim that every existing screen already complies.
 
@@ -382,7 +382,7 @@ Use the full available width on the employee's own salary page and lead with one
 - Place the labeled role checkbox group in a shared shadcn Card in employee creation, employee editing and access administration. Use two columns when the card has room and one column in narrow layouts. Require at least one role and show only roles the current employee manager can select. Keep legacy owner role edits in access administration.
 - Show the optional employment start date in employee creation for managers with employment-date permissions. Use the shared Georgian date picker with an empty initial value.
 - Employee profiles also use the full available content width. Profile editing opens in a matching right shadcn Sheet, with the same desktop width, full width on mobile, a fixed title header, and a scrollable form. Label the leave-balance action რედაქტირება.
-- Schedule settings define the starting day-off allowance (initially 4) and a toggle for calendar-year resets. Employee creation inherits the company default with an optional override. Employee profiles show remaining days and permit authorized HR adjustments. Approved day offs consume one day; vacations are separate.
+- Schedule settings define the starting day-off allowance (initially 3) and a toggle for calendar-year resets. Employee creation inherits the company default with an optional override. Employee profiles show remaining days and permit authorized HR adjustments through the ლიმიტების რედაქტირება dialog with grouped Day off and შვებულება fields, required red asterisks, and an optional reason. Approved day offs consume one day; vacations are separate.
 
 ## Schedule settings organization
 

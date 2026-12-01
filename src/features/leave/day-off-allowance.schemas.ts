@@ -27,10 +27,9 @@ export const allowanceTargetSchema = z.object(
   },
   { error: 'თანამშრომელი არასწორია.' },
 )
-const explanation = z
-  .string({ error: 'მიუთითეთ ცვლილების მიზეზი.' })
+const optionalExplanation = z
+  .string({ error: 'მიზეზი არასწორია.' })
   .trim()
-  .min(5, 'მიუთითეთ მინიმუმ 5 სიმბოლო.')
   .max(500, 'მაქსიმუმ 500 სიმბოლო.')
 export const saveDayOffSettingSchema = z.object(
   {
@@ -56,7 +55,7 @@ export const adjustDayOffBalanceSchema = allowanceTargetSchema.extend({
     .int('წელი არასწორია.')
     .min(2000, 'წელი არასწორია.')
     .max(2100, 'წელი არასწორია.'),
-  reason: explanation,
+  reason: optionalExplanation.optional().default(''),
 })
 export const saveAllowanceSettingFormSchema =
   saveDayOffSettingSchema.safeExtend({
@@ -66,6 +65,7 @@ export const adjustAllowanceBalanceFormSchema =
   adjustDayOffBalanceSchema.safeExtend({
     vacationAnnualDays: paidVacationDaysSchema,
     vacationRemainingDays: vacationRemainingSchema,
+    reason: optionalExplanation,
   })
 export type DayOffSettingInput = z.infer<typeof saveDayOffSettingSchema>
 export type DayOffAdjustmentInput = z.infer<typeof adjustDayOffBalanceSchema>

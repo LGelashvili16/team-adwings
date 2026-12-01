@@ -26,7 +26,9 @@ import {
   accountDirectoryQuerySchema,
   accountDirectorySearchSchema,
 } from '#/lib/account-directory.schemas'
-import type { AccountDirectorySearch as Search } from '#/lib/account-directory.schemas'
+import type { AccountDirectorySearch as BaseSearch } from '#/lib/account-directory.schemas'
+
+type Search = Omit<BaseSearch, 'sort'> & { sort?: string }
 
 const states = [
   { value: 'all', label: 'ყველა სტატუსი' },
@@ -47,6 +49,7 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
   onChange,
   searchLabel = 'თანამშრომლის ძიება',
   showAccountState = true,
+  pill = false,
   extraFilters,
   hasExtraFilters = false,
   onReset,
@@ -55,6 +58,7 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
   onChange: (search: TSearch, replace: boolean) => void
   searchLabel?: string
   showAccountState?: boolean
+  pill?: boolean
   extraFilters?: ReactNode
   hasExtraFilters?: boolean
   onReset?: () => void
@@ -117,24 +121,37 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
       }}
       className="min-w-0 flex-1"
     >
-      <FieldGroup className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+      <FieldGroup
+        className={
+          pill
+            ? 'flex flex-wrap items-start gap-2 md:flex-row'
+            : 'flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start'
+        }
+      >
         <form.Field name="q">
           {(field) => (
             <Field
-              className="min-w-0 flex-1 sm:min-w-56 sm:max-w-md"
+              className={
+                pill
+                  ? 'min-w-0 md:w-72'
+                  : 'min-w-0 flex-1 sm:min-w-56 sm:max-w-md'
+              }
               data-invalid={!field.state.meta.isValid}
             >
               <FieldLabel htmlFor={`${id}-query`} className="sr-only">
                 {searchLabel}
               </FieldLabel>
-              <InputGroup>
+              <InputGroup
+                className={pill ? 'h-11 rounded-full px-1 md:h-9' : undefined}
+              >
                 <InputGroupAddon>
                   <IconSearch aria-hidden="true" />
                 </InputGroupAddon>
                 <InputGroupInput
                   id={`${id}-query`}
                   name="q"
-                  placeholder="სახელი ან მომხმარებლის სახელი"
+                  className={pill ? 'h-full' : undefined}
+                  placeholder="მომხმარებლის სახელი"
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
@@ -211,6 +228,7 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
             type="button"
             variant="outline"
             depth="raised"
+            className={pill ? 'h-11 rounded-full px-3 md:h-9' : undefined}
             onClick={() => {
               pending.current.clear()
               form.reset({ q: '', state: 'all' })

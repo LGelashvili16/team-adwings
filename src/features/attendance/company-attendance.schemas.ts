@@ -18,6 +18,16 @@ export type CompanyAttendanceStatusFilter = z.infer<
   typeof companyAttendanceStatusFilterSchema
 >
 
+export const companyAttendanceSortSchema = z.enum(
+  [
+    ...accountDirectorySearchSchema.shape.sort.unwrap().options,
+    'attendance-desc',
+    'attendance-asc',
+  ],
+  { error: 'დალაგება არასწორია.' },
+)
+export type CompanyAttendanceSort = z.infer<typeof companyAttendanceSortSchema>
+
 const pageSize = z
   .number({ error: 'ჩანაწერების რაოდენობა არასწორია.' })
   .int('ჩანაწერების რაოდენობა არასწორია.')
@@ -34,6 +44,7 @@ const page = z
   .max(100000, 'გვერდი არასწორია.')
 export const companyAttendanceSearchSchema =
   accountDirectorySearchSchema.extend({
+    sort: companyAttendanceSortSchema.optional(),
     userId: recordIdSchema.optional(),
     employment: employmentDirectoryStatusSchema.optional(),
     attendance: companyAttendanceStatusFilterSchema.optional(),
@@ -44,7 +55,7 @@ export const companyAttendanceListSchema = companyAttendanceSearchSchema
   .extend({
     page: page.default(1),
     q: companyAttendanceSearchSchema.shape.q.default(''),
-    sort: companyAttendanceSearchSchema.shape.sort.default('name-asc'),
+    sort: companyAttendanceSortSchema.default('name-asc'),
     pageSize: pageSize.default(DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE),
   })
 export const attendanceRealtimeSchema = z

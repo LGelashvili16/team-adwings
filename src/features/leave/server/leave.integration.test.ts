@@ -167,7 +167,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       INSERT INTO company_schedule_day (effective_from, weekday, start_time, end_time) SELECT '2020-01-01', day, CASE WHEN day <= 5 THEN '10:00'::time ELSE null END, CASE WHEN day <= 5 THEN '19:00'::time ELSE null END FROM generate_series(1,7) day;`)
 
     await sql().query(
-      `DELETE FROM day_off_allowance_audit; DELETE FROM day_off_balance; UPDATE day_off_setting SET default_days=4, default_vacation_days=24, reset_yearly=true, revision=0; DELETE FROM leave_audit; DELETE FROM leave_request; UPDATE "user" SET access_state = 'active', permission_overrides = '{"allow":[],"deny":[]}'; UPDATE employee SET status = 'active';`,
+      `DELETE FROM day_off_allowance_audit; DELETE FROM day_off_balance; UPDATE day_off_setting SET default_days=3, default_vacation_days=24, reset_yearly=true, revision=0; DELETE FROM leave_audit; DELETE FROM leave_request; UPDATE "user" SET access_state = 'active', permission_overrides = '{"allow":[],"deny":[]}'; UPDATE employee SET status = 'active';`,
     )
   })
   afterAll(async () => {
@@ -197,7 +197,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       ),
     ).toBeTruthy()
     expect(await allowance.readOwnDayOffBalance(actor)).toMatchObject({
-      remainingDays: 4,
+      remainingDays: 3,
       vacationRemainingDays: 24,
     })
     await service.closeSickLeave(actor, {
@@ -331,7 +331,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
     }
     await service.reviewLeave(hr, review)
     expect(await allowance.readOwnDayOffBalance(actor)).toMatchObject({
-      remainingDays: 4,
+      remainingDays: 3,
       vacationAnnualDays: 24,
       vacationRemainingDays: 22,
     })
@@ -499,8 +499,8 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
   })
   it('deducts once after approval and rolls back approval when the balance is exhausted', async () => {
     const initial = await allowance.readOwnDayOffBalance(actor)
-    expect(initial.remainingDays).toBe(4)
-    for (let day = 10; day <= 14; day++) {
+    expect(initial.remainingDays).toBe(3)
+    for (let day = 10; day <= 13; day++) {
       const date = `2026-11-${day}`
       const request = await service.createLeave(actor, {
         ...input,
@@ -513,7 +513,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
           startDate: date,
           endDate: date,
         })
-      if (day < 14) {
+      if (day < 13) {
         await approve()
         await expect(approve()).rejects.toThrow()
       } else {
@@ -534,7 +534,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
           "SELECT count(*)::int AS count FROM day_off_allowance_audit WHERE action='consumed'",
         )
       ).rows[0].count,
-    ).toBe(4)
+    ).toBe(3)
   })
   it('allows only one concurrent approval for the last remaining day', async () => {
     const balance = await allowance.readEmployeeDayOffBalance(hr, {
@@ -587,7 +587,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       endDate: '2026-11-11',
     })
     await service.cancelLeave(actor, { id: cancelled.id, revision: 0 })
-    expect((await allowance.readOwnDayOffBalance(actor)).remainingDays).toBe(4)
+    expect((await allowance.readOwnDayOffBalance(actor)).remainingDays).toBe(3)
   })
   it('resets by company calendar year without writes on reads, and preserves balance when toggled', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -656,6 +656,32 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
         userId: hr.id,
       }),
     ).rejects.toThrow()
+    const adminBalance = await allowance.readOwnDayOffBalance(administrator)
+    await allowance.adjustEmployeeDayOffBalance(administrator, {
+      ...adminBalance,
+      userId: administrator.id,
+      annualDays: 3,
+      remainingDays: 2,
+      reason: '',
+    })
+    expect(
+      (await allowance.readOwnDayOffBalance(administrator)).remainingDays,
+    ).toBe(2)
+    await sql().query(
+      `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":["leave.allowance.manage.self"]}' WHERE id = $1`,
+      [administrator.id],
+    )
+    await expect(
+      allowance.adjustEmployeeDayOffBalance(administrator, {
+        ...(await allowance.readOwnDayOffBalance(administrator)),
+        userId: administrator.id,
+        remainingDays: 1,
+      }),
+    ).rejects.toThrow()
+    await sql().query(
+      `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":[]}' WHERE id = $1`,
+      [administrator.id],
+    )
     await expect(
       allowance.adjustEmployeeDayOffBalance(hr, {
         ...adjustment,
@@ -668,7 +694,17 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
         year: balance.year - 1,
       }),
     ).rejects.toThrow()
-    await allowance.adjustEmployeeDayOffBalance(hr, adjustment)
+    await allowance.adjustEmployeeDayOffBalance(hr, {
+      ...adjustment,
+      reason: '',
+    })
+    expect(
+      (
+        await sql().query(
+          "select reason from day_off_allowance_audit where action = 'adjusted' order by created_at desc limit 1",
+        )
+      ).rows[0].reason,
+    ).toBe('Day off-ისა და შვებულების ლიმიტების განახლება')
     await expect(
       allowance.adjustEmployeeDayOffBalance(hr, adjustment),
     ).rejects.toThrow()

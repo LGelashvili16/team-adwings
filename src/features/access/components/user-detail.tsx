@@ -159,7 +159,10 @@ export function UserDetail({
             <EmployeeDayOffBalanceCard
               actorId={actor.id}
               userId={record.userId}
-              canEdit={actor.id !== record.userId}
+              canEdit={
+                actor.id !== record.userId ||
+                hasPermission(actor, 'leave.allowance.manage.self')
+              }
             />
           ) : null}
           {actor.id !== userId && hasPermission(actor, 'security.configure') ? (

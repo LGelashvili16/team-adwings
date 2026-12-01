@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   IconCalendarPause,
+  IconCheck,
   IconSun,
   IconAdjustmentsHorizontal,
   IconInfoCircle,
@@ -12,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Button } from '#/components/ui/button'
 import { Badge } from '#/components/ui/badge'
 import { Input } from '#/components/ui/input'
+import { Textarea } from '#/components/ui/textarea'
 import { Switch } from '#/components/ui/switch'
 import { Spinner } from '#/components/ui/spinner'
 import { Skeleton } from '#/components/ui/skeleton'
@@ -20,12 +22,14 @@ import {
   Field,
   FieldLabel,
   FieldError,
+  FieldGroup,
   FieldSet,
   FieldLegend,
 } from '#/components/ui/field'
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '#/components/ui/dialog'
@@ -93,6 +97,8 @@ export function EmployeeDayOffBalanceCard({
 }) {
   const query = useQuery(employeeDayOffBalanceQuery(actorId, userId))
   const [editing, setEditing] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [openSession, setOpenSession] = useState(0)
   return (
     <Card className="rounded-2xl py-4 sm:py-5">
       <CardHeader className="px-4 sm:px-5">
@@ -119,12 +125,12 @@ export function EmployeeDayOffBalanceCard({
         ) : (
           <>
             <dl className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-badge-blue-foreground/15 bg-badge-blue/40 p-3.5">
-                <dt className="flex items-center gap-1.5 text-xs font-medium text-badge-blue-foreground">
+              <div className="rounded-xl border border-badge-green-foreground/15 bg-badge-green/40 p-3.5">
+                <dt className="flex items-center gap-1.5 text-xs font-medium text-badge-green-foreground">
                   <IconCalendarPause className="size-3.5 shrink-0" aria-hidden="true" />
                   Day off
                 </dt>
-                <dd className="mt-2 flex items-baseline gap-1.5 text-badge-blue-foreground">
+                <dd className="mt-2 flex items-baseline gap-1.5 text-badge-green-foreground">
                   <span className="text-3xl font-semibold tracking-tight tabular-nums">
                     {query.data.remainingDays}
                   </span>
@@ -134,19 +140,19 @@ export function EmployeeDayOffBalanceCard({
                   წლიური ლიმიტი: {query.data.annualDays}
                 </dd>
               </div>
-              <div className="rounded-xl border border-badge-purple-foreground/15 bg-badge-purple/40 p-3.5">
-                <dt className="flex items-center gap-1.5 text-xs font-medium text-badge-purple-foreground">
+              <div className="rounded-xl border border-badge-orange-foreground/15 bg-badge-orange/40 p-3.5">
+                <dt className="flex items-center gap-1.5 text-xs font-medium text-badge-orange-foreground">
                   <IconSun className="size-3.5 shrink-0" aria-hidden="true" />
                   შვებულება
                 </dt>
-                <dd className="mt-2 flex items-baseline gap-1.5 text-badge-purple-foreground">
+                <dd className="mt-2 flex items-baseline gap-1.5 text-badge-orange-foreground">
                   <span className="text-3xl font-semibold tracking-tight tabular-nums">
                     {query.data.vacationRemainingDays}
                   </span>
                   <span className="text-xs">დღე</span>
                 </dd>
                 <dd className="mt-2 text-xs leading-4 text-muted-foreground">
-                  წლიური დამატება: {query.data.vacationAnnualDays}
+                  წლიური ლიმიტი: {query.data.vacationAnnualDays}
                 </dd>
               </div>
             </dl>
@@ -155,7 +161,10 @@ export function EmployeeDayOffBalanceCard({
                 variant="outline"
                 depth="raised"
                 className="w-full"
-                onClick={() => setEditing(true)}
+                onClick={() => {
+                  setOpenSession((session) => session + 1)
+                  setEditing(true)
+                }}
               >
                 <IconAdjustmentsHorizontal
                   data-icon="inline-start"
@@ -164,14 +173,28 @@ export function EmployeeDayOffBalanceCard({
                 რედაქტირება
               </Button>
             ) : null}
-            <Dialog open={editing} onOpenChange={setEditing}>
-              <DialogContent className="max-h-[90dvh] overflow-y-auto">
-                <DialogHeader>
-                  <DialogTitle>ბალანსების შეცვლა</DialogTitle>
+            <Dialog
+              open={editing}
+              onOpenChange={(next) => {
+                if (!submitting) setEditing(next)
+              }}
+            >
+              <DialogContent
+                aria-describedby={undefined}
+                showCloseButton={!submitting}
+                className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
+              >
+                <DialogHeader className="shrink-0 border-b px-6 py-4 pr-12">
+                  <DialogTitle className="text-base font-semibold">
+                    ლიმიტების რედაქტირება
+                  </DialogTitle>
                 </DialogHeader>
                 <BalanceForm
+                  key={`${query.data.revision}:${openSession}`}
                   userId={userId}
                   initial={query.data}
+                  onSubmittingChange={setSubmitting}
+                  onCancel={() => setEditing(false)}
                   onSaved={() => setEditing(false)}
                 />
               </DialogContent>
@@ -185,10 +208,14 @@ export function EmployeeDayOffBalanceCard({
 function BalanceForm({
   userId,
   initial,
+  onSubmittingChange,
+  onCancel,
   onSaved,
 }: {
   userId: string
   initial: DayOffBalanceView
+  onSubmittingChange: (submitting: boolean) => void
+  onCancel: () => void
   onSaved: () => void
 }) {
   const client = useQueryClient()
@@ -207,6 +234,7 @@ function BalanceForm({
     validators: { onSubmit: adjustAllowanceBalanceFormSchema },
     onSubmit: async ({ value }) => {
       setError('')
+      onSubmittingChange(true)
       try {
         const result = await updateEmployeeDayOffBalance({ data: value })
         if (!result.ok) {
@@ -215,90 +243,280 @@ function BalanceForm({
           return
         }
         await client.invalidateQueries({ queryKey: dayOffAllowanceKey })
-        toast.success('ბალანსები განახლდა.')
+        toast.success('ლიმიტები განახლდა.')
         onSaved()
       } catch {
         const message =
-          'ბალანსი ვერ განახლდა. განაახლეთ მონაცემები და სცადეთ ხელახლა.'
+          'ლიმიტები ვერ განახლდა. განაახლეთ მონაცემები და სცადეთ ხელახლა.'
         setError(message)
         toast.error(message)
+      } finally {
+        onSubmittingChange(false)
       }
     },
   })
   return (
     <form
       noValidate
-      className="flex flex-col gap-5"
+      className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()
       }}
     >
-      {(
-        [
-          'annualDays',
-          'remainingDays',
-          'vacationAnnualDays',
-          'vacationRemainingDays',
-          'reason',
-        ] as const
-      ).map((name) => (
-        <form.Field key={name} name={name}>
-          {(field) => (
-            <Field data-invalid={!field.state.meta.isValid}>
-              <FieldLabel htmlFor={`balance-${name}`}>
-                {name === 'annualDays'
-                  ? 'წლიური ლიმიტი'
-                  : name === 'remainingDays'
-                    ? 'დარჩენილი დღეები'
-                    : name === 'vacationAnnualDays'
-                      ? 'შვებულების წლიური ლიმიტი (კალენდარული დღე)'
-                      : name === 'vacationRemainingDays'
-                        ? 'შვებულების დარჩენილი კალენდარული დღეები'
-                        : 'ცვლილების მიზეზი'}
-              </FieldLabel>
-              <Input
-                id={`balance-${name}`}
-                type={name === 'reason' ? 'text' : 'number'}
-                min={name === 'vacationAnnualDays' ? 24 : 0}
-                required
-                value={
-                  typeof field.state.value === 'number' &&
-                  Number.isNaN(field.state.value)
-                    ? ''
-                    : field.state.value
-                }
-                onBlur={field.handleBlur}
-                onChange={(event) =>
-                  field.handleChange(
-                    name === 'reason'
-                      ? event.target.value
-                      : event.target.value === ''
-                        ? Number.NaN
-                        : Number(event.target.value),
-                  )
-                }
-                aria-invalid={!field.state.meta.isValid}
-                aria-describedby={`balance-${name}-error`}
-              />
-              <FieldError
-                id={`balance-${name}-error`}
-                errors={field.state.meta.errors}
-              />
-            </Field>
-          )}
-        </form.Field>
-      ))}
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
+      <div className="min-h-0 overflow-y-auto px-6 py-5">
+        <FieldGroup className="gap-4">
+          <div className="rounded-xl border border-badge-green-foreground/15 bg-badge-green/25 p-4">
+            <FieldSet className="gap-3.5">
+              <FieldLegend className="mb-4 flex items-center gap-2.5 text-sm font-semibold text-badge-green-foreground">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-badge-green-foreground/15 bg-badge-green/50 text-badge-green-foreground">
+                  <IconCalendarPause className="size-4" aria-hidden="true" />
+                </span>
+                Day off
+              </FieldLegend>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <form.Field name="annualDays">
+                  {(field) => (
+                    <Field data-invalid={!field.state.meta.isValid}>
+                      <FieldLabel htmlFor="balance-annualDays" className="gap-1">
+                        წლიური ლიმიტი
+                        <span aria-hidden="true" className="text-destructive">
+                          *
+                        </span>
+                      </FieldLabel>
+                      <Input
+                        id="balance-annualDays"
+                        type="number"
+                        min={0}
+                        max={366}
+                        required
+                        className="tabular-nums"
+                        value={
+                          Number.isNaN(field.state.value)
+                            ? ''
+                            : field.state.value
+                        }
+                        onBlur={field.handleBlur}
+                        onChange={(event) =>
+                          field.handleChange(
+                            event.target.value === ''
+                              ? Number.NaN
+                              : Number(event.target.value),
+                          )
+                        }
+                        aria-invalid={!field.state.meta.isValid}
+                        aria-describedby="balance-annualDays-error"
+                      />
+                      <FieldError
+                        id="balance-annualDays-error"
+                        errors={field.state.meta.errors}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+                <form.Field name="remainingDays">
+                  {(field) => (
+                    <Field data-invalid={!field.state.meta.isValid}>
+                      <FieldLabel
+                        htmlFor="balance-remainingDays"
+                        className="gap-1"
+                      >
+                        დარჩენილი დღეები
+                        <span aria-hidden="true" className="text-destructive">
+                          *
+                        </span>
+                      </FieldLabel>
+                      <Input
+                        id="balance-remainingDays"
+                        type="number"
+                        min={0}
+                        max={3660}
+                        required
+                        className="tabular-nums"
+                        value={
+                          Number.isNaN(field.state.value)
+                            ? ''
+                            : field.state.value
+                        }
+                        onBlur={field.handleBlur}
+                        onChange={(event) =>
+                          field.handleChange(
+                            event.target.value === ''
+                              ? Number.NaN
+                              : Number(event.target.value),
+                          )
+                        }
+                        aria-invalid={!field.state.meta.isValid}
+                        aria-describedby="balance-remainingDays-error"
+                      />
+                      <FieldError
+                        id="balance-remainingDays-error"
+                        errors={field.state.meta.errors}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+              </div>
+            </FieldSet>
+          </div>
+
+          <div className="rounded-xl border border-badge-orange-foreground/15 bg-badge-orange/25 p-4">
+            <FieldSet className="gap-3.5">
+              <FieldLegend className="mb-4 flex w-full items-center justify-between gap-2 text-sm font-semibold text-badge-orange-foreground">
+                <span className="flex items-center gap-2.5">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-badge-orange-foreground/15 bg-badge-orange/50 text-badge-orange-foreground">
+                    <IconSun className="size-4" aria-hidden="true" />
+                  </span>
+                  შვებულება
+                </span>{' '}
+                <span className="text-xs font-normal text-muted-foreground">
+                  კალენდარული დღე
+                </span>
+              </FieldLegend>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <form.Field name="vacationAnnualDays">
+                  {(field) => (
+                    <Field data-invalid={!field.state.meta.isValid}>
+                      <FieldLabel
+                        htmlFor="balance-vacationAnnualDays"
+                        className="gap-1"
+                      >
+                        წლიური ლიმიტი{' '}
+                        <span className="sr-only">(შვებულება)</span>
+                        <span aria-hidden="true" className="text-destructive">
+                          *
+                        </span>
+                      </FieldLabel>
+                      <Input
+                        id="balance-vacationAnnualDays"
+                        type="number"
+                        min={24}
+                        max={366}
+                        required
+                        className="tabular-nums"
+                        value={
+                          Number.isNaN(field.state.value)
+                            ? ''
+                            : field.state.value
+                        }
+                        onBlur={field.handleBlur}
+                        onChange={(event) =>
+                          field.handleChange(
+                            event.target.value === ''
+                              ? Number.NaN
+                              : Number(event.target.value),
+                          )
+                        }
+                        aria-invalid={!field.state.meta.isValid}
+                        aria-describedby="balance-vacationAnnualDays-error"
+                      />
+                      <FieldError
+                        id="balance-vacationAnnualDays-error"
+                        errors={field.state.meta.errors}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+                <form.Field name="vacationRemainingDays">
+                  {(field) => (
+                    <Field data-invalid={!field.state.meta.isValid}>
+                      <FieldLabel
+                        htmlFor="balance-vacationRemainingDays"
+                        className="gap-1"
+                      >
+                        დარჩენილი დღეები{' '}
+                        <span className="sr-only">(შვებულება)</span>
+                        <span aria-hidden="true" className="text-destructive">
+                          *
+                        </span>
+                      </FieldLabel>
+                      <Input
+                        id="balance-vacationRemainingDays"
+                        type="number"
+                        min={0}
+                        max={100000}
+                        required
+                        className="tabular-nums"
+                        value={
+                          Number.isNaN(field.state.value)
+                            ? ''
+                            : field.state.value
+                        }
+                        onBlur={field.handleBlur}
+                        onChange={(event) =>
+                          field.handleChange(
+                            event.target.value === ''
+                              ? Number.NaN
+                              : Number(event.target.value),
+                          )
+                        }
+                        aria-invalid={!field.state.meta.isValid}
+                        aria-describedby="balance-vacationRemainingDays-error"
+                      />
+                      <FieldError
+                        id="balance-vacationRemainingDays-error"
+                        errors={field.state.meta.errors}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+              </div>
+            </FieldSet>
+          </div>
+
+          <form.Field name="reason">
+            {(field) => (
+              <Field data-invalid={!field.state.meta.isValid}>
+                <FieldLabel htmlFor="balance-reason">
+                  ცვლილების მიზეზი
+                </FieldLabel>
+                <Textarea
+                  id="balance-reason"
+                  rows={2}
+                  maxLength={500}
+                  placeholder="მაგ: წლიური ლიმიტის განახლება"
+                  value={field.state.value}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  aria-invalid={!field.state.meta.isValid}
+                  aria-describedby="balance-reason-error"
+                />
+                <FieldError
+                  id="balance-reason-error"
+                  errors={field.state.meta.errors}
+                />
+              </Field>
+            )}
+          </form.Field>
+
+          {error ? (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+        </FieldGroup>
+      </div>
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(pending) => (
-          <Button type="submit" disabled={pending} aria-busy={pending}>
-            {pending ? <Spinner aria-hidden="true" /> : null}ბალანსის შენახვა
-          </Button>
+          <DialogFooter className="m-0 shrink-0 px-6 py-4">
+            <Button
+              type="button"
+              variant="outline"
+              depth="raised"
+              disabled={pending}
+              onClick={onCancel}
+            >
+              გაუქმება
+            </Button>
+            <Button type="submit" disabled={pending} aria-busy={pending}>
+              {pending ? (
+                <Spinner data-icon="inline-start" aria-hidden="true" />
+              ) : (
+                <IconCheck data-icon="inline-start" aria-hidden="true" />
+              )}
+              შენახვა
+            </Button>
+          </DialogFooter>
         )}
       </form.Subscribe>
     </form>

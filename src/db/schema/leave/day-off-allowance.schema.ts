@@ -18,7 +18,7 @@ export const dayOffSetting = pgTable(
     /** Exactly one company policy row. */
     id: integer('id').primaryKey().default(1),
     /** Initial and annual day-off allowance copied when an employee is created, in whole days. */
-    defaultDays: integer('default_days').notNull().default(4),
+    defaultDays: integer('default_days').notNull().default(3),
     /** Whether an employee's remaining balance returns to their annual allowance at a new calendar year. */
     resetYearly: boolean('reset_yearly').notNull().default(true),
     /** Annual paid-vacation entitlement for new accounts, measured in working days; the general statutory minimum is 24. */
