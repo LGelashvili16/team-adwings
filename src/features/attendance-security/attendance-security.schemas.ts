@@ -102,10 +102,17 @@ export const ownSecuritySearchSchema = z.object({
   deviceSort: securityListSchema.shape.sort,
   devicePage: securityListSchema.shape.page,
 })
-export const deviceRealtimeSchema = z.object({
-  changed: z.boolean(),
-  hasPendingDeviceRequests: z.boolean(),
-})
+export const deviceRealtimeSchema = z
+  .object({
+    changed: z.boolean(),
+    hasPendingDeviceRequests: z.boolean().optional(),
+    recipientId: z.string().min(1).max(256).optional(),
+  })
+  .refine(
+    (value) =>
+      value.hasPendingDeviceRequests !== undefined ||
+      value.recipientId !== undefined,
+  )
 export function parseIpLines(text: string) {
   return [...new Set(text.split(/[\s,;]+/).filter(Boolean))]
 }

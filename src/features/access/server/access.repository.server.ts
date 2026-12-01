@@ -83,6 +83,12 @@ export async function queryAccounts(search: EmployeeAccountSearch) {
       ? or(ilike(employee.fullName, pattern), ilike(employee.username, pattern))
       : undefined,
   )
+  const order =
+    search.sort === 'newest'
+      ? [desc(employee.createdAt), desc(employee.id)]
+      : search.sort === 'name-desc'
+        ? [desc(employee.fullName), asc(employee.id)]
+        : [asc(employee.fullName), asc(employee.id)]
   return db.transaction(
     async (tx) => {
       const [records, totals] = await Promise.all([
@@ -91,7 +97,7 @@ export async function queryAccounts(search: EmployeeAccountSearch) {
           .from(employee)
           .innerJoin(user, eq(employee.userId, user.id))
           .where(filter)
-          .orderBy(asc(employee.fullName), asc(employee.id))
+          .orderBy(...order)
           .limit(20)
           .offset((search.page - 1) * 20),
         tx.select({ count: count() }).from(employee).where(filter),

@@ -14,6 +14,7 @@ import {
   getCompanyWorkday,
   readRemoteWorkdayEmployeeIds,
 } from '#/features/scheduling/server/scheduling.service.server'
+import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
 
 export async function listCompanyAttendanceUsers(
   actor: Actor | null,
@@ -117,15 +118,10 @@ export async function readCompanyAttendanceUser(
       if (!result) return null
       const canReview =
         result.subject.userId !== access.actor.id &&
-        hasPermission(access.actor, 'attendance.read.team') &&
         hasPermission(access.actor, 'attendance.review.team') &&
-        (access.company
-          ? await repository.isAssignedReviewer(
-              tx,
-              access.actor.id,
-              result.subject.employeeId,
-            )
-          : result.subject.assigned)
+        (access.company ||
+          (hasPermission(access.actor, 'attendance.read.team') &&
+            result.subject.assigned))
       const serverNow = now.toISOString()
       const canCorrect =
         result.subject.userId === access.actor.id
@@ -133,6 +129,17 @@ export async function readCompanyAttendanceUser(
           : (access.company &&
               hasPermission(access.actor, 'attendance.correct.all')) ||
             canReview
+      const gpsVisits =
+        result.subject.employeeId && access.canReadAttendance
+          ? (
+              await readEmployeeGpsZoneVisits(
+                tx,
+                [result.subject.employeeId],
+                date,
+                endDate,
+              )
+            ).map(({ employeeId: _employeeId, ...visit }) => visit)
+          : []
       return {
         ...result,
         serverNow,
@@ -142,6 +149,7 @@ export async function readCompanyAttendanceUser(
         companyTimezone: workday.timezone,
         canReadAttendance: access.canReadAttendance,
         canReadTimesheets: access.canReadTimesheets,
+        gpsVisits,
         sessions: result.sessions.map((session) => ({
           ...session,
           canReview,

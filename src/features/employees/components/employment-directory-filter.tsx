@@ -6,6 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { cn } from '#/lib/utils'
 import { employmentDirectoryStatusSchema } from '../employment.schemas'
 
 const options = [
@@ -14,11 +15,15 @@ const options = [
 ] as const
 
 export function EmploymentDirectoryFilter({
+  id,
   value,
   onChange,
+  triggerClassName,
 }: {
+  id?: string
   value: 'current' | 'former' | undefined
   onChange: (value: 'current' | 'former') => void
+  triggerClassName?: string
 }) {
   return (
     <Select
@@ -30,8 +35,9 @@ export function EmploymentDirectoryFilter({
       }}
     >
       <SelectTrigger
+        id={id}
         aria-label="დასაქმების სტატუსი"
-        className="w-full sm:w-auto"
+        className={cn('w-full sm:w-auto', triggerClassName)}
       >
         <SelectValue />
       </SelectTrigger>

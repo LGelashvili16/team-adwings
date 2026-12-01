@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { useEffect } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AttendanceOverview } from './attendance-overview'
@@ -30,6 +31,25 @@ const calls = vi.hoisted(() => ({
   register: vi.fn(),
   enroll: vi.fn(),
   finishEnrollment: vi.fn(),
+  realtime: new Map<string, Set<(data: unknown) => void>>(),
+}))
+function emitRealtime(topic: string, data: unknown) {
+  for (const listener of calls.realtime.get(topic) ?? []) listener(data)
+}
+vi.mock('#/hooks/use-realtime-events', () => ({
+  useRealtimeEvents: (topic: string, onEvent: (data: unknown) => void) => {
+    useEffect(() => {
+      let listeners = calls.realtime.get(topic)
+      if (!listeners) {
+        listeners = new Set()
+        calls.realtime.set(topic, listeners)
+      }
+      listeners.add(onEvent)
+      return () => {
+        listeners.delete(onEvent)
+      }
+    }, [topic, onEvent])
+  },
 }))
 vi.mock('#/features/attendance-security/attendance-security.functions', () => ({
   readAttendanceDeviceStatus: calls.deviceStatus,
@@ -127,7 +147,7 @@ function working(): Overview {
       endedAt: null,
       expectedEndAt: '2026-11-04T15:00:00.000Z',
       expectedStartAt: '2026-11-04T06:00:00.000Z',
-      maxOpenHours: 16,
+      maxOpenHours: 14,
     },
     lastSessionId: sessionId,
     today: day,
@@ -142,6 +162,7 @@ function working(): Overview {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  calls.realtime.clear()
   calls.deviceStatus.mockReset().mockResolvedValue({
     ok: true,
     value: {
@@ -188,7 +209,7 @@ describe('persisted attendance dashboard', () => {
       else expect(screen.queryByText('დისტანციურად')).toBeNull()
     },
   )
-  it('disables another clock-in once the current workday has 18 combined hours', async () => {
+  it('allows another same-day clock-in when prior closed sessions exceed 18 combined hours', async () => {
     const state = working()
     state.openSession = null
     state.today!.seconds = 18 * 3600
@@ -200,13 +221,10 @@ describe('persisted attendance dashboard', () => {
     )
     expect(
       await screen.findByRole('button', { name: 'სამუშაოს დაწყება' }),
-    ).toBeDisabled()
+    ).toBeEnabled()
     expect(
-      screen.getByText(
-        /ამ სამუშაო დღისთვის 18-საათიანი ჯამური ზღვარი მიღწეულია/,
-      ),
-    ).toBeVisible()
-    expect(calls.start).not.toHaveBeenCalled()
+      screen.queryByText(/18-საათიანი ჯამური ზღვარი/),
+    ).not.toBeInTheDocument()
   })
   it.each([false, true])(
     'waits for explicit activation on a newly identified browser with Passkey=%s',
@@ -446,8 +464,8 @@ describe('persisted attendance dashboard', () => {
   it.each([
     [
       'cooldown',
-      { ok: false, message: 'ხელახლა მოთხოვნა ერთ წუთში იქნება შესაძლებელი.' },
-      'ხელახლა მოთხოვნა ერთ წუთში იქნება შესაძლებელი.',
+      { ok: false, message: 'ხელახლა მოთხოვნა 10 წამში იქნება შესაძლებელი.' },
+      'ხელახლა მოთხოვნა 10 წამში იქნება შესაძლებელი.',
     ],
     [
       'network restriction',
@@ -552,6 +570,54 @@ describe('persisted attendance dashboard', () => {
       ).toBeDisabled()
     },
   )
+  it('enables the clock-in button immediately when HR approves the device over realtime', async () => {
+    calls.read.mockResolvedValue({ ok: true, value: overview() })
+    const device = {
+      id: sessionId,
+      name: 'დასწრების ბრაუზერი',
+      state: 'pending',
+      hasPasskey: false,
+    }
+    calls.deviceStatus.mockResolvedValue({
+      ok: true,
+      value: {
+        browserApprovalRequired: true,
+        passkeyRequired: false,
+        currentDevice: device,
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" dashboardLayout />
+      </ModalProvider>,
+    )
+    expect(
+      await screen.findByRole('button', { name: 'მოთხოვნა გაგზავნილია' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).toBeDisabled()
+
+    calls.deviceStatus.mockResolvedValue({
+      ok: true,
+      value: {
+        browserApprovalRequired: true,
+        passkeyRequired: false,
+        currentDevice: { ...device, state: 'approved' },
+      },
+    })
+    act(() => {
+      emitRealtime('devices', { changed: true, recipientId: 'employee' })
+    })
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'სამუშაოს დაწყება' }),
+      ).toBeEnabled(),
+    )
+    expect(
+      screen.queryByRole('button', { name: 'მოთხოვნა გაგზავნილია' }),
+    ).not.toBeInTheDocument()
+  })
   it('does not open a native passkey dialog when the server policy changed since the page loaded', async () => {
     calls.read.mockResolvedValue({ ok: true, value: overview() })
     calls.deviceStatus.mockResolvedValue({
@@ -658,7 +724,9 @@ describe('persisted attendance dashboard', () => {
       expect(
         screen.queryByText('მიზანი: 8 სთ მუშაობა + 1 სთ შესვენება'),
       ).not.toBeInTheDocument()
-      expect(screen.queryByText('8 საათზე ნაკლები')).not.toBeInTheDocument()
+      expect(
+        screen.queryByText('9 საათზე ნაკლები (1 საათი შესვენება)'),
+      ).not.toBeInTheDocument()
       expect(
         screen.queryByRole('progressbar', { name: 'დღის მიზნის შესრულება' }),
       ).not.toBeInTheDocument()
@@ -749,11 +817,11 @@ describe('persisted attendance dashboard', () => {
       }),
     ).not.toBeInTheDocument()
   })
-  it('advances the daily goal with the live session and completes only at eight recorded hours', () => {
+  it('advances the daily goal with the live session and completes only at nine recorded hours', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const state = working()
     if (!state.today) throw new Error('Missing working fixture')
-    state.today.seconds = 8 * 3600 - 1
+    state.today.seconds = 9 * 3600 - 1
     render(<DailyGoalWidget overview={state} />)
     const progress = screen.getByRole('progressbar', {
       name: 'დღის მიზნის შესრულება',
@@ -776,7 +844,7 @@ describe('persisted attendance dashboard', () => {
     expect(
       screen.getByRole('progressbar', { name: 'დღის მიზნის შესრულება' }),
     ).toHaveAttribute('aria-valuenow', '0')
-    expect(screen.getByText('08:00')).toBeVisible()
+    expect(screen.getByText('09:00')).toBeVisible()
   })
   it('caps completed daily progress without negative remaining time', () => {
     const state = working()
@@ -868,7 +936,9 @@ describe('persisted attendance dashboard', () => {
         name: running ? 'სამუშაოს დასრულება' : 'სამუშაოს დაწყება',
       })
       expect(screen.queryByText('განხილვის მოლოდინში')).not.toBeInTheDocument()
-      expect(screen.getAllByText('8 საათზე ნაკლები').length).toBeGreaterThan(0)
+      expect(
+        screen.getAllByText('9 საათზე ნაკლები (1 საათი შესვენება)').length,
+      ).toBeGreaterThan(0)
     },
   )
   it('uses Georgian calendar dates and distinguishes attendance states', () => {
@@ -1394,13 +1464,19 @@ describe('persisted attendance dashboard', () => {
   })
   it.each([
     [
-      8 * 3600 - 1,
-      '8 საათზე ნაკლები',
+      9 * 3600 - 1,
+      '9 საათზე ნაკლები (1 საათი შესვენება)',
       'yellow',
-      '8 საათი შესრულებულია',
+      '9 საათი შესრულებულია (1 საათი შესვენება)',
       'green',
     ],
-    [9 * 3600, '8 საათი შესრულებულია', 'green', '9 საათზე მეტი', 'orange'],
+    [
+      10 * 3600,
+      '9 საათი შესრულებულია (1 საათი შესვენება)',
+      'green',
+      '10 საათზე მეტი (1 საათი შესვენება)',
+      'orange',
+    ],
   ] as const)(
     'updates duration color and label while crossing %s seconds',
     (seconds, before, beforeColor, after, afterColor) => {
@@ -1445,7 +1521,7 @@ describe('persisted attendance dashboard', () => {
   })
   it('keeps the confirmation and background clock synchronized across a target boundary', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-    const seconds = 8 * 3600 - 3
+    const seconds = 9 * 3600 - 3
     function timers(showConfirmation: boolean) {
       return (
         <ModalProvider>
@@ -1468,16 +1544,18 @@ describe('persisted attendance dashboard', () => {
     rerender(timers(true))
     expect(
       screen.getByRole('timer', { name: 'დასრულებამდე აღრიცხული დრო' }),
-    ).toHaveTextContent('07:59:58')
+    ).toHaveTextContent('08:59:58')
     expect(screen.getByText('გასვლა აღირიცხება ადრე დასრულებად.')).toBeVisible()
     act(() => vi.advanceTimersByTime(3750))
     expect(
       screen.getByRole('timer', { name: 'ნამუშევარი დრო' }),
-    ).toHaveTextContent('08:00:02')
+    ).toHaveTextContent('09:00:02')
     expect(
       screen.getByRole('timer', { name: 'დასრულებამდე აღრიცხული დრო' }),
-    ).toHaveTextContent('08:00:02')
-    for (const badge of screen.getAllByText('8 საათი შესრულებულია'))
+    ).toHaveTextContent('09:00:02')
+    for (const badge of screen.getAllByText(
+      '9 საათი შესრულებულია (1 საათი შესვენება)',
+    ))
       expect(badge).toHaveAttribute('data-variant', 'green')
     expect(
       screen.queryByText('გასვლა აღირიცხება ადრე დასრულებად.'),

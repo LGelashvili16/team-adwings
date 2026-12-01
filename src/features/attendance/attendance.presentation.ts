@@ -2,26 +2,26 @@ import { format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import type { AttendanceOverview } from './attendance.types'
 import {
-  DAILY_BREAK_ALLOWANCE_SECONDS,
-  DAILY_WORK_TARGET_SECONDS,
+  DAILY_ATTENDANCE_TARGET_SECONDS,
+  DAILY_OVERTIME_NOTICE_SECONDS,
   needsSessionReview,
 } from './attendance.rules'
 
 export function workDurationStatus(seconds: number) {
-  if (seconds < DAILY_WORK_TARGET_SECONDS)
+  // Employees stay clocked in during the 1-hour break allowance, so the daily target is 9 recorded hours.
+  if (seconds < DAILY_ATTENDANCE_TARGET_SECONDS)
     return {
       variant: 'yellow',
-      label: '8 საათზე ნაკლები',
+      label: '9 საათზე ნაკლები (1 საათი შესვენება)',
     } as const
-  // The counter includes elapsed attendance; the break is an allowance, not a recorded deduction.
-  if (seconds <= DAILY_WORK_TARGET_SECONDS + DAILY_BREAK_ALLOWANCE_SECONDS)
+  if (seconds <= DAILY_OVERTIME_NOTICE_SECONDS)
     return {
       variant: 'green',
-      label: '8 საათი შესრულებულია',
+      label: '9 საათი შესრულებულია (1 საათი შესვენება)',
     } as const
   return {
     variant: 'orange',
-    label: '9 საათზე მეტი',
+    label: '10 საათზე მეტი (1 საათი შესვენება)',
   } as const
 }
 

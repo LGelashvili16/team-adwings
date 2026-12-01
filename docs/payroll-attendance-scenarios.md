@@ -82,10 +82,15 @@ Active mapped jobs (`pending`, `en_route`, `on_site`) with coordinates, an enabl
 - **No double counting:** GPS-linked attendance sessions are excluded from ordinary hourly bands so those seconds are priced exactly once.
 
 ### 3.4 Conflict with open/overlapping manual punch
-- If Luka already had an open manual punch from `10:00` when the crew entered Job A (`11:00 - 13:00`):
+- If Luka already had a manual shift (`10:00 - 19:00`, 9h) when the crew entered Job A (`11:00 - 13:00`, 2h):
   - The system does **not** close or overwrite Luka's manual session.
-  - It records `conflict_open_session` AND preserves his exact `2h 00m` detected on-site duration for Job A.
-  - A `gps_conflict` review item blocks his salary stage in `/manage/payroll/review` until HR/Admin resolves, overrides, or voids it.
+  - It records `conflict_open_session` / `conflict_overlap` AND preserves his exact `2h 00m` detected on-site duration, entry/exit timestamps, and job details.
+  - Attendance, Timesheets, and `/manage/payroll/review` display his manual clock-in (`09:00:00`) intact alongside a clickable GPS zone indicator (`GPS 02:00:00`) that opens the job title, date, exact entry/exit interval, duration, and status.
+  - Before HR decides, the unreviewed `gps_conflict` is held out of worked/earned totals (preventing double-counting) and blocks salary payout in `/manage/payroll/review`.
+  - HR then decides explicitly:
+    - **Approve (`ჩაითვალოს GPS საათებად (+30%)`):** Automatically carves the overlapping `11:00 - 13:00` interval out of manual hours (`7h` ordinary + `2h` GPS at `1.30x` = `9h` total, zero double-counting).
+    - **Void (`არ ჩაითვალოს GPS-ად (მხოლოდ ხელით დრო)`):** Keeps only the manual `9h` shift with `0` GPS bonus.
+    - **Override (`ხელით კორექტირება`):** Sets a custom GPS amount/hours with required audit reason.
 
 ### 3.5 Overlapping active jobs on one tracker
 - If one tracker simultaneously enters two active jobs with overlapping geofences, the overlapping visit is marked `uncertain` and routed to HR/Admin review instead of double-clocking the crew.

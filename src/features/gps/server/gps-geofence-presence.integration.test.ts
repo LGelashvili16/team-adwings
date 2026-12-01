@@ -15,6 +15,7 @@ import {
 import type * as GpsPresenceService from './gps-geofence-presence.service.server'
 import type * as AttendancePayrollService from '#/features/payroll/server/attendance-payroll.service.server'
 import type * as AttendanceReviewService from '#/features/attendance/server/attendance-review.service.server'
+import type * as CompanyAttendanceService from '#/features/attendance/server/company-attendance.service.server'
 import type { db as Database } from '#/db'
 import type { Actor } from '#/lib/authorization/actor'
 
@@ -29,6 +30,7 @@ let applicationDatabase: typeof Database | undefined
 let presenceService: typeof GpsPresenceService
 let payrollReviewService: typeof AttendancePayrollService
 let attendanceReviewService: typeof AttendanceReviewService
+let companyAttendanceService: typeof CompanyAttendanceService
 let created = false
 
 const hrActor: Actor = {
@@ -107,12 +109,12 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       vi.resetModules()
       applicationDatabase = (await import('#/db')).db
       presenceService = await import('./gps-geofence-presence.service.server')
-      payrollReviewService = await import(
-        '#/features/payroll/server/attendance-payroll.service.server'
-      )
-      attendanceReviewService = await import(
-        '#/features/attendance/server/attendance-review.service.server'
-      )
+      payrollReviewService =
+        await import('#/features/payroll/server/attendance-payroll.service.server')
+      attendanceReviewService =
+        await import('#/features/attendance/server/attendance-review.service.server')
+      companyAttendanceService =
+        await import('#/features/attendance/server/company-attendance.service.server')
     }, 30000)
 
     afterAll(async () => {
@@ -215,8 +217,18 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
     it('runs in observation mode by default without creating attendance punches or payroll amounts', async () => {
       await insertFix(deviceId, '2026-11-21T07:00:00Z', INSIDE_LAT, INSIDE_LNG)
       await insertFix(deviceId, '2026-11-21T07:03:00Z', INSIDE_LAT, INSIDE_LNG)
-      await insertFix(deviceId, '2026-11-21T09:00:00Z', OUTSIDE_LAT, OUTSIDE_LNG)
-      await insertFix(deviceId, '2026-11-21T09:05:00Z', OUTSIDE_LAT, OUTSIDE_LNG)
+      await insertFix(
+        deviceId,
+        '2026-11-21T09:00:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T09:05:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
 
       const res = await presenceService.processGpsGeofencePresence({
         now: new Date('2026-11-21T10:00:00Z'),
@@ -231,10 +243,13 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       expect(sessions.rows[0].total).toBe(0)
 
       const detail =
-        await payrollReviewService.readEmployeeAttendancePayrollDetail(hrActor, {
-          month: '2026-11',
-          userId: 'gps-hourly-a',
-        })
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          {
+            month: '2026-11',
+            userId: 'gps-hourly-a',
+          },
+        )
       expect(detail.hourlyCalculatedMinor).toBe(0)
     })
 
@@ -258,8 +273,18 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
 
       // 11:00 Tbilisi (07:00Z) single inside fix -> tracker sleeps 2 hours -> wakes up outside at 13:00 (09:00Z) -> confirmed outside at 13:05 (09:05Z)
       await insertFix(deviceId, '2026-11-21T07:00:00Z', INSIDE_LAT, INSIDE_LNG)
-      await insertFix(deviceId, '2026-11-21T09:00:00Z', OUTSIDE_LAT, OUTSIDE_LNG)
-      await insertFix(deviceId, '2026-11-21T09:05:00Z', OUTSIDE_LAT, OUTSIDE_LNG)
+      await insertFix(
+        deviceId,
+        '2026-11-21T09:00:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T09:05:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
 
       const res = await presenceService.processGpsGeofencePresence({
         now: new Date('2026-11-21T10:00:00Z'),
@@ -279,10 +304,13 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
 
       // Check gps-hourly-a (20 GEL/h): (2h + 20m) * 20 * 1.30 = 60.67 GEL (6067 tetri), clean & ready!
       const detailA =
-        await payrollReviewService.readEmployeeAttendancePayrollDetail(hrActor, {
-          month: '2026-11',
-          userId: 'gps-hourly-a',
-        })
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          {
+            month: '2026-11',
+            userId: 'gps-hourly-a',
+          },
+        )
       expect(detailA.hourlyCalculatedMinor).toBe(6067)
       expect(detailA.hourlyPayableSeconds).toBe(8400)
       expect(detailA.salaryNeedsReviewCount).toBe(0)
@@ -292,10 +320,13 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       // Check gps-hourly-b (conflict with manual open session):
       // Manual session was NOT closed, AND detected 2h on-site duration was saved on conflict item for HR review!
       const detailB =
-        await payrollReviewService.readEmployeeAttendancePayrollDetail(hrActor, {
-          month: '2026-11',
-          userId: 'gps-hourly-b',
-        })
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          {
+            month: '2026-11',
+            userId: 'gps-hourly-b',
+          },
+        )
       const conflictItem = detailB.items.find(
         (i) => i.itemKind === 'gps_conflict',
       )!
@@ -306,10 +337,13 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
 
       // Check gps-fixed-c (fixed monthly salary): attendance session created, NO hourly GPS payout created
       const detailC =
-        await payrollReviewService.readEmployeeAttendancePayrollDetail(hrActor, {
-          month: '2026-11',
-          userId: 'gps-fixed-c',
-        })
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          {
+            month: '2026-11',
+            userId: 'gps-fixed-c',
+          },
+        )
       expect(detailC.hourlyCalculatedMinor).toBe(0)
 
       // Admin CAN correct gps-hourly-a's GPS-created session.
@@ -329,12 +363,145 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
 
       // After admin corrects the GPS session to 2h30m, payroll recalculates automatically to (2h30m + 20m) * 20 * 1.30 = 73.67 GEL!
       const detailAfterCorrect =
-        await payrollReviewService.readEmployeeAttendancePayrollDetail(hrActor, {
-          month: '2026-11',
-          userId: 'gps-hourly-a',
-        })
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          {
+            month: '2026-11',
+            userId: 'gps-hourly-a',
+          },
+        )
       expect(detailAfterCorrect.hourlyPayableSeconds).toBe(2.5 * 3600 + 1200)
       expect(detailAfterCorrect.hourlyCalculatedMinor).toBe(7367)
+    })
+
+    it('surfaces GPS zone visits beside manual clock-in and lets HR approve (carve overlap) or void without double counting', async () => {
+      vi.setSystemTime(new Date('2026-11-17T20:00:00+04:00'))
+      await sql().query(
+        `insert into job_geofence_setting(version, diameter, auto_attendance_enabled, actor_id) values (1, 200, true, 'gps-admin')`,
+      )
+
+      // Scheduled Tuesday 2026-11-17: gps-hourly-b (15 GEL/h) clocks in manually 10:00-19:00 (9h)
+      await sql().query(
+        `insert into attendance_session(
+          employee_id, request_id, work_date, timezone, schedule_effective_from,
+          expected_start_at, expected_end_at, started_at, ended_at, original_started_at, original_ended_at, review_state
+        )
+        select id, $1, '2026-11-17', 'Asia/Tbilisi', '2026-01-01',
+               '2026-11-17T06:00:00Z', '2026-11-17T15:00:00Z',
+               '2026-11-17T06:00:00Z', '2026-11-17T15:00:00Z',
+               '2026-11-17T06:00:00Z', '2026-11-17T15:00:00Z', 'approved'
+        from employee where user_id = 'gps-hourly-b'`,
+        [randomUUID()],
+      )
+
+      // Tracker enters job zone 11:00-13:00 Tbilisi (07:00Z-09:00Z, confirmed outside at 09:05Z)
+      await insertFix(deviceId, '2026-11-17T07:00:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(
+        deviceId,
+        '2026-11-17T09:00:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-17T09:05:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+
+      await presenceService.processGpsGeofencePresence({
+        now: new Date('2026-11-17T16:00:00Z'),
+      })
+
+      // Attendance detail keeps manual 9h session intact AND exposes the GPS zone visit with job title & interval
+      const attendanceView =
+        await companyAttendanceService.readCompanyAttendanceUser(adminActor, {
+          userId: 'gps-hourly-b',
+          date: '2026-11-17',
+          period: 'week',
+        })
+      expect(attendanceView?.sessions).toHaveLength(1)
+      expect(attendanceView?.gpsVisits).toHaveLength(1)
+      expect(attendanceView?.gpsVisits[0]).toMatchObject({
+        jobTitle: 'ბანერის მონტაჟი',
+        workDate: '2026-11-17',
+        onSiteSeconds: 7200,
+        crewOutcome: 'conflict_overlap',
+      })
+
+      // Before HR review: manual 9h = 135.00 GEL (no double counting), GPS 2h held in pendingGpsSeconds
+      const pendingDetail =
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          {
+            month: '2026-11',
+            userId: 'gps-hourly-b',
+          },
+        )
+      expect(pendingDetail.salaryNeedsReviewCount).toBe(1)
+      expect(pendingDetail.hourlyPayableSeconds).toBe(9 * 3600)
+      expect(pendingDetail.hourlyCalculatedMinor).toBe(13500)
+      expect(pendingDetail.breakdown.pendingGpsSeconds).toBe(7200)
+      expect(pendingDetail.breakdown.gpsSeconds).toBe(0)
+      const conflictItem = pendingDetail.items.find(
+        (i) => i.itemKind === 'gps_conflict',
+      )!
+      expect(conflictItem.formula.overlapSeconds).toBe(7200)
+
+      // HR approves counting GPS zone hours -> 2h carved from manual (7h * 15 = 105 GEL) + 2h * 15 * 1.30 = 39 GEL -> 9h, 144.00 GEL!
+      await payrollReviewService.saveAttendancePayrollDecision(hrActor, {
+        month: '2026-11',
+        userId: 'gps-hourly-b',
+        itemKey: conflictItem.itemKey,
+        itemKind: 'gps_conflict',
+        expectedVersion: 0,
+        sourceHash: conflictItem.sourceHash,
+        action: 'approved',
+        reason: 'ობიექტზე მუშაობა დადასტურდა GPS მონაცემებით',
+        requestId: randomUUID(),
+      })
+
+      const approvedDetail =
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          {
+            month: '2026-11',
+            userId: 'gps-hourly-b',
+          },
+        )
+      expect(approvedDetail.salaryNeedsReviewCount).toBe(0)
+      expect(approvedDetail.hourlyPayableSeconds).toBe(9 * 3600)
+      expect(approvedDetail.hourlyCalculatedMinor).toBe(14400)
+      expect(approvedDetail.breakdown.standardSeconds).toBe(7 * 3600)
+      expect(approvedDetail.breakdown.gpsSeconds).toBe(7200)
+      expect(approvedDetail.breakdown.pendingGpsSeconds).toBe(0)
+
+      // HR switches decision to voided -> restores full 9h manual (135.00 GEL) and 0 GPS
+      await payrollReviewService.saveAttendancePayrollDecision(hrActor, {
+        month: '2026-11',
+        userId: 'gps-hourly-b',
+        itemKey: conflictItem.itemKey,
+        itemKind: 'gps_conflict',
+        expectedVersion: 1,
+        sourceHash: conflictItem.sourceHash,
+        action: 'voided',
+        reason: 'თანამშრომელი არ იმყოფებოდა აღნიშნულ ობიექტზე',
+        requestId: randomUUID(),
+      })
+
+      const voidedDetail =
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          {
+            month: '2026-11',
+            userId: 'gps-hourly-b',
+          },
+        )
+      expect(voidedDetail.salaryNeedsReviewCount).toBe(0)
+      expect(voidedDetail.hourlyPayableSeconds).toBe(9 * 3600)
+      expect(voidedDetail.hourlyCalculatedMinor).toBe(13500)
+      expect(voidedDetail.breakdown.standardSeconds).toBe(9 * 3600)
+      expect(voidedDetail.breakdown.gpsSeconds).toBe(0)
     })
   },
 )

@@ -21,6 +21,8 @@ export type SalaryEmployee = {
   version: number
   current: SalaryTerm | null
   next: SalaryTerm | null
+  /** Inclusive company-local date through which salary has already been paid or finalized (prevents accidental backdating). */
+  paidThroughDate?: string | null
 }
 export type SalaryDetail = {
   employee: SalaryEmployee

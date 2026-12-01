@@ -1,4 +1,5 @@
 import { ownDevicesOptions } from '../attendance-security.queries'
+import { useDeviceCacheRealtime } from '../hooks/use-device-realtime'
 import { DeviceFilters } from './device-filters'
 import { useMemo } from 'react'
 import { IconDevices } from '@tabler/icons-react'
@@ -46,6 +47,7 @@ export function OwnDevices({
   onSearch: (search: z.infer<typeof securityListSchema>) => void
 }) {
   const { page } = search
+  useDeviceCacheRealtime(actorId)
   const query = useQuery({
     ...ownDevicesOptions(actorId, search),
     placeholderData: keepPreviousData,

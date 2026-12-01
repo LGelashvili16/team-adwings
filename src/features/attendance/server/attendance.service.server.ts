@@ -12,7 +12,10 @@ import {
   attendanceCorrectionsSchema,
   employeeSessionListSchema,
 } from '../attendance.schemas'
-import { startOfWorkWeek } from '../attendance.rules'
+import {
+  DEFAULT_AUTO_CLOSE_HOURS,
+  startOfWorkWeek,
+} from '../attendance.rules'
 import * as repository from './attendance.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AttendanceOverview } from '../attendance.types'
@@ -25,6 +28,8 @@ import type { clockProofSchema } from '#/features/attendance-security/attendance
 import type { ClockSecurityContext } from '#/features/attendance-security/server/attendance-security-context.server'
 import type { z } from 'zod'
 import { currentActor } from '#/features/attendance-security/server/attendance-security.repository.server'
+import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
+import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 
 export async function getAssistedClockState(actor: Actor, userId: string) {
@@ -87,7 +92,26 @@ export async function getAttendanceOverview(
     )
     const open = await repository.openSession(tx, employeeId)
     const last = await repository.latestSession(tx, employeeId)
-    const recent = await repository.attendanceDays(tx, employeeId, now)
+    const recentRaw = await repository.attendanceDays(tx, employeeId, now)
+    const recentDates = recentRaw.map((day) => day.date).sort()
+    const gpsByDate = new Map<string, EmployeeGpsZoneVisit[]>()
+    if (recentDates.length > 0) {
+      const gpsRows = await readEmployeeGpsZoneVisits(
+        tx,
+        [employeeId],
+        recentDates[0],
+        recentDates[recentDates.length - 1],
+      )
+      for (const { employeeId: _employeeId, ...visit } of gpsRows) {
+        const list = gpsByDate.get(visit.workDate) ?? []
+        list.push(visit)
+        gpsByDate.set(visit.workDate, list)
+      }
+    }
+    const recent = recentRaw.map((day) => ({
+      ...day,
+      gpsVisits: gpsByDate.get(day.date) ?? [],
+    }))
     const weekDays = await repository.attendanceDays(
       tx,
       employeeId,
@@ -137,10 +161,14 @@ export async function readEmployeeDaySessions(
       date,
       page,
     )
+    const gpsVisits = (
+      await readEmployeeGpsZoneVisits(tx, [employeeId], date, date)
+    ).map(({ employeeId: _employeeId, ...visit }) => visit)
     return {
       date,
       serverNow: new Date().toISOString(),
       hasMore: rows.length > 20,
+      gpsVisits,
       items: rows.slice(0, 20).map((row) => ({
         ...row,
         startedAt: row.startedAt.toISOString(),
@@ -229,10 +257,6 @@ export async function checkIn(
           'დასვენების დღეს სამუშაოს დაწყება თქვენს ანგარიშზე გამორთულია. საჭიროების შემთხვევაში მიმართეთ HR-ს ან ადმინისტრატორს.',
         )
     }
-    if (await repository.workdayLimitReached(tx, employeeId, workday.date))
-      throw new AttendanceWorkflowError(
-        'ამ სამუშაო დღისთვის 18-საათიანი ჯამური ზღვარი მიღწეულია.',
-      )
     const approvedLeave = await readApprovedLeaveForAttendance(
       tx,
       subjectUserId,
@@ -278,7 +302,7 @@ export async function checkIn(
             .select({ hours: attendanceSetting.maxOpenHours })
             .from(attendanceSetting)
             .limit(1)
-        ).at(0)?.hours ?? 16,
+        ).at(0)?.hours ?? DEFAULT_AUTO_CLOSE_HOURS,
     })
     if (!created)
       throw new AttendanceWorkflowError(
@@ -343,15 +367,7 @@ export async function checkOut(
         'ღია სამუშაო ჩანაწერი ვერ მოიძებნა. განაახლეთ გვერდი.',
       )
     const now = security.remoteClockCheckedAt ?? new Date()
-    if (
-      await repository.automaticCheckoutDue(
-        tx,
-        employeeId,
-        open.workDate,
-        open.startedAt,
-        now,
-      )
-    )
+    if (await repository.automaticCheckoutDue(tx, open.startedAt, now))
       throw new AttendanceWorkflowError(
         'სესიის ავტომატური დასრულება მიმდინარეობს. განაახლეთ გვერდი.',
       )

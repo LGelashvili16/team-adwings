@@ -1,5 +1,6 @@
 import { format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
+import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type {
   AttendancePayrollBreakdown,
   AttendancePayrollDailySummary,
@@ -202,7 +203,45 @@ export type SliceBreakdownSource = {
   firstHalfProratedFixedMinor: number
   breakdown: AttendancePayrollBreakdown
   dailySummaries: readonly AttendancePayrollDailySummary[]
+  gpsVisits?: readonly EmployeeGpsZoneVisit[]
   items: readonly AttendancePayrollItem[]
+}
+
+function resolveSliceSalaryKinds(
+  days: readonly AttendancePayrollDailySummary[],
+  fallbackKind: 'monthly' | 'hourly' | null,
+  fallbackMixed: boolean,
+): {
+  salaryKind: 'monthly' | 'hourly' | null
+  hasMixedSalaryKinds: boolean
+} {
+  const daysWithKind = days.filter((day) => day.salaryKind !== undefined)
+  if (daysWithKind.length === 0) {
+    return {
+      salaryKind: fallbackKind,
+      hasMixedSalaryKinds: fallbackMixed,
+    }
+  }
+  const employedDays = daysWithKind.filter((day) => day.employed)
+  const relevantDays = employedDays.length > 0 ? employedDays : daysWithKind
+  const hasFixed = relevantDays.some((day) => day.salaryKind === 'monthly')
+  const hasHourly = relevantDays.some((day) => day.salaryKind === 'hourly')
+  if (hasFixed && hasHourly) {
+    const latest = [...relevantDays]
+      .reverse()
+      .find((day) => day.salaryKind != null)?.salaryKind
+    return {
+      salaryKind: latest ?? fallbackKind,
+      hasMixedSalaryKinds: true,
+    }
+  }
+  if (hasFixed) {
+    return { salaryKind: 'monthly', hasMixedSalaryKinds: false }
+  }
+  if (hasHourly) {
+    return { salaryKind: 'hourly', hasMixedSalaryKinds: false }
+  }
+  return { salaryKind: null, hasMixedSalaryKinds: false }
 }
 
 /** Computes a period- or week-scoped breakdown, daily slice, and review counts deterministically on both server and client. */
@@ -211,8 +250,11 @@ export function sliceAttendancePayrollSummary(
   period: AttendancePayrollPeriod,
   week?: number | null,
 ): {
+  salaryKind: 'monthly' | 'hourly' | null
+  hasMixedSalaryKinds: boolean
   breakdown: AttendancePayrollBreakdown
   days: AttendancePayrollDailySummary[]
+  gpsVisits: EmployeeGpsZoneVisit[]
   items: AttendancePayrollItem[]
   needsReviewCount: number
   totalItems: number
@@ -238,11 +280,15 @@ export function sliceAttendancePayrollSummary(
         item.reviewStatus !== 'voided' &&
         (item.itemKind === 'hourly_earning' ||
           item.itemKind === 'gps_job_earning' ||
-          item.itemKind === 'gps_conflict'),
+          (item.itemKind === 'gps_conflict' &&
+            item.reviewStatus !== 'needs_review')),
     )
     return {
+      salaryKind: source.salaryKind,
+      hasMixedSalaryKinds: source.hasMixedSalaryKinds,
       breakdown: source.breakdown,
       days: [...source.dailySummaries],
+      gpsVisits: [...(source.gpsVisits ?? [])],
       items: [...source.items],
       needsReviewCount,
       totalItems: source.items.length,
@@ -261,6 +307,15 @@ export function sliceAttendancePayrollSummary(
   const days = source.dailySummaries.filter(
     (day) => day.date >= range.startDate && day.date <= range.endDate,
   )
+  const sliceSalary = resolveSliceSalaryKinds(
+    days,
+    source.salaryKind,
+    source.hasMixedSalaryKinds,
+  )
+  const gpsVisits = (source.gpsVisits ?? []).filter(
+    (visit) =>
+      visit.workDate >= range.startDate && visit.workDate <= range.endDate,
+  )
   const items = source.items.filter(
     (item) => item.date >= range.startDate && item.date <= range.endDate,
   )
@@ -275,6 +330,7 @@ export function sliceAttendancePayrollSummary(
   let restDayAmountMinor = 0
   let gpsSeconds = 0
   let gpsAmountMinor = 0
+  let pendingGpsSeconds = 0
   let totalWorkedSeconds = 0
   let fulfilledShiftDays = 0
   let scheduledShiftDays = 0
@@ -293,6 +349,7 @@ export function sliceAttendancePayrollSummary(
     restDayAmountMinor += day.restDayAmountMinor
     gpsSeconds += day.gpsSeconds
     gpsAmountMinor += day.gpsAmountMinor
+    pendingGpsSeconds += day.pendingGpsSeconds ?? 0
     totalWorkedSeconds += day.totalWorkedSeconds
     if (
       day.employed &&
@@ -313,7 +370,8 @@ export function sliceAttendancePayrollSummary(
         item.reviewStatus !== 'voided' &&
         (item.itemKind === 'hourly_earning' ||
           item.itemKind === 'gps_job_earning' ||
-          item.itemKind === 'gps_conflict'),
+          (item.itemKind === 'gps_conflict' &&
+            item.reviewStatus !== 'needs_review')),
     )
     .reduce((sum, item) => sum + (item.effectiveSeconds ?? 0), 0)
 
@@ -327,10 +385,13 @@ export function sliceAttendancePayrollSummary(
 
   if (range.activeWeek !== null) {
     // Weekly view reports attendance-driven earnings directly without fabricating an artificial weekly fixed divisor.
-    if (source.salaryKind === 'hourly' || source.hasMixedSalaryKinds) {
+    if (
+      sliceSalary.salaryKind === 'hourly' ||
+      sliceSalary.hasMixedSalaryKinds
+    ) {
       standardAmountMinor = hourlyStandardMinor
       totalEarnedMinor = hourlyCalculatedMinor + autoBonusMinor
-    } else if (source.salaryKind === 'monthly') {
+    } else if (sliceSalary.salaryKind === 'monthly') {
       standardAmountMinor = null
       totalEarnedMinor = autoBonusMinor > 0 ? autoBonusMinor : null
     }
@@ -340,20 +401,38 @@ export function sliceAttendancePayrollSummary(
     let halfFixedBase: number | null = null
 
     if (source.hasMixedSalaryKinds) {
-      if (source.fixedProrationComplete) {
-        halfFixedBase = isFirst
-          ? source.firstHalfProratedFixedMinor
-          : source.proratedFixedMinor - source.firstHalfProratedFixedMinor
-      } else {
-        fixedBaseNeedsConfirmation = true
+      if (sliceSalary.hasMixedSalaryKinds || sliceSalary.salaryKind === 'monthly') {
+        if (source.fixedProrationComplete) {
+          halfFixedBase = isFirst
+            ? source.firstHalfProratedFixedMinor
+            : source.proratedFixedMinor - source.firstHalfProratedFixedMinor
+        } else {
+          fixedBaseNeedsConfirmation = true
+        }
       }
-      standardAmountMinor =
-        halfFixedBase !== null ? halfFixedBase + hourlyStandardMinor : null
-      totalEarnedMinor =
-        halfFixedBase !== null
+      standardAmountMinor = sliceSalary.hasMixedSalaryKinds
+        ? halfFixedBase !== null
+          ? halfFixedBase + hourlyStandardMinor
+          : null
+        : sliceSalary.salaryKind === 'monthly'
+          ? halfFixedBase
+          : sliceSalary.salaryKind === 'hourly'
+            ? hourlyStandardMinor
+            : null
+      totalEarnedMinor = sliceSalary.hasMixedSalaryKinds
+        ? halfFixedBase !== null
           ? halfFixedBase + hourlyCalculatedMinor + autoBonusMinor
           : hourlyCalculatedMinor + autoBonusMinor
-    } else if (source.salaryKind === 'monthly') {
+        : sliceSalary.salaryKind === 'monthly'
+          ? halfFixedBase !== null
+            ? halfFixedBase + autoBonusMinor
+            : autoBonusMinor > 0
+              ? autoBonusMinor
+              : null
+          : sliceSalary.salaryKind === 'hourly'
+            ? hourlyCalculatedMinor
+            : null
+    } else if (sliceSalary.salaryKind === 'monthly') {
       const fullFixed = source.breakdown.standardAmountMinor
       if (fullFixed !== null) {
         const firstHalf = Math.floor(fullFixed / 2)
@@ -368,13 +447,15 @@ export function sliceAttendancePayrollSummary(
           : autoBonusMinor > 0
             ? autoBonusMinor
             : null
-    } else if (source.salaryKind === 'hourly') {
+    } else if (sliceSalary.salaryKind === 'hourly') {
       standardAmountMinor = hourlyStandardMinor
       totalEarnedMinor = hourlyCalculatedMinor
     }
   }
 
   return {
+    salaryKind: sliceSalary.salaryKind,
+    hasMixedSalaryKinds: sliceSalary.hasMixedSalaryKinds,
     breakdown: {
       standardSeconds,
       standardAmountMinor,
@@ -389,11 +470,13 @@ export function sliceAttendancePayrollSummary(
       restDayAmountMinor,
       gpsSeconds,
       gpsAmountMinor,
+      pendingGpsSeconds,
       totalWorkedSeconds,
       totalEarnedMinor,
       fixedBaseNeedsConfirmation,
     },
     days,
+    gpsVisits,
     items,
     needsReviewCount,
     totalItems: items.length,

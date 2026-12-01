@@ -80,7 +80,7 @@ export async function listAttendanceForReview(
           approvedOutsideSeconds: session.approvedOutsideSeconds,
           maxOpenHours: session.maxOpenHours,
           canReview:
-            scope === 'team' &&
+            subjectUserId !== current.id &&
             hasPermission(current, 'attendance.review.team'),
           canCorrect:
             subjectUserId === current.id
@@ -183,10 +183,14 @@ export async function reviewAttendance(actor: Actor | null, input: unknown) {
       actor,
       'attendance.review.team',
     )
+    const companyReviewer =
+      hasPermission(current, 'manage.access') &&
+      hasPermission(current, 'attendance.read.all')
     const record = await repository.lockReviewSubject(
       tx,
       current.id,
       data.sessionId,
+      companyReviewer ? 'company' : 'team',
     )
     if (!record) throw new AuthorizationError()
     checkVersion(record, data.revision)
@@ -414,7 +418,6 @@ export async function correctAttendance(actor: Actor | null, input: unknown) {
 }
 
 export {
-  assignAttendanceReviewer,
   readAttendanceConfiguration,
   saveAttendanceLimit,
 } from './attendance-configuration.service.server'

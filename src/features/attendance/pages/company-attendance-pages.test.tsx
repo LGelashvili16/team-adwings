@@ -530,9 +530,9 @@ it('validates allowed attendance page sizes and defaults to 20', () => {
       size,
     )
   }
-  expect(
-    companyAttendanceListSchema.safeParse({ pageSize: 25 }).success,
-  ).toBe(false)
+  expect(companyAttendanceListSchema.safeParse({ pageSize: 25 }).success).toBe(
+    false,
+  )
   expect(
     companyAttendanceListSchema.safeParse({ attendance: 'inactive' }).success,
   ).toBe(true)
@@ -595,4 +595,90 @@ it('shows the employee profile and derives weekly summaries without counting a s
       name: 'თანამშრომლის ნაცვლად მოქმედების მიზეზი',
     }),
   ).not.toBeInTheDocument()
+})
+
+it('shows manual session time intact alongside clickable GPS zone visits with job and date details', async () => {
+  calls.detail.mockResolvedValue({
+    ok: true,
+    value: {
+      subject: {
+        userId: 'worker',
+        name: 'ანა',
+        code: 'worker-1',
+        employeeId: 'e1',
+        jobTitle: 'ტექნიკოსი',
+        image: null,
+        assigned: false,
+      },
+      serverNow: '2026-11-21T16:00:00.000Z',
+      date: '2026-11-16',
+      endDate: '2026-11-22',
+      today: '2026-11-21',
+      companyTimezone: 'Asia/Tbilisi',
+      canReadAttendance: true,
+      canReadTimesheets: true,
+      gpsVisits: [
+        {
+          visitId: 'visit-1',
+          jobId: '019a365d-37cc-7a5c-bfe1-1e0752235b68',
+          jobTitle: 'გლდანის სარეკლამო მონტაჟი',
+          workDate: '2026-11-21',
+          timezone: 'Asia/Tbilisi',
+          confirmedEntryAt: '2026-11-21T07:00:00.000Z',
+          confirmedExitAt: '2026-11-21T09:00:00.000Z',
+          onSiteSeconds: 7200,
+          mode: 'automatic',
+          visitStatus: 'completed',
+          crewOutcome: 'conflict_open_session',
+          conflictReason: 'თანამშრომელს უკვე ჰქონდა ღია ხელით დასწრების სესია.',
+          attendanceSessionId: null,
+        },
+      ],
+      sessions: [
+        {
+          id: 's-manual-1',
+          manuallyRecorded: false,
+          startedBy: 'ანა',
+          endedBy: 'ანა',
+          date: '2026-11-21',
+          workDate: '2026-11-21',
+          timezone: 'Asia/Tbilisi',
+          startedAt: '2026-11-21T05:00:00.000Z',
+          endedAt: '2026-11-21T14:00:00.000Z',
+          expectedStartAt: '2026-11-21T06:00:00.000Z',
+          expectedEndAt: '2026-11-21T15:00:00.000Z',
+          reviewState: 'approved',
+          approvedOutsideSeconds: 0,
+          employeeId: 'e1',
+          employeeName: 'ანა',
+          revision: 1,
+          maxOpenHours: 16,
+          originalStartedAt: '2026-11-21T05:00:00.000Z',
+          originalEndedAt: '2026-11-21T14:00:00.000Z',
+          autoClosedAt: null,
+          gpsVisitId: null,
+          isFirstOfDay: true,
+          isLastOfDay: true,
+          canReview: false,
+          canCorrect: false,
+        },
+      ],
+    },
+  })
+
+  mount('detail')
+  await screen.findByRole('heading', { name: 'ანა', level: 1 })
+  // Manual 9h session stays intact in the attendance table
+  const table = screen.getByRole('table')
+  expect(within(table).getByText('09:00:00')).toBeInTheDocument()
+  // Clickable GPS zone time is shown on the session row and opens job/date/time details
+  const gpsTrigger = within(table).getByRole('button', {
+    name: /GPS 02:00:00/,
+  })
+  fireEvent.click(gpsTrigger)
+  expect(
+    await screen.findByText('გლდანის სარეკლამო მონტაჟი'),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/11:00 - 13:00/)).toBeInTheDocument()
+  expect(screen.getByText('ხელით დასწრებასთან დამთხვევა')).toBeInTheDocument()
 })

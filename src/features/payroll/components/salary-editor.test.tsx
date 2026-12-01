@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { SalaryEditor } from './salary-editor'
+import { salaryKey } from '../salary.queries'
 import { monthlyEmployeeQuery } from '../monthly.queries'
+import { attendancePayrollKey } from '../attendance-payroll.queries'
 import { setSalaryTerms } from '../salary.functions'
 import type { SalaryEmployee } from '../salary.types'
 
@@ -11,6 +13,11 @@ vi.mock('../salary.functions', () => ({ setSalaryTerms: vi.fn() }))
 vi.mock('../monthly.functions', () => ({
   getMonthlyEmployee: vi.fn(),
   getMonthlyPayroll: vi.fn(),
+}))
+vi.mock('../attendance-payroll.functions', () => ({
+  getAttendancePayrollReview: vi.fn(),
+  getEmployeeAttendancePayroll: vi.fn(),
+  decideAttendancePayrollItem: vi.fn(),
 }))
 vi.mock('../rest-day-policy.functions', () => ({
   getEmployeeRestDayPolicy: vi.fn(),
@@ -141,4 +148,46 @@ it('prevents dismissal and repeated saves while the mutation is pending', async 
   expect(onClose).not.toHaveBeenCalled()
   finish({ ok: true, value: { saved: 2 } })
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+})
+it('warns about already-paid periods and defaults effectiveFrom to the day after paidThroughDate', async () => {
+  const client = new QueryClient()
+  const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
+  const paidTarget: SalaryEmployee = {
+    ...targets[0],
+    paidThroughDate: '2026-12-15',
+  }
+  const onClose = vi.fn()
+  render(
+    <QueryClientProvider client={client}>
+      <SalaryEditor
+        actorId="accountant"
+        targets={[paidTarget]}
+        today="2026-12-15"
+        open
+        onClose={onClose}
+      />
+    </QueryClientProvider>,
+  )
+  expect(
+    await screen.findByText(/ხელფასი უკვე გაცემულია.*ჩათვლით/),
+  ).toBeVisible()
+  const user = userEvent.setup()
+  await user.type(
+    screen.getByRole('textbox', { name: /თანხა ლარში/ }),
+    '2100',
+  )
+  await user.click(screen.getByRole('button', { name: 'შენახვა' }))
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  expect(setSalaryTerms).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      effectiveFrom: '2026-12-16',
+      amountMinor: 210000,
+    }),
+  })
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: salaryKey('accountant'),
+  })
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: attendancePayrollKey('accountant'),
+  })
 })

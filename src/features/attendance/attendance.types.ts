@@ -1,5 +1,6 @@
 import type { CompanyWorkday } from '#/features/scheduling/scheduling.types'
 import type { ApprovedLeave } from '#/features/leave/leave.types'
+import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 
 export type WorkingSession = {
   id: string
@@ -27,6 +28,7 @@ export type AttendanceDay = {
   requiresReview: boolean
   corrected: boolean
   incomplete: boolean
+  gpsVisits?: EmployeeGpsZoneVisit[]
 }
 
 export type ReviewSession = WorkingSession & {

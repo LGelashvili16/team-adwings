@@ -742,7 +742,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
           userId: actor.id,
         })
       )?.sessions[0].canReview,
-    ).toBe(false)
+    ).toBe(true)
     await sql().query(
       `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":["attendance.read.all","attendance.correct.all","attendance.read.team"]}'::jsonb WHERE id = 'review-manager'`,
     )
@@ -1053,7 +1053,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         { page: 0 },
         'company',
       )
-      expect(company.items[0]).toMatchObject({ id: entry.id, canReview: false })
+      expect(company.items[0]).toMatchObject({ id: entry.id, canReview: true })
       await expect(
         review.reviewAttendance(hr, {
           sessionId: entry.id,
@@ -1083,8 +1083,8 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       )
       expect(limitAudit.rows[0]).toMatchObject({
         actor_id: hr.id,
-        reason: 'დასწრების გადამოწმების ზღვრის ცვლილება',
-        before: { maxOpenHours: 16 },
+        reason: 'დასწრების ავტომატური გათიშვის ზღვრის ცვლილება',
+        before: { maxOpenHours: 14 },
         after: { maxOpenHours: 12 },
       })
       for (const denied of [null, actor]) {
@@ -1140,7 +1140,12 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     expect(company.items.map((row) => row.id)).toEqual(
       expect.arrayContaining([entry.id, own.id]),
     )
-    expect(company.items.every((row) => row.canReview === false)).toBe(true)
+    expect(
+      company.items.find((row) => row.id === entry.id)?.canReview,
+    ).toBe(true)
+    expect(company.items.find((row) => row.id === own.id)?.canReview).toBe(
+      false,
+    )
     expect(
       (
         await review.listAttendanceForReview(
@@ -1766,12 +1771,10 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     roles: ['admin'],
   }
   async function assign() {
-    await review.assignAttendanceReviewer(administrator, {
-      employeeId,
-      reviewerId: manager.id,
-      revoke: false,
-      reason: 'თანამშრომლის უშუალო ხელმძღვანელი',
-    })
+    await sql().query(
+      `INSERT INTO attendance_reviewer (reviewer_id, employee_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [manager.id, employeeId],
+    )
   }
   it('records early starts and outside-schedule time without deducting a hypothetical break', async () => {
     time('2026-11-04T04:00:00Z')
@@ -1861,21 +1864,11 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     await sql().query(
       `UPDATE "user" SET roles='hr_manager' WHERE id='review-manager'`,
     )
-    await review.assignAttendanceReviewer(administrator, {
-      employeeId,
-      reviewerId: manager.id,
-      revoke: true,
-      reason: 'ხელმძღვანელის უფლებამოსილება დასრულდა',
-    })
+    await sql().query(
+      `DELETE FROM attendance_reviewer WHERE employee_id = $1 AND reviewer_id = $2`,
+      [employeeId, manager.id],
+    )
     await expect(review.reviewAttendance(manager, decision)).rejects.toThrow()
-    await expect(
-      review.assignAttendanceReviewer(administrator, {
-        employeeId,
-        reviewerId: actor.id,
-        revoke: false,
-        reason: 'საკუთარი ჩანაწერის გადამოწმება',
-      }),
-    ).rejects.toThrow()
   })
   it.each(['admin', 'owner'] as const)(
     'allows audited self-correction for %s without self-approval and honors revocation',
@@ -1995,7 +1988,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       )
       expect(detail?.sessions[0]).toMatchObject({
         canCorrect: true,
-        canReview: false,
+        canReview: true,
       })
       await review.correctAttendance(administrator, input)
       expect(
@@ -2277,25 +2270,28 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       outcomes.filter((result) => result.status === 'fulfilled'),
     ).toHaveLength(1)
   })
-  it('snapshots the configured warning threshold and never automatically checks out', async () => {
+  it('uses 14 hours by default and applies saved auto-close hours to consecutive sessions', async () => {
     const first = await service.checkIn(actor, request())
+    expect(
+      (await service.getAttendanceOverview(actor)).openSession?.maxOpenHours,
+    ).toBe(14)
+    time('2026-11-04T15:05:00Z')
+    await service.checkOut(actor, { sessionId: first.id, confirmEarly: false })
     await review.saveAttendanceLimit(administrator, {
       maxOpenHours: 8,
       revision: 0,
-      reason: 'ხანგრძლივი სამუშაოს გადამოწმების წესი',
+      reason: 'ავტომატური გათიშვის წესი',
     })
-    time('2026-11-04T20:00:00Z')
-    expect(
-      (await service.getAttendanceOverview(actor)).openSession?.maxOpenHours,
-    ).toBe(16)
-    await service.checkOut(actor, { sessionId: first.id, confirmEarly: false })
     time('2026-11-05T04:00:00Z')
-    await service.checkIn(actor, request(first.id))
+    const second = await service.checkIn(actor, request(first.id))
     time('2026-11-05T12:00:00Z')
     const overview = await service.getAttendanceOverview(actor)
     expect(overview.openSession).not.toBeNull()
     expect(overview.openSession?.maxOpenHours).toBe(8)
     expect(overview.today?.requiresReview).toBe(true)
+    await expect(
+      service.checkOut(actor, { sessionId: second.id, confirmEarly: true }),
+    ).rejects.toThrow('ავტომატური დასრულება')
   })
   it('denies direct self-review even if an invalid self-assignment exists in storage', async () => {
     const record = await service.checkIn(manager, request())

@@ -130,13 +130,12 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       'malformed',
     ])
     await sql()
-      .query(`update "user" set roles='hr_manager' where id in ('manager','denied','noaccess','noread','later','subject','malformed');
+      .query(`update "user" set roles='hr_manager' where id in ('manager','denied','noaccess','noread','subject','malformed');
       update "user" set roles=E'\\t employee , hr_manager \\n',permission_overrides='null'::jsonb where id='manager';
       update "user" set permission_overrides='{"allow":[],"deny":["unknown"]}' where id='malformed';
       update "user" set permission_overrides='{"allow":[],"deny":["attendance.review.team"]}' where id='denied';
       update "user" set permission_overrides='{"allow":[],"deny":["manage.access"]}' where id='noaccess';
       update "user" set permission_overrides='{"allow":[],"deny":["attendance.read.team","attendance.read.all"]}' where id='noread';
-      insert into attendance_reviewer (reviewer_id,employee_id) select u.id,e.id from "user" u cross join employee e where e.user_id='subject' and u.id in ('manager','denied','noaccess','noread','subject','malformed');
       update company_schedule set checkout_reminder_minutes_before=60 where effective_from='2031-01-02';
       insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,max_open_hours)
       select id,uuidv7(),'2031-01-01','Asia/Tbilisi','2031-01-01','2031-01-01 15:00Z','2031-01-01 20:00Z','2031-01-01 15:00Z',8 from employee where user_id='subject'`)
@@ -185,9 +184,7 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       "update notification set seen_at=now() where event_key like 'review-digest:%';update attendance_session set revision=3 where revision=1",
     )
     expect(await run('2031-01-01T23:20Z')).toBe(0)
-    await sql().query(
-      "insert into attendance_reviewer(reviewer_id,employee_id) select 'later',id from employee where user_id='subject'",
-    )
+    await sql().query("update \"user\" set roles='hr_manager' where id='later'")
     expect(await run('2031-01-02T00:01Z')).toBe(2)
     expect(await run('2031-01-02T01:01Z')).toBe(0)
     expect(
@@ -202,37 +199,6 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
         live_toast: false,
       })),
     )
-    const { assignAttendanceReviewer } =
-      await import('./attendance-configuration.service.server')
-    await sql().query("update \"user\" set roles='admin' where id='operator'")
-    const actor = {
-      id: 'operator',
-      name: 'ოპერატორი',
-      email: null,
-      emailVerified: false,
-      roles: ['admin'] as Array<'admin'>,
-    }
-    const person = (
-      await sql().query("select id from employee where user_id='subject'")
-    ).rows[0] as { id: string }
-    const assignment = {
-      reviewerId: 'manager',
-      employeeId: person.id,
-    }
-    await assignAttendanceReviewer(actor, { ...assignment, revoke: true })
-    await assignAttendanceReviewer(actor, { ...assignment, revoke: false })
-    const assignmentAudit = await sql().query(
-      "select actor_id,reason from attendance_audit where target_id=$1 and action='attendance.reviewer_changed' order by created_at desc limit 2",
-      [person.id],
-    )
-    expect(assignmentAudit.rows.map((row) => row.reason).sort()).toEqual(
-      ['განმხილველის მინიჭების გაუქმება', 'განმხილველის მინიჭება'].sort(),
-    )
-    expect(assignmentAudit.rows.every((row) => row.actor_id === actor.id)).toBe(
-      true,
-    )
-    expect(await run('2031-01-02T01:02Z')).toBe(1)
-    expect(await run('2031-01-02T02:02Z')).toBe(0)
     await sql().query(
       "update employee set status='inactive' where user_id='subject';insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,max_open_hours) select id,uuidv7(),'2031-01-01','Asia/Tbilisi','2031-01-01','2031-01-01 23:07Z','2031-01-01 23:07Z','2031-01-01 23:07Z',8 from employee where user_id='subject'",
     )
@@ -314,7 +280,7 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
     expect(await count()).toBe(139)
     expect(await run('2031-01-06T05:03Z')).toBe(0)
   })
-  it('closes at 18 combined hours across intervals and midnight, excluding clocked-out breaks and other workdays', async () => {
+  it('closes at 14 consecutive hours by default, ignoring prior closed sessions on the same workday', async () => {
     await employees(['combined-limit'])
     await sql()
       .query(`insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,ended_at)
@@ -323,7 +289,7 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
         (date '2031-01-10',timestamptz '2031-01-10 05:00Z',timestamptz '2031-01-10 14:00Z'),
         (date '2031-01-10',timestamptz '2031-01-10 20:00Z',null::timestamptz)
       ) intervals(day,start_at,end_at) where user_id='combined-limit'`)
-    await run('2031-01-11T03:59:00Z')
+    await run('2031-01-11T08:59:00Z')
     expect(
       (
         await sql().query(
@@ -331,7 +297,7 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
         )
       ).rows[0].total,
     ).toBe(0)
-    await run('2031-01-11T04:00:00Z')
+    await run('2031-01-11T09:00:00Z')
     expect(
       (
         await sql().query(
@@ -339,17 +305,17 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
         )
       ).rows[0].total,
     ).toBe(1)
-    await run('2031-01-11T05:00:00Z')
-    await run('2031-01-11T06:00:00Z')
+    await run('2031-01-11T10:00:00Z')
+    await run('2031-01-11T11:00:00Z')
     const rows = (
       await sql().query(
         `select s.started_at,s.ended_at,s.auto_closed_at,s.original_ended_at,s.review_state,s.revision from attendance_session s join employee e on e.id=s.employee_id where e.user_id='combined-limit' order by s.started_at`,
       )
     ).rows
     expect(rows[1].ended_at.toISOString()).toBe('2031-01-10T14:00:00.000Z')
-    expect(rows[2].ended_at?.toISOString()).toBe('2031-01-11T05:00:00.000Z')
+    expect(rows[2].ended_at?.toISOString()).toBe('2031-01-11T10:00:00.000Z')
     expect(rows[2].auto_closed_at?.toISOString()).toBe(
-      '2031-01-11T05:00:00.000Z',
+      '2031-01-11T10:00:00.000Z',
     )
     expect(rows[2]).toMatchObject({
       original_ended_at: null,
@@ -364,18 +330,18 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       ).rows[0].total,
     ).toBe(1)
   })
-  it('warns before 18 hours and closes overdue sessions once at the cutoff for review', async () => {
+  it('warns before the saved auto-close hours and closes overdue sessions once at the cutoff for review', async () => {
     await employees(['auto-subject', 'auto-reviewer'])
     await sql().query(`
+      insert into attendance_setting (id, max_open_hours, revision) values (1, 10, 1)
+        on conflict (id) do update set max_open_hours=10, revision=1;
       update "user" set roles='hr_manager' where id='auto-reviewer';
-      insert into attendance_reviewer (reviewer_id,employee_id)
-        select 'auto-reviewer',id from employee where user_id='auto-subject';
       insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at)
         select id,uuidv7(),'2031-01-08','Asia/Tbilisi','2031-01-01',
           '2031-01-08 05:00Z','2031-01-08 13:00Z','2031-01-08 05:00Z'
         from employee where user_id='auto-subject'
     `)
-    await run('2031-01-08T21:59:00Z')
+    await run('2031-01-08T13:59:00Z')
     expect(
       (
         await sql().query(
@@ -383,24 +349,24 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
         )
       ).rowCount,
     ).toBe(0)
-    await run('2031-01-08T22:00:00Z')
+    await run('2031-01-08T14:00:00Z')
     expect(
       (
         await sql().query(
-          "select id from notification where event_key like 'auto-checkout-warning:%' and recipient_id='auto-subject'",
+          "select body from notification where event_key like 'auto-checkout-warning:%' and recipient_id='auto-subject'",
         )
-      ).rowCount,
-    ).toBe(1)
-    await run('2031-01-09T01:00:00Z')
-    await run('2031-01-09T01:01:00Z')
+      ).rows[0]?.body,
+    ).toContain('უწყვეტად 9 საათია')
+    await run('2031-01-08T17:00:00Z')
+    await run('2031-01-08T17:01:00Z')
     const session = (
       await sql()
         .query(`select s.ended_at,s.auto_closed_at,s.original_ended_at,s.review_state,s.revision
       from attendance_session s join employee e on e.id=s.employee_id where e.user_id='auto-subject'`)
     ).rows[0]
-    expect(session.ended_at.toISOString()).toBe('2031-01-08T23:00:00.000Z')
+    expect(session.ended_at.toISOString()).toBe('2031-01-08T15:00:00.000Z')
     expect(session.auto_closed_at.toISOString()).toBe(
-      '2031-01-08T23:00:00.000Z',
+      '2031-01-08T15:00:00.000Z',
     )
     expect(session.original_ended_at).toBeNull()
     expect(session.review_state).toBe('pending')
@@ -415,5 +381,6 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       { recipient_id: 'auto-reviewer' },
       { recipient_id: 'auto-subject' },
     ])
+    await sql().query('delete from attendance_setting')
   })
 })

@@ -7,13 +7,22 @@ import {
   eq,
   gt,
   ilike,
+  inArray,
   isNull,
   lte,
+  max,
   or,
   sql,
 } from 'drizzle-orm'
 import { db } from '#/db'
-import { employee, employeeSalaryTerm as term, user } from '#/db/schema'
+import {
+  employee,
+  employeeSalaryTerm as term,
+  payrollMonthlyEntry,
+  payrollPayment,
+  user,
+} from '#/db/schema'
+import { monthlyBounds } from '../monthly.rules'
 import type { SalaryDirectorySearch } from '../salary.schemas'
 import type { PayrollTransaction } from './payroll-settings.repository.server'
 
@@ -133,6 +142,81 @@ export async function insert(
   await tx.insert(term).values(values)
 }
 
+/** Resolves the latest company-local date covered by an already-paid salary stage or finalized legacy statement per employee. */
+export async function paidThroughDates(
+  tx: PayrollTransaction,
+  employeeIds: readonly string[],
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>()
+  if (employeeIds.length === 0) return result
+
+  const latestEntries = tx
+    .selectDistinctOn(
+      [payrollMonthlyEntry.employeeId, payrollMonthlyEntry.month],
+      {
+        employeeId: payrollMonthlyEntry.employeeId,
+        month: payrollMonthlyEntry.month,
+        status: payrollMonthlyEntry.status,
+      },
+    )
+    .from(payrollMonthlyEntry)
+    .where(inArray(payrollMonthlyEntry.employeeId, [...employeeIds]))
+    .orderBy(
+      payrollMonthlyEntry.employeeId,
+      payrollMonthlyEntry.month,
+      desc(payrollMonthlyEntry.version),
+    )
+    .as('latest_monthly_entries')
+
+  const [paymentRows, finalizedRows] = await Promise.all([
+    tx
+      .select({
+        employeeId: payrollPayment.employeeId,
+        stage: payrollPayment.stage,
+        maxMonth: max(payrollPayment.month),
+      })
+      .from(payrollPayment)
+      .where(
+        and(
+          inArray(payrollPayment.employeeId, [...employeeIds]),
+          inArray(payrollPayment.stage, ['first', 'salary']),
+        ),
+      )
+      .groupBy(payrollPayment.employeeId, payrollPayment.stage),
+    tx
+      .select({
+        employeeId: latestEntries.employeeId,
+        maxMonth: max(latestEntries.month),
+      })
+      .from(latestEntries)
+      .where(eq(latestEntries.status, 'finalized'))
+      .groupBy(latestEntries.employeeId),
+  ])
+
+  const record = (employeeId: string, candidate: string) => {
+    const existing = result.get(employeeId)
+    if (!existing || candidate > existing) {
+      result.set(employeeId, candidate)
+    }
+  }
+
+  for (const row of paymentRows) {
+    if (!row.maxMonth) continue
+    const month = row.maxMonth.slice(0, 7)
+    record(
+      row.employeeId,
+      row.stage === 'first' ? `${month}-15` : monthlyBounds(month).end,
+    )
+  }
+
+  for (const row of finalizedRows) {
+    if (!row.maxMonth) continue
+    record(row.employeeId, monthlyBounds(row.maxMonth.slice(0, 7)).end)
+  }
+
+  return result
+}
+
 export async function directory(
   tx: PayrollTransaction,
   search: SalaryDirectorySearch,
@@ -233,8 +317,15 @@ export async function directory(
       .leftJoinLateral(current, sql`true`)
       .where(scope)
   )[0]
+  const paidThroughByEmployee = await paidThroughDates(
+    tx,
+    records.map((row) => row.id),
+  )
   return {
-    records: records.map(({ id: _id, ...row }) => row),
+    records: records.map(({ id, ...row }) => ({
+      ...row,
+      paidThroughDate: paidThroughByEmployee.get(id) ?? null,
+    })),
     total,
     counts,
     pageSize,

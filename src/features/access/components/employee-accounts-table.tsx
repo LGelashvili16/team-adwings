@@ -23,7 +23,7 @@ export function EmployeeAccountsTable({
 }) {
   return (
     <Table>
-      <TableHeader>
+      <TableHeader className="bg-muted/30">
         <TableRow>
           <TableHead className="pl-5">თანამშრომელი</TableHead>
           <TableHead>თანამდებობა</TableHead>

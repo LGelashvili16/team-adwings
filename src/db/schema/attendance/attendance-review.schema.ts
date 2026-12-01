@@ -38,7 +38,7 @@ export const attendanceSetting = pgTable(
     /** Fixed singleton identifier. */
     id: integer('id').primaryKey().default(1),
     /** Maximum open-session hours before review is requested, not an automatic cutoff. */
-    maxOpenHours: integer('max_open_hours').notNull().default(16),
+    maxOpenHours: integer('max_open_hours').notNull().default(14),
     /** Version used to reject stale settings writes. */
     revision: integer('revision').notNull().default(0),
   },

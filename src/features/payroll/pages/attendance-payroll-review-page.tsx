@@ -8,7 +8,6 @@ import {
 } from '@tanstack/react-table'
 import {
   IconAlertCircle,
-  IconAlertTriangle,
   IconCalendarMonth,
   IconCalendarWeek,
   IconCircleHalf2,
@@ -43,6 +42,7 @@ import {
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
 import { Switch } from '#/components/ui/switch'
+import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import {
   Table,
   TableBody,
@@ -59,6 +59,7 @@ import { PayrollPageHeader } from '../components/payroll-page-header'
 import { PayrollMonthControl } from '../components/payroll-month-control'
 import { AttendancePayrollReviewSheet } from '../components/attendance-payroll-review-sheet'
 import { AttendancePayrollRulesPopover } from '../components/attendance-payroll-rules-popover'
+import { WeeklyDayBreakdownPopover } from '../components/attendance-payroll-day-breakdown'
 import { attendancePayrollReviewQuery } from '../attendance-payroll.queries'
 import { attendancePayrollPeriodSchema } from '../attendance-payroll.schemas'
 import {
@@ -97,6 +98,7 @@ export function AttendancePayrollReviewPage() {
     employeeName: string
     initialPeriod: AttendancePayrollPeriod
     initialWeek?: number
+    initialDate?: string
   } | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
 
@@ -143,7 +145,11 @@ export function AttendancePayrollReviewPage() {
   )
 
   const openEmployee = useCallback(
-    (row: AttendancePayrollReviewRow, trigger?: HTMLButtonElement) => {
+    (
+      row: AttendancePayrollReviewRow,
+      trigger?: HTMLButtonElement,
+      initialDate?: string,
+    ) => {
       if (!view) return
       triggerRef.current = trigger ?? null
       setSelected((prev) => ({
@@ -153,6 +159,7 @@ export function AttendancePayrollReviewPage() {
         employeeName: row.employeeName,
         initialPeriod: view.period,
         initialWeek: view.week ?? search.week,
+        initialDate,
       }))
       setSheetOpen(true)
     },
@@ -164,7 +171,10 @@ export function AttendancePayrollReviewPage() {
     () =>
       data.some(
         (row) =>
-          row.breakdown.gpsSeconds > 0 || row.breakdown.gpsAmountMinor > 0,
+          row.breakdown.gpsSeconds > 0 ||
+          row.breakdown.gpsAmountMinor > 0 ||
+          (row.breakdown.pendingGpsSeconds ?? 0) > 0 ||
+          (row.gpsVisits?.length ?? 0) > 0,
       ),
     [data],
   )
@@ -267,22 +277,21 @@ export function AttendancePayrollReviewPage() {
               return <span className="text-xs text-muted-foreground">-</span>
             }
             const hasWork = day.totalWorkedSeconds > 0
-            const isRestWorked = hasWork && day.scheduleKind === 'day_off'
             return (
               <div className="flex min-w-16 flex-col gap-0.5 tabular-nums">
                 {hasWork ? (
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs font-medium">
-                      {formatWorkedTime(day.totalWorkedSeconds)}
-                    </span>
-                    {day.needsReviewCount > 0 ? (
-                      <IconAlertTriangle
-                        className="size-3 shrink-0 text-badge-yellow-foreground"
-                        aria-label="გადასამოწმებელია"
-                        title="გადასამოწმებელია"
-                      />
-                    ) : null}
-                  </div>
+                  <WeeklyDayBreakdownPopover
+                    employeeName={r.employeeName}
+                    salaryKind={
+                      day.salaryKind !== undefined
+                        ? day.salaryKind
+                        : r.salaryKind
+                    }
+                    day={day}
+                    onOpenSheetForDate={(date) =>
+                      openEmployee(r, undefined, date)
+                    }
+                  />
                 ) : day.hasMissingAttendance ? (
                   <Badge variant="yellow" className="w-fit">
                     გამოუცხ.
@@ -292,23 +301,20 @@ export function AttendancePayrollReviewPage() {
                 ) : (
                   <span className="text-xs text-muted-foreground">-</span>
                 )}
-                {day.earnedMinor > 0 ? (
-                  <span className="text-[11px] text-muted-foreground">
-                    {formatSalary({ amountMinor: day.earnedMinor })}
-                  </span>
-                ) : null}
-                {isRestWorked || day.hasGps ? (
+                {day.hasGps ? (
                   <div className="flex flex-wrap items-center gap-1">
-                    {isRestWorked ? (
-                      <span className="text-[11px] font-medium text-badge-blue-foreground">
-                        დასვ.
-                      </span>
-                    ) : null}
-                    {day.hasGps ? (
+                    {day.gpsVisits && day.gpsVisits.length > 0 ? (
+                      <GpsZoneVisitsPopover
+                        visits={day.gpsVisits}
+                        compact
+                        align="end"
+                        className="h-5 px-1.5 text-[11px]"
+                      />
+                    ) : (
                       <span className="text-[11px] font-medium text-badge-purple-foreground">
                         GPS
                       </span>
-                    ) : null}
+                    )}
                   </div>
                 ) : null}
               </div>
@@ -547,8 +553,10 @@ export function AttendancePayrollReviewPage() {
               ),
               cell: ({ row: { original: r } }) => {
                 const b = r.breakdown
+                const pendingGps = b.pendingGpsSeconds ?? 0
+                const rowGpsVisits = r.gpsVisits ?? []
                 return (
-                  <div className="flex flex-col gap-0.5 tabular-nums">
+                  <div className="flex flex-col gap-1 tabular-nums">
                     {r.salaryKind !== null ? (
                       <span
                         className={
@@ -566,6 +574,18 @@ export function AttendancePayrollReviewPage() {
                       <span className="text-xs text-muted-foreground">
                         {formatWorkedTime(b.gpsSeconds)}
                       </span>
+                    ) : null}
+                    {rowGpsVisits.length > 0 ? (
+                      <GpsZoneVisitsPopover
+                        visits={rowGpsVisits}
+                        compact
+                        align="end"
+                        label={
+                          pendingGps > 0
+                            ? `გადასამოწმ. ${formatWorkedTime(pendingGps)}`
+                            : undefined
+                        }
+                      />
                     ) : null}
                   </div>
                 )
@@ -997,6 +1017,7 @@ export function AttendancePayrollReviewPage() {
           employeeName={selected.employeeName}
           initialPeriod={selected.initialPeriod}
           initialWeek={selected.initialWeek}
+          initialDate={selected.initialDate}
           open={sheetOpen}
           onClose={() => setSheetOpen(false)}
           finalFocus={triggerRef}

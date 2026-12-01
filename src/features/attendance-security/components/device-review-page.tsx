@@ -1,4 +1,5 @@
 import { deviceReviewOptions } from '../attendance-security.queries'
+import { useDeviceCacheRealtime } from '../hooks/use-device-realtime'
 import { AttendanceSecurityProvider } from '../providers/attendance-security-provider'
 import type { readDeviceRequests } from '../attendance-security.functions'
 import { DeviceFilters } from './device-filters'
@@ -65,6 +66,7 @@ export function DeviceReviewPage() {
 
 function DeviceReviewWorkspace() {
   const { actor } = route.useRouteContext()
+  useDeviceCacheRealtime(actor.id)
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const [selection, setSelection] = useState<{

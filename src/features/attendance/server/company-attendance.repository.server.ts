@@ -109,7 +109,9 @@ export async function companyAttendanceUsers(
       username,
       state: user.accessState,
       jobTitle: employee.jobTitle,
-      salaryKind: sql<'monthly' | 'hourly' | null>`(select ${employeeSalaryTerm.kind} from ${employeeSalaryTerm} where ${employeeSalaryTerm.employeeId} = ${employee.id} and ${employeeSalaryTerm.effectiveFrom} <= ${summary.date}::date order by ${employeeSalaryTerm.effectiveFrom} desc, ${employeeSalaryTerm.version} desc limit 1)`,
+      salaryKind: sql<
+        'monthly' | 'hourly' | null
+      >`(select ${employeeSalaryTerm.kind} from ${employeeSalaryTerm} where ${employeeSalaryTerm.employeeId} = ${employee.id} and ${employeeSalaryTerm.effectiveFrom} <= ${summary.date}::date order by ${employeeSalaryTerm.effectiveFrom} desc, ${employeeSalaryTerm.version} desc limit 1)`,
       employmentStatus: effectiveEmploymentStatus,
       hasOpenSession: summary.canReadAttendance
         ? hasOpenSessionSql
@@ -199,6 +201,7 @@ export async function companyAttendanceUser(
       originalStartedAt: attendanceSession.originalStartedAt,
       originalEndedAt: attendanceSession.originalEndedAt,
       autoClosedAt: attendanceSession.autoClosedAt,
+      gpsVisitId: attendanceSession.gpsVisitId,
       isFirstOfDay: sql<boolean>`row_number() over (partition by ${attendanceSession.workDate} order by ${attendanceSession.startedAt}, ${attendanceSession.id}) = 1`,
       isLastOfDay: sql<boolean>`row_number() over (partition by ${attendanceSession.workDate} order by ${attendanceSession.startedAt} desc, ${attendanceSession.id} desc) = 1`,
     })

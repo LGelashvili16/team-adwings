@@ -36,20 +36,67 @@ export function RealtimeProvider({
   const topicsKey = realtimeTopicSchema.options.join(',')
   useEffect(() => {
     if (typeof EventSource === 'undefined') return
-    const source = new EventSource('/api/events')
-    for (const topic of realtimeTopicSchema.options) {
-      source.addEventListener(topic, (event: MessageEvent<string>) => {
-        let data: unknown
-        try {
-          data = JSON.parse(event.data)
-        } catch {
-          return
-        }
-        for (const subscriber of subscribers.get(topic) ?? []) subscriber(data)
+    let sessionEnded = false
+    let hiddenAt: number | null = null
+
+    function connect() {
+      const next = new EventSource('/api/events')
+      for (const topic of realtimeTopicSchema.options) {
+        next.addEventListener(topic, (event: MessageEvent<string>) => {
+          let data: unknown
+          try {
+            data = JSON.parse(event.data)
+          } catch {
+            return
+          }
+          for (const subscriber of subscribers.get(topic) ?? []) subscriber(data)
+        })
+      }
+      next.addEventListener('session-ended', () => {
+        sessionEnded = true
+        next.close()
       })
+      return next
     }
-    source.addEventListener('session-ended', () => source.close())
-    return () => source.close()
+
+    let source = connect()
+
+    function reconnect(force = false) {
+      if (sessionEnded) return
+      if (!force && source.readyState !== EventSource.CLOSED) return
+      source.close()
+      source = connect()
+    }
+
+    // Mobile PWAs can suspend the SSE socket while backgrounded without firing an error.
+    function onVisibilityChange() {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        return
+      }
+      const hiddenMs = hiddenAt === null ? 0 : Date.now() - hiddenAt
+      hiddenAt = null
+      reconnect(hiddenMs >= 20_000)
+    }
+
+    function onOnline() {
+      reconnect()
+    }
+
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) reconnect(true)
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('pageshow', onPageShow)
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('pageshow', onPageShow)
+      source.close()
+    }
   }, [actorId, subscribers, topicsKey])
   return <RealtimeContext value={subscribe}>{children}</RealtimeContext>
 }

@@ -24,6 +24,7 @@ import {
 } from '#/features/attendance/attendance.rules'
 import type { TimesheetDay, TimesheetSearch } from '../timesheets.types'
 import { formatAttendanceDate } from '#/features/attendance/attendance.presentation'
+import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
 import { formatGeorgianDate } from '#/lib/date-format'
 import { cn } from '#/lib/utils'
@@ -114,7 +115,28 @@ const makeColumns = (
           renderLink={renderLink}
         />
       ),
-      cell: ({ row }) => formatWorkedTime(row.original.seconds),
+      cell: ({ row }) => {
+        const gpsVisits = Array.isArray(row.original.gpsVisits)
+          ? row.original.gpsVisits
+          : []
+        return (
+          <div className="flex flex-col items-end gap-1.5 tabular-nums">
+            <span>{formatWorkedTime(row.original.seconds)}</span>
+            {gpsVisits.length > 0 ? (
+              <GpsZoneVisitsPopover
+                visits={gpsVisits}
+                manualSession={{
+                  startedAt: row.original.firstIn,
+                  endedAt: row.original.lastOut,
+                  timezone: row.original.timezone,
+                }}
+                compact
+                align="end"
+              />
+            ) : null}
+          </div>
+        )
+      },
     }),
     helper.accessor('approvedOutsideSeconds', {
       header: () => (

@@ -18,7 +18,7 @@ import {
 import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import { manualAttendanceSchema } from '../attendance.schemas'
-import { MAX_WORKDAY_SECONDS } from '../attendance.rules'
+import { DEFAULT_AUTO_CLOSE_HOURS } from '../attendance.rules'
 import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
 import { transactAttendance } from './attendance.repository.server'
 import {
@@ -117,34 +117,17 @@ export async function createManualAttendance(
     ).at(0)
     if (overlap)
       throw new AttendanceWorkflowError('დროის შუალედი სხვა ჩანაწერს ემთხვევა.')
-    const [duration] = await tx
-      .select({
-        seconds:
-          sql<number>`coalesce(sum(extract(epoch from coalesce(${attendanceSession.endedAt}, ${now.toISOString()}::timestamptz) - ${attendanceSession.startedAt})), 0)`.mapWith(
-            Number,
-          ),
-      })
-      .from(attendanceSession)
-      .where(
-        and(
-          eq(attendanceSession.employeeId, person.id),
-          eq(attendanceSession.workDate, workday.date),
-        ),
-      )
-    if (
-      duration.seconds + ((end ?? now).getTime() - start.getTime()) / 1000 >
-      MAX_WORKDAY_SECONDS
-    )
-      throw new AttendanceWorkflowError(
-        'ამ სამუშაო დღისთვის 18-საათიანი ჯამური ზღვარი გადაჭარბებულია.',
-      )
     const hours =
       (
         await tx
           .select({ hours: attendanceSetting.maxOpenHours })
           .from(attendanceSetting)
           .limit(1)
-      ).at(0)?.hours ?? 16
+      ).at(0)?.hours ?? DEFAULT_AUTO_CLOSE_HOURS
+    if (((end ?? now).getTime() - start.getTime()) / 1000 > hours * 3600)
+      throw new AttendanceWorkflowError(
+        `ერთი სამუშაო სესიის უწყვეტი ხანგრძლივობა ვერ გადააჭარბებს ${hours} საათს.`,
+      )
     const createdRows = await tx
       .insert(attendanceSession)
       .values({

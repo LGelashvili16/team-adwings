@@ -108,11 +108,3 @@ export const attendanceLimitSchema = z.object({
     .max(72, 'მაქსიმუმ 72 საათი.'),
   revision,
 })
-export const attendanceAssignmentSchema = z.object({
-  employeeId: identifier,
-  reviewerId: z
-    .string({ error: 'აირჩიეთ ხელმძღვანელი.' })
-    .min(1, 'აირჩიეთ ხელმძღვანელი.')
-    .max(128, 'იდენტიფიკატორი არასწორია.'),
-  revoke: z.boolean({ error: 'არჩევანი არასწორია.' }),
-})
