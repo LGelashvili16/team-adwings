@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { useEffect, useEffectEvent, useId, useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { IconSearch, IconX } from '@tabler/icons-react'
-import { Button } from '#/components/ui/button'
+import { IconSearch } from '@tabler/icons-react'
+import { FilterResetButton } from '#/components/common/filter-reset-button'
 import {
   InputGroup,
   InputGroupAddon,
@@ -224,11 +224,7 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
         {search.q ||
         (search.state && search.state !== 'all') ||
         hasExtraFilters ? (
-          <Button
-            type="button"
-            variant="outline"
-            depth="raised"
-            className={pill ? 'h-11 rounded-full px-3 md:h-9' : undefined}
+          <FilterResetButton
             onClick={() => {
               pending.current.clear()
               form.reset({ q: '', state: 'all' })
@@ -239,10 +235,7 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
                   false,
                 )
             }}
-          >
-            <IconX data-icon="inline-start" aria-hidden="true" />
-            გასუფთავება
-          </Button>
+          />
         ) : null}
       </FieldGroup>
       <form.Subscribe selector={(state) => state.errors}>

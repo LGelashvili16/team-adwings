@@ -19,6 +19,7 @@ import {
 } from '#/components/ui/select'
 import { Spinner } from '#/components/ui/spinner'
 import { Skeleton } from '#/components/ui/skeleton'
+import { PILL_FILTER_SELECT_CLASS } from '#/components/common/filter-reset-button'
 import { EmploymentDirectoryFilter } from '#/features/employees/components/employment-directory-filter'
 import { CompanyAttendanceDateFilter } from '../components/company-attendance-date-filter'
 import { CompanyAttendanceSearch } from '../components/company-attendance-search'
@@ -61,9 +62,6 @@ const attendanceSortOptions = [
   value: CompanyAttendanceSort
   label: string
 }>
-
-const pillSelectTriggerClass =
-  'w-full rounded-full px-3 dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-11 md:w-auto md:data-[size=default]:h-9'
 
 const route = getRouteApi('/_authenticated/manage/attendance/')
 export function CompanyAttendancePage() {
@@ -173,7 +171,7 @@ export function CompanyAttendancePage() {
                     >
                       <SelectTrigger
                         aria-label="დასწრების სტატუსი"
-                        className={pillSelectTriggerClass}
+                        className={PILL_FILTER_SELECT_CLASS}
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -193,7 +191,7 @@ export function CompanyAttendancePage() {
               <div className="w-full md:w-auto">
                 <EmploymentDirectoryFilter
                   value={search.employment}
-                  triggerClassName={pillSelectTriggerClass}
+                  triggerClassName={PILL_FILTER_SELECT_CLASS}
                   onChange={(employment) =>
                     void navigate({
                       search: (previous) => ({
@@ -235,7 +233,7 @@ export function CompanyAttendancePage() {
                 >
                   <SelectTrigger
                     aria-label="დალაგება"
-                    className={pillSelectTriggerClass}
+                    className={PILL_FILTER_SELECT_CLASS}
                   >
                     <SelectValue />
                   </SelectTrigger>

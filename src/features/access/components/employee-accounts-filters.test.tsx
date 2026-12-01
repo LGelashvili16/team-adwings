@@ -33,7 +33,7 @@ describe('EmployeeAccountsFilters', () => {
     )
 
     expect(
-      screen.queryByRole('button', { name: 'გასუფთავება' }),
+      screen.queryByRole('button', { name: 'ფილტრების გასუფთავება' }),
     ).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('combobox', { name: 'დალაგება' }))
@@ -53,7 +53,9 @@ describe('EmployeeAccountsFilters', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'გასუფთავება' }))
+    await user.click(
+      screen.getByRole('button', { name: 'ფილტრების გასუფთავება' }),
+    )
     expect(onChange).toHaveBeenLastCalledWith(
       { page: 1, q: undefined, employment: undefined, sort: undefined },
       false,

@@ -65,4 +65,26 @@ describe('complaint URL filter behavior', () => {
       false,
     )
   })
+  it('clears active filters with the reset icon button', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <ComplaintSearch
+        search={{ page: 2, q: 'ანა', status: 'in_review', sort: 'oldest' }}
+        onChange={onChange}
+      />,
+    )
+    await user.click(
+      screen.getByRole('button', { name: 'ფილტრების გასუფთავება' }),
+    )
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      {
+        page: 1,
+        q: undefined,
+        status: undefined,
+        sort: undefined,
+      },
+      false,
+    )
+  })
 })

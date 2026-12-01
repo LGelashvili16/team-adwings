@@ -1,8 +1,11 @@
 import { useEffect, useEffectEvent, useId, useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { IconSearch, IconX } from '@tabler/icons-react'
+import { IconSearch } from '@tabler/icons-react'
 import { z } from 'zod'
-import { Button } from '#/components/ui/button'
+import {
+  FilterResetButton,
+  PILL_FILTER_SELECT_CLASS,
+} from '#/components/common/filter-reset-button'
 import {
   Field,
   FieldError,
@@ -41,9 +44,6 @@ const sortOptions = [
 const queryFormSchema = z.object({
   q: accountListSchema.shape.q.unwrap(),
 })
-
-const pillSelectTriggerClass =
-  'w-full rounded-full px-3 dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-11 md:w-auto md:data-[size=default]:h-9'
 
 const signature = (search: EmployeeAccountSearch) =>
   JSON.stringify([
@@ -180,7 +180,7 @@ export function EmployeeAccountsFilters({
           <EmploymentDirectoryFilter
             id={`${id}-employment`}
             value={search.employment}
-            triggerClassName={pillSelectTriggerClass}
+            triggerClassName={PILL_FILTER_SELECT_CLASS}
             onChange={(employment) => commit({ employment }, false)}
           />
         </Field>
@@ -200,7 +200,7 @@ export function EmployeeAccountsFilters({
             <SelectTrigger
               id={`${id}-sort`}
               aria-label="დალაგება"
-              className={pillSelectTriggerClass}
+              className={PILL_FILTER_SELECT_CLASS}
             >
               <SelectValue />
             </SelectTrigger>
@@ -217,11 +217,7 @@ export function EmployeeAccountsFilters({
         </Field>
 
         {hasFilters ? (
-          <Button
-            type="button"
-            variant="outline"
-            depth="raised"
-            className="h-11 rounded-full px-3 md:h-9"
+          <FilterResetButton
             onClick={() => {
               pending.current.clear()
               form.reset({ q: '' })
@@ -236,10 +232,7 @@ export function EmployeeAccountsFilters({
                 false,
               )
             }}
-          >
-            <IconX data-icon="inline-start" aria-hidden="true" />
-            გასუფთავება
-          </Button>
+          />
         ) : null}
       </FieldGroup>
     </form>
