@@ -152,6 +152,11 @@ export const ownerRecoverySchema = z.object({
   code: employeeCodeSchema,
   reason: reasonSchema,
 })
+export const employeeAccountSortSchema = z.enum(
+  ['name-asc', 'name-desc', 'newest'],
+  { error: 'დალაგება არასწორია.' },
+)
+export type EmployeeAccountSort = z.infer<typeof employeeAccountSortSchema>
 export const accountListSchema = z.object({
   page: z
     .number()
@@ -160,6 +165,7 @@ export const accountListSchema = z.object({
     .max(10000, 'გვერდი არასწორია.'),
   q: accountDirectorySearchSchema.shape.q,
   employment: employmentDirectoryStatusSchema.optional(),
+  sort: employeeAccountSortSchema.optional(),
 })
 export const accountSearchSchema = accountListSchema.extend({
   page: z.preprocess(

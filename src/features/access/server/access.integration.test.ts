@@ -265,6 +265,10 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       ),
     ).toBe(true)
     expect(
+      (await service.listEmployeeAccounts(hr, { page: 1, sort: 'newest' }))
+        .records[0]?.userId,
+    ).toBe(worker.id)
+    expect(
       (await service.readEmployeeAccount(hr, { userId: worker.id }))?.record
         .code,
     ).toBeNull()
