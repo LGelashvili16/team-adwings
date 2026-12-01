@@ -122,7 +122,7 @@ describe('work schedule page states', () => {
       screen.queryByText('დასწრების განმხილველი'),
     ).not.toBeInTheDocument()
     expect(screen.queryByLabelText('ცვლილების მიზეზი')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'ზღვრის შენახვა' }))
+    await user.click(screen.getByRole('button', { name: 'შენახვა' }))
     await waitFor(() =>
       expect(saveLimit).toHaveBeenCalledWith({
         data: { maxOpenHours: 14, revision: 0 },
