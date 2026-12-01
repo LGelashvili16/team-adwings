@@ -32,7 +32,7 @@ For a 10:00 to 19:00 schedule:
 | 10:00 to 21:00                         | 11 hours          | Outside schedule 2 hours                                          |
 | November 4, 22:58 to November 5, 00:15 | 1 hour 17 minutes | All time remains on November 4 and is outside its scheduled hours |
 
-The duration badge retains the eight-hour reference: yellow below eight recorded hours, green from eight through nine, orange above nine. Digits remain neutral. This display does not calculate overtime approval.
+The duration badge uses the nine-hour daily attendance reference (eight hours of work plus the one-hour unpaused break allowance): yellow below nine recorded hours, green from nine through ten, orange above ten. Digits remain neutral. This display does not calculate overtime approval.
 
 ## Reviewer setup and permissions
 

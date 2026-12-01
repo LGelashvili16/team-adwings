@@ -118,15 +118,10 @@ export async function readCompanyAttendanceUser(
       if (!result) return null
       const canReview =
         result.subject.userId !== access.actor.id &&
-        hasPermission(access.actor, 'attendance.read.team') &&
         hasPermission(access.actor, 'attendance.review.team') &&
-        (access.company
-          ? await repository.isAssignedReviewer(
-              tx,
-              access.actor.id,
-              result.subject.employeeId,
-            )
-          : result.subject.assigned)
+        (access.company ||
+          (hasPermission(access.actor, 'attendance.read.team') &&
+            result.subject.assigned))
       const serverNow = now.toISOString()
       const canCorrect =
         result.subject.userId === access.actor.id

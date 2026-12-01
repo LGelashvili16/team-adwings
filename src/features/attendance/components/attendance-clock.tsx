@@ -22,7 +22,6 @@ import {
   formatAttendanceTime,
   formatWorkedTime,
   needsSessionReview,
-  MAX_WORKDAY_SECONDS,
 } from '../attendance.rules'
 import type { AttendanceOverview } from '../attendance.types'
 import {
@@ -69,8 +68,6 @@ export function AttendanceClock({
     !open &&
     overview.workday.kind === 'day_off' &&
     !overview.restDayClockInAllowed
-  const workdayLimitReached =
-    !open && (overview.today?.seconds ?? 0) >= MAX_WORKDAY_SECONDS
   const status = attendanceStatus(overview)
   const oldSession = open !== null && open.workDate !== overview.workday.date
   const activeDay = oldSession
@@ -179,7 +176,6 @@ export function AttendanceClock({
             )}
             disabled={
               action.pending ||
-              workdayLimitReached ||
               restDayBlocked ||
               setupRequired ||
               (!open && overview.workday.kind === 'unconfigured')
@@ -314,18 +310,6 @@ export function AttendanceClock({
             </AlertDescription>
           </Alert>
         ) : null}
-        {workdayLimitReached ? (
-          <Alert
-            className={cn(workLog && 'order-4 lg:col-span-3')}
-            variant="warning"
-            role="note"
-          >
-            <AlertDescription>
-              ამ სამუშაო დღისთვის 18-საათიანი ჯამური ზღვარი მიღწეულია. ახალი
-              შესვლა ამავე სამუშაო დღისთვის მიუწვდომელია.
-            </AlertDescription>
-          </Alert>
-        ) : null}
         {oldSession || needsReview ? (
           <Alert
             className={cn(workLog && 'order-4 lg:col-span-3')}
@@ -333,7 +317,7 @@ export function AttendanceClock({
           >
             <AlertDescription>
               {needsReview
-                ? `ჩანაწერი ღიაა სულ მცირე ${open.maxOpenHours} საათი და საჭიროებს ხელმძღვანელის გადამოწმებას. სამუშაო დღის ჯამური დროის 18 საათამდე მიღწევისას სესია ავტომატურად დასრულდება.`
+                ? `ჩანაწერი უწყვეტად ღიაა სულ მცირე ${open.maxOpenHours} საათი, დროის ათვლა ავტომატურად გაითიშება და საჭიროებს ხელმძღვანელის გადამოწმებას.`
                 : 'სამუშაო წინა დღეს დაიწყო. დრო ეკუთვნის დაწყების სამუშაო დღეს და აღრიცხვა გრძელდება დასრულებამდე.'}
             </AlertDescription>
           </Alert>
@@ -384,7 +368,12 @@ export function ClockTimer({
           {values.map((value) => String(value).padStart(2, '0')).join(':')}
         </span>
         {showWorkTarget ? (
-          <Badge variant={durationStatus.variant}>{durationStatus.label}</Badge>
+          <Badge
+            variant={durationStatus.variant}
+            className="h-auto min-h-5 max-w-full whitespace-normal"
+          >
+            {durationStatus.label}
+          </Badge>
         ) : null}
       </div>
     )
@@ -431,7 +420,12 @@ export function ClockTimer({
         ))}
       </div>
       {showWorkTarget ? (
-        <Badge variant={durationStatus.variant}>{durationStatus.label}</Badge>
+        <Badge
+          variant={durationStatus.variant}
+          className="h-auto min-h-5 max-w-full text-center whitespace-normal"
+        >
+          {durationStatus.label}
+        </Badge>
       ) : null}
     </div>
   )

@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
-import { and, eq, inArray, sql } from 'drizzle-orm'
-import { attendanceDigestReceipt, attendanceSession } from '#/db/schema'
+import { sql } from 'drizzle-orm'
+import { attendanceDigestReceipt } from '#/db/schema'
 import {
   hasPermission,
   permissionSchema,
@@ -8,7 +8,7 @@ import {
 } from '#/lib/authorization/permissions'
 import type { Permission } from '#/lib/authorization/permissions'
 import type { AttendanceTransaction } from './attendance.repository.server'
-import { workdayAutomaticCutoffSql } from './attendance.repository.server'
+import { configuredAutoCloseHoursSql } from './attendance.repository.server'
 
 type Candidate = {
   subject: string
@@ -16,6 +16,7 @@ type Candidate = {
   date: string
   key: string
 }
+type AutoCloseCandidate = Candidate & { limitHours: number }
 type DigestCandidate = Candidate & { session: string; revision: number }
 const limit = 64
 const activeEmployees = sql`select e.id, e.user_id from employee e join "user" u on u.id=e.user_id
@@ -41,18 +42,27 @@ function grant(permission: Permission) {
       (p.allow ? ${permission} and p.roles && ${array(overrideRoles)})))`
 }
 // Mirror the current policy, including fail-closed handling of malformed persisted overrides.
-const reviewers = sql`select a.employee_id, u.id as recipient from attendance_reviewer a
-  join "user" u on u.id=a.reviewer_id and u.access_state='active'
-  join employee re on re.user_id=u.id and re.status='active' and re.id<>a.employee_id
+// Active HR, admin, and owner reviewers automatically receive company-wide alerts (excluding self).
+const reviewers = sql`select e.id as employee_id, u.id as recipient from employee e
+  join "user" u on u.access_state='active' and u.id<>e.user_id
+  left join employee re on re.user_id=u.id
   cross join lateral (select case when u.permission_overrides='null'::jsonb then '{"allow":[],"deny":[]}'::jsonb else u.permission_overrides end as overrides) o
   cross join lateral (select o.overrides->'allow' as allow,o.overrides->'deny' as deny,
     array(select regexp_replace(token,'^[[:space:]]+|[[:space:]]+$','','g') from unnest(string_to_array(u.roles,',')) token) as roles) p
-  where case when jsonb_typeof(p.allow)='array' and jsonb_typeof(p.deny)='array' then
-    jsonb_array_length(p.allow)<=${permissionSchema.options.length} and jsonb_array_length(p.deny)<=${permissionSchema.options.length}
-    and p.allow <@ ${JSON.stringify(permissionSchema.options)}::jsonb and p.deny <@ ${JSON.stringify(permissionSchema.options)}::jsonb
-    and not exists (select 1 from jsonb_array_elements_text(p.allow) g(value) where p.deny ? g.value)
-    and ${grant('manage.access')} and ${grant('attendance.review.team')}
-    and (${grant('attendance.read.team')} or ${grant('attendance.read.all')}) else false end`
+  where (re.id is null or re.status='active')
+    and case when jsonb_typeof(p.allow)='array' and jsonb_typeof(p.deny)='array' then
+      jsonb_array_length(p.allow)<=${permissionSchema.options.length} and jsonb_array_length(p.deny)<=${permissionSchema.options.length}
+      and p.allow <@ ${JSON.stringify(permissionSchema.options)}::jsonb and p.deny <@ ${JSON.stringify(permissionSchema.options)}::jsonb
+      and not exists (select 1 from jsonb_array_elements_text(p.allow) g(value) where p.deny ? g.value)
+      and ${grant('manage.access')} and ${grant('attendance.review.team')}
+      and (
+        ${grant('attendance.read.all')}
+        or (
+          ${grant('attendance.read.team')}
+          and exists (select 1 from attendance_reviewer a where a.employee_id=e.id and a.reviewer_id=u.id)
+        )
+      )
+    else false end`
 
 // Match employeeWorkingWeekSchema for the entire assignment before converting any stored wall time.
 const customDay = sql`select (jsonb_agg(hours) filter (where weekday=to_jsonb(w.weekday)))->0 as hours
@@ -113,35 +123,35 @@ export async function openCandidates(
   ).rows
 }
 
-/** Close a bounded batch at the cutoff, including sessions left open during outages. */
+/** Close a bounded batch at the consecutive cutoff, including sessions left open during outages. */
 export async function autoCloseSessions(
   tx: AttendanceTransaction,
   instant: string,
 ) {
-  const cutoff = workdayAutomaticCutoffSql(
-    sql`s.employee_id`,
-    sql`s.work_date`,
-    sql`s.started_at`,
-  )
+  const limitHours = configuredAutoCloseHoursSql()
   return (
-    await tx.execute<Candidate>(sql`with due as (
-    select s.id,${cutoff} as cutoff from attendance_session s join employee e on e.id=s.employee_id
+    await tx.execute<AutoCloseCandidate>(sql`with cfg as (
+      select (${limitHours})::int as limit_hours
+    ), due as (
+      select s.id, s.started_at + make_interval(hours => cfg.limit_hours) as cutoff
+      from attendance_session s join employee e on e.id=s.employee_id cross join cfg
       where s.ended_at is null
-      and (e.departure_effective_at is null or e.departure_effective_at > ${instant}::timestamptz)
-      and ${cutoff} <= ${instant}::timestamptz
-    order by s.started_at,s.id limit ${limit} for update of s skip locked
-  ), closed as (
-    update attendance_session s set ended_at=due.cutoff,
-      auto_closed_at=due.cutoff, revision=s.revision+1,
-      review_state='pending', approved_outside_seconds=0
-    from due where s.id=due.id and s.ended_at is null
-    returning s.id,s.employee_id,s.work_date
-  ) select e.user_id subject, r.recipient, c.work_date::text date,
-    'auto-checkout:'||c.id as key from closed c join employee e on e.id=c.employee_id
-    cross join lateral (
-      select active.user_id recipient from (${activeEmployees}) active where active.id=e.id
-      union select reviewer.recipient from (${reviewers}) reviewer where reviewer.employee_id=e.id
-    ) r`)
+        and (e.departure_effective_at is null or e.departure_effective_at > ${instant}::timestamptz)
+        and s.started_at + make_interval(hours => cfg.limit_hours) <= ${instant}::timestamptz
+      order by s.started_at,s.id limit ${limit} for update of s skip locked
+    ), closed as (
+      update attendance_session s set ended_at=due.cutoff,
+        auto_closed_at=due.cutoff, revision=s.revision+1,
+        review_state='pending', approved_outside_seconds=0
+      from due where s.id=due.id and s.ended_at is null
+      returning s.id,s.employee_id,s.work_date
+    ) select e.user_id subject, r.recipient, c.work_date::text date,
+      'auto-checkout:'||c.id as key, cfg.limit_hours as "limitHours"
+      from closed c join employee e on e.id=c.employee_id cross join cfg
+      cross join lateral (
+        select active.user_id recipient from (${activeEmployees}) active where active.id=e.id
+        union select reviewer.recipient from (${reviewers}) reviewer where reviewer.employee_id=e.id
+      ) r`)
   ).rows
 }
 
@@ -149,19 +159,18 @@ export async function autoCloseWarnings(
   tx: AttendanceTransaction,
   instant: string,
 ) {
-  const cutoff = workdayAutomaticCutoffSql(
-    sql`s.employee_id`,
-    sql`s.work_date`,
-    sql`s.started_at`,
-  )
+  const limitHours = configuredAutoCloseHoursSql()
   return (
-    await tx.execute<Candidate>(sql`with c as (
-    select e.user_id subject,e.user_id recipient,s.work_date::text date,
-      'auto-checkout-warning:'||s.id as key
-    from attendance_session s join (${activeEmployees}) e on e.id=s.employee_id
-    where s.ended_at is null and ${cutoff} - interval '1 hour' <= ${instant}::timestamptz
-      and ${cutoff} > ${instant}::timestamptz
-  ) select * from c where ${undelivered} order by key limit ${limit}`)
+    await tx.execute<AutoCloseCandidate>(sql`with cfg as (
+      select (${limitHours})::int as limit_hours
+    ), c as (
+      select e.user_id subject,e.user_id recipient,s.work_date::text date,
+        'auto-checkout-warning:'||s.id as key, cfg.limit_hours as "limitHours"
+      from attendance_session s join (${activeEmployees}) e on e.id=s.employee_id cross join cfg
+      where s.ended_at is null
+        and s.started_at + make_interval(hours => cfg.limit_hours) - interval '1 hour' <= ${instant}::timestamptz
+        and s.started_at + make_interval(hours => cfg.limit_hours) > ${instant}::timestamptz
+    ) select * from c where ${undelivered} order by key limit ${limit}`)
   ).rows
 }
 
@@ -201,26 +210,4 @@ export async function saveDigestReceipts(
       ],
       set: { revision: sql`excluded.revision` },
     })
-}
-
-/** A later fresh assignment should receive still-pending work even if the same person previously reviewed this employee. */
-export async function clearAssignmentReceipts(
-  tx: AttendanceTransaction,
-  reviewerId: string,
-  employeeId: string,
-) {
-  await tx
-    .delete(attendanceDigestReceipt)
-    .where(
-      and(
-        eq(attendanceDigestReceipt.reviewerId, reviewerId),
-        inArray(
-          attendanceDigestReceipt.sessionId,
-          tx
-            .select({ id: attendanceSession.id })
-            .from(attendanceSession)
-            .where(eq(attendanceSession.employeeId, employeeId)),
-        ),
-      ),
-    )
 }

@@ -40,7 +40,7 @@ export function AttendanceLimitForm({
         toast.error(result?.message ?? 'პარამეტრი ვერ შეინახა.')
         return
       }
-      toast.success('გადამოწმების ზღვარი შენახულია.')
+      toast.success('ავტომატური გათიშვის ზღვარი შენახულია.')
       await client.invalidateQueries({ queryKey: ['attendance-configuration'] })
     },
   })
@@ -57,7 +57,7 @@ export function AttendanceLimitForm({
           {(field) => (
             <Field data-invalid={!field.state.meta.isValid}>
               <FieldLabel htmlFor="attendance-limit">
-                გადამოწმების ზღვარი (საათი)
+                ავტომატური სამუშაოს დასრულება (საათი)
                 <span aria-hidden="true" className="text-destructive">
                   *
                 </span>
@@ -86,9 +86,9 @@ export function AttendanceLimitForm({
         <Alert variant="info" role="note" id="attendance-limit-info">
           <IconInfoCircle aria-hidden="true" />
           <AlertDescription>
-            თანამშრომელს შეუძლია მუშაობა ნებისმიერ დროს დაასრულოს. თუ სამუშაო
-            დღის ჯამური დრო 18 საათს მიაღწევს, ღია სესია ავტომატურად დასრულდება.
-            გადამოწმების ზღვარი გაფრთხილებისთვისაა.
+            თანამშრომელს შეუძლია მუშაობა ნებისმიერ დროს დაასრულოს. თუ ერთი ღია
+            სესია უწყვეტად მითითებულ საათებს მიაღწევს (ნაგულისხმევად 14 საათი),
+            დროის ათვლა ავტომატურად გაითიშება და ჩანაწერი გადამოწმებაზე გადავა.
           </AlertDescription>
         </Alert>
         <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -103,7 +103,7 @@ export function AttendanceLimitForm({
               {pending ? (
                 <Spinner className="absolute left-3" aria-hidden="true" />
               ) : null}
-              ზღვრის შენახვა
+              შენახვა
             </Button>
           )}
         </form.Subscribe>

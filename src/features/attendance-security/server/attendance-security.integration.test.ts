@@ -243,7 +243,7 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
         await admin.end()
       }
     })
-    it('caps the workday across clock intervals and blocks another same-day clock-in', async () => {
+    it('auto-closes a single open session after 14 consecutive hours by default and allows a new clock-in afterward', async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       try {
         vi.setSystemTime(new Date('2031-01-10T00:00:00Z'))
@@ -263,7 +263,7 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
           { ...clockInput(), expectedLastSessionId: first.id },
           context(),
         )
-        vi.setSystemTime(new Date('2031-01-10T19:00:00Z'))
+        vi.setSystemTime(new Date('2031-01-10T23:00:00Z'))
         await expect(
           attendance.checkOut(
             worker,
@@ -280,19 +280,11 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
             [second.id],
           )
         ).rows[0]
-        expect(closed.ended_at.toISOString()).toBe('2031-01-10T19:00:00.000Z')
+        expect(closed.ended_at.toISOString()).toBe('2031-01-10T23:00:00.000Z')
         expect(closed.auto_closed_at.toISOString()).toBe(
-          '2031-01-10T19:00:00.000Z',
+          '2031-01-10T23:00:00.000Z',
         )
         expect(closed.original_ended_at).toBeNull()
-        await expect(
-          attendance.checkIn(
-            worker,
-            { ...clockInput(), expectedLastSessionId: second.id },
-            context(),
-          ),
-        ).rejects.toThrow('18-საათიანი ჯამური ზღვარი')
-        vi.setSystemTime(new Date('2031-01-11T00:00:00Z'))
         await expect(
           attendance.checkIn(
             worker,

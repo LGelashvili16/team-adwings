@@ -83,7 +83,10 @@ export function FinishWorkConfirmation({
             >
               {formatWorkedTime(totalSeconds)}
             </span>
-            <Badge variant={durationStatus.variant}>
+            <Badge
+              variant={durationStatus.variant}
+              className="h-auto min-h-5 max-w-full whitespace-normal"
+            >
               {durationStatus.label}
             </Badge>
             <span className="text-xs text-muted-foreground">

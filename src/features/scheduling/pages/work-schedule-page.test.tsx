@@ -9,15 +9,10 @@ vi.mock('#/features/attendance/attendance.functions', () => ({
   readAttendanceSettings: vi.fn(async () => ({
     ok: true,
     value: {
-      setting: { maxOpenHours: 16, revision: 0 },
-      employees: [],
-      reviewers: [],
-      assignments: [],
-      truncated: false,
+      setting: { maxOpenHours: 14, revision: 0 },
     },
   })),
   updateAttendanceLimit: saveLimit,
-  updateAttendanceReviewer: vi.fn(),
 }))
 const notifications = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast: notifications }))
@@ -115,23 +110,22 @@ describe('work schedule page states', () => {
     await user.click(screen.getByRole('tab', { name: 'დასწრების წესები' }))
     expect(
       await screen.findByRole('spinbutton', {
-        name: 'გადამოწმების ზღვარი (საათი)',
+        name: 'ავტომატური სამუშაოს დასრულება (საათი)',
       }),
     ).toBeVisible()
     expect(
-      screen.getByText(/18 საათს მიაღწევს, ღია სესია ავტომატურად დასრულდება/),
+      screen.getByText(
+        /უწყვეტად მითითებულ საათებს მიაღწევს \(ნაგულისხმევად 14 საათი\)/,
+      ),
     ).toBeVisible()
     expect(
-      screen.getByRole('combobox', { name: 'თანამშრომელი' }),
-    ).toBeRequired()
-    expect(
-      screen.getByRole('combobox', { name: 'ხელმძღვანელი' }),
-    ).toBeRequired()
+      screen.queryByText('დასწრების განმხილველი'),
+    ).not.toBeInTheDocument()
     expect(screen.queryByLabelText('ცვლილების მიზეზი')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'ზღვრის შენახვა' }))
     await waitFor(() =>
       expect(saveLimit).toHaveBeenCalledWith({
-        data: { maxOpenHours: 16, revision: 0 },
+        data: { maxOpenHours: 14, revision: 0 },
       }),
     )
     expect(

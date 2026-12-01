@@ -25,7 +25,6 @@ import {
 import {
   attendanceCorrectionsSchema,
   employeeSessionListSchema,
-  attendanceAssignmentSchema,
   attendanceCorrectionSchema,
   manualAttendanceSchema,
   attendanceHistorySchema,
@@ -33,7 +32,6 @@ import {
   attendanceReviewSchema,
 } from './attendance.schemas'
 import {
-  assignAttendanceReviewer,
   attendanceReviewHistory,
   correctAttendance,
   readAttendanceConfiguration,
@@ -151,12 +149,6 @@ export const updateAttendanceLimit = createServerFn({ method: 'POST' })
   .validator(attendanceLimitSchema)
   .handler(({ context, data }) =>
     safely(() => saveAttendanceLimit(context.actor, data)),
-  )
-export const updateAttendanceReviewer = createServerFn({ method: 'POST' })
-  .middleware([authenticatedMiddleware])
-  .validator(attendanceAssignmentSchema)
-  .handler(({ context, data }) =>
-    safely(() => assignAttendanceReviewer(context.actor, data)),
   )
 export const readAttendanceReviewHistory = createServerFn({ method: 'GET' })
   .middleware([authenticatedMiddleware])

@@ -12,7 +12,10 @@ import {
   attendanceCorrectionsSchema,
   employeeSessionListSchema,
 } from '../attendance.schemas'
-import { startOfWorkWeek } from '../attendance.rules'
+import {
+  DEFAULT_AUTO_CLOSE_HOURS,
+  startOfWorkWeek,
+} from '../attendance.rules'
 import * as repository from './attendance.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AttendanceOverview } from '../attendance.types'
@@ -254,10 +257,6 @@ export async function checkIn(
           'დასვენების დღეს სამუშაოს დაწყება თქვენს ანგარიშზე გამორთულია. საჭიროების შემთხვევაში მიმართეთ HR-ს ან ადმინისტრატორს.',
         )
     }
-    if (await repository.workdayLimitReached(tx, employeeId, workday.date))
-      throw new AttendanceWorkflowError(
-        'ამ სამუშაო დღისთვის 18-საათიანი ჯამური ზღვარი მიღწეულია.',
-      )
     const approvedLeave = await readApprovedLeaveForAttendance(
       tx,
       subjectUserId,
@@ -303,7 +302,7 @@ export async function checkIn(
             .select({ hours: attendanceSetting.maxOpenHours })
             .from(attendanceSetting)
             .limit(1)
-        ).at(0)?.hours ?? 16,
+        ).at(0)?.hours ?? DEFAULT_AUTO_CLOSE_HOURS,
     })
     if (!created)
       throw new AttendanceWorkflowError(
@@ -368,15 +367,7 @@ export async function checkOut(
         'ღია სამუშაო ჩანაწერი ვერ მოიძებნა. განაახლეთ გვერდი.',
       )
     const now = security.remoteClockCheckedAt ?? new Date()
-    if (
-      await repository.automaticCheckoutDue(
-        tx,
-        employeeId,
-        open.workDate,
-        open.startedAt,
-        now,
-      )
-    )
+    if (await repository.automaticCheckoutDue(tx, open.startedAt, now))
       throw new AttendanceWorkflowError(
         'სესიის ავტომატური დასრულება მიმდინარეობს. განაახლეთ გვერდი.',
       )

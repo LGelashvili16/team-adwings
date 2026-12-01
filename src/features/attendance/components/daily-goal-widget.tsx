@@ -3,14 +3,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Badge } from '#/components/ui/badge'
 import { Progress } from '#/components/ui/progress'
 import {
-  DAILY_WORK_TARGET_SECONDS,
+  DAILY_ATTENDANCE_TARGET_SECONDS,
   formatAttendanceDuration,
 } from '../attendance.rules'
 import { useElapsedSeconds } from '../hooks/use-elapsed-seconds'
 import type { AttendanceOverview } from '../attendance.types'
 import { cn } from '#/lib/utils'
 
-const checkpoints = [2, 4, 6, 8]
+const checkpoints = [3, 6, 9]
 
 export function DailyGoalWidget({
   overview,
@@ -27,10 +27,10 @@ export function DailyGoalWidget({
       undefined,
       `${overview.serverNow}:${overview.openSession?.id ?? 'stopped'}`,
     )
-  const remaining = Math.max(0, DAILY_WORK_TARGET_SECONDS - total)
+  const remaining = Math.max(0, DAILY_ATTENDANCE_TARGET_SECONDS - total)
   const percent = Math.min(
     100,
-    Math.max(0, Math.floor((total / DAILY_WORK_TARGET_SECONDS) * 100)),
+    Math.max(0, Math.floor((total / DAILY_ATTENDANCE_TARGET_SECONDS) * 100)),
   )
   return (
     <Card
@@ -81,7 +81,7 @@ export function DailyGoalWidget({
             />
             <ol
               aria-label="დღის მიზნის ეტაპები"
-              className="grid grid-cols-4 gap-2"
+              className="grid grid-cols-3 gap-2"
             >
               {checkpoints.map((hours) => {
                 const complete = total >= hours * 3600
@@ -131,7 +131,8 @@ export function DailyGoalWidget({
                 </span>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                მიზანი: 8 სთ აღრიცხული დრო. შესვენება ავტომატურად არ აკლდება.
+                მიზანი: 9 სთ (8 სთ მუშაობა + 1 სთ შესვენება). შესვენება
+                ავტომატურად არ აკლდება.
               </p>
             </div>
           </>

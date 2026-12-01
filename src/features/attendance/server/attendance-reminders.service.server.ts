@@ -5,8 +5,8 @@ import type { DeliverNotificationsInput } from '#/features/notifications/notific
 import { deliverNotificationBatch } from '#/features/notifications/server/notifications.service.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import {
+  sessionAutomaticCutoffSql,
   transactAttendance,
-  workdayAutomaticCutoffSql,
 } from './attendance.repository.server'
 import type { AttendanceTransaction } from './attendance.repository.server'
 import {
@@ -24,9 +24,7 @@ export async function closeAttendanceAtDeparture(
   employeeId: string,
   cutoff: Date,
 ) {
-  const automaticCutoff = workdayAutomaticCutoffSql(
-    sql`${attendanceSession.employeeId}`,
-    sql`${attendanceSession.workDate}`,
+  const automaticCutoff = sessionAutomaticCutoffSql(
     sql`${attendanceSession.startedAt}`,
   )
   const end = sql`greatest(${attendanceSession.startedAt}, least(${cutoff.toISOString()}::timestamptz, ${automaticCutoff}))`
@@ -87,14 +85,14 @@ export function runAttendanceReminders(now = new Date()) {
         notify(
           row,
           'სამუშაო სესია ავტომატურად დასრულდა',
-          'სამუშაო დღის ჯამურმა დრომ 18 საათს მიაღწია და სესია ავტომატურად დასრულდა. გასვლის დრო სავარაუდოა და საჭიროებს გადამოწმებას.',
+          `სამუშაო სესია უწყვეტად ${row.limitHours} საათს გაგრძელდა და ავტომატურად დასრულდა. გასვლის დრო სავარაუდოა და საჭიროებს გადამოწმებას.`,
         )
       if (autoClosed.length) await signalRealtime(tx, { topic: 'attendance' })
       for (const row of await autoCloseWarnings(tx, instant))
         notify(
           row,
           'სამუშაო სესია მალე დასრულდება',
-          'სამუშაო დღის ჯამურმა დრომ 17 საათს მიაღწია. 18 საათზე სესია ავტომატურად დასრულდება. საჭიროების შემთხვევაში დააფიქსირეთ გასვლა.',
+          `სამუშაო სესია უწყვეტად ${row.limitHours - 1} საათია გრძელდება. ${row.limitHours} საათზე სესია ავტომატურად დასრულდება. საჭიროების შემთხვევაში დააფიქსირეთ გასვლა.`,
         )
       for (const row of await checkinCandidates(tx, instant))
         notify(

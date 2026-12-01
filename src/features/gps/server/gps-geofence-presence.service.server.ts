@@ -29,6 +29,7 @@ import {
   jobGeofenceSetting,
   user,
 } from '#/db/schema'
+import { DEFAULT_AUTO_CLOSE_HOURS } from '#/features/attendance/attendance.rules'
 import { defaultJobGeofenceDiameter } from '#/features/jobs/jobs.schemas'
 import {
   getCompanyWorkday,
@@ -167,7 +168,7 @@ async function handleVisitEntry(
         .select({ hours: attendanceSetting.maxOpenHours })
         .from(attendanceSetting)
         .limit(1)
-    ).at(0)?.hours ?? 16
+    ).at(0)?.hours ?? DEFAULT_AUTO_CLOSE_HOURS
 
   let clockedIn = 0
   let conflicts = 0
