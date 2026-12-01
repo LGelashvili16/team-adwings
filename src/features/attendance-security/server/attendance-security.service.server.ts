@@ -58,6 +58,9 @@ import { normalizeIp } from './network.server'
 import type { ClockSecurityContext } from './attendance-security-context.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AttendanceTransaction } from '#/features/attendance/server/attendance.repository.server'
+import type { RealtimeSignal } from '#/lib/realtime/realtime.schemas'
+
+const DEVICE_REAPPLY_COOLDOWN_MS = 10_000
 
 export const defaultSecurityPolicy = {
   id: 1,
@@ -254,9 +257,10 @@ async function provisionDevice(
         await enforceDeviceCapacity(tx, actor.id)
         if (
           existing.reviewedAt &&
-          Date.now() - existing.reviewedAt.getTime() < 60_000
+          Date.now() - existing.reviewedAt.getTime() <
+            DEVICE_REAPPLY_COOLDOWN_MS
         )
-          fail('ხელახლა მოთხოვნა ერთ წუთში იქნება შესაძლებელი.')
+          fail('ხელახლა მოთხოვნა 10 წამში იქნება შესაძლებელი.')
         await tx
           .update(attendanceDevice)
           .set({
@@ -287,6 +291,11 @@ async function provisionDevice(
             existing.revision + 1,
           )
         await signalRealtime(tx, { topic: 'devices', subjectId: existing.id })
+        await signalRealtime(tx, {
+          topic: 'devices',
+          subjectId: existing.id,
+          recipientId: actor.id,
+        })
         return { id: existing.id, state: 'pending' }
       }
       return { id: existing.id, state: existing.state }
@@ -314,8 +323,14 @@ async function provisionDevice(
     )
     if (trigger !== 'sign_in' && policy.browserApprovalRequired)
       await notifyReviewers(tx, actor.id, created.id, 0)
-    if (trigger !== 'sign_in')
+    if (trigger !== 'sign_in') {
       await signalRealtime(tx, { topic: 'devices', subjectId: created.id })
+      await signalRealtime(tx, {
+        topic: 'devices',
+        subjectId: created.id,
+        recipientId: actor.id,
+      })
+    }
     return { id: created.id, state: created.state }
   })
 }
@@ -487,6 +502,11 @@ export async function finishRegistration(
     )
     await notifyReviewers(tx, actor.id, device.id, device.revision + 1)
     await signalRealtime(tx, { topic: 'devices', subjectId: device.id })
+    await signalRealtime(tx, {
+      topic: 'devices',
+      subjectId: device.id,
+      recipientId: actor.id,
+    })
     return { id: device.id }
   })
 }
@@ -842,8 +862,14 @@ export async function decideDevice(actor: Actor, input: unknown) {
         data.decision === 'approved'
           ? 'დასწრების მოწყობილობა დადასტურებულია. შეგიძლიათ ხელახლა სცადოთ.'
           : 'მოწყობილობა შეზღუდულია. შეკითხვებისთვის დაუკავშირდით HR-ს.',
+      destination: { kind: 'security' },
     })
     await signalRealtime(tx, { topic: 'devices', subjectId: device.id })
+    await signalRealtime(tx, {
+      topic: 'devices',
+      subjectId: device.id,
+      recipientId: device.userId,
+    })
     return { id: device.id }
   })
 }
@@ -868,6 +894,51 @@ export async function deviceRealtimeState(actor: Actor, changed = false) {
         current.id,
         hasPermission(current, 'attendance.devices.approve.self'),
       ),
+    }
+  })
+}
+export async function deviceRealtimeEvent(
+  actor: Actor,
+  changed: boolean,
+  signal?: RealtimeSignal,
+) {
+  return db.transaction(async (tx) => {
+    let current: Actor
+    try {
+      current = await currentActor(tx, actor)
+    } catch (error) {
+      if (error instanceof AuthorizationError) return null
+      throw error
+    }
+    const isReviewer =
+      hasPermission(current, 'manage.access') &&
+      hasPermission(current, 'attendance.devices.manage')
+    const pendingState = async () => ({
+      hasPendingDeviceRequests: await hasPendingDeviceRequests(
+        tx,
+        current.id,
+        hasPermission(current, 'attendance.devices.approve.self'),
+      ),
+    })
+    if (!changed) {
+      return {
+        changed: false,
+        recipientId: current.id,
+        ...(isReviewer ? await pendingState() : {}),
+      }
+    }
+    if (signal?.recipientId) {
+      if (signal.recipientId !== current.id) return null
+      return { changed: true, recipientId: current.id }
+    }
+    if (signal?.subjectId) {
+      if (!isReviewer) return null
+      return { changed: true, ...(await pendingState()) }
+    }
+    return {
+      changed: true,
+      recipientId: current.id,
+      ...(isReviewer ? await pendingState() : {}),
     }
   })
 }
@@ -927,6 +998,7 @@ export async function saveSecuritySettings(
         after,
       },
     )
+    await signalRealtime(tx, { topic: 'devices' })
     return after
   })
 }

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { useEffect } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AttendanceOverview } from './attendance-overview'
@@ -30,6 +31,25 @@ const calls = vi.hoisted(() => ({
   register: vi.fn(),
   enroll: vi.fn(),
   finishEnrollment: vi.fn(),
+  realtime: new Map<string, Set<(data: unknown) => void>>(),
+}))
+function emitRealtime(topic: string, data: unknown) {
+  for (const listener of calls.realtime.get(topic) ?? []) listener(data)
+}
+vi.mock('#/hooks/use-realtime-events', () => ({
+  useRealtimeEvents: (topic: string, onEvent: (data: unknown) => void) => {
+    useEffect(() => {
+      let listeners = calls.realtime.get(topic)
+      if (!listeners) {
+        listeners = new Set()
+        calls.realtime.set(topic, listeners)
+      }
+      listeners.add(onEvent)
+      return () => {
+        listeners.delete(onEvent)
+      }
+    }, [topic, onEvent])
+  },
 }))
 vi.mock('#/features/attendance-security/attendance-security.functions', () => ({
   readAttendanceDeviceStatus: calls.deviceStatus,
@@ -142,6 +162,7 @@ function working(): Overview {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  calls.realtime.clear()
   calls.deviceStatus.mockReset().mockResolvedValue({
     ok: true,
     value: {
@@ -446,8 +467,8 @@ describe('persisted attendance dashboard', () => {
   it.each([
     [
       'cooldown',
-      { ok: false, message: 'ხელახლა მოთხოვნა ერთ წუთში იქნება შესაძლებელი.' },
-      'ხელახლა მოთხოვნა ერთ წუთში იქნება შესაძლებელი.',
+      { ok: false, message: 'ხელახლა მოთხოვნა 10 წამში იქნება შესაძლებელი.' },
+      'ხელახლა მოთხოვნა 10 წამში იქნება შესაძლებელი.',
     ],
     [
       'network restriction',
@@ -552,6 +573,54 @@ describe('persisted attendance dashboard', () => {
       ).toBeDisabled()
     },
   )
+  it('enables the clock-in button immediately when HR approves the device over realtime', async () => {
+    calls.read.mockResolvedValue({ ok: true, value: overview() })
+    const device = {
+      id: sessionId,
+      name: 'დასწრების ბრაუზერი',
+      state: 'pending',
+      hasPasskey: false,
+    }
+    calls.deviceStatus.mockResolvedValue({
+      ok: true,
+      value: {
+        browserApprovalRequired: true,
+        passkeyRequired: false,
+        currentDevice: device,
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" dashboardLayout />
+      </ModalProvider>,
+    )
+    expect(
+      await screen.findByRole('button', { name: 'მოთხოვნა გაგზავნილია' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).toBeDisabled()
+
+    calls.deviceStatus.mockResolvedValue({
+      ok: true,
+      value: {
+        browserApprovalRequired: true,
+        passkeyRequired: false,
+        currentDevice: { ...device, state: 'approved' },
+      },
+    })
+    act(() => {
+      emitRealtime('devices', { changed: true, recipientId: 'employee' })
+    })
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'სამუშაოს დაწყება' }),
+      ).toBeEnabled(),
+    )
+    expect(
+      screen.queryByRole('button', { name: 'მოთხოვნა გაგზავნილია' }),
+    ).not.toBeInTheDocument()
+  })
   it('does not open a native passkey dialog when the server policy changed since the page loaded', async () => {
     calls.read.mockResolvedValue({ ok: true, value: overview() })
     calls.deviceStatus.mockResolvedValue({

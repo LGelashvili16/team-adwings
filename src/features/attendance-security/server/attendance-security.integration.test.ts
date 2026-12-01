@@ -602,12 +602,19 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
       })
       await expect(
         security.requestDevice(worker, { name: 'ბრაუზერი' }, context(), true),
-      ).rejects.toThrow('ხელახლა მოთხოვნა ერთ წუთში იქნება შესაძლებელი.')
+      ).rejects.toThrow('ხელახლა მოთხოვნა 10 წამში იქნება შესაძლებელი.')
       expect(
         (await security.deviceStatus(worker, context())).currentDevice?.state,
       ).toBe('rejected')
       await sql().query(
-        `update attendance_device set reviewed_at=now()-interval '61 seconds' where id=$1`,
+        `update attendance_device set reviewed_at=now()-interval '9 seconds' where id=$1`,
+        [device.id],
+      )
+      await expect(
+        security.requestDevice(worker, { name: 'ბრაუზერი' }, context(), true),
+      ).rejects.toThrow('ხელახლა მოთხოვნა 10 წამში იქნება შესაძლებელი.')
+      await sql().query(
+        `update attendance_device set reviewed_at=now()-interval '11 seconds' where id=$1`,
         [device.id],
       )
       await expect(
@@ -1720,6 +1727,84 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
         changed: true,
         hasPendingDeviceRequests: false,
       })
+    })
+    it('delivers recipient-scoped device status events to employees without leaking reviewer counts', async () => {
+      await sql().query(`delete from attendance_device`)
+      const device = await security.requestDevice(
+        worker,
+        { name: 'მობილური ბრაუზერი' },
+        context(),
+        true,
+      )
+      // Snapshots reconcile own device status for every active account and include pending counts only for reviewers.
+      expect(await security.deviceRealtimeEvent(worker, false)).toEqual({
+        changed: false,
+        recipientId: 'worker',
+      })
+      expect(await security.deviceRealtimeEvent(hr, false)).toEqual({
+        changed: false,
+        recipientId: 'hr',
+        hasPendingDeviceRequests: true,
+      })
+      // Reviewer broadcasts never reach regular employees.
+      expect(
+        await security.deviceRealtimeEvent(worker, true, {
+          topic: 'devices',
+          subjectId: device.id,
+        }),
+      ).toBeNull()
+      expect(
+        await security.deviceRealtimeEvent(hr, true, {
+          topic: 'devices',
+          subjectId: device.id,
+        }),
+      ).toEqual({
+        changed: true,
+        hasPendingDeviceRequests: true,
+      })
+      // Recipient-scoped events notify only the affected employee.
+      expect(
+        await security.deviceRealtimeEvent(worker, true, {
+          topic: 'devices',
+          subjectId: device.id,
+          recipientId: 'worker',
+        }),
+      ).toEqual({
+        changed: true,
+        recipientId: 'worker',
+      })
+      expect(
+        await security.deviceRealtimeEvent(hr, true, {
+          topic: 'devices',
+          subjectId: device.id,
+          recipientId: 'worker',
+        }),
+      ).toBeNull()
+      // Global policy changes notify both employees and reviewers.
+      expect(
+        await security.deviceRealtimeEvent(worker, true, { topic: 'devices' }),
+      ).toEqual({
+        changed: true,
+        recipientId: 'worker',
+      })
+      expect(
+        await security.deviceRealtimeEvent(hr, true, { topic: 'devices' }),
+      ).toEqual({
+        changed: true,
+        recipientId: 'hr',
+        hasPendingDeviceRequests: true,
+      })
+      // Suspended accounts never receive live device updates.
+      await sql().query(
+        `update "user" set access_state='suspended' where id='worker'`,
+      )
+      expect(
+        await security.deviceRealtimeEvent(worker, true, {
+          topic: 'devices',
+          subjectId: device.id,
+          recipientId: 'worker',
+        }),
+      ).toBeNull()
     })
   },
 )

@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import { useEffect } from 'react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AnchorHTMLAttributes } from 'react'
@@ -16,6 +17,25 @@ const calls = vi.hoisted(() => ({
   state: 'all',
   page: 1,
   q: '',
+  realtime: new Map<string, Set<(data: unknown) => void>>(),
+}))
+function emitRealtime(topic: string, data: unknown) {
+  for (const listener of calls.realtime.get(topic) ?? []) listener(data)
+}
+vi.mock('#/hooks/use-realtime-events', () => ({
+  useRealtimeEvents: (topic: string, onEvent: (data: unknown) => void) => {
+    useEffect(() => {
+      let listeners = calls.realtime.get(topic)
+      if (!listeners) {
+        listeners = new Set()
+        calls.realtime.set(topic, listeners)
+      }
+      listeners.add(onEvent)
+      return () => {
+        listeners.delete(onEvent)
+      }
+    }, [topic, onEvent])
+  },
 }))
 vi.mock('@tanstack/react-router', () => ({
   getRouteApi: () => ({
@@ -69,6 +89,7 @@ vi.mock('#/features/account/components/change-password-form', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  calls.realtime.clear()
   calls.request.mockResolvedValue({ ok: true, value: {} })
   calls.state = 'all'
   calls.page = 1
@@ -448,4 +469,95 @@ it('shows the pagination footer even on single-page device results', async () =>
     'aria-current',
     'page',
   )
+})
+
+it('refreshes own device status immediately when a live approval event arrives', async () => {
+  const id = '019a7500-0000-7000-8000-000000000001'
+  calls.own.mockResolvedValue({
+    ok: true,
+    value: {
+      items: [],
+      total: 0,
+      timezone: 'Asia/Tbilisi',
+      browserApprovalRequired: true,
+      passkeyRequired: false,
+      currentDeviceId: id,
+      currentDevice: {
+        id,
+        name: 'ბრაუზერი',
+        state: 'pending',
+        hasPasskey: false,
+      },
+    },
+  })
+  render(<SecurityPage />)
+  expect(
+    await screen.findByRole('button', { name: 'მოთხოვნა გაგზავნილია' }),
+  ).toBeDisabled()
+  calls.own.mockResolvedValue({
+    ok: true,
+    value: {
+      items: [],
+      total: 0,
+      timezone: 'Asia/Tbilisi',
+      browserApprovalRequired: true,
+      passkeyRequired: false,
+      currentDeviceId: id,
+      currentDevice: {
+        id,
+        name: 'ბრაუზერი',
+        state: 'approved',
+        hasPasskey: false,
+      },
+    },
+  })
+  act(() => {
+    emitRealtime('devices', { changed: true, recipientId: 'reviewer' })
+  })
+  expect(
+    await screen.findByText(
+      'მოწყობილობა დადასტურებულია. ქსელიდან წვდომის წესები კვლავ მოქმედებს.',
+    ),
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'მოთხოვნა გაგზავნილია' }),
+  ).not.toBeInTheDocument()
+})
+
+it('refreshes the device review table immediately when a live device request arrives', async () => {
+  render(<DeviceReviewPage />)
+  expect(
+    await screen.findByText('შესაბამისი მოწყობილობები არ მოიძებნა.'),
+  ).toBeVisible()
+  calls.review.mockResolvedValue({
+    ok: true,
+    value: {
+      items: [
+        {
+          id: '019a7500-0000-7000-8000-000000000002',
+          userId: 'worker',
+          userName: 'Demetrius Boyle',
+          name: 'დასწრების ბრაუზერი',
+          state: 'pending',
+          hasPasskey: false,
+          backedUp: false,
+          requestedIp: '198.51.100.10',
+          createdAt: '2026-11-17T09:12:00.000Z',
+          reviewedAt: null,
+          reviewedByName: null,
+          revision: 0,
+        },
+      ],
+      total: 1,
+      pageSize: 20,
+      timezone: 'Asia/Tbilisi',
+      browserApprovalRequired: true,
+      passkeyRequired: false,
+      canApproveOwn: true,
+    },
+  })
+  act(() => {
+    emitRealtime('devices', { changed: true, hasPendingDeviceRequests: true })
+  })
+  expect(await screen.findByText('Demetrius Boyle')).toBeVisible()
 })

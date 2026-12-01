@@ -14,6 +14,7 @@ import { attendanceOptions } from '../attendance.queries'
 import { AttendanceClock } from './attendance-clock'
 import { RecentAttendance } from './recent-attendance'
 import { useBusinessNotificationRefresh } from '#/hooks/use-business-notification-refresh'
+import { useDeviceCacheRealtime } from '#/features/attendance-security/hooks/use-device-realtime'
 import { CurrentDayWidget } from './current-day-widget'
 import { DailyGoalWidget } from './daily-goal-widget'
 import { cn } from '#/lib/utils'
@@ -72,6 +73,7 @@ function OverviewContent({
 }) {
   const query = useQuery(attendanceOptions(actorId))
   useBusinessNotificationRefresh(actorId)
+  useDeviceCacheRealtime(actorId)
   const reducedMotion = useReducedMotion()
   const heading =
     greetingName === undefined ? null : (

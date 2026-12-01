@@ -83,10 +83,10 @@ export function AccountCodeDialog({
         </DialogHeader>
         {value ? (
           <>
-            <div className="flex flex-col items-center gap-3 rounded-xl border bg-muted/40 px-4 py-5">
+            <div className="flex flex-col items-center gap-3.5 rounded-xl border bg-muted/40 px-4 py-6">
               <code
                 aria-label={`ერთჯერადი კოდი: ${displayCode}`}
-                className="font-mono text-2xl font-semibold tracking-widest select-all sm:text-3xl"
+                className="border-0 bg-transparent p-0 font-mono text-4xl leading-none font-bold tracking-[0.2em] text-foreground tabular-nums select-all sm:text-5xl"
               >
                 {displayCode}
               </code>
