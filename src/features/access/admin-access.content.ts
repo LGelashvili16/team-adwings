@@ -42,6 +42,8 @@ export const permissionLabels: Record<Permission, string> = {
   'attendance.configure': 'დასწრების წესების მართვა',
   'approvals.configure': 'დადასტურების წესების მართვა',
   'leave.configure': 'შვებულების წესების მართვა',
+  'leave.allowance.manage.self':
+    'საკუთარი Day off-ისა და შვებულების ლიმიტების შეცვლა',
   'payroll.configure': 'ხელფასების პარამეტრების მართვა',
   'payroll.read.all': 'თანამშრომლების ხელფასების ნახვა',
   'payroll.terms.manage': 'თანამშრომლების ხელფასების განსაზღვრა',

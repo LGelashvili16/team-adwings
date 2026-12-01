@@ -150,7 +150,7 @@ export function EmployeeAccountsFilters({
                   id={`${id}-query`}
                   name="q"
                   className="h-full"
-                  placeholder="სახელი ან მომხმარებლის სახელი"
+                  placeholder="მომხმარებლის სახელი"
                   maxLength={100}
                   value={field.state.value}
                   onBlur={field.handleBlur}

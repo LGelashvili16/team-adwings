@@ -19,7 +19,7 @@ vi.mock('#/features/scheduling/scheduling.functions', () => ({
 vi.mock('#/features/leave/day-off-allowance.functions', () => ({
   getDayOffSettings: vi.fn().mockResolvedValue({
     ok: true,
-    value: { defaultDays: 4, resetYearly: true, revision: 0 },
+    value: { defaultDays: 3, resetYearly: true, revision: 0 },
   }),
 }))
 vi.mock('sonner', () => ({ toast: { success, error } }))

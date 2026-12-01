@@ -453,7 +453,7 @@ export default function JobsMap({
             aria-hidden="true"
             className="mt-0.5 size-4 shrink-0 text-muted-foreground"
           />
-          <p className="leading-relaxed">ამ ხედში სამუშაოები ჯერ არ არის.</p>
+          <p className="leading-relaxed">ამ არეალში სამუშაოები ჯერ არ არის.</p>
         </div>
       ) : null}
     </Map>

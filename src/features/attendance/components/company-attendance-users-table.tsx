@@ -35,10 +35,12 @@ export function CompanyAttendanceUsersTable({
   items,
   search,
   timezone,
+  canSortAttendance = search.employment !== 'former',
 }: {
   items: Array<CompanyAttendanceAccount>
   timezone: string
   search: CompanyAttendanceSearch
+  canSortAttendance?: boolean
 }) {
   const navigate = useNavigate()
   const sort = (search.sort ?? 'name-asc').replace('code-', 'username-')
@@ -145,7 +147,41 @@ export function CompanyAttendanceUsersTable({
           },
         }),
         helper.accessor('attendanceStatus', {
-          header: 'დღევანდელი დასწრება',
+          header: () =>
+            canSortAttendance ? (
+              <Button
+                variant="link"
+                size="sm"
+                nativeButton={false}
+                role="link"
+                render={
+                  <Link
+                    to="/manage/attendance"
+                    search={{
+                      ...search,
+                      page: 1,
+                      sort:
+                        sort === 'attendance-desc'
+                          ? 'attendance-asc'
+                          : 'attendance-desc',
+                    }}
+                  />
+                }
+              >
+                დღევანდელი დასწრება
+                {sort.startsWith('attendance') ? (
+                  sort.endsWith('desc') ? (
+                    <IconArrowDown data-icon="inline-end" aria-hidden="true" />
+                  ) : (
+                    <IconArrowUp data-icon="inline-end" aria-hidden="true" />
+                  )
+                ) : (
+                  <IconArrowsSort data-icon="inline-end" aria-hidden="true" />
+                )}
+              </Button>
+            ) : (
+              'დღევანდელი დასწრება'
+            ),
           cell: ({ row }) => {
             const status = row.original.attendanceStatus
             return (
@@ -185,7 +221,7 @@ export function CompanyAttendanceUsersTable({
         }),
         helper.display({
           id: 'details',
-          header: 'დასწრება',
+          header: () => <span className="sr-only">დეტალები</span>,
           cell: ({ row }) => (
             <Button
               variant="ghost"
@@ -205,7 +241,7 @@ export function CompanyAttendanceUsersTable({
           ),
         }),
       ]),
-    [search, sort, timezone],
+    [canSortAttendance, search, sort, timezone],
   )
   const table = useTable({
     features,
@@ -218,25 +254,32 @@ export function CompanyAttendanceUsersTable({
       <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
-            {group.headers.map((header) => (
-              <TableHead
-                key={header.id}
-                className={
-                  header.column.id === 'details'
-                    ? 'h-12 px-4 text-right'
-                    : 'h-12 px-4'
-                }
-                aria-sort={
-                  sort.startsWith(header.column.id)
-                    ? sort.endsWith('desc')
-                      ? 'descending'
-                      : 'ascending'
-                    : undefined
-                }
-              >
-                <table.FlexRender header={header} />
-              </TableHead>
-            ))}
+            {group.headers.map((header) => {
+              const isSortedColumn =
+                (header.column.id === 'name' && sort.startsWith('name')) ||
+                (header.column.id === 'attendanceStatus' &&
+                  canSortAttendance &&
+                  sort.startsWith('attendance'))
+              return (
+                <TableHead
+                  key={header.id}
+                  className={
+                    header.column.id === 'details'
+                      ? 'h-12 px-4 text-right'
+                      : 'h-12 px-4'
+                  }
+                  aria-sort={
+                    isSortedColumn
+                      ? sort.endsWith('desc')
+                        ? 'descending'
+                        : 'ascending'
+                      : undefined
+                  }
+                >
+                  <table.FlexRender header={header} />
+                </TableHead>
+              )
+            })}
           </TableRow>
         ))}
       </TableHeader>

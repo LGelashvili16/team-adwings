@@ -132,7 +132,7 @@ export function CompanyTimesheetFilters({
                   <InputGroupInput
                     id="timesheet-user-search"
                     name="q"
-                    placeholder="სახელი ან მომხმარებლის სახელი"
+                    placeholder="მომხმარებლის სახელი"
                     value={field.state.value}
                     onBlur={field.handleBlur}
                     onChange={(event) => field.handleChange(event.target.value)}

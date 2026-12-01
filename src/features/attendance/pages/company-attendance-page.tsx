@@ -27,9 +27,13 @@ import { companyAttendanceUsersQuery } from '../company-attendance.queries'
 import {
   COMPANY_ATTENDANCE_PAGE_SIZES,
   DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE,
+  companyAttendanceSortSchema,
   companyAttendanceStatusFilterSchema,
 } from '../company-attendance.schemas'
-import type { CompanyAttendancePageSize } from '../company-attendance.schemas'
+import type {
+  CompanyAttendancePageSize,
+  CompanyAttendanceSort,
+} from '../company-attendance.schemas'
 
 const attendanceStatuses = [
   { value: 'all', label: 'ყველა დასწრება' },
@@ -38,6 +42,26 @@ const attendanceStatuses = [
   { value: 'recorded', label: 'დაფიქსირებულია' },
   { value: 'not-recorded', label: 'არ დაფიქსირებულა' },
 ] as const
+
+const baseSortOptions = [
+  { value: 'name-asc', label: 'სახელით: ა-ჰ' },
+  { value: 'name-desc', label: 'სახელით: ჰ-ა' },
+] as const satisfies ReadonlyArray<{
+  value: CompanyAttendanceSort
+  label: string
+}>
+
+const attendanceSortOptions = [
+  ...baseSortOptions,
+  { value: 'attendance-desc', label: 'ჯერ სამუშაოზე მყოფები' },
+  { value: 'attendance-asc', label: 'ჯერ გასულები' },
+] as const satisfies ReadonlyArray<{
+  value: CompanyAttendanceSort
+  label: string
+}>
+
+const pillSelectTriggerClass =
+  'w-full rounded-full px-3 dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-11 md:w-auto md:data-[size=default]:h-9'
 
 const route = getRouteApi('/_authenticated/manage/attendance/')
 export function CompanyAttendancePage() {
@@ -48,9 +72,19 @@ export function CompanyAttendancePage() {
     ...companyAttendanceUsersQuery(actor.id, search),
     placeholderData: keepPreviousData,
   })
+  const showAttendanceFilter =
+    search.employment !== 'former' && query.data?.canReadAttendance !== false
   const hasAttendanceFilter = Boolean(
     search.attendance && search.attendance !== 'all',
   )
+  const hasEmploymentFilter = search.employment === 'former'
+  const sortOptions = showAttendanceFilter
+    ? attendanceSortOptions
+    : baseSortOptions
+  const activeSort =
+    sortOptions.find((option) => option.value === search.sort)?.value ??
+    'name-asc'
+  const hasSortFilter = activeSort !== 'name-asc'
   const filtered = Boolean(
     search.q || (search.state && search.state !== 'all') || hasAttendanceFilter,
   )
@@ -60,9 +94,9 @@ export function CompanyAttendancePage() {
     q: undefined,
     state: undefined,
     attendance: undefined,
+    employment: undefined,
+    sort: undefined,
   }
-  const showAttendanceFilter =
-    search.employment !== 'former' && query.data?.canReadAttendance !== false
   async function refresh() {
     const result = await query.refetch()
     if (result.isError)
@@ -79,16 +113,19 @@ export function CompanyAttendancePage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-        <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-start">
-          <CompanyAttendanceSearch
-            search={search}
-            showAccountState={false}
-            hasExtraFilters={hasAttendanceFilter}
-            onReset={() => void navigate({ search: reset, replace: false })}
-            extraFilters={
-              showAttendanceFilter ? (
-                <div className="w-full sm:w-48">
+      <div className="flex min-w-0 flex-col gap-2">
+        <CompanyAttendanceSearch
+          search={search}
+          pill
+          showAccountState={false}
+          hasExtraFilters={
+            hasAttendanceFilter || hasEmploymentFilter || hasSortFilter
+          }
+          onReset={() => void navigate({ search: reset, replace: false })}
+          extraFilters={
+            <>
+              {showAttendanceFilter ? (
+                <div className="w-full md:w-auto">
                   <Select
                     items={attendanceStatuses}
                     value={search.attendance ?? 'all'}
@@ -108,7 +145,7 @@ export function CompanyAttendancePage() {
                   >
                     <SelectTrigger
                       aria-label="დასწრების სტატუსი"
-                      className="w-full dark:shadow-control-raised dark:active:shadow-control-pressed"
+                      className={pillSelectTriggerClass}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -123,28 +160,75 @@ export function CompanyAttendancePage() {
                     </SelectContent>
                   </Select>
                 </div>
-              ) : null
-            }
-            onChange={(value, replace) => {
-              void navigate({ search: value, replace })
-            }}
-          />
-          <EmploymentDirectoryFilter
-            value={search.employment}
-            onChange={(employment) =>
-              void navigate({
-                search: (previous) => ({
-                  ...previous,
-                  employment,
-                  attendance:
-                    employment === 'former' ? undefined : previous.attendance,
-                  page: 1,
-                }),
-              })
-            }
-          />
-        </div>
-        <div aria-busy={query.isFetching}>
+              ) : null}
+              <div className="w-full md:w-auto">
+                <EmploymentDirectoryFilter
+                  value={search.employment}
+                  triggerClassName={pillSelectTriggerClass}
+                  onChange={(employment) =>
+                    void navigate({
+                      search: (previous) => ({
+                        ...previous,
+                        employment,
+                        attendance:
+                          employment === 'former'
+                            ? undefined
+                            : previous.attendance,
+                        sort:
+                          employment === 'former' &&
+                          previous.sort?.startsWith('attendance')
+                            ? undefined
+                            : previous.sort,
+                        page: 1,
+                      }),
+                    })
+                  }
+                />
+              </div>
+              <div className="w-full md:w-auto">
+                <Select
+                  items={sortOptions}
+                  value={activeSort}
+                  onValueChange={(value) => {
+                    const parsed = companyAttendanceSortSchema.safeParse(value)
+                    if (!parsed.success) return
+                    void navigate({
+                      search: (previous) => ({
+                        ...previous,
+                        sort:
+                          parsed.data === 'name-asc' ? undefined : parsed.data,
+                        page: 1,
+                      }),
+                    })
+                  }}
+                >
+                  <SelectTrigger
+                    aria-label="დალაგება"
+                    className={pillSelectTriggerClass}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {sortOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          }
+          onChange={(value, replace) => {
+            void navigate({ search: value, replace })
+          }}
+        />
+        <div
+          aria-busy={query.isFetching}
+          className="min-w-0 overflow-hidden rounded-xl border bg-card"
+        >
           {!query.isPending && query.isFetching ? (
             <span className="sr-only" role="status">
               თანამშრომლების სია ახლდება
@@ -199,6 +283,7 @@ export function CompanyAttendancePage() {
                   items={query.data.items}
                   timezone={query.data.companyTimezone}
                   search={search}
+                  canSortAttendance={showAttendanceFilter}
                 />
               ) : (
                 <div

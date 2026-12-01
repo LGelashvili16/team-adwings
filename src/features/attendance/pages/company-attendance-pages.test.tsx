@@ -539,6 +539,71 @@ it('validates allowed attendance page sizes and defaults to 20', () => {
   expect(
     companyAttendanceListSchema.safeParse({ attendance: 'bogus' }).success,
   ).toBe(false)
+  expect(
+    companyAttendanceListSchema.parse({ sort: 'attendance-desc' }).sort,
+  ).toBe('attendance-desc')
+  expect(
+    companyAttendanceListSchema.parse({ sort: 'attendance-asc' }).sort,
+  ).toBe('attendance-asc')
+  expect(
+    companyAttendanceListSchema.safeParse({ sort: 'attendance-invalid' })
+      .success,
+  ).toBe(false)
+})
+
+it('sorts clocked-in and clocked-out employees from the toolbar and table header', async () => {
+  const user = userEvent.setup()
+  calls.usersSearch = { page: 2, sort: 'name-asc' }
+  mount('users')
+  await screen.findByRole('table')
+
+  expect(linkSearch('დღევანდელი დასწრება').get('sort')).toBe('attendance-desc')
+  expect(linkSearch('დღევანდელი დასწრება').get('page')).toBe('1')
+  expect(
+    screen.getByRole('columnheader', { name: 'დღევანდელი დასწრება' }),
+  ).not.toHaveAttribute('aria-sort')
+
+  await user.click(screen.getByRole('combobox', { name: 'დალაგება' }))
+  await user.click(
+    await screen.findByRole('option', { name: 'ჯერ სამუშაოზე მყოფები' }),
+  )
+  const sortUpdater = calls.navigate.mock.calls.at(-1)?.[0]?.search
+  expect(typeof sortUpdater).toBe('function')
+  expect(sortUpdater(calls.usersSearch)).toEqual({
+    page: 1,
+    sort: 'attendance-desc',
+  })
+
+  calls.usersSearch = { page: 1, sort: 'attendance-desc' }
+  render(
+    <CompanyAttendanceUsersTable
+      items={[
+        {
+          userId: 'worker',
+          name: 'ანა',
+          username: 'worker',
+          state: 'active',
+          jobTitle: null,
+          salaryKind: null,
+          attendanceStatus: 'working',
+          remoteWorkday: false,
+          latestCheckIn: null,
+        },
+      ]}
+      timezone="Asia/Tbilisi"
+      search={{ page: 1, sort: 'attendance-desc' }}
+    />,
+  )
+  const headers = screen.getAllByRole('columnheader', {
+    name: 'დღევანდელი დასწრება',
+  })
+  expect(headers.at(-1)).toHaveAttribute('aria-sort', 'descending')
+  const toggleHref = within(headers.at(-1)!)
+    .getByRole('link', { name: 'დღევანდელი დასწრება' })
+    .getAttribute('href')
+  expect(new URL(toggleHref ?? '', 'http://localhost').searchParams.get('sort')).toBe(
+    'attendance-asc',
+  )
 })
 
 it.each([true, false])(

@@ -781,14 +781,23 @@ export async function reviewDevices(actor: Actor, input: unknown) {
     async (tx) => {
       const current = await currentActor(tx, actor, 'attendance.devices.manage')
       const policy = await readPolicy(tx)
+      const canViewIp =
+        (current.roles.includes('admin') || current.roles.includes('owner')) &&
+        hasPermission(current, 'security.configure')
       return {
-        ...(await listDevices(tx, securityListSchema.parse(input))),
+        ...(await listDevices(
+          tx,
+          securityListSchema.parse(input),
+          undefined,
+          canViewIp,
+        )),
         browserApprovalRequired: policy.browserApprovalRequired,
         passkeyRequired: policy.passkeyRequired,
         canApproveOwn: hasPermission(
           current,
           'attendance.devices.approve.self',
         ),
+        canViewIp,
         timezone: (await getCompanyWorkday(new Date(), tx)).timezone,
       }
     },

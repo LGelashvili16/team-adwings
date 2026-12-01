@@ -350,3 +350,39 @@ it('grants self-salary assignment only to administrators and owners by default',
     ),
   ).toBe(false)
 })
+
+it('grants self-allowance adjustment only to administrators and owners by default', () => {
+  expect(hasPermission(['admin'], 'leave.allowance.manage.self')).toBe(true)
+  expect(hasPermission(['owner'], 'leave.allowance.manage.self')).toBe(true)
+  expect(hasPermission(['hr_manager'], 'leave.allowance.manage.self')).toBe(
+    false,
+  )
+  expect(hasPermission(['accountant'], 'leave.allowance.manage.self')).toBe(
+    false,
+  )
+  expect(hasPermission(['employee'], 'leave.allowance.manage.self')).toBe(false)
+  expect(
+    hasPermission(
+      {
+        roles: ['hr_manager'],
+        permissionOverrides: {
+          allow: ['leave.allowance.manage.self'],
+          deny: [],
+        },
+      },
+      'leave.allowance.manage.self',
+    ),
+  ).toBe(false)
+  expect(
+    hasPermission(
+      {
+        roles: ['owner'],
+        permissionOverrides: {
+          allow: [],
+          deny: ['leave.allowance.manage.self'],
+        },
+      },
+      'leave.allowance.manage.self',
+    ),
+  ).toBe(false)
+})

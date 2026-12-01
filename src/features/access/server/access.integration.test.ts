@@ -202,7 +202,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     } finally {
       await testDatabase()
         .update(tables.dayOffSetting)
-        .set({ defaultDays: 4, defaultVacationDays: 24 })
+        .set({ defaultDays: 3, defaultVacationDays: 24 })
     }
   })
   it.each([

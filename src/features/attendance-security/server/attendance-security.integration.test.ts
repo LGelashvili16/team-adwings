@@ -308,9 +308,17 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
             `update attendance_device set state='pending' where user_id='administrator' returning id,revision`,
           )
         ).rows[0]
+        const adminList = await security.reviewDevices(administrator, {})
+        expect(adminList.canApproveOwn).toBe(true)
+        expect(adminList.canViewIp).toBe(true)
         expect(
-          (await security.reviewDevices(administrator, {})).canApproveOwn,
-        ).toBe(true)
+          adminList.items.find((item) => item.id === device.id)?.requestedIp,
+        ).toBe(context(administrator).ip)
+        const hrList = await security.reviewDevices(hr, {})
+        expect(hrList.canViewIp).toBe(false)
+        expect(
+          hrList.items.find((item) => item.id === device.id)?.requestedIp,
+        ).toBeNull()
         await security.decideDevice(administrator, {
           ...device,
           decision: 'approved',

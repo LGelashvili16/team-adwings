@@ -96,11 +96,30 @@ export async function companyAttendanceUsers(
   )
   const pageSize = input.pageSize
   const order = input.sort.endsWith('desc') ? desc : asc
+  const canSortByAttendance =
+    summary.canReadAttendance && input.employment !== 'former'
   // Preserve existing code-sort URLs as aliases for the username column.
-  const sortField =
-    input.sort.startsWith('code') || input.sort.startsWith('username')
-      ? username
-      : name
+  // Attendance sorts group clocked-in vs clocked-out employees deterministically without leaking restricted status.
+  const orderBy = input.sort.startsWith('attendance')
+    ? canSortByAttendance
+      ? [
+          asc(
+            input.sort === 'attendance-desc'
+              ? sql<number>`case when ${hasOpenSessionSql} then 0 when ${hasTodaySessionSql} then 1 else 2 end`
+              : sql<number>`case when ${hasOpenSessionSql} then 2 when ${hasTodaySessionSql} then 0 else 1 end`,
+          ),
+          asc(name),
+          asc(user.id),
+        ]
+      : [asc(name), asc(user.id)]
+    : [
+        order(
+          input.sort.startsWith('code') || input.sort.startsWith('username')
+            ? username
+            : name,
+        ),
+        asc(user.id),
+      ]
   const items = await tx
     .select({
       userId: user.id,
@@ -128,7 +147,7 @@ export async function companyAttendanceUsers(
     .from(user)
     .leftJoin(employee, eq(employee.userId, user.id))
     .where(where)
-    .orderBy(order(sortField), asc(user.id))
+    .orderBy(...orderBy)
     .limit(pageSize)
     .offset((input.page - 1) * pageSize)
   const [total] = await tx

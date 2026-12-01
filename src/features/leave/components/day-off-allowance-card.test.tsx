@@ -27,12 +27,12 @@ beforeEach(() => {
   vi.clearAllMocks()
   settings.mockResolvedValue({
     ok: true,
-    value: { defaultDays: 4, resetYearly: true, revision: 0 },
+    value: { defaultDays: 3, resetYearly: true, revision: 0 },
   })
   balance.mockResolvedValue({
     ok: true,
     value: {
-      annualDays: 4,
+      annualDays: 3,
       vacationAnnualDays: 24,
       vacationRemainingDays: 24,
       remainingDays: 2,
@@ -61,7 +61,7 @@ it('validates policy changes, submits the reset toggle and confirms success', as
   await waitFor(() =>
     expect(saveSettings).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        defaultDays: 4,
+        defaultDays: 3,
         resetYearly: false,
         revision: 0,
       }),
@@ -70,7 +70,7 @@ it('validates policy changes, submits the reset toggle and confirms success', as
   expect(saveSettings.mock.calls[0][0].data).not.toHaveProperty('reason')
   await waitFor(() => expect(success).toHaveBeenCalledOnce())
 })
-it('edits an employee balance and surfaces a stale-balance error without closing', async () => {
+it('edits employee limits without requiring a reason and surfaces stale errors without closing', async () => {
   const user = userEvent.setup()
   saveBalance.mockResolvedValue({
     ok: false,
@@ -82,20 +82,33 @@ it('edits an employee balance and surfaces a stale-balance error without closing
     </QueryClientProvider>,
   )
   await user.click(await screen.findByRole('button', { name: 'რედაქტირება' }))
+  expect(
+    screen.getByRole('heading', { name: 'ლიმიტების რედაქტირება' }),
+  ).toBeVisible()
+  const annual = screen.getByRole('spinbutton', { name: 'წლიური ლიმიტი' })
   const remaining = screen.getByRole('spinbutton', { name: 'დარჩენილი დღეები' })
+  const vacationAnnual = screen.getByRole('spinbutton', {
+    name: 'წლიური ლიმიტი (შვებულება)',
+  })
+  const vacationRemaining = screen.getByRole('spinbutton', {
+    name: 'დარჩენილი დღეები (შვებულება)',
+  })
+  const reason = screen.getByRole('textbox', { name: 'ცვლილების მიზეზი' })
+  expect(annual).toBeRequired()
+  expect(remaining).toBeRequired()
+  expect(vacationAnnual).toBeRequired()
+  expect(vacationRemaining).toBeRequired()
+  expect(reason).not.toBeRequired()
   await user.clear(remaining)
   await user.type(remaining, '3')
-  await user.type(
-    screen.getByRole('textbox', { name: 'ცვლილების მიზეზი' }),
-    'ბალანსის გაზრდა',
-  )
-  await user.click(screen.getByRole('button', { name: 'ბალანსის შენახვა' }))
+  await user.click(screen.getByRole('button', { name: 'შენახვა' }))
   await waitFor(() =>
     expect(saveBalance).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: 'employee',
         remainingDays: 3,
-        annualDays: 4,
+        annualDays: 3,
+        reason: '',
         revision: 0,
         year: 2026,
       }),

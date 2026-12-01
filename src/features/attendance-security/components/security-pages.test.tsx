@@ -561,3 +561,50 @@ it('refreshes the device review table immediately when a live device request arr
   })
   expect(await screen.findByText('Demetrius Boyle')).toBeVisible()
 })
+
+it.each([true, false])(
+  'shows the requested IP column only when server canViewIp=%s',
+  async (canViewIp) => {
+    calls.review.mockResolvedValue({
+      ok: true,
+      value: {
+        canViewIp,
+        canApproveOwn: false,
+        browserApprovalRequired: true,
+        passkeyRequired: false,
+        timezone: 'Asia/Tbilisi',
+        total: 1,
+        pageSize: 20,
+        items: [
+          {
+            id: '019a7500-0000-7000-8000-000000000003',
+            userId: 'worker',
+            userName: 'თანამშრომელი',
+            name: 'დასწრების ბრაუზერი',
+            state: 'approved',
+            revision: 1,
+            hasPasskey: false,
+            backedUp: false,
+            requestedIp: canViewIp ? '198.51.100.10' : null,
+            createdAt: '2026-11-17T09:12:00.000Z',
+            reviewedAt: null,
+            reviewedByName: null,
+          },
+        ],
+      },
+    })
+    render(<DeviceReviewPage />)
+    await screen.findByText('დასწრების ბრაუზერი')
+    if (canViewIp) {
+      expect(
+        screen.getByRole('columnheader', { name: 'მოთხოვნის IP' }),
+      ).toBeVisible()
+      expect(screen.getByText('198.51.100.10')).toBeVisible()
+    } else {
+      expect(
+        screen.queryByRole('columnheader', { name: 'მოთხოვნის IP' }),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByText('198.51.100.10')).not.toBeInTheDocument()
+    }
+  },
+)

@@ -30,14 +30,16 @@ export class DayOffAllowanceError extends Error {}
 async function authorize(tx: Tx, actor: Actor | null, permission?: Permission) {
   if (!actor) throw new AuthorizationError()
   const account = await leaveRepository.currentAccount(tx, actor.id, true)
+  const authorization = account ? currentAuthorization(account) : null
   if (
     !account ||
+    !authorization ||
     account.state !== 'active' ||
     account.employment === 'inactive' ||
-    (permission && !hasPermission(currentAuthorization(account), permission))
+    (permission && !hasPermission(authorization, permission))
   )
     throw new AuthorizationError()
-  return actor
+  return { actor, authorization }
 }
 /** Acquire the company policy before requester locks in every writer; settings changes take its exclusive lock. */
 export async function prepareDayOffAllowance(tx: Tx, write = true) {
@@ -189,7 +191,7 @@ export async function readDayOffSettings(actor: Actor | null) {
 }
 export async function readOwnDayOffBalance(actor: Actor | null) {
   return leaveRepository.transact(async (tx) => {
-    const current = await authorize(tx, actor)
+    const { actor: current } = await authorize(tx, actor)
     const context = await prepareDayOffAllowance(tx, false)
     return view(await snapshot(tx, current.id, context), context)
   })
@@ -213,9 +215,16 @@ export async function adjustEmployeeDayOffBalance(
 ) {
   const data = adjustDayOffBalanceSchema.parse(input)
   return leaveRepository.transact(async (tx) => {
-    const current = await authorize(tx, actor, 'employees.manage')
-    if (current.id === data.userId)
-      throw new DayOffAllowanceError('საკუთარი ბალანსის შეცვლა შეუძლებელია.')
+    const { actor: current, authorization } = await authorize(
+      tx,
+      actor,
+      'employees.manage',
+    )
+    if (
+      current.id === data.userId &&
+      !hasPermission(authorization, 'leave.allowance.manage.self')
+    )
+      throw new DayOffAllowanceError('საკუთარი ლიმიტების შეცვლა შეუძლებელია.')
     const context = await prepareDayOffAllowance(tx)
     await leaveRepository.lockRequester(tx, data.userId)
     if (!(await leaveRepository.currentAccount(tx, data.userId)))
@@ -244,7 +253,7 @@ export async function adjustEmployeeDayOffBalance(
       actorId: current.id,
       targetUserId: data.userId,
       action: 'adjusted',
-      reason: data.reason,
+      reason: data.reason || 'Day off-ისა და შვებულების ლიმიტების განახლება',
       before,
       after: view(saved, context),
     })
@@ -254,7 +263,7 @@ export async function adjustEmployeeDayOffBalance(
 export async function saveDayOffSettings(actor: Actor | null, input: unknown) {
   const data = saveDayOffSettingSchema.parse(input)
   return leaveRepository.transact(async (tx) => {
-    const current = await authorize(tx, actor, 'leave.configure')
+    const { actor: current } = await authorize(tx, actor, 'leave.configure')
     const policy = await repository.settings(tx, 'update')
     if (!policy || policy.revision !== data.revision)
       throw new DayOffAllowanceError('წესი შეიცვალა. განაახლეთ მონაცემები.')

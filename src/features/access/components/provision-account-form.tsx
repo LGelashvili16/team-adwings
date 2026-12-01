@@ -263,7 +263,7 @@ export function ProvisionAccountForm({
                     }
                     onCheckedChange={(checked) =>
                       field.handleChange(
-                        checked ? null : (settings.data?.defaultDays ?? 4),
+                        checked ? null : (settings.data?.defaultDays ?? 3),
                       )
                     }
                     disabled={mutation.isPending}

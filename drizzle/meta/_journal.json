@@ -547,6 +547,13 @@
       "when": 1795775918686,
       "tag": "0077_gps_geofence_presence",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796152881422,
+      "tag": "0078_day_off_default_three",
+      "breakpoints": true
     }
   ]
 }

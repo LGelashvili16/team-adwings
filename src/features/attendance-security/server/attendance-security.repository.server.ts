@@ -93,6 +93,7 @@ export async function listDevices(
   tx: AttendanceTransaction,
   input: z.infer<typeof securityListSchema>,
   ownUserId?: string,
+  includeIp = false,
 ) {
   const reviewer = alias(user, 'device_reviewer')
   const pattern = `%${input.q.replace(/[\\%_]/g, '\\$&')}%`
@@ -115,7 +116,9 @@ export async function listDevices(
       state: attendanceDevice.state,
       hasPasskey: sql<boolean>`${attendanceDevice.credentialId} is not null`,
       backedUp: attendanceDevice.backedUp,
-      requestedIp: attendanceDevice.requestedIp,
+      requestedIp: includeIp
+        ? attendanceDevice.requestedIp
+        : sql<string | null>`null`,
       revision: attendanceDevice.revision,
       createdAt: attendanceDevice.createdAt,
       reviewedAt: attendanceDevice.reviewedAt,
