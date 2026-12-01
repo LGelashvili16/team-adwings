@@ -6,6 +6,8 @@ import {
   hasPermission,
 } from '#/lib/authorization/permissions'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
+import { followingDate } from '#/features/scheduling/scheduling.rules'
+import { formatGeorgianDate } from '#/lib/date-format'
 import {
   salaryDetailSchema,
   salaryDirectorySchema,
@@ -60,6 +62,10 @@ async function detail(
   const next = await repository.applicable(tx, target.id, workday.date, true)
   const rows = await repository.history(tx, target.id, page, audit)
   const total = await repository.totalHistory(tx, target.id)
+  const paidThroughDate = audit
+    ? ((await repository.paidThroughDates(tx, [target.id])).get(target.id) ??
+      null)
+    : null
   return {
     employee: {
       userId: target.userId,
@@ -70,6 +76,7 @@ async function detail(
       version,
       current,
       next,
+      ...(audit ? { paidThroughDate } : {}),
     },
     today: workday.date,
     timezone: workday.timezone,
@@ -166,6 +173,16 @@ export async function saveSalaryTerms(actor: Actor | null, input: unknown) {
         throw new SalaryError(
           'ხელფასი სხვა მომხმარებელმა შეცვალა. განაახლეთ მონაცემები და გადაამოწმეთ ცვლილებები.',
         )
+      const paidThroughDate =
+        (await repository.paidThroughDates(tx, [person.id])).get(person.id) ??
+        null
+      if (paidThroughDate !== null && data.effectiveFrom <= paidThroughDate) {
+        const earliestAllowed = followingDate(paidThroughDate)
+        const prefix = data.targets.length > 1 ? `${person.name}: ` : ''
+        throw new SalaryError(
+          `${prefix}ამოქმედების თარიღი უკვე გაცემულ პერიოდს ეხება (${formatGeorgianDate(paidThroughDate)}-ის ჩათვლით). აირჩიეთ ${formatGeorgianDate(earliestAllowed)} ან უფრო გვიანი თარიღი.`,
+        )
+      }
       await repository.insert(tx, {
         employeeId: person.id,
         version: version + 1,

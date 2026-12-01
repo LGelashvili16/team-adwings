@@ -14,6 +14,7 @@ import {
   getCompanyWorkday,
   readRemoteWorkdayEmployeeIds,
 } from '#/features/scheduling/server/scheduling.service.server'
+import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
 
 export async function listCompanyAttendanceUsers(
   actor: Actor | null,
@@ -133,6 +134,17 @@ export async function readCompanyAttendanceUser(
           : (access.company &&
               hasPermission(access.actor, 'attendance.correct.all')) ||
             canReview
+      const gpsVisits =
+        result.subject.employeeId && access.canReadAttendance
+          ? (
+              await readEmployeeGpsZoneVisits(
+                tx,
+                [result.subject.employeeId],
+                date,
+                endDate,
+              )
+            ).map(({ employeeId: _employeeId, ...visit }) => visit)
+          : []
       return {
         ...result,
         serverNow,
@@ -142,6 +154,7 @@ export async function readCompanyAttendanceUser(
         companyTimezone: workday.timezone,
         canReadAttendance: access.canReadAttendance,
         canReadTimesheets: access.canReadTimesheets,
+        gpsVisits,
         sessions: result.sessions.map((session) => ({
           ...session,
           canReview,

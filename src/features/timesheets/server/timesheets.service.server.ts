@@ -1,4 +1,5 @@
 import '@tanstack/react-start/server-only'
+import { endOfMonth, format, parseISO } from 'date-fns'
 import { assertPermission } from '#/lib/authorization/access'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import {
@@ -6,6 +7,8 @@ import {
   hasPermission,
 } from '#/lib/authorization/permissions'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
+import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
+import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { timesheetRequestSchema } from '../timesheets.schemas'
 import { timesheetMonthBounds } from '../timesheets.rules'
 import * as repository from './timesheets.repository.server'
@@ -59,16 +62,33 @@ export async function readTimesheets(
         data,
         now,
       )
+      const pageRows = result.rows.slice(0, 50)
+      const inclusiveEnd = format(endOfMonth(parseISO(start)), 'yyyy-MM-dd')
+      const gpsRows = await readEmployeeGpsZoneVisits(
+        tx,
+        pageRows.map((row) => row.employeeId),
+        start,
+        inclusiveEnd,
+      )
+      const gpsByEmployeeDate = new Map<string, EmployeeGpsZoneVisit[]>()
+      for (const { employeeId: empId, ...visit } of gpsRows) {
+        const key = `${empId}:${visit.workDate}`
+        const list = gpsByEmployeeDate.get(key) ?? []
+        list.push(visit)
+        gpsByEmployeeDate.set(key, list)
+      }
       return {
         month,
         total: result.totals.records,
         pageSize: 50,
         totals: result.totals,
         hasMore: result.rows.length > 50,
-        rows: result.rows.slice(0, 50).map((row) => ({
+        rows: pageRows.map((row) => ({
           ...row,
           firstIn: row.firstIn.toISOString(),
           lastOut: row.open > 0 ? null : (row.lastOut?.toISOString() ?? null),
+          gpsVisits:
+            gpsByEmployeeDate.get(`${row.employeeId}:${row.date}`) ?? [],
         })),
       }
     },

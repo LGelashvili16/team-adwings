@@ -604,4 +604,664 @@ describe('AttendancePayrollReviewPage', () => {
     expect(screen.queryByText(/ხუთშაბათი, 5/)).not.toBeInTheDocument()
     expect(screen.getByText(/ხუთშაბათი, 12/)).toBeInTheDocument()
   })
+
+  it('shows clickable GPS zone conflict details in the table and explicit HR choices in the review sheet', async () => {
+    const conflictVisit = {
+      visitId: 'visit-1',
+      jobId: '019a365d-37cc-7a5c-bfe1-1e0752235b68',
+      jobTitle: 'ვაკის ბანერის მონტაჟი',
+      workDate: '2026-11-17',
+      timezone: 'Asia/Tbilisi',
+      confirmedEntryAt: '2026-11-17T07:00:00.000Z',
+      confirmedExitAt: '2026-11-17T09:00:00.000Z',
+      onSiteSeconds: 7200,
+      mode: 'automatic' as const,
+      visitStatus: 'completed' as const,
+      crewOutcome: 'conflict_open_session' as const,
+      conflictReason: 'თანამშრომელს უკვე ჰქონდა ღია ხელით დასწრების სესია.',
+      attendanceSessionId: null,
+      payrollReviewStatus: 'needs_review' as const,
+      payrollAmountMinor: 5200,
+    }
+    calls.getReview.mockResolvedValue({
+      ok: true,
+      value: {
+        month: '2026-11',
+        period: 'all',
+        week: null,
+        total: 1,
+        pageSize: 20,
+        canReview: true,
+        records: [
+          {
+            userId: 'u-gps',
+            employeeName: 'ლუკა მაისურაძე',
+            salaryKind: 'hourly',
+            hasMixedSalaryKinds: false,
+            proratedFixedMinor: 0,
+            autoRestDayBonusEnabled: false,
+            restDayClockInAllowed: true,
+            autoBonusMinor: 0,
+            hourlyCalculatedMinor: 18000,
+            hourlyPayableSeconds: 9 * 3600,
+            breakdown: {
+              standardSeconds: 9 * 3600,
+              standardAmountMinor: 18000,
+              fulfilledShiftDays: 1,
+              scheduledShiftDays: 21,
+              scheduledShiftSeconds: 21 * 9 * 3600,
+              eveningSeconds: 0,
+              eveningAmountMinor: 0,
+              nightSeconds: 0,
+              nightAmountMinor: 0,
+              restDaySeconds: 0,
+              restDayAmountMinor: 0,
+              gpsSeconds: 0,
+              gpsAmountMinor: 0,
+              pendingGpsSeconds: 7200,
+              totalWorkedSeconds: 9 * 3600,
+              totalEarnedMinor: 18000,
+              fixedBaseNeedsConfirmation: false,
+            },
+            gpsVisits: [conflictVisit],
+            needsReviewCount: 1,
+            totalItems: 2,
+          },
+        ],
+      },
+    })
+    calls.getEmployeeDetail.mockResolvedValue({
+      ok: true,
+      value: {
+        userId: 'u-gps',
+        employeeId: 'e-gps',
+        employeeName: 'ლუკა მაისურაძე',
+        month: '2026-11',
+        timezone: 'Asia/Tbilisi',
+        salary: {
+          version: 1,
+          effectiveFrom: '2026-11-01',
+          kind: 'hourly',
+          amountBasis: 'net',
+          amountMinor: 2000,
+          currency: 'GEL',
+        },
+        restDayClockInAllowed: true,
+        autoRestDayBonusEnabled: false,
+        scheduledWorkingDays: 21,
+        hasMixedSalaryKinds: false,
+        fixedProrationComplete: false,
+        proratedFixedMinor: 0,
+        firstHalfProratedFixedMinor: 0,
+        fixedProrationSegments: [],
+        autoBonusMinor: 0,
+        hourlyCalculatedMinor: 18000,
+        hourlyPayableSeconds: 9 * 3600,
+        firstHalfHourlyMinor: 0,
+        firstHalfHourlySeconds: 0,
+        breakdown: {
+          standardSeconds: 9 * 3600,
+          standardAmountMinor: 18000,
+          fulfilledShiftDays: 1,
+          scheduledShiftDays: 21,
+          scheduledShiftSeconds: 21 * 9 * 3600,
+          eveningSeconds: 0,
+          eveningAmountMinor: 0,
+          nightSeconds: 0,
+          nightAmountMinor: 0,
+          restDaySeconds: 0,
+          restDayAmountMinor: 0,
+          gpsSeconds: 0,
+          gpsAmountMinor: 0,
+          pendingGpsSeconds: 7200,
+          totalWorkedSeconds: 9 * 3600,
+          totalEarnedMinor: 18000,
+          fixedBaseNeedsConfirmation: false,
+        },
+        dailySummaries: [],
+        gpsVisits: [conflictVisit],
+        salaryNeedsReviewCount: 1,
+        adjustmentsNeedsReviewCount: 0,
+        canReview: true,
+        canEditSelf: false,
+        history: {},
+        items: [
+          {
+            itemKey: 'gps_conflict:visit-1',
+            itemKind: 'gps_conflict',
+            date: '2026-11-17',
+            title:
+              'GPS დასწრების კონფლიქტი · ვაკის ბანერის მონტაჟი (2026-11-17)',
+            note: 'თანამშრომელს უკვე ჰქონდა ღია ხელით დასწრების სესია.',
+            sourceHash: 'a'.repeat(64),
+            calculatedSeconds: 7200,
+            effectiveSeconds: 0,
+            calculatedAmountMinor: 5200,
+            effectiveAmountMinor: 0,
+            flags: ['gps_conflict_manual_punch'],
+            reviewStatus: 'needs_review',
+            stage: 'salary',
+            formula: {
+              hourlyRateMinor: 2000,
+              multiplierPercent: 130,
+              allowanceMinutes: 0,
+              jobId: conflictVisit.jobId,
+              jobTitle: conflictVisit.jobTitle,
+              visitId: conflictVisit.visitId,
+              confirmedEntryAt: conflictVisit.confirmedEntryAt,
+              confirmedExitAt: conflictVisit.confirmedExitAt,
+              onSiteSeconds: 7200,
+              overlapSeconds: 7200,
+              overlappingSessions: [
+                {
+                  id: 'manual-1',
+                  workDate: '2026-11-17',
+                  startedAt: '2026-11-17T06:00:00.000Z',
+                  endedAt: '2026-11-17T15:00:00.000Z',
+                  overlapSeconds: 7200,
+                },
+              ],
+            },
+            decision: null,
+          },
+        ],
+      },
+    })
+
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <AttendancePayrollReviewPage />
+      </QueryClientProvider>,
+    )
+
+    // Clickable pending GPS zone time directly in the table opens the detailed job popover without opening the sheet
+    const tableGpsButton = await screen.findByRole('button', {
+      name: /გადასამოწმ\. 02:00:00/,
+    })
+    fireEvent.click(tableGpsButton)
+    expect(await screen.findByText('ვაკის ბანერის მონტაჟი')).toBeInTheDocument()
+    expect(screen.getByText(/11:00 - 13:00/)).toBeInTheDocument()
+    expect(calls.getEmployeeDetail).not.toHaveBeenCalled()
+
+    // Opening the employee sheet shows overlapping manual attendance + GPS zone interval + clear HR decision action
+    fireEvent.click(screen.getByRole('button', { name: 'ლუკა მაისურაძე' }))
+    expect(await screen.findByText(/10:00 - 19:00/)).toBeInTheDocument()
+    expect(screen.getByText('ჯამში არ შედის')).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /გადამოწმება \/ კორექტირება/ }),
+    )
+    expect(
+      await screen.findByText('ჩაითვალოს GPS საათებად (+30%)'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows per-day band breakdown popover on weekly cells, full status borders, and fixed-salary worked days in the sheet', async () => {
+    calls.search = {
+      q: '',
+      period: 'all',
+      week: 2,
+      onlyFlagged: false,
+      page: 1,
+    }
+
+    calls.getReview.mockResolvedValue({
+      ok: true,
+      value: {
+        month: '2026-11',
+        period: 'all',
+        week: 2,
+        total: 2,
+        pageSize: 20,
+        canReview: true,
+        records: [
+          {
+            userId: 'u-hourly',
+            employeeName: 'Demetrius Boyle',
+            salaryKind: 'hourly',
+            hasMixedSalaryKinds: false,
+            proratedFixedMinor: 0,
+            autoRestDayBonusEnabled: false,
+            restDayClockInAllowed: true,
+            autoBonusMinor: 0,
+            hourlyCalculatedMinor: 32400,
+            hourlyPayableSeconds: 16 * 3600,
+            breakdown: {
+              standardSeconds: 14 * 3600,
+              standardAmountMinor: 28000,
+              fulfilledShiftDays: 2,
+              scheduledShiftDays: 5,
+              scheduledShiftSeconds: 40 * 3600,
+              eveningSeconds: 2 * 3600,
+              eveningAmountMinor: 4400,
+              nightSeconds: 0,
+              nightAmountMinor: 0,
+              restDaySeconds: 0,
+              restDayAmountMinor: 0,
+              gpsSeconds: 0,
+              gpsAmountMinor: 0,
+              totalWorkedSeconds: 16 * 3600,
+              totalEarnedMinor: 32400,
+              fixedBaseNeedsConfirmation: false,
+            },
+            days: [
+              {
+                date: '2026-11-05',
+                scheduleKind: 'scheduled',
+                employed: true,
+                scheduledSeconds: 8 * 3600,
+                fulfilledShift: true,
+                standardSeconds: 6 * 3600,
+                standardAmountMinor: 12000,
+                eveningSeconds: 2 * 3600,
+                eveningAmountMinor: 4400,
+                nightSeconds: 0,
+                nightAmountMinor: 0,
+                restDaySeconds: 0,
+                restDayAmountMinor: 0,
+                gpsSeconds: 0,
+                gpsAmountMinor: 0,
+                totalWorkedSeconds: 8 * 3600,
+                earnedMinor: 16400,
+                autoBonusMinor: 0,
+                hourlyEarnedMinor: 16400,
+                needsReviewCount: 1,
+                itemCount: 1,
+                hasMissingAttendance: false,
+                hasGps: false,
+              },
+            ],
+            needsReviewCount: 1,
+            totalItems: 1,
+          },
+          {
+            userId: 'u-fixed',
+            employeeName: 'Lado Gelashvili',
+            salaryKind: 'monthly',
+            hasMixedSalaryKinds: false,
+            proratedFixedMinor: 0,
+            autoRestDayBonusEnabled: false,
+            restDayClockInAllowed: true,
+            autoBonusMinor: 0,
+            hourlyCalculatedMinor: 0,
+            hourlyPayableSeconds: 0,
+            breakdown: {
+              standardSeconds: 0,
+              standardAmountMinor: null,
+              fulfilledShiftDays: 0,
+              scheduledShiftDays: 5,
+              scheduledShiftSeconds: 40 * 3600,
+              eveningSeconds: 0,
+              eveningAmountMinor: 0,
+              nightSeconds: 20170,
+              nightAmountMinor: 0,
+              restDaySeconds: 0,
+              restDayAmountMinor: 0,
+              gpsSeconds: 0,
+              gpsAmountMinor: 0,
+              totalWorkedSeconds: 20170,
+              totalEarnedMinor: null,
+              fixedBaseNeedsConfirmation: false,
+            },
+            days: [
+              {
+                date: '2026-11-03',
+                scheduleKind: 'scheduled',
+                employed: true,
+                scheduledSeconds: 8 * 3600,
+                fulfilledShift: false,
+                standardSeconds: 0,
+                standardAmountMinor: 0,
+                eveningSeconds: 0,
+                eveningAmountMinor: 0,
+                nightSeconds: 20170,
+                nightAmountMinor: 0,
+                restDaySeconds: 0,
+                restDayAmountMinor: 0,
+                gpsSeconds: 0,
+                gpsAmountMinor: 0,
+                totalWorkedSeconds: 20170,
+                earnedMinor: 0,
+                autoBonusMinor: 0,
+                hourlyEarnedMinor: 0,
+                needsReviewCount: 0,
+                itemCount: 0,
+                hasMissingAttendance: false,
+                hasGps: false,
+              },
+            ],
+            needsReviewCount: 0,
+            totalItems: 0,
+          },
+        ],
+      },
+    })
+
+    calls.getEmployeeDetail.mockImplementation(({ data }: { data: { userId: string } }) => {
+      if (data.userId === 'u-fixed') {
+        return Promise.resolve({
+          ok: true,
+          value: {
+            userId: 'u-fixed',
+            employeeId: 'e-fixed',
+            employeeName: 'Lado Gelashvili',
+            month: '2026-11',
+            timezone: 'Asia/Tbilisi',
+            salary: {
+              version: 1,
+              effectiveFrom: '2026-01-01',
+              kind: 'monthly',
+              amountBasis: 'net',
+              amountMinor: 200000,
+              currency: 'GEL',
+            },
+            restDayClockInAllowed: true,
+            autoRestDayBonusEnabled: false,
+            scheduledWorkingDays: 21,
+            hasMixedSalaryKinds: false,
+            fixedProrationComplete: false,
+            proratedFixedMinor: 0,
+            firstHalfProratedFixedMinor: 0,
+            fixedProrationSegments: [],
+            autoBonusMinor: 0,
+            hourlyCalculatedMinor: 0,
+            hourlyPayableSeconds: 0,
+            firstHalfHourlyMinor: 0,
+            firstHalfHourlySeconds: 0,
+            breakdown: {
+              standardSeconds: 0,
+              standardAmountMinor: 200000,
+              fulfilledShiftDays: 0,
+              scheduledShiftDays: 21,
+              scheduledShiftSeconds: 21 * 8 * 3600,
+              eveningSeconds: 0,
+              eveningAmountMinor: 0,
+              nightSeconds: 20170,
+              nightAmountMinor: 0,
+              restDaySeconds: 0,
+              restDayAmountMinor: 0,
+              gpsSeconds: 0,
+              gpsAmountMinor: 0,
+              totalWorkedSeconds: 20170,
+              totalEarnedMinor: 200000,
+              fixedBaseNeedsConfirmation: false,
+            },
+            dailySummaries: [
+              {
+                date: '2026-11-03',
+                scheduleKind: 'scheduled',
+                employed: true,
+                scheduledSeconds: 8 * 3600,
+                fulfilledShift: false,
+                standardSeconds: 0,
+                standardAmountMinor: 0,
+                eveningSeconds: 0,
+                eveningAmountMinor: 0,
+                nightSeconds: 20170,
+                nightAmountMinor: 0,
+                restDaySeconds: 0,
+                restDayAmountMinor: 0,
+                gpsSeconds: 0,
+                gpsAmountMinor: 0,
+                totalWorkedSeconds: 20170,
+                earnedMinor: 0,
+                autoBonusMinor: 0,
+                hourlyEarnedMinor: 0,
+                needsReviewCount: 0,
+                itemCount: 0,
+                hasMissingAttendance: false,
+                hasGps: false,
+              },
+            ],
+            salaryNeedsReviewCount: 0,
+            adjustmentsNeedsReviewCount: 0,
+            canReview: true,
+            canEditSelf: false,
+            history: {},
+            items: [],
+          },
+        })
+      }
+
+      return Promise.resolve({
+        ok: true,
+        value: {
+          userId: 'u-hourly',
+          employeeId: 'e-hourly',
+          employeeName: 'Demetrius Boyle',
+          month: '2026-11',
+          timezone: 'Asia/Tbilisi',
+          salary: {
+            version: 1,
+            effectiveFrom: '2026-01-01',
+            kind: 'hourly',
+            amountBasis: 'net',
+            amountMinor: 2000,
+            currency: 'GEL',
+          },
+          restDayClockInAllowed: true,
+          autoRestDayBonusEnabled: false,
+          scheduledWorkingDays: 21,
+          hasMixedSalaryKinds: false,
+          fixedProrationComplete: false,
+          proratedFixedMinor: 0,
+          firstHalfProratedFixedMinor: 0,
+          fixedProrationSegments: [],
+          autoBonusMinor: 0,
+          hourlyCalculatedMinor: 32400,
+          hourlyPayableSeconds: 16 * 3600,
+          firstHalfHourlyMinor: 32400,
+          firstHalfHourlySeconds: 16 * 3600,
+          breakdown: {
+            standardSeconds: 14 * 3600,
+            standardAmountMinor: 28000,
+            fulfilledShiftDays: 2,
+            scheduledShiftDays: 21,
+            scheduledShiftSeconds: 21 * 8 * 3600,
+            eveningSeconds: 2 * 3600,
+            eveningAmountMinor: 4400,
+            nightSeconds: 0,
+            nightAmountMinor: 0,
+            restDaySeconds: 0,
+            restDayAmountMinor: 0,
+            gpsSeconds: 0,
+            gpsAmountMinor: 0,
+            totalWorkedSeconds: 16 * 3600,
+            totalEarnedMinor: 32400,
+            fixedBaseNeedsConfirmation: false,
+          },
+          dailySummaries: [
+            {
+              date: '2026-11-02',
+              scheduleKind: 'scheduled',
+              employed: true,
+              scheduledSeconds: 8 * 3600,
+              fulfilledShift: true,
+              standardSeconds: 8 * 3600,
+              standardAmountMinor: 16000,
+              eveningSeconds: 0,
+              eveningAmountMinor: 0,
+              nightSeconds: 0,
+              nightAmountMinor: 0,
+              restDaySeconds: 0,
+              restDayAmountMinor: 0,
+              gpsSeconds: 0,
+              gpsAmountMinor: 0,
+              totalWorkedSeconds: 8 * 3600,
+              earnedMinor: 16000,
+              autoBonusMinor: 0,
+              hourlyEarnedMinor: 16000,
+              needsReviewCount: 0,
+              itemCount: 1,
+              hasMissingAttendance: false,
+              hasGps: false,
+            },
+            {
+              date: '2026-11-05',
+              scheduleKind: 'scheduled',
+              employed: true,
+              scheduledSeconds: 8 * 3600,
+              fulfilledShift: true,
+              standardSeconds: 6 * 3600,
+              standardAmountMinor: 12000,
+              eveningSeconds: 2 * 3600,
+              eveningAmountMinor: 4400,
+              nightSeconds: 0,
+              nightAmountMinor: 0,
+              restDaySeconds: 0,
+              restDayAmountMinor: 0,
+              gpsSeconds: 0,
+              gpsAmountMinor: 0,
+              totalWorkedSeconds: 8 * 3600,
+              earnedMinor: 16400,
+              autoBonusMinor: 0,
+              hourlyEarnedMinor: 16400,
+              needsReviewCount: 1,
+              itemCount: 1,
+              hasMissingAttendance: false,
+              hasGps: false,
+            },
+          ],
+          salaryNeedsReviewCount: 1,
+          adjustmentsNeedsReviewCount: 0,
+          canReview: true,
+          canEditSelf: false,
+          history: {},
+          items: [
+            {
+              itemKey: 'hourly_earning:2026-11-02',
+              itemKind: 'hourly_earning',
+              date: '2026-11-02',
+              title: 'საათობრივი ანაზღაურება (2026-11-02)',
+              note: 'საათობრივი დარიცხვა (2026-11-02)',
+              sourceHash: 'a'.repeat(64),
+              calculatedSeconds: 8 * 3600,
+              effectiveSeconds: 8 * 3600,
+              calculatedAmountMinor: 16000,
+              effectiveAmountMinor: 16000,
+              flags: [],
+              reviewStatus: 'ready',
+              stage: 'salary',
+              formula: {
+                hourlyRateMinor: 2000,
+                segments: [
+                  {
+                    date: '2026-11-02',
+                    band: 'daytime',
+                    multiplierPercent: 100,
+                    rateMinor: 2000,
+                    seconds: 8 * 3600,
+                    amountMinor: 16000,
+                    sessionIds: ['s1'],
+                  },
+                ],
+              },
+              decision: null,
+            },
+            {
+              itemKey: 'hourly_earning:2026-11-05',
+              itemKind: 'hourly_earning',
+              date: '2026-11-05',
+              title: 'საათობრივი ანაზღაურება (2026-11-05)',
+              note: 'საათობრივი დარიცხვა (2026-11-05)',
+              sourceHash: 'b'.repeat(64),
+              calculatedSeconds: 8 * 3600,
+              effectiveSeconds: 8 * 3600,
+              calculatedAmountMinor: 16400,
+              effectiveAmountMinor: 16400,
+              flags: ['excess_daytime_hours'],
+              reviewStatus: 'needs_review',
+              stage: 'salary',
+              formula: {
+                hourlyRateMinor: 2000,
+                segments: [
+                  {
+                    date: '2026-11-05',
+                    band: 'daytime',
+                    multiplierPercent: 100,
+                    rateMinor: 2000,
+                    seconds: 6 * 3600,
+                    amountMinor: 12000,
+                    sessionIds: ['s2'],
+                  },
+                  {
+                    date: '2026-11-05',
+                    band: 'evening',
+                    multiplierPercent: 110,
+                    rateMinor: 2000,
+                    seconds: 2 * 3600,
+                    amountMinor: 4400,
+                    sessionIds: ['s2'],
+                  },
+                ],
+              },
+              decision: null,
+            },
+          ],
+        },
+      })
+    })
+
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <AttendancePayrollReviewPage />
+      </QueryClientProvider>,
+    )
+
+    // Click Thursday Nov 5 cell in the weekly table to open the per-day breakdown popover
+    const dayCellTrigger = await screen.findByRole('button', {
+      name: /Demetrius Boyle, ხუთშაბათი, 5/,
+    })
+    fireEvent.click(dayCellTrigger)
+    expect(await screen.findByText('დღის ჯამი')).toBeInTheDocument()
+    expect(screen.getByText('10:00-21:00')).toBeInTheDocument()
+    expect(screen.getByText('21:00-00:00')).toBeInTheDocument()
+    expect(screen.getByText('00:00-10:00')).toBeInTheDocument()
+    expect(calls.getEmployeeDetail).not.toHaveBeenCalled()
+
+    // Click "დეტალების გახსნა" in popover -> opens sheet focused on Thursday Nov 5
+    fireEvent.click(screen.getByRole('button', { name: 'დეტალების გახსნა' }))
+    expect(await screen.findByText('მთელი კვირა')).toBeInTheDocument()
+    // Only Thursday Nov 5 is rendered while focused
+    const flaggedCard = screen
+      .getByRole('heading', { name: /ხუთშაბათი, 5/ })
+      .closest('article')!
+    expect(flaggedCard).toHaveClass('border-badge-yellow-foreground/55')
+    expect(flaggedCard).not.toHaveClass('border-l-[3px]')
+    expect(flaggedCard).toHaveTextContent('10:00-21:00')
+    expect(flaggedCard).toHaveTextContent('21:00-00:00')
+    expect(flaggedCard).toHaveTextContent('დღის ჯამი')
+    expect(
+      screen.queryByRole('heading', { name: /ორშაბათი, 2/ }),
+    ).not.toBeInTheDocument()
+
+    // Return to full week inside sheet -> Monday Nov 2 appears with green full border
+    fireEvent.click(screen.getByRole('button', { name: 'მთელი კვირა' }))
+    const readyCard = (
+      await screen.findByRole('heading', { name: /ორშაბათი, 2/ })
+    ).closest('article')!
+    expect(readyCard).toHaveClass('border-badge-green-foreground/35')
+
+    // Close sheet and open fixed-salary employee with 0 review items -> worked day card renders cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'დახურვა' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lado Gelashvili' }))
+    const workedCard = (
+      await screen.findByRole('heading', { name: /სამშაბათი, 3/ })
+    ).closest('article')!
+    expect(workedCard).toHaveTextContent('00:00-10:00')
+    expect(workedCard).toHaveTextContent('05:36:10')
+    expect(
+      screen.queryByText(
+        'ამ თვეში დასწრებით გამოთვლილი ან გადასამოწმებელი ჩანაწერები არ არის',
+      ),
+    ).not.toBeInTheDocument()
+  })
 })

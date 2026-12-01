@@ -47,6 +47,8 @@ import { DraftSheet } from '#/components/common/draft-sheet'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Spinner } from '#/components/ui/spinner'
 import { accountInitials } from '#/features/access/access.presentation'
+import { followingDate } from '#/features/scheduling/scheduling.rules'
+import { formatGeorgianDate } from '#/lib/date-format'
 import {
   salaryAmountInput,
   salaryFormSchema,
@@ -55,6 +57,7 @@ import {
 } from '../salary.schemas'
 import { salaryKindLabels } from '../salary.presentation'
 import { setSalaryTerms } from '../salary.functions'
+import { attendancePayrollKey } from '../attendance-payroll.queries'
 import { salaryKey } from '../salary.queries'
 import { monthlyKey } from '../monthly.queries'
 import { restDayPolicyKey } from '../rest-day-policy.queries'
@@ -75,6 +78,22 @@ export function SalaryEditor({
 }) {
   const client = useQueryClient()
   const [error, setError] = useState('')
+  const latestPaidThroughDate = targets.reduce<string | null>(
+    (latest, target) => {
+      const date = target.paidThroughDate
+      if (!date) return latest
+      return !latest || date > latest ? date : latest
+    },
+    null,
+  )
+  const earliestAllowedDate = latestPaidThroughDate
+    ? followingDate(latestPaidThroughDate)
+    : undefined
+  const lockedTargetNames = latestPaidThroughDate
+    ? targets
+        .filter((target) => target.paidThroughDate === latestPaidThroughDate)
+        .map((target) => target.name)
+    : []
   const [initial] = useState(() => {
     const existing =
       targets.length === 1 ? (targets[0].current ?? targets[0].next) : null
@@ -84,7 +103,10 @@ export function SalaryEditor({
         existing?.amountBasis === 'net'
           ? salaryAmountInput(existing.amountMinor)
           : '',
-      effectiveFrom: today,
+      effectiveFrom:
+        earliestAllowedDate && today < earliestAllowedDate
+          ? earliestAllowedDate
+          : today,
     }
   })
   const mutation = useMutation({
@@ -105,6 +127,15 @@ export function SalaryEditor({
       setError('')
       try {
         const parsed = salaryFormSchema.parse(value)
+        if (
+          latestPaidThroughDate &&
+          earliestAllowedDate &&
+          parsed.effectiveFrom <= latestPaidThroughDate
+        ) {
+          const message = `ამოქმედების თარიღი უკვე გაცემულ პერიოდს ეხება (${formatGeorgianDate(latestPaidThroughDate)}-ის ჩათვლით). აირჩიეთ ${formatGeorgianDate(earliestAllowedDate)} ან უფრო გვიანი თარიღი.`
+          setError(message)
+          return
+        }
         const result = await mutation.mutateAsync({
           data: {
             targets: targets.map((item) => ({
@@ -136,6 +167,9 @@ export function SalaryEditor({
             targets.some(({ userId }) => userId === queryKey[4]),
         })
         void client.invalidateQueries({ queryKey: monthlyKey(actorId) })
+        void client.invalidateQueries({
+          queryKey: attendancePayrollKey(actorId),
+        })
         void client.invalidateQueries({ queryKey: restDayPolicyKey(actorId) })
         onClose()
       } catch {
@@ -362,11 +396,24 @@ export function SalaryEditor({
                                   id="salary-date"
                                   value={field.state.value}
                                   today={today}
+                                  minimum={earliestAllowedDate}
                                   required
                                   invalid={invalid}
                                   onChange={field.handleChange}
                                   onBlur={field.handleBlur}
                                 />
+                                {latestPaidThroughDate &&
+                                earliestAllowedDate ? (
+                                  <Alert variant="warning" role="status">
+                                    <IconAlertTriangle aria-hidden="true" />
+                                    <AlertDescription>
+                                      {targets.length > 1 &&
+                                      lockedTargetNames.length > 0
+                                        ? `უკვე გაცემული პერიოდის გამო (${lockedTargetNames.slice(0, 2).join(', ')}${lockedTargetNames.length > 2 ? ` +${lockedTargetNames.length - 2}` : ''}, ${formatGeorgianDate(latestPaidThroughDate)}-ის ჩათვლით) ცვლილება ამოქმედდება ${formatGeorgianDate(earliestAllowedDate)}-დან ან უფრო გვიანი თარიღიდან.`
+                                        : `ხელფასი უკვე გაცემულია ${formatGeorgianDate(latestPaidThroughDate)}-ის ჩათვლით. ცვლილება ამოქმედდება ${formatGeorgianDate(earliestAllowedDate)}-დან ან უფრო გვიანი თარიღიდან.`}
+                                    </AlertDescription>
+                                  </Alert>
+                                ) : null}
                                 <FieldError
                                   id="salary-date-error"
                                   errors={

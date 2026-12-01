@@ -15,6 +15,7 @@ import {
   sessionMetrics,
 } from '../attendance.rules'
 import type { CompanyAttendanceUser } from '../company-attendance.types'
+import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { cn } from '#/lib/utils'
 
 const monthStartColumns = [
@@ -41,12 +42,16 @@ export function EmployeeAttendanceSummary({
   const days = Array.from({ length }, (_, index) => {
     const date = format(addDays(parseISO(start), index), 'yyyy-MM-dd')
     const sessions = result.sessions.filter((session) => session.date === date)
+    const gpsVisits = (
+      Array.isArray(result.gpsVisits) ? result.gpsVisits : []
+    ).filter((visit) => visit.workDate === date)
     const first = [...sessions]
       .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
       .at(0)
     return {
       date,
       sessions,
+      gpsVisits,
       open: sessions.some((session) => !session.endedAt),
       seconds: sessions.reduce(
         (sum, session) =>
@@ -164,6 +169,14 @@ export function EmployeeAttendanceSummary({
                       : 'ჩანაწერი არ არის'}
                   </span>
                 </div>
+                {day.gpsVisits.length > 0 ? (
+                  <GpsZoneVisitsPopover
+                    visits={day.gpsVisits}
+                    serverNow={result.serverNow}
+                    compact
+                    className="h-5 px-1.5 text-[11px]"
+                  />
+                ) : null}
                 {day.open ? (
                   <Badge variant="green" className="w-fit">
                     მიმდინარე

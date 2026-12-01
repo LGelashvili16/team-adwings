@@ -2,6 +2,7 @@ import type {
   PayrollAttendanceDecisionAction,
   PayrollAttendanceItemKind,
 } from '#/db/schema/payroll/payroll-attendance.schema'
+import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type { SalaryTerm } from './salary.types'
 
 export type AttendancePayrollFlag =
@@ -45,6 +46,14 @@ export type AttendancePayrollDecisionRecord = {
   recordedAt: string
 }
 
+export type OverlappingManualSessionSummary = {
+  id: string
+  workDate: string
+  startedAt: string
+  endedAt: string | null
+  overlapSeconds: number
+}
+
 export type AttendancePayrollItem = {
   itemKey: string
   itemKind: PayrollAttendanceItemKind
@@ -69,6 +78,12 @@ export type AttendancePayrollItem = {
     jobId?: string
     jobTitle?: string
     visitId?: string
+    confirmedEntryAt?: string
+    confirmedExitAt?: string | null
+    onSiteSeconds?: number
+    overlapSeconds?: number
+    overlappingSessions?: OverlappingManualSessionSummary[]
+    carvedGpsSeconds?: number
     sessionIds?: string[]
     segments?: HourlyBandSegment[]
   }
@@ -110,6 +125,8 @@ export type AttendancePayrollBreakdown = {
   /** GPS job visit payable seconds (including 20m allowance) and earned amount (+30% hourly). */
   gpsSeconds: number
   gpsAmountMinor: number
+  /** Detected GPS conflict zone seconds awaiting HR review (held out of worked/earned totals until decided). */
+  pendingGpsSeconds?: number
   /** Total worked/payable seconds across all sections. */
   totalWorkedSeconds: number
   /** Total earned salary + bonuses in integer tetri (null when salary is unconfigured and no bonuses apply). */
@@ -122,6 +139,8 @@ export type AttendancePayrollPeriod = 'all' | 'first' | 'second'
 
 export type AttendancePayrollDailySummary = {
   date: string
+  /** Active salary agreement kind on this specific date (when resolved from daily terms). */
+  salaryKind?: 'monthly' | 'hourly' | null
   scheduleKind: 'scheduled' | 'day_off' | 'unknown_history' | 'unconfigured'
   employed: boolean
   scheduledSeconds: number
@@ -136,6 +155,8 @@ export type AttendancePayrollDailySummary = {
   restDayAmountMinor: number
   gpsSeconds: number
   gpsAmountMinor: number
+  pendingGpsSeconds?: number
+  gpsVisits?: EmployeeGpsZoneVisit[]
   totalWorkedSeconds: number
   /** Attendance-driven earnings on this date (hourly + GPS + fixed rest-day bonus). */
   earnedMinor: number
@@ -181,6 +202,8 @@ export type EmployeeAttendancePayrollEvaluation = {
   breakdown: AttendancePayrollBreakdown
   /** Per-day breakdown across the earning month for half-month and weekly inspection. */
   dailySummaries: AttendancePayrollDailySummary[]
+  /** Automatic GPS job visits detected in the earning month for clickable detail inspection. */
+  gpsVisits?: EmployeeGpsZoneVisit[]
   /** Unresolved items blocking the salary stage. */
   salaryNeedsReviewCount: number
   /** Unresolved items blocking the adjustments/bonus stage. */
@@ -202,6 +225,8 @@ export type AttendancePayrollReviewRow = {
   breakdown: AttendancePayrollBreakdown
   /** Per-day summaries for the active week when weekly view is selected. */
   days?: AttendancePayrollDailySummary[]
+  /** Automatic GPS job visits within the selected period/week for clickable detail inspection. */
+  gpsVisits?: EmployeeGpsZoneVisit[]
   needsReviewCount: number
   totalItems: number
 }

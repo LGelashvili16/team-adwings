@@ -257,6 +257,7 @@ export async function readAttendancePayrollReview(
                 evaluation.firstHalfProratedFixedMinor,
               breakdown: evaluation.breakdown,
               dailySummaries: evaluation.dailySummaries,
+              gpsVisits: evaluation.gpsVisits,
               items: evaluation.items,
             },
             range.activePeriod,
@@ -265,8 +266,8 @@ export async function readAttendancePayrollReview(
           return {
             userId: evaluation.userId,
             employeeName: evaluation.employeeName,
-            salaryKind,
-            hasMixedSalaryKinds: evaluation.hasMixedSalaryKinds,
+            salaryKind: sliced.salaryKind,
+            hasMixedSalaryKinds: sliced.hasMixedSalaryKinds,
             proratedFixedMinor: evaluation.proratedFixedMinor,
             autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
             restDayClockInAllowed: evaluation.restDayClockInAllowed,
@@ -275,6 +276,7 @@ export async function readAttendancePayrollReview(
             hourlyPayableSeconds: sliced.hourlyPayableSeconds,
             breakdown: sliced.breakdown,
             ...(range.activeWeek ? { days: sliced.days } : {}),
+            gpsVisits: sliced.gpsVisits,
             needsReviewCount: sliced.needsReviewCount,
             totalItems: sliced.totalItems,
           }

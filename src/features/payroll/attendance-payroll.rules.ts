@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto'
 import { monthlyBounds } from './monthly.rules'
+import type {
+  GpsVisitCrewOutcome,
+  GpsVisitMode,
+  GpsVisitStatus,
+} from '#/db/schema/gps/gps-geofence.schema'
+import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 import type { SalaryTerm } from './salary.types'
 import type {
@@ -12,6 +18,7 @@ import type {
   FixedProrationSegment,
   HourlyBandKind,
   HourlyBandSegment,
+  OverlappingManualSessionSummary,
 } from './attendance-payroll.types'
 
 /** Sessions shorter than 4 hours on a rest day still calculate full 130% (Option 1A) but flag for HR review. */
@@ -55,12 +62,67 @@ export type GpsJobVisitPayrollInput = {
   jobId: string
   jobTitle: string
   workDate: string
+  timezone?: string
   confirmedEntryAt: Date
   confirmedExitAt: Date | null
   onSiteSeconds: number
   status: 'open' | 'completed' | 'uncertain' | 'conflict'
+  mode?: GpsVisitMode
+  visitStatus?: GpsVisitStatus
+  crewOutcome?: GpsVisitCrewOutcome
   conflictReason?: string | null
   attendanceSessionId?: string | null
+}
+
+export type UtcInterval = {
+  startMs: number
+  endMs: number
+}
+
+/** Subtracts a set of UTC exclusion intervals from [startMs, endMs], returning non-overlapping remaining intervals and exact subtracted seconds. */
+export function subtractIntervals(
+  startMs: number,
+  endMs: number,
+  exclusions: readonly UtcInterval[],
+): { remaining: UtcInterval[]; subtractedSeconds: number } {
+  if (endMs <= startMs) return { remaining: [], subtractedSeconds: 0 }
+  const relevant = exclusions
+    .map((ex) => ({
+      startMs: Math.max(startMs, ex.startMs),
+      endMs: Math.min(endMs, ex.endMs),
+    }))
+    .filter((ex) => ex.endMs > ex.startMs)
+    .sort((a, b) => a.startMs - b.startMs)
+  if (relevant.length === 0) {
+    return { remaining: [{ startMs, endMs }], subtractedSeconds: 0 }
+  }
+  const merged: UtcInterval[] = [{ ...relevant[0] }]
+  for (let i = 1; i < relevant.length; i++) {
+    const prev = merged[merged.length - 1]
+    const curr = relevant[i]
+    if (curr.startMs <= prev.endMs) {
+      prev.endMs = Math.max(prev.endMs, curr.endMs)
+    } else {
+      merged.push({ ...curr })
+    }
+  }
+  const remaining: UtcInterval[] = []
+  let cursor = startMs
+  let subtractedMs = 0
+  for (const ex of merged) {
+    if (ex.startMs > cursor) {
+      remaining.push({ startMs: cursor, endMs: ex.startMs })
+    }
+    subtractedMs += ex.endMs - ex.startMs
+    cursor = Math.max(cursor, ex.endMs)
+  }
+  if (cursor < endMs) {
+    remaining.push({ startMs: cursor, endMs })
+  }
+  return {
+    remaining,
+    subtractedSeconds: Math.round(subtractedMs / 1000),
+  }
 }
 
 /** Exact half-up integer tetri formula: (monthlySalaryMinor / scheduledWorkingDays) * 1.30. */
@@ -343,6 +405,7 @@ export type EvaluateMonthResult = {
   firstHalfHourlySeconds: number
   breakdown: AttendancePayrollBreakdown
   dailySummaries: AttendancePayrollDailySummary[]
+  gpsVisits: EmployeeGpsZoneVisit[]
   salaryNeedsReviewCount: number
   adjustmentsNeedsReviewCount: number
   items: AttendancePayrollItem[]
@@ -729,21 +792,29 @@ export function evaluateAttendancePayrollMonth(
   // 2. Hourly salary evaluation: GPS job visits (highest priority) + ordinary hourly time bands & rest days.
   let firstHalfHourlyMinor = 0
   let firstHalfHourlySeconds = 0
+  const sortedGpsVisits = [...(input.gpsVisits ?? [])].sort(
+    (a, b) =>
+      a.confirmedEntryAt.getTime() - b.confirmedEntryAt.getTime() ||
+      a.visitId.localeCompare(b.visitId),
+  )
+  const itemByVisitId = new Map<string, AttendancePayrollItem>()
+  const hourlyProcessedDates = new Set<string>()
 
   if (hasHourly && input.employmentConfirmed) {
     const gpsSessionIds = new Set<string>()
-    const gpsAllowanceGranted = new Set<string>() // key: `${jobId}:${workDate}`
-
-    // 2a. GPS job visits (precedence #1: 1.30x + 20 minutes once per job per day).
-    const sortedGpsVisits = [...(input.gpsVisits ?? [])].sort(
-      (a, b) =>
-        a.confirmedEntryAt.getTime() - b.confirmedEntryAt.getTime() ||
-        a.visitId.localeCompare(b.visitId),
-    )
-
     for (const visit of sortedGpsVisits) {
       if (visit.attendanceSessionId)
         gpsSessionIds.add(visit.attendanceSessionId)
+    }
+    const ordinarySessions = validSessions.filter(
+      (session) =>
+        !gpsSessionIds.has(session.id) && !(session.gpsVisitId ?? null),
+    )
+    const gpsAllowanceGranted = new Set<string>() // key: `${jobId}:${workDate}`
+    const countedConflictExclusions: UtcInterval[] = []
+
+    // 2a. GPS job visits (precedence #1: 1.30x + 20 minutes once per job per day).
+    for (const visit of sortedGpsVisits) {
       const termOnDay = resolveSalaryTermOnDate(
         input.salaryTerms,
         visit.workDate,
@@ -774,12 +845,88 @@ export function evaluateAttendancePayrollMonth(
       const itemKind =
         visit.status === 'conflict' ? 'gps_conflict' : 'gps_job_earning'
       const itemKey = `${itemKind}:${visit.visitId}`
+
+      const overlappingSessions: OverlappingManualSessionSummary[] = []
+      let overlapSeconds = 0
+      if (visit.status === 'conflict') {
+        const visitStartMs = visit.confirmedEntryAt.getTime()
+        const visitEndMs = visit.confirmedExitAt?.getTime() ?? null
+        const closedManualIntervals: UtcInterval[] = []
+        for (const s of ordinarySessions) {
+          const sStart = s.startedAt.getTime()
+          const sEnd = s.endedAt?.getTime() ?? null
+          if (sEnd !== null && visitEndMs !== null) {
+            const ovMs =
+              Math.min(sEnd, visitEndMs) - Math.max(sStart, visitStartMs)
+            if (ovMs > 0) {
+              closedManualIntervals.push({ startMs: sStart, endMs: sEnd })
+              overlappingSessions.push({
+                id: s.id,
+                workDate: s.workDate,
+                startedAt: s.startedAt.toISOString(),
+                endedAt: s.endedAt!.toISOString(),
+                overlapSeconds: Math.round(ovMs / 1000),
+              })
+            }
+          } else if (sEnd === null) {
+            const compareMs = visitEndMs ?? visitStartMs
+            if (sStart <= compareMs && compareMs - sStart <= 48 * 3600 * 1000) {
+              const ovSeconds =
+                visitEndMs !== null
+                  ? Math.max(
+                      0,
+                      Math.round(
+                        (visitEndMs - Math.max(sStart, visitStartMs)) / 1000,
+                      ),
+                    )
+                  : 0
+              overlappingSessions.push({
+                id: s.id,
+                workDate: s.workDate,
+                startedAt: s.startedAt.toISOString(),
+                endedAt: null,
+                overlapSeconds: ovSeconds,
+              })
+            }
+          } else if (
+            visitEndMs === null &&
+            sStart <= visitStartMs &&
+            sEnd >= visitStartMs
+          ) {
+            overlappingSessions.push({
+              id: s.id,
+              workDate: s.workDate,
+              startedAt: s.startedAt.toISOString(),
+              endedAt: s.endedAt!.toISOString(),
+              overlapSeconds: 0,
+            })
+          }
+        }
+        if (
+          visitEndMs !== null &&
+          visitEndMs > visitStartMs &&
+          closedManualIntervals.length > 0
+        ) {
+          overlapSeconds = subtractIntervals(
+            visitStartMs,
+            visitEndMs,
+            closedManualIntervals,
+          ).subtractedSeconds
+        }
+      }
+
       const sourceHash = hashSource({
         kind: itemKind,
         visitId: visit.visitId,
         jobId: visit.jobId,
         workDate: visit.workDate,
         onSiteSeconds: visit.onSiteSeconds,
+        ...(itemKind === 'gps_conflict'
+          ? {
+              confirmedEntryAt: visit.confirmedEntryAt.toISOString(),
+              confirmedExitAt: visit.confirmedExitAt?.toISOString() ?? null,
+            }
+          : {}),
         allowanceSeconds,
         status: visit.status,
         rateMinor: termOnDay.amountMinor,
@@ -811,6 +958,15 @@ export function evaluateAttendancePayrollMonth(
             jobId: visit.jobId,
             jobTitle: visit.jobTitle,
             visitId: visit.visitId,
+            confirmedEntryAt: visit.confirmedEntryAt.toISOString(),
+            confirmedExitAt: visit.confirmedExitAt?.toISOString() ?? null,
+            onSiteSeconds: visit.onSiteSeconds,
+            ...(visit.status === 'conflict'
+              ? {
+                  overlapSeconds,
+                  overlappingSessions,
+                }
+              : {}),
             sessionIds: visit.attendanceSessionId
               ? [visit.attendanceSessionId]
               : [],
@@ -818,10 +974,40 @@ export function evaluateAttendancePayrollMonth(
         },
         input.decisionsByKey.get(itemKey) ?? null,
       )
+
+      // Unreviewed GPS conflicts stay out of worked/earned totals until HR decides, preventing double counting against the overlapping manual session.
+      if (
+        itemKind === 'gps_conflict' &&
+        decided.reviewStatus === 'needs_review'
+      ) {
+        decided.effectiveSeconds = 0
+        decided.effectiveAmountMinor = 0
+      }
+
+      // When HR counts a GPS conflict visit, carve its confirmed UTC interval out of overlapping manual sessions so overlapping hours are priced once at GPS rate.
+      if (
+        itemKind === 'gps_conflict' &&
+        (decided.reviewStatus === 'approved' ||
+          (decided.reviewStatus === 'overridden' &&
+            ((decided.effectiveSeconds ?? 0) > 0 ||
+              (decided.effectiveAmountMinor ?? 0) > 0))) &&
+        visit.confirmedExitAt !== null &&
+        visit.confirmedExitAt.getTime() > visit.confirmedEntryAt.getTime()
+      ) {
+        countedConflictExclusions.push({
+          startMs: visit.confirmedEntryAt.getTime(),
+          endMs: visit.confirmedExitAt.getTime(),
+        })
+      }
+
+      itemByVisitId.set(visit.visitId, decided)
       items.push(decided)
 
       if (
         decided.reviewStatus !== 'voided' &&
+        !(
+          itemKind === 'gps_conflict' && decided.reviewStatus === 'needs_review'
+        ) &&
         visit.workDate <= `${input.month}-15`
       ) {
         firstHalfHourlyMinor += decided.effectiveAmountMinor ?? 0
@@ -829,13 +1015,7 @@ export function evaluateAttendancePayrollMonth(
       }
     }
 
-    // 2b. Ordinary hourly sessions (excluding sessions owned by GPS visits so seconds are counted once).
-    const ordinarySessions = validSessions.filter(
-      (session) =>
-        !gpsSessionIds.has(session.id) && !(session.gpsVisitId ?? null),
-    )
-
-    // Group daily slices and incomplete flags by company-local calendar date.
+    // 2b. Ordinary hourly sessions (excluding sessions owned by GPS visits and subtracting HR-approved GPS conflict overlaps so seconds are counted once).
     type DayBucket = {
       slices: {
         band: 'night' | 'daytime' | 'evening'
@@ -844,6 +1024,7 @@ export function evaluateAttendancePayrollMonth(
       }[]
       incompleteSessionIds: string[]
       allSessionIds: Set<string>
+      carvedGpsSeconds: number
     }
     const buckets = new Map<string, DayBucket>()
     const ensureBucket = (date: string) => {
@@ -853,6 +1034,7 @@ export function evaluateAttendancePayrollMonth(
           slices: [],
           incompleteSessionIds: [],
           allSessionIds: new Set(),
+          carvedGpsSeconds: 0,
         }
         buckets.set(date, bucket)
       }
@@ -874,13 +1056,51 @@ export function evaluateAttendancePayrollMonth(
         bucket.allSessionIds.add(session.id)
       }
       if (session.endedAt === null) continue
-      const slices = splitIntervalByLocalBands(
-        session.startedAt.getTime(),
-        session.endedAt.getTime(),
+      const startMs = session.startedAt.getTime()
+      const endMs = session.endedAt.getTime()
+      const rawSlices = splitIntervalByLocalBands(
+        startMs,
+        endMs,
         monthStartMs,
         nextMonthStartMs,
         input.timezone,
       )
+      const slices =
+        countedConflictExclusions.length > 0
+          ? subtractIntervals(
+              startMs,
+              endMs,
+              countedConflictExclusions,
+            ).remaining.flatMap((interval) =>
+              splitIntervalByLocalBands(
+                interval.startMs,
+                interval.endMs,
+                monthStartMs,
+                nextMonthStartMs,
+                input.timezone,
+              ),
+            )
+          : rawSlices
+
+      if (countedConflictExclusions.length > 0) {
+        const rawByDate = new Map<string, number>()
+        const keptByDate = new Map<string, number>()
+        for (const s of rawSlices) {
+          rawByDate.set(s.date, (rawByDate.get(s.date) ?? 0) + s.seconds)
+        }
+        for (const s of slices) {
+          keptByDate.set(s.date, (keptByDate.get(s.date) ?? 0) + s.seconds)
+        }
+        for (const [date, rawSec] of rawByDate) {
+          const carved = Math.max(0, rawSec - (keptByDate.get(date) ?? 0))
+          if (carved > 0) {
+            const bucket = ensureBucket(date)
+            bucket.carvedGpsSeconds += carved
+            bucket.allSessionIds.add(session.id)
+          }
+        }
+      }
+
       for (const slice of slices) {
         const bucket = ensureBucket(slice.date)
         bucket.slices.push({
@@ -901,6 +1121,7 @@ export function evaluateAttendancePayrollMonth(
       if (!isDateWithinEmployment(input.employmentPeriods, date)) continue
       const termOnDay = resolveSalaryTermOnDate(input.salaryTerms, date)
       if (!termOnDay || termOnDay.kind !== 'hourly') continue
+      hourlyProcessedDates.add(date)
 
       const daySchedule = scheduleByDate.get(date)
       const flags: AttendancePayrollFlag[] = []
@@ -1007,6 +1228,9 @@ export function evaluateAttendancePayrollMonth(
           seconds: s.seconds,
           multiplierPercent: s.multiplierPercent,
         })),
+        ...(bucket.carvedGpsSeconds > 0
+          ? { carvedGpsSeconds: bucket.carvedGpsSeconds }
+          : {}),
         incompleteSessionIds: bucket.incompleteSessionIds,
       })
 
@@ -1030,6 +1254,9 @@ export function evaluateAttendancePayrollMonth(
           stage: 'salary',
           formula: {
             hourlyRateMinor: termOnDay.amountMinor,
+            ...(bucket.carvedGpsSeconds > 0
+              ? { carvedGpsSeconds: bucket.carvedGpsSeconds }
+              : {}),
             sessionIds: [...bucket.allSessionIds],
             segments,
           },
@@ -1061,6 +1288,7 @@ export function evaluateAttendancePayrollMonth(
   let hourlyRestDayMinor = 0
   let gpsSeconds = 0
   let gpsAmountMinor = 0
+  let pendingGpsSeconds = 0
 
   const hourlyEarningDates = new Set<string>()
   const gpsOwnedSessionIds = new Set<string>()
@@ -1075,8 +1303,10 @@ export function evaluateAttendancePayrollMonth(
     let entry = dailyMap.get(date)
     if (!entry) {
       const daySchedule = scheduleByDate.get(date)
+      const termOnDate = resolveSalaryTermOnDate(input.salaryTerms, date)
       entry = {
         date,
+        salaryKind: termOnDate?.kind ?? null,
         scheduleKind: daySchedule?.kind ?? 'unconfigured',
         employed:
           !input.employmentConfirmed ||
@@ -1095,6 +1325,8 @@ export function evaluateAttendancePayrollMonth(
         restDayAmountMinor: 0,
         gpsSeconds: 0,
         gpsAmountMinor: 0,
+        pendingGpsSeconds: 0,
+        gpsVisits: [],
         totalWorkedSeconds: 0,
         earnedMinor: 0,
         autoBonusMinor: 0,
@@ -1193,6 +1425,19 @@ export function evaluateAttendancePayrollMonth(
       item.itemKind === 'gps_job_earning' ||
       item.itemKind === 'gps_conflict'
     ) {
+      if (
+        item.itemKind === 'gps_conflict' &&
+        item.reviewStatus === 'needs_review'
+      ) {
+        const pendingSec = item.calculatedSeconds ?? 0
+        pendingGpsSeconds += pendingSec
+        if (dayEntry) {
+          dayEntry.hasGps = true
+          dayEntry.pendingGpsSeconds =
+            (dayEntry.pendingGpsSeconds ?? 0) + pendingSec
+        }
+        continue
+      }
       const effectiveAmount = item.effectiveAmountMinor ?? 0
       const effectiveSeconds = item.effectiveSeconds ?? 0
       hourlyCalculatedMinor += effectiveAmount
@@ -1210,6 +1455,51 @@ export function evaluateAttendancePayrollMonth(
     }
   }
 
+  const gpsVisitsSummary: EmployeeGpsZoneVisit[] = []
+  for (const visit of sortedGpsVisits) {
+    if (visit.workDate < start || visit.workDate > end) continue
+    const matchedItem = itemByVisitId.get(visit.visitId)
+    const entry: EmployeeGpsZoneVisit = {
+      visitId: visit.visitId,
+      jobId: visit.jobId,
+      jobTitle: visit.jobTitle,
+      workDate: visit.workDate,
+      timezone: visit.timezone ?? input.timezone,
+      confirmedEntryAt: visit.confirmedEntryAt.toISOString(),
+      confirmedExitAt: visit.confirmedExitAt?.toISOString() ?? null,
+      onSiteSeconds: visit.onSiteSeconds,
+      mode: visit.mode ?? 'automatic',
+      visitStatus:
+        visit.visitStatus ??
+        (visit.status === 'open'
+          ? 'open'
+          : visit.status === 'uncertain'
+            ? 'uncertain'
+            : 'completed'),
+      crewOutcome:
+        visit.crewOutcome ??
+        (visit.status === 'conflict'
+          ? 'conflict_open_session'
+          : visit.status === 'open'
+            ? 'clocked_in'
+            : 'completed'),
+      conflictReason: visit.conflictReason ?? null,
+      attendanceSessionId: visit.attendanceSessionId ?? null,
+      payrollReviewStatus: matchedItem?.reviewStatus ?? null,
+      payrollAmountMinor: matchedItem
+        ? matchedItem.itemKind === 'gps_conflict' &&
+          matchedItem.reviewStatus === 'needs_review'
+          ? matchedItem.calculatedAmountMinor
+          : matchedItem.effectiveAmountMinor
+        : null,
+    }
+    gpsVisitsSummary.push(entry)
+    const dayEntry = ensureDaily(visit.workDate)
+    dayEntry.hasGps = true
+    if (!dayEntry.gpsVisits) dayEntry.gpsVisits = []
+    dayEntry.gpsVisits.push(entry)
+  }
+
   // Split closed ordinary sessions on non-hourly dates (fixed monthly or unconfigured) across local bands.
   for (const session of validSessions) {
     if (session.endedAt === null) continue
@@ -1222,7 +1512,11 @@ export function evaluateAttendancePayrollMonth(
       input.timezone,
     )
     for (const slice of slices) {
-      if (hourlyEarningDates.has(slice.date)) continue
+      if (
+        hourlyEarningDates.has(slice.date) ||
+        hourlyProcessedDates.has(slice.date)
+      )
+        continue
       if (
         input.employmentConfirmed &&
         !isDateWithinEmployment(input.employmentPeriods, slice.date)
@@ -1355,6 +1649,7 @@ export function evaluateAttendancePayrollMonth(
     restDayAmountMinor,
     gpsSeconds,
     gpsAmountMinor,
+    pendingGpsSeconds,
     totalWorkedSeconds,
     totalEarnedMinor,
     fixedBaseNeedsConfirmation,
@@ -1374,6 +1669,7 @@ export function evaluateAttendancePayrollMonth(
     firstHalfHourlySeconds,
     breakdown,
     dailySummaries,
+    gpsVisits: gpsVisitsSummary,
     salaryNeedsReviewCount,
     adjustmentsNeedsReviewCount,
     items,

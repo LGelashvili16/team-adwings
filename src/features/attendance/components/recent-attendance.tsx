@@ -18,6 +18,7 @@ import { formatAttendanceTime, formatWorkedTime } from '../attendance.rules'
 import type { AttendanceDay, AttendanceOverview } from '../attendance.types'
 import { formatAttendanceDate } from '../attendance.presentation'
 import { AttendanceDeviationBadges } from './attendance-deviation-badges'
+import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
 
 const features = tableFeatures({})
@@ -95,7 +96,21 @@ export function RecentAttendance({
                       : 'ჯერ არ დაფიქსირებულა'}
                   </TableCell>
                   <TableCell className="px-4 py-3.5 tabular-nums">
-                    {formatWorkedTime(day.seconds)}
+                    <div className="flex flex-col gap-1.5">
+                      <span>{formatWorkedTime(day.seconds)}</span>
+                      {day.gpsVisits && day.gpsVisits.length > 0 ? (
+                        <GpsZoneVisitsPopover
+                          visits={day.gpsVisits}
+                          serverNow={overview.serverNow}
+                          manualSession={{
+                            startedAt: day.firstIn,
+                            endedAt: day.lastOut,
+                            timezone: day.timezone,
+                          }}
+                          compact
+                        />
+                      ) : null}
+                    </div>
                   </TableCell>
                   <TableCell className="px-4 py-3.5">
                     <div className="flex flex-wrap gap-1">

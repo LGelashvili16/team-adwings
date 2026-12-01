@@ -25,6 +25,8 @@ import {
   formatWorkedTime,
 } from '../attendance.rules'
 import { formatAttendanceDate } from '../attendance.presentation'
+import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
+import { matchGpsVisitsForSession } from '#/features/gps/gps-visit.types'
 
 export function EmployeeSessionSheet({
   actorId,
@@ -92,98 +94,135 @@ export function EmployeeSessionSheet({
               ამ დღეს სესიები არ არის.
             </p>
           ) : (
-            result.value.items.map((session) => (
-              <Card key={session.id}>
-                <CardHeader>
-                  <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="tabular-nums">
-                      {formatWorkedTime(
-                        elapsedSeconds(
-                          session.startedAt,
-                          session.endedAt ?? result.value.serverNow,
-                        ),
-                      )}
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {session.autoClosedAt ? (
-                        <Badge variant="secondary">
-                          {session.reviewState === 'pending'
-                            ? 'ავტომატური გასვლა, გადასამოწმებელია'
-                            : 'ავტომატური გასვლა'}
-                        </Badge>
-                      ) : null}
-                      {session.corrected ? (
-                        <Badge variant="secondary">შესწორებულია</Badge>
-                      ) : null}
-                      {session.reviewState === 'approved' ||
-                      session.reviewState === 'rejected' ? (
-                        <Badge
-                          variant={
-                            session.reviewState === 'approved' ? 'green' : 'red'
-                          }
-                        >
-                          {session.reviewState === 'approved'
-                            ? 'დადასტურებული'
-                            : 'უარყოფილი'}
-                        </Badge>
-                      ) : null}
-                    </div>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                    {(['startedAt', 'endedAt'] as const).map((field) => {
-                      const current = session[field]
-                      const original =
-                        field === 'startedAt'
-                          ? session.originalStartedAt
-                          : session.originalEndedAt
-                      return (
-                        <div key={field} className="flex flex-col gap-1">
-                          <dt className="text-muted-foreground">
-                            {field === 'startedAt' ? 'შესვლა' : 'გასვლა'}
-                          </dt>
-                          <dd className="font-medium tabular-nums">
-                            {current ? (
-                              <time dateTime={current}>
-                                {formatAttendanceTimestamp(
-                                  current,
-                                  session.timezone,
-                                )}
-                              </time>
-                            ) : (
-                              'მიმდინარე'
-                            )}
-                          </dd>
-                          {field === 'startedAt' || current ? (
-                            <dd className="text-xs text-muted-foreground">
-                              აღრიცხა:{' '}
-                              {field === 'startedAt'
-                                ? (session.startedBy ?? 'ისტორიული ჩანაწერი')
-                                : (session.endedBy ??
-                                  (session.autoClosedAt
-                                    ? 'სისტემა'
-                                    : 'ისტორიული ჩანაწერი'))}
-                            </dd>
-                          ) : null}
-                          {session.corrected && original !== current ? (
-                            <dd className="text-xs text-muted-foreground tabular-nums">
-                              თავდაპირველად:{' '}
-                              {original
-                                ? formatAttendanceTimestamp(
-                                    original,
+            result.value.items.map((session) => {
+              const matchedGpsVisits = matchGpsVisitsForSession(
+                session,
+                Array.isArray(result.value.gpsVisits)
+                  ? result.value.gpsVisits
+                  : [],
+                result.value.serverNow,
+              )
+              return (
+                <Card key={session.id}>
+                  <CardHeader>
+                    <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="tabular-nums">
+                          {formatWorkedTime(
+                            elapsedSeconds(
+                              session.startedAt,
+                              session.endedAt ?? result.value.serverNow,
+                            ),
+                          )}
+                        </span>
+                        {matchedGpsVisits.length > 0 ? (
+                          <GpsZoneVisitsPopover
+                            visits={matchedGpsVisits}
+                            serverNow={result.value.serverNow}
+                            manualSession={
+                              session.gpsVisitId
+                                ? null
+                                : {
+                                    startedAt: session.startedAt,
+                                    endedAt: session.endedAt,
+                                    timezone: session.timezone,
+                                  }
+                            }
+                            compact
+                          />
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {session.gpsVisitId ? (
+                          <Badge variant="secondary">ავტომატური GPS</Badge>
+                        ) : null}
+                        {session.autoClosedAt ? (
+                          <Badge variant="secondary">
+                            {session.reviewState === 'pending'
+                              ? 'ავტომატური გასვლა, გადასამოწმებელია'
+                              : 'ავტომატური გასვლა'}
+                          </Badge>
+                        ) : null}
+                        {session.corrected ? (
+                          <Badge variant="secondary">შესწორებულია</Badge>
+                        ) : null}
+                        {session.reviewState === 'approved' ||
+                        session.reviewState === 'rejected' ? (
+                          <Badge
+                            variant={
+                              session.reviewState === 'approved'
+                                ? 'green'
+                                : 'red'
+                            }
+                          >
+                            {session.reviewState === 'approved'
+                              ? 'დადასტურებული'
+                              : 'უარყოფილი'}
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                      {(['startedAt', 'endedAt'] as const).map((field) => {
+                        const current = session[field]
+                        const original =
+                          field === 'startedAt'
+                            ? session.originalStartedAt
+                            : session.originalEndedAt
+                        return (
+                          <div key={field} className="flex flex-col gap-1">
+                            <dt className="text-muted-foreground">
+                              {field === 'startedAt' ? 'შესვლა' : 'გასვლა'}
+                            </dt>
+                            <dd className="font-medium tabular-nums">
+                              {current ? (
+                                <time dateTime={current}>
+                                  {formatAttendanceTimestamp(
+                                    current,
                                     session.timezone,
-                                  )
-                                : 'არ იყო აღრიცხული'}
+                                  )}
+                                </time>
+                              ) : (
+                                'მიმდინარე'
+                              )}
                             </dd>
-                          ) : null}
-                        </div>
-                      )
-                    })}
-                  </dl>
-                </CardContent>
-              </Card>
-            ))
+                            {field === 'startedAt' || current ? (
+                              <dd className="text-xs text-muted-foreground">
+                                აღრიცხა:{' '}
+                                {field === 'startedAt'
+                                  ? (session.startedBy ??
+                                    (session.gpsVisitId
+                                      ? 'GPS სისტემა'
+                                      : 'ისტორიული ჩანაწერი'))
+                                  : (session.endedBy ??
+                                    (session.gpsVisitId
+                                      ? 'GPS სისტემა'
+                                      : session.autoClosedAt
+                                        ? 'სისტემა'
+                                        : 'ისტორიული ჩანაწერი'))}
+                              </dd>
+                            ) : null}
+                            {session.corrected && original !== current ? (
+                              <dd className="text-xs text-muted-foreground tabular-nums">
+                                თავდაპირველად:{' '}
+                                {original
+                                  ? formatAttendanceTimestamp(
+                                      original,
+                                      session.timezone,
+                                    )
+                                  : 'არ იყო აღრიცხული'}
+                              </dd>
+                            ) : null}
+                          </div>
+                        )
+                      })}
+                    </dl>
+                  </CardContent>
+                </Card>
+              )
+            })
           )}
           {visiblePage > 0 || (result?.ok && result.value.hasMore) ? (
             <Pagination aria-label="სესიების გვერდები">

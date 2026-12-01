@@ -74,6 +74,7 @@ export async function employeeDaySessions(
       originalStartedAt: attendanceSession.originalStartedAt,
       originalEndedAt: attendanceSession.originalEndedAt,
       autoClosedAt: attendanceSession.autoClosedAt,
+      gpsVisitId: attendanceSession.gpsVisitId,
       reviewState: attendanceSession.reviewState,
       // Qualify the correlated ID explicitly: single-table Drizzle projections otherwise unqualify column references.
       corrected: sql<boolean>`exists (select 1 from ${attendanceAudit} where ${attendanceAudit.targetId} = attendance_session.id::text and ${attendanceAudit.action} = 'attendance.corrected')`,

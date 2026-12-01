@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -61,7 +61,12 @@ import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { Textarea } from '#/components/ui/textarea'
 import { DraftSheet } from '#/components/common/draft-sheet'
 import { accountInitials } from '#/features/access/access.presentation'
-import { formatWorkedTime } from '#/features/attendance/attendance.rules'
+import {
+  formatAttendanceTime,
+  formatWorkedTime,
+} from '#/features/attendance/attendance.rules'
+import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
+import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { formatGeorgianDateTime, formatGeorgianMonth } from '#/lib/date-format'
 import { formatSalary, salaryKindLabels } from '../salary.presentation'
 import { salaryAmountInput, salaryToMinor } from '../salary.schemas'
@@ -70,6 +75,7 @@ import {
   attendancePayrollPeriodSchema,
 } from '../attendance-payroll.schemas'
 import {
+  GEORGIAN_WEEKDAYS_SHORT,
   formatCalendarWeekHeading,
   formatCalendarWeekOption,
   formatCalendarWeekRange,
@@ -85,8 +91,15 @@ import {
   attendancePayrollPeriodCompactLabels,
   attendancePayrollPeriodLabels,
   attendancePayrollStatusPresentation,
-  hourlyBandCompactLabels,
+  gpsConflictActionDescriptions,
+  gpsConflictActionLabels,
+  hourlyBandDetails,
 } from '../attendance-payroll.presentation'
+import {
+  DayBreakdownRows,
+  buildDailyBreakdownRows,
+} from './attendance-payroll-day-breakdown'
+import type { BreakdownRowData } from './attendance-payroll-day-breakdown'
 import { decideAttendancePayrollItem } from '../attendance-payroll.functions'
 import {
   attendancePayrollKey,
@@ -94,9 +107,11 @@ import {
 } from '../attendance-payroll.queries'
 import { monthlyKey } from '../monthly.queries'
 import type {
+  AttendancePayrollDailySummary,
   AttendancePayrollDecisionRecord,
   AttendancePayrollItem,
   AttendancePayrollPeriod,
+  AttendancePayrollReviewStatus,
 } from '../attendance-payroll.types'
 import type { CalendarWeek } from '../attendance-payroll.calendar'
 import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payroll-attendance.schema'
@@ -152,6 +167,49 @@ function matchesCategory(
   )
 }
 
+function matchesDailyCategory(
+  day: AttendancePayrollDailySummary,
+  category: SheetCategoryFilter,
+): boolean {
+  if (category === 'all') return true
+  if (category === 'evening_night') {
+    return day.eveningSeconds > 0 || day.nightSeconds > 0
+  }
+  if (category === 'rest_day') {
+    return day.scheduleKind === 'day_off' || day.restDaySeconds > 0
+  }
+  if (category === 'gps') {
+    return day.hasGps || day.gpsSeconds > 0 || (day.pendingGpsSeconds ?? 0) > 0
+  }
+  return day.hasMissingAttendance
+}
+
+function formatCompactHoursMinutes(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds))
+  const hours = String(Math.floor(safe / 3600)).padStart(2, '0')
+  const minutes = String(Math.floor((safe % 3600) / 60)).padStart(2, '0')
+  return `${hours}:${minutes}`
+}
+
+function reviewCardBorderClass(status: AttendancePayrollReviewStatus): string {
+  switch (status) {
+    case 'needs_review':
+      return 'border-badge-yellow-foreground/55 dark:border-badge-yellow-foreground/45'
+    case 'overridden':
+      return 'border-badge-orange-foreground/55 dark:border-badge-orange-foreground/45'
+    case 'ready':
+    case 'approved':
+    case 'resolved':
+      return 'border-badge-green-foreground/35 dark:border-badge-green-foreground/35'
+    case 'voided':
+      return 'border-border bg-muted/20 opacity-80'
+  }
+}
+
+type WeekGroupEntry =
+  | { kind: 'item'; date: string; item: AttendancePayrollItem }
+  | { kind: 'worked_day'; date: string; day: AttendancePayrollDailySummary }
+
 function meaningfulItemSubtitle(item: AttendancePayrollItem): string | null {
   if (item.decision?.note) return item.decision.note
   if (
@@ -177,6 +235,7 @@ export function AttendancePayrollReviewSheet({
   employeeName,
   initialPeriod = 'all',
   initialWeek,
+  initialDate,
   open,
   onClose,
   finalFocus,
@@ -187,6 +246,7 @@ export function AttendancePayrollReviewSheet({
   employeeName: string
   initialPeriod?: AttendancePayrollPeriod
   initialWeek?: number
+  initialDate?: string
   open: boolean
   onClose: () => void
   finalFocus?: RefObject<HTMLButtonElement | null>
@@ -197,6 +257,9 @@ export function AttendancePayrollReviewSheet({
     initialWeek ? 'all' : initialPeriod,
   )
   const [sheetWeek, setSheetWeek] = useState<number | null>(initialWeek ?? null)
+  const [selectedDate, setSelectedDate] = useState<string | null>(
+    initialDate ?? null,
+  )
   const [statusFilter, setStatusFilter] = useState<SheetStatusFilter>('all')
   const [categoryFilter, setCategoryFilter] =
     useState<SheetCategoryFilter>('all')
@@ -228,6 +291,7 @@ export function AttendancePayrollReviewSheet({
         firstHalfProratedFixedMinor: view.firstHalfProratedFixedMinor,
         breakdown: view.breakdown,
         dailySummaries: view.dailySummaries,
+        gpsVisits: view.gpsVisits,
         items: view.items,
       },
       sheetPeriod,
@@ -235,8 +299,43 @@ export function AttendancePayrollReviewSheet({
     )
   }, [view, sheetPeriod, activeWeek])
 
+  const dailyByDate = useMemo(() => {
+    const map = new Map<string, AttendancePayrollDailySummary>()
+    for (const day of view?.dailySummaries ?? []) {
+      map.set(day.date, day)
+    }
+    return map
+  }, [view])
+
+  const selectedDaySummary = useMemo(
+    () =>
+      selectedDate
+        ? (sliced?.days.find((day) => day.date === selectedDate) ?? null)
+        : null,
+    [sliced, selectedDate],
+  )
+
+  const workedOnlyDaysInSlice = useMemo(() => {
+    if (!sliced) return []
+    const itemDates = new Set(sliced.items.map((item) => item.date))
+    return sliced.days.filter(
+      (day) => day.totalWorkedSeconds > 0 && !itemDates.has(day.date),
+    )
+  }, [sliced])
+
+  const hasAnyWorkedDay = useMemo(
+    () =>
+      (view?.dailySummaries ?? []).some((day) => day.totalWorkedSeconds > 0),
+    [view],
+  )
+
   const statusCounts = useMemo(() => {
-    const periodItems = sliced?.items ?? []
+    const periodItems = (sliced?.items ?? []).filter(
+      (item) => !selectedDate || item.date === selectedDate,
+    )
+    const periodWorkedOnly = workedOnlyDaysInSlice.filter(
+      (day) => !selectedDate || day.date === selectedDate,
+    )
     let needsReview = 0
     let ready = 0
     let decided = 0
@@ -246,16 +345,17 @@ export function AttendancePayrollReviewSheet({
       else if (isDecidedStatus(item.reviewStatus)) decided += 1
     }
     return {
-      all: periodItems.length,
+      all: periodItems.length + periodWorkedOnly.length,
       needs_review: needsReview,
       ready,
       decided,
     }
-  }, [sliced])
+  }, [sliced, workedOnlyDaysInSlice, selectedDate])
 
   const filteredItems = useMemo(() => {
     const periodItems = sliced?.items ?? []
     return periodItems.filter((item) => {
+      if (selectedDate && item.date !== selectedDate) return false
       if (
         statusFilter === 'needs_review' &&
         item.reviewStatus !== 'needs_review'
@@ -268,35 +368,49 @@ export function AttendancePayrollReviewSheet({
       if (!matchesCategory(item, categoryFilter)) return false
       return true
     })
-  }, [sliced, statusFilter, categoryFilter])
+  }, [sliced, selectedDate, statusFilter, categoryFilter])
+
+  const filteredWorkedOnlyDays = useMemo(() => {
+    if (statusFilter !== 'all') return []
+    return workedOnlyDaysInSlice.filter((day) => {
+      if (selectedDate && day.date !== selectedDate) return false
+      return matchesDailyCategory(day, categoryFilter)
+    })
+  }, [workedOnlyDaysInSlice, statusFilter, selectedDate, categoryFilter])
 
   const groupedByWeek = useMemo(() => {
     const buckets = new Map<
       number,
       {
         week: CalendarWeek
-        items: AttendancePayrollItem[]
+        entries: WeekGroupEntry[]
         totalSeconds: number
         totalAmountMinor: number
         needsReviewCount: number
       }
     >()
 
-    for (const item of filteredItems) {
-      const week = getWeekForDate(monthWeeks, item.date)
-      if (!week) continue
+    const ensureGroup = (date: string) => {
+      const week = getWeekForDate(monthWeeks, date)
+      if (!week) return null
       let group = buckets.get(week.weekNumber)
       if (!group) {
         group = {
           week,
-          items: [],
+          entries: [],
           totalSeconds: 0,
           totalAmountMinor: 0,
           needsReviewCount: 0,
         }
         buckets.set(week.weekNumber, group)
       }
-      group.items.push(item)
+      return group
+    }
+
+    for (const item of filteredItems) {
+      const group = ensureGroup(item.date)
+      if (!group) continue
+      group.entries.push({ kind: 'item', date: item.date, item })
       if (item.reviewStatus === 'needs_review') group.needsReviewCount += 1
       if (item.reviewStatus !== 'voided') {
         group.totalSeconds += item.effectiveSeconds ?? 0
@@ -304,24 +418,103 @@ export function AttendancePayrollReviewSheet({
       }
     }
 
-    return [...buckets.values()].sort(
-      (a, b) => a.week.weekNumber - b.week.weekNumber,
-    )
-  }, [filteredItems, monthWeeks])
+    for (const day of filteredWorkedOnlyDays) {
+      const group = ensureGroup(day.date)
+      if (!group) continue
+      group.entries.push({ kind: 'worked_day', date: day.date, day })
+      group.totalSeconds += day.totalWorkedSeconds
+      group.totalAmountMinor += day.earnedMinor
+    }
+
+    return [...buckets.values()]
+      .sort((a, b) => a.week.weekNumber - b.week.weekNumber)
+      .map((group) => ({
+        ...group,
+        entries: [...group.entries].sort((a, b) =>
+          a.date.localeCompare(b.date),
+        ),
+      }))
+  }, [filteredItems, filteredWorkedOnlyDays, monthWeeks])
 
   const hasSheetFilters =
     statusFilter !== 'all' ||
     categoryFilter !== 'all' ||
     sheetPeriod !== 'all' ||
-    activeWeek !== null
+    activeWeek !== null ||
+    selectedDate !== null
 
-  const scopeLabel = activeWeek
-    ? `კვირა ${activeWeek.weekNumber} · ${formatCalendarWeekRange(activeWeek)}`
-    : attendancePayrollPeriodLabels[sheetPeriod]
+  const scopeLabel = selectedDaySummary
+    ? formatGeorgianWeekdayDate(selectedDaySummary.date)
+    : activeWeek
+      ? `კვირა ${activeWeek.weekNumber} · ${formatCalendarWeekRange(activeWeek)}`
+      : attendancePayrollPeriodLabels[sheetPeriod]
+
+  const activeSalaryKind =
+    selectedDaySummary?.salaryKind !== undefined
+      ? selectedDaySummary.salaryKind
+      : (sliced?.salaryKind ?? view?.salary?.kind ?? null)
+  const activeHasMixedSalaryKinds = selectedDaySummary
+    ? false
+    : (sliced?.hasMixedSalaryKinds ?? view?.hasMixedSalaryKinds ?? false)
+
+  const displayedBreakdown = useMemo(() => {
+    if (!sliced) return null
+    if (!selectedDaySummary) return sliced.breakdown
+    const daySalaryKind =
+      selectedDaySummary.salaryKind !== undefined
+        ? selectedDaySummary.salaryKind
+        : (view?.salary?.kind ?? null)
+    const isHourly = daySalaryKind === 'hourly'
+    return {
+      standardSeconds: selectedDaySummary.standardSeconds,
+      standardAmountMinor:
+        daySalaryKind !== null
+          ? isHourly || selectedDaySummary.standardAmountMinor > 0
+            ? selectedDaySummary.standardAmountMinor
+            : null
+          : null,
+      fulfilledShiftDays: selectedDaySummary.fulfilledShift ? 1 : 0,
+      scheduledShiftDays:
+        selectedDaySummary.employed &&
+        selectedDaySummary.scheduleKind === 'scheduled' &&
+        selectedDaySummary.scheduledSeconds > 0
+          ? 1
+          : 0,
+      scheduledShiftSeconds: selectedDaySummary.scheduledSeconds,
+      eveningSeconds: selectedDaySummary.eveningSeconds,
+      eveningAmountMinor: selectedDaySummary.eveningAmountMinor,
+      nightSeconds: selectedDaySummary.nightSeconds,
+      nightAmountMinor: selectedDaySummary.nightAmountMinor,
+      restDaySeconds: selectedDaySummary.restDaySeconds,
+      restDayAmountMinor: selectedDaySummary.restDayAmountMinor,
+      gpsSeconds: selectedDaySummary.gpsSeconds,
+      gpsAmountMinor: selectedDaySummary.gpsAmountMinor,
+      pendingGpsSeconds: selectedDaySummary.pendingGpsSeconds ?? 0,
+      totalWorkedSeconds: selectedDaySummary.totalWorkedSeconds,
+      totalEarnedMinor:
+        selectedDaySummary.earnedMinor > 0
+          ? selectedDaySummary.earnedMinor
+          : isHourly
+            ? 0
+            : null,
+      fixedBaseNeedsConfirmation: false,
+    }
+  }, [sliced, selectedDaySummary, view])
+
+  const displayedGpsVisits = useMemo(() => {
+    if (!sliced) return []
+    return selectedDaySummary
+      ? sliced.gpsVisits.filter(
+          (visit) => visit.workDate === selectedDaySummary.date,
+        )
+      : sliced.gpsVisits
+  }, [sliced, selectedDaySummary])
 
   const hasGpsBreakdown =
-    (sliced?.breakdown.gpsSeconds ?? 0) > 0 ||
-    (sliced?.breakdown.gpsAmountMinor ?? 0) > 0
+    (displayedBreakdown?.gpsSeconds ?? 0) > 0 ||
+    (displayedBreakdown?.gpsAmountMinor ?? 0) > 0 ||
+    (displayedBreakdown?.pendingGpsSeconds ?? 0) > 0 ||
+    displayedGpsVisits.length > 0
 
   return (
     <DraftSheet
@@ -356,10 +549,16 @@ export function AttendancePayrollReviewSheet({
                     <>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">
-                        {view.hasMixedSalaryKinds
+                        {activeHasMixedSalaryKinds
                           ? 'შერეული (ფიქს. + საათ.)'
-                          : view.salary
-                            ? `${view.salary.kind === 'monthly' ? 'ყოველთვიური' : salaryKindLabels[view.salary.kind]} · ${formatSalary(view.salary)}`
+                          : activeSalaryKind
+                            ? view.salary &&
+                              view.salary.kind === activeSalaryKind &&
+                              !view.hasMixedSalaryKinds
+                              ? `${activeSalaryKind === 'monthly' ? 'ყოველთვიური' : salaryKindLabels[activeSalaryKind]} · ${formatSalary(view.salary)}`
+                              : activeSalaryKind === 'monthly'
+                                ? 'ყოველთვიური'
+                                : salaryKindLabels[activeSalaryKind]
                             : 'ტარიფი განსაზღვრული არ არის'}
                       </span>
                     </>
@@ -403,7 +602,7 @@ export function AttendancePayrollReviewSheet({
               <Skeleton className="h-20 rounded-xl" aria-hidden="true" />
               <Skeleton className="h-64 rounded-xl" aria-hidden="true" />
             </div>
-          ) : !view || !sliced ? (
+          ) : !view || !sliced || !displayedBreakdown ? (
             <div className="p-4 sm:p-6">
               <Alert variant="destructive">
                 <IconAlertCircle aria-hidden="true" />
@@ -423,26 +622,39 @@ export function AttendancePayrollReviewSheet({
               >
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      ჯამი · {scopeLabel}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        ჯამი · {scopeLabel}
+                      </span>
+                      {selectedDaySummary ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDate(null)}
+                          className="inline-flex items-center gap-1 rounded-full border border-input bg-card px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                          <IconX className="size-3" aria-hidden="true" />
+                          მთელი კვირა
+                        </button>
+                      ) : null}
+                    </div>
                     <div className="flex flex-wrap items-baseline gap-2.5 tabular-nums">
                       <span className="text-xl font-semibold tracking-tight">
-                        {sliced.breakdown.totalEarnedMinor !== null
+                        {displayedBreakdown.totalEarnedMinor !== null
                           ? formatSalary({
-                              amountMinor: sliced.breakdown.totalEarnedMinor,
+                              amountMinor: displayedBreakdown.totalEarnedMinor,
                             })
-                          : sliced.breakdown.fixedBaseNeedsConfirmation
+                          : displayedBreakdown.fixedBaseNeedsConfirmation
                             ? 'დასადასტურებელია'
-                            : activeWeek && view.salary?.kind === 'monthly'
+                            : (activeWeek || selectedDaySummary) &&
+                                activeSalaryKind === 'monthly'
                               ? 'ფიქს. ტარიფი'
                               : '-'}
                       </span>
-                      {sliced.breakdown.totalWorkedSeconds > 0 ? (
+                      {displayedBreakdown.totalWorkedSeconds > 0 ? (
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
                           <IconClock className="size-3.5" aria-hidden="true" />
                           {formatWorkedTime(
-                            sliced.breakdown.totalWorkedSeconds,
+                            displayedBreakdown.totalWorkedSeconds,
                           )}
                         </span>
                       ) : null}
@@ -450,10 +662,10 @@ export function AttendancePayrollReviewSheet({
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {view.salary !== null &&
-                    sliced.breakdown.scheduledShiftDays > 0 ? (
+                    displayedBreakdown.scheduledShiftDays > 0 ? (
                       <Badge variant="outline" className="tabular-nums">
-                        სრული ცვლა: {sliced.breakdown.fulfilledShiftDays}/
-                        {sliced.breakdown.scheduledShiftDays}
+                        სრული ცვლა: {displayedBreakdown.fulfilledShiftDays}/
+                        {displayedBreakdown.scheduledShiftDays}
                       </Badge>
                     ) : null}
                     {sliced.needsReviewCount > 0 ? (
@@ -473,10 +685,10 @@ export function AttendancePayrollReviewSheet({
                   <BandMetricTile
                     label="სტანდარტული"
                     sublabel="1.0x"
-                    amountMinor={sliced.breakdown.standardAmountMinor}
-                    seconds={sliced.breakdown.standardSeconds}
+                    amountMinor={displayedBreakdown.standardAmountMinor}
+                    seconds={displayedBreakdown.standardSeconds}
                     needsConfirmation={
-                      sliced.breakdown.fixedBaseNeedsConfirmation
+                      displayedBreakdown.fixedBaseNeedsConfirmation
                     }
                     hasSalary={view.salary !== null}
                   />
@@ -485,10 +697,10 @@ export function AttendancePayrollReviewSheet({
                     sublabel="+10%"
                     amountMinor={
                       view.salary !== null
-                        ? sliced.breakdown.eveningAmountMinor
+                        ? displayedBreakdown.eveningAmountMinor
                         : null
                     }
-                    seconds={sliced.breakdown.eveningSeconds}
+                    seconds={displayedBreakdown.eveningSeconds}
                     hasSalary={view.salary !== null}
                   />
                   <BandMetricTile
@@ -496,10 +708,10 @@ export function AttendancePayrollReviewSheet({
                     sublabel="+30%"
                     amountMinor={
                       view.salary !== null
-                        ? sliced.breakdown.nightAmountMinor
+                        ? displayedBreakdown.nightAmountMinor
                         : null
                     }
-                    seconds={sliced.breakdown.nightSeconds}
+                    seconds={displayedBreakdown.nightSeconds}
                     hasSalary={view.salary !== null}
                   />
                   <BandMetricTile
@@ -507,10 +719,10 @@ export function AttendancePayrollReviewSheet({
                     sublabel="+30%"
                     amountMinor={
                       view.salary !== null
-                        ? sliced.breakdown.restDayAmountMinor
+                        ? displayedBreakdown.restDayAmountMinor
                         : null
                     }
-                    seconds={sliced.breakdown.restDaySeconds}
+                    seconds={displayedBreakdown.restDaySeconds}
                     hasSalary={view.salary !== null}
                   />
                   {hasGpsBreakdown ? (
@@ -519,14 +731,131 @@ export function AttendancePayrollReviewSheet({
                       sublabel="+30%"
                       amountMinor={
                         view.salary !== null
-                          ? sliced.breakdown.gpsAmountMinor
+                          ? displayedBreakdown.gpsAmountMinor
                           : null
                       }
-                      seconds={sliced.breakdown.gpsSeconds}
+                      seconds={displayedBreakdown.gpsSeconds}
                       hasSalary={view.salary !== null}
+                      footer={
+                        displayedGpsVisits.length > 0 ? (
+                          <GpsZoneVisitsPopover
+                            visits={displayedGpsVisits}
+                            compact
+                            align="end"
+                            label={
+                              (displayedBreakdown.pendingGpsSeconds ?? 0) > 0
+                                ? `გადასამოწმ. ${formatWorkedTime(displayedBreakdown.pendingGpsSeconds!)}`
+                                : `ვიზიტები (${displayedGpsVisits.length})`
+                            }
+                            className="mt-1"
+                          />
+                        ) : null
+                      }
                     />
                   ) : null}
                 </div>
+
+                {activeWeek ? (
+                  <div
+                    role="group"
+                    aria-label="კვირის დღეების არჩევა"
+                    className="grid grid-cols-7 gap-1 pt-0.5"
+                  >
+                    {activeWeek.days.map((slot) => {
+                      const weekday = GEORGIAN_WEEKDAYS_SHORT[slot.weekdayIndex]
+                      if (!slot.date) {
+                        return (
+                          <div
+                            key={slot.weekdayIndex}
+                            className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border/50 px-1 py-1.5 text-center opacity-45"
+                            aria-hidden="true"
+                          >
+                            <span className="text-[10px] text-muted-foreground">
+                              {weekday}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              ·
+                            </span>
+                          </div>
+                        )
+                      }
+                      const day = dailyByDate.get(slot.date)
+                      const isSelected = selectedDate === slot.date
+                      const hasWork = (day?.totalWorkedSeconds ?? 0) > 0
+                      const hasReview = (day?.needsReviewCount ?? 0) > 0
+                      const isRest = day?.scheduleKind === 'day_off'
+                      return (
+                        <button
+                          key={slot.date}
+                          type="button"
+                          aria-pressed={isSelected}
+                          aria-label={formatGeorgianWeekdayDate(slot.date)}
+                          onClick={() =>
+                            setSelectedDate((prev) =>
+                              prev === slot.date ? null : slot.date,
+                            )
+                          }
+                          className={cn(
+                            'flex cursor-pointer flex-col items-center gap-0.5 rounded-lg border px-1 py-1.5 text-center tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                            isSelected
+                              ? 'border-primary bg-primary/15 ring-1 ring-primary/35 dark:bg-primary/20'
+                              : hasReview
+                                ? 'border-badge-yellow-foreground/45 bg-card hover:border-primary/45 hover:bg-primary/10 dark:hover:bg-primary/15'
+                                : hasWork
+                                  ? 'border-border bg-card hover:border-primary/45 hover:bg-primary/10 dark:hover:bg-primary/15'
+                                  : 'border-border/50 bg-muted/20 text-muted-foreground hover:border-primary/35 hover:bg-primary/8 dark:hover:bg-primary/12',
+                          )}
+                        >
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] font-medium text-muted-foreground">
+                              {weekday}
+                            </span>
+                            <span className="text-[11px] font-semibold text-foreground">
+                              {slot.dayOfMonth}
+                            </span>
+                            {hasReview ? (
+                              <span
+                                className="size-1.5 rounded-full bg-badge-yellow-foreground"
+                                aria-hidden="true"
+                              />
+                            ) : day?.fulfilledShift ? (
+                              <span
+                                className="size-1.5 rounded-full bg-badge-green-foreground"
+                                aria-hidden="true"
+                              />
+                            ) : isRest && hasWork ? (
+                              <span
+                                className="size-1.5 rounded-full bg-badge-blue-foreground"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                          </div>
+                          <span
+                            className={cn(
+                              'text-[11px] leading-tight',
+                              hasWork
+                                ? 'font-medium text-foreground'
+                                : 'text-muted-foreground',
+                            )}
+                          >
+                            {hasWork
+                              ? formatCompactHoursMinutes(
+                                  day!.totalWorkedSeconds,
+                                )
+                              : isRest
+                                ? 'დასვ.'
+                                : '-'}
+                          </span>
+                          {day && day.earnedMinor > 0 ? (
+                            <span className="max-w-full truncate text-[10px] text-muted-foreground">
+                              {formatSalary({ amountMinor: day.earnedMinor })}
+                            </span>
+                          ) : null}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
               </section>
 
               {/* Sticky In-Sheet Filter Bar */}
@@ -598,6 +927,7 @@ export function AttendancePayrollReviewSheet({
                         attendancePayrollPeriodSchema.safeParse(value)
                       if (!parsed.success) return
                       setSheetWeek(null)
+                      setSelectedDate(null)
                       setSheetPeriod(parsed.data)
                     }}
                   >
@@ -616,6 +946,7 @@ export function AttendancePayrollReviewSheet({
                             activeWeek
                               ? () => {
                                   setSheetWeek(null)
+                                  setSelectedDate(null)
                                   setSheetPeriod(value)
                                 }
                               : undefined
@@ -646,6 +977,7 @@ export function AttendancePayrollReviewSheet({
                   <Select
                     value={activeWeek ? String(activeWeek.weekNumber) : 'all'}
                     onValueChange={(value) => {
+                      setSelectedDate(null)
                       if (!value || value === 'all') {
                         setSheetWeek(null)
                         return
@@ -739,6 +1071,7 @@ export function AttendancePayrollReviewSheet({
                         setCategoryFilter('all')
                         setSheetPeriod('all')
                         setSheetWeek(null)
+                        setSelectedDate(null)
                       }}
                     >
                       <IconRotate data-icon="inline-start" aria-hidden="true" />
@@ -823,7 +1156,7 @@ export function AttendancePayrollReviewSheet({
                   </Alert>
                 ) : null}
 
-                {view.items.length === 0 ? (
+                {view.items.length === 0 && !hasAnyWorkedDay ? (
                   <Empty className="rounded-xl border border-dashed py-10">
                     <EmptyHeader>
                       <EmptyTitle>
@@ -849,6 +1182,7 @@ export function AttendancePayrollReviewSheet({
                             setCategoryFilter('all')
                             setSheetPeriod('all')
                             setSheetWeek(null)
+                            setSelectedDate(null)
                           }}
                         >
                           <IconRotate
@@ -874,7 +1208,7 @@ export function AttendancePayrollReviewSheet({
                               {formatCalendarWeekHeading(group.week)}
                             </h3>
                             <span className="text-xs text-muted-foreground tabular-nums">
-                              {group.items.length} ჩანაწერი
+                              {group.entries.length} ჩანაწერი
                             </span>
                             {group.needsReviewCount > 0 ? (
                               <Badge variant="yellow">
@@ -898,26 +1232,49 @@ export function AttendancePayrollReviewSheet({
                           </div>
                         </header>
                         <div className="flex flex-col gap-2.5">
-                          {group.items.map((item) => (
-                            <ReviewItemCard
-                              key={item.itemKey}
-                              actorId={actorId}
-                              month={month}
-                              userId={userId}
-                              timezone={view.timezone}
-                              item={item}
-                              history={view.history[item.itemKey] ?? []}
-                              canReview={view.canReview}
-                              editing={editingKey === item.itemKey}
-                              onToggleEdit={() =>
-                                setEditingKey((prev) =>
-                                  prev === item.itemKey ? null : item.itemKey,
-                                )
-                              }
-                              onSaved={() => setEditingKey(null)}
-                              onPending={setPending}
-                            />
-                          ))}
+                          {group.entries.map((entry) =>
+                            entry.kind === 'item' ? (
+                              <ReviewItemCard
+                                key={entry.item.itemKey}
+                                actorId={actorId}
+                                month={month}
+                                userId={userId}
+                                timezone={view.timezone}
+                                item={entry.item}
+                                daySummary={
+                                  dailyByDate.get(entry.item.date) ?? null
+                                }
+                                dayGpsVisits={sliced.gpsVisits.filter(
+                                  (visit) => visit.workDate === entry.item.date,
+                                )}
+                                history={view.history[entry.item.itemKey] ?? []}
+                                canReview={view.canReview}
+                                editing={editingKey === entry.item.itemKey}
+                                onToggleEdit={() =>
+                                  setEditingKey((prev) =>
+                                    prev === entry.item.itemKey
+                                      ? null
+                                      : entry.item.itemKey,
+                                  )
+                                }
+                                onSaved={() => setEditingKey(null)}
+                                onPending={setPending}
+                              />
+                            ) : (
+                              <WorkedDayCard
+                                key={`worked:${entry.day.date}`}
+                                day={entry.day}
+                                salaryKind={
+                                  entry.day.salaryKind !== undefined
+                                    ? entry.day.salaryKind
+                                    : (view.salary?.kind ?? null)
+                                }
+                                autoRestDayBonusEnabled={
+                                  view.autoRestDayBonusEnabled
+                                }
+                              />
+                            ),
+                          )}
                         </div>
                       </section>
                     ))}
@@ -939,6 +1296,7 @@ function BandMetricTile({
   seconds,
   needsConfirmation = false,
   hasSalary,
+  footer,
 }: {
   label: string
   sublabel: string
@@ -946,6 +1304,7 @@ function BandMetricTile({
   seconds: number
   needsConfirmation?: boolean
   hasSalary: boolean
+  footer?: ReactNode
 }) {
   return (
     <div className="flex flex-col gap-0.5 rounded-lg border bg-card px-2.5 py-2 tabular-nums">
@@ -978,7 +1337,83 @@ function BandMetricTile({
       <span className="text-[11px] text-muted-foreground">
         {seconds > 0 ? formatWorkedTime(seconds) : '00:00:00'}
       </span>
+      {footer}
     </div>
+  )
+}
+
+function WorkedDayCard({
+  day,
+  salaryKind,
+  autoRestDayBonusEnabled,
+}: {
+  day: AttendancePayrollDailySummary
+  salaryKind: 'monthly' | 'hourly' | null
+  autoRestDayBonusEnabled: boolean
+}) {
+  const isRestDay = day.scheduleKind === 'day_off'
+  const rows = buildDailyBreakdownRows(day, salaryKind, false)
+  const borderClass = day.fulfilledShift
+    ? 'border-badge-green-foreground/35 dark:border-badge-green-foreground/35'
+    : isRestDay
+      ? 'border-badge-blue-foreground/40 dark:border-badge-blue-foreground/35'
+      : 'border-border'
+
+  return (
+    <article
+      className={cn(
+        'flex flex-col gap-2.5 rounded-xl border bg-card p-3.5 transition-colors',
+        borderClass,
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-sm font-semibold text-foreground">
+              {formatGeorgianWeekdayDate(day.date)}
+            </h4>
+            {day.fulfilledShift ? (
+              <Badge variant="green">სრული ცვლა</Badge>
+            ) : isRestDay ? (
+              <Badge variant="blue">დასვენების დღე</Badge>
+            ) : (
+              <Badge variant="secondary">დაფიქსირებული დრო</Badge>
+            )}
+            {day.scheduledSeconds > 0 ? (
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                განრიგი: {formatWorkedTime(day.scheduledSeconds)}
+              </span>
+            ) : null}
+          </div>
+          {salaryKind === 'monthly' && isRestDay && !autoRestDayBonusEnabled ? (
+            <p className="text-xs text-muted-foreground">
+              დასვენების დღის ავტომატური ბონუსი ამ თანამშრომლისთვის გამორთულია
+            </p>
+          ) : null}
+        </div>
+        <div className="shrink-0 text-right tabular-nums">
+          <p className="text-sm font-medium text-muted-foreground">
+            {day.earnedMinor > 0
+              ? formatSalary({ amountMinor: day.earnedMinor })
+              : salaryKind === 'monthly'
+                ? 'ფიქს. ტარიფი'
+                : '-'}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {formatWorkedTime(day.totalWorkedSeconds)}
+          </p>
+        </div>
+      </div>
+
+      <DayBreakdownRows
+        rows={rows}
+        totalSeconds={day.totalWorkedSeconds}
+        totalAmountMinor={day.earnedMinor > 0 ? day.earnedMinor : null}
+        totalNote={salaryKind === 'monthly' ? 'ფიქს. ტარიფი' : '-'}
+        showTotal={rows.length > 1}
+        compact
+      />
+    </article>
   )
 }
 
@@ -988,6 +1423,8 @@ function ReviewItemCard({
   userId,
   timezone,
   item,
+  daySummary,
+  dayGpsVisits,
   history,
   canReview,
   editing,
@@ -1000,6 +1437,8 @@ function ReviewItemCard({
   userId: string
   timezone: string
   item: AttendancePayrollItem
+  daySummary: AttendancePayrollDailySummary | null
+  dayGpsVisits: readonly EmployeeGpsZoneVisit[]
   history: AttendancePayrollDecisionRecord[]
   canReview: boolean
   editing: boolean
@@ -1012,17 +1451,85 @@ function ReviewItemCard({
   const subtitle = meaningfulItemSubtitle(item)
   const isFlagged = item.reviewStatus === 'needs_review'
   const isVoided = item.reviewStatus === 'voided'
+  const isPendingGpsConflict =
+    item.itemKind === 'gps_conflict' && item.reviewStatus === 'needs_review'
   const isOverridden =
     item.reviewStatus === 'overridden' &&
     item.calculatedAmountMinor !== null &&
     item.calculatedAmountMinor !== item.effectiveAmountMinor
+  const matchedVisits = item.formula.visitId
+    ? dayGpsVisits.filter((visit) => visit.visitId === item.formula.visitId)
+    : dayGpsVisits
+  const actionLabels =
+    item.itemKind === 'gps_conflict'
+      ? gpsConflictActionLabels
+      : attendancePayrollActionLabels
+  const displayAmountMinor = isPendingGpsConflict
+    ? item.calculatedAmountMinor
+    : item.effectiveAmountMinor
+  const displaySeconds = isPendingGpsConflict
+    ? item.calculatedSeconds
+    : item.effectiveSeconds
+
+  const breakdownRows: BreakdownRowData[] = useMemo(() => {
+    if (item.formula.segments?.length) {
+      return item.formula.segments.map((seg, idx) => {
+        const meta = hourlyBandDetails[seg.band]
+        return {
+          key: `${seg.band}-${idx}`,
+          title: meta.title,
+          window: meta.window,
+          rateLabel: meta.rateLabel,
+          badgeVariant: meta.badgeVariant,
+          seconds: seg.seconds,
+          amountMinor: seg.amountMinor,
+        }
+      })
+    }
+    if (item.itemKind === 'fixed_rest_day_bonus') {
+      return [
+        {
+          key: 'fixed_rest_day_bonus',
+          title: 'დასვენების დღის ბონუსი',
+          window: 'არასამუშაო დღე',
+          rateLabel: '+30%',
+          badgeVariant: 'blue',
+          seconds: displaySeconds ?? 0,
+          amountMinor: displayAmountMinor,
+        },
+      ]
+    }
+    if (
+      item.itemKind === 'gps_job_earning' ||
+      item.itemKind === 'gps_conflict'
+    ) {
+      const allowanceMin = item.formula.allowanceMinutes ?? 0
+      return [
+        {
+          key: item.itemKind,
+          title: 'GPS ობიექტი',
+          window:
+            allowanceMin > 0
+              ? `+${allowanceMin} წთ დანამატი`
+              : isPendingGpsConflict
+                ? 'კონფლიქტის გადამოწმება'
+                : 'ობიექტზე დრო',
+          rateLabel: '+30%',
+          badgeVariant: 'purple',
+          seconds: displaySeconds ?? 0,
+          amountMinor: displayAmountMinor,
+          muted: isPendingGpsConflict,
+        },
+      ]
+    }
+    return []
+  }, [item, displaySeconds, displayAmountMinor, isPendingGpsConflict])
 
   return (
     <article
       className={cn(
         'flex flex-col gap-2.5 rounded-xl border bg-card p-3.5 transition-colors',
-        isFlagged && 'border-l-[3px] border-l-badge-yellow-foreground',
-        isVoided && 'bg-muted/20 opacity-80',
+        reviewCardBorderClass(item.reviewStatus),
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -1035,20 +1542,25 @@ function ReviewItemCard({
             <Badge variant="outline">
               {attendancePayrollKindLabels[item.itemKind]}
             </Badge>
+            {daySummary?.fulfilledShift &&
+            item.itemKind === 'hourly_earning' ? (
+              <Badge variant="green">სრული ცვლა</Badge>
+            ) : null}
           </div>
           {subtitle ? (
             <p className="text-xs text-muted-foreground">{subtitle}</p>
           ) : null}
         </div>
         <div className="shrink-0 text-right tabular-nums">
-          {item.effectiveAmountMinor !== null ? (
+          {displayAmountMinor !== null ? (
             <p
               className={cn(
                 'text-base font-semibold',
                 isVoided && 'text-muted-foreground line-through',
+                isPendingGpsConflict && 'text-muted-foreground',
               )}
             >
-              {formatSalary({ amountMinor: item.effectiveAmountMinor })}
+              {formatSalary({ amountMinor: displayAmountMinor })}
             </p>
           ) : null}
           {isOverridden && item.calculatedAmountMinor !== null ? (
@@ -1056,10 +1568,13 @@ function ReviewItemCard({
               {formatSalary({ amountMinor: item.calculatedAmountMinor })}
             </p>
           ) : null}
-          {item.effectiveSeconds !== null && item.effectiveSeconds > 0 ? (
+          {displaySeconds !== null && displaySeconds > 0 ? (
             <p className="text-xs text-muted-foreground">
-              {formatWorkedTime(item.effectiveSeconds)}
+              {formatWorkedTime(displaySeconds)}
             </p>
+          ) : null}
+          {isPendingGpsConflict ? (
+            <p className="text-[11px] text-muted-foreground">ჯამში არ შედის</p>
           ) : null}
         </div>
       </div>
@@ -1075,26 +1590,124 @@ function ReviewItemCard({
         </div>
       ) : null}
 
-      {item.formula.segments?.length ? (
-        <div className="flex flex-wrap gap-1.5">
-          {item.formula.segments.map((seg, idx) => (
-            <div
-              key={`${seg.band}-${idx}`}
-              className="inline-flex items-center gap-1.5 rounded-lg border bg-muted/30 px-2.5 py-1 text-xs tabular-nums"
-            >
-              <span className="text-muted-foreground">
-                {hourlyBandCompactLabels[seg.band]}
-              </span>
-              <span className="text-muted-foreground/60" aria-hidden="true">
-                ·
-              </span>
-              <span>{formatWorkedTime(seg.seconds)}</span>
-              <span className="font-semibold text-foreground">
-                {formatSalary({ amountMinor: seg.amountMinor })}
-              </span>
+      {item.itemKind === 'gps_conflict' ||
+      item.itemKind === 'gps_job_earning' ? (
+        <div className="flex flex-col gap-2 rounded-lg border bg-muted/25 p-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+              <span className="text-muted-foreground">GPS ზონა:</span>
+              {item.formula.confirmedEntryAt ? (
+                <span className="font-medium text-foreground">
+                  {formatAttendanceTime(
+                    item.formula.confirmedEntryAt,
+                    timezone,
+                  )}{' '}
+                  -{' '}
+                  {item.formula.confirmedExitAt
+                    ? formatAttendanceTime(
+                        item.formula.confirmedExitAt,
+                        timezone,
+                      )
+                    : 'მიმდინარე'}
+                </span>
+              ) : null}
+              {item.formula.onSiteSeconds !== undefined ? (
+                <span className="text-muted-foreground">
+                  ({formatWorkedTime(item.formula.onSiteSeconds)})
+                </span>
+              ) : null}
             </div>
-          ))}
+            {matchedVisits.length > 0 ? (
+              <GpsZoneVisitsPopover
+                visits={matchedVisits}
+                manualSession={
+                  item.formula.overlappingSessions?.[0]
+                    ? {
+                        startedAt:
+                          item.formula.overlappingSessions[0].startedAt,
+                        endedAt: item.formula.overlappingSessions[0].endedAt,
+                        timezone,
+                      }
+                    : null
+                }
+                compact
+                align="end"
+                label="დეტალების ნახვა"
+              />
+            ) : null}
+          </div>
+          {item.itemKind === 'gps_conflict' &&
+          item.formula.overlappingSessions &&
+          item.formula.overlappingSessions.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground tabular-nums">
+              <span>
+                ხელით დასწრება:{' '}
+                <strong className="font-medium text-foreground">
+                  {item.formula.overlappingSessions
+                    .map(
+                      (s) =>
+                        `${formatAttendanceTime(s.startedAt, timezone)} - ${
+                          s.endedAt
+                            ? formatAttendanceTime(s.endedAt, timezone)
+                            : 'მიმდინარე'
+                        }`,
+                    )
+                    .join(', ')}
+                </strong>
+              </span>
+              {(item.formula.overlapSeconds ?? 0) > 0 ? (
+                <span>
+                  გადაკვეთა:{' '}
+                  <strong className="font-medium text-foreground">
+                    {formatWorkedTime(item.formula.overlapSeconds!)}
+                  </strong>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
+      ) : null}
+
+      {item.itemKind === 'hourly_earning' &&
+      ((item.formula.carvedGpsSeconds ?? 0) > 0 || dayGpsVisits.length > 0) ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/25 px-2.5 py-2 text-xs">
+          <span className="text-muted-foreground tabular-nums">
+            {(item.formula.carvedGpsSeconds ?? 0) > 0
+              ? `GPS ზონაზე გადატანილია: ${formatWorkedTime(item.formula.carvedGpsSeconds!)} (ორმაგი დათვლის გარეშე)`
+              : 'ამ დღეს ფიქსირდება GPS ზონაში ვიზიტი'}
+          </span>
+          {dayGpsVisits.length > 0 ? (
+            <GpsZoneVisitsPopover visits={dayGpsVisits} compact align="end" />
+          ) : null}
+        </div>
+      ) : null}
+
+      {breakdownRows.length > 0 ? (
+        <DayBreakdownRows
+          rows={breakdownRows}
+          totalSeconds={displaySeconds ?? undefined}
+          totalAmountMinor={displayAmountMinor}
+          showTotal={breakdownRows.length > 1 || isOverridden}
+          compact
+        />
+      ) : null}
+
+      {item.itemKind === 'hourly_earning' &&
+      item.formula.hourlyRateMinor !== undefined ? (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
+          <span>
+            საათობრივი ტარიფი:{' '}
+            {formatSalary({ amountMinor: item.formula.hourlyRateMinor })} / სთ
+          </span>
+          {daySummary && daySummary.scheduledSeconds > 0 ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                განრიგი: {formatWorkedTime(daySummary.scheduledSeconds)}
+              </span>
+            </>
+          ) : null}
+        </p>
       ) : null}
 
       {item.formula.monthlySalaryMinor !== undefined &&
@@ -1120,7 +1733,7 @@ function ReviewItemCard({
       {item.decision && !isFlagged ? (
         <p className="text-xs text-muted-foreground">
           <span className="font-medium text-foreground">
-            {attendancePayrollActionLabels[item.decision.action]}
+            {actionLabels[item.decision.action]}
           </span>{' '}
           · {item.decision.actorName} · {item.decision.reason}
         </p>
@@ -1166,7 +1779,7 @@ function ReviewItemCard({
                   <li key={entry.version} className="flex flex-col gap-1 p-2.5">
                     <div className="flex flex-wrap justify-between gap-2">
                       <span className="font-medium">
-                        {attendancePayrollActionLabels[entry.action]}
+                        {actionLabels[entry.action]}
                       </span>
                       <span className="text-muted-foreground">
                         {entry.actorName} ·{' '}
@@ -1225,9 +1838,21 @@ function ReviewDecisionForm({
   const [requestId] = useState(() => crypto.randomUUID())
   const [error, setError] = useState('')
   const isMonetary = item.itemKind !== 'missing_scheduled_day'
+  const isGpsConflict = item.itemKind === 'gps_conflict'
+  const actionLabels = isGpsConflict
+    ? gpsConflictActionLabels
+    : attendancePayrollActionLabels
   const allowedActions: PayrollAttendanceDecisionAction[] = isMonetary
     ? ['approved', 'overridden', 'voided']
     : ['resolved']
+  const defaultAmountSource =
+    isGpsConflict && item.reviewStatus === 'needs_review'
+      ? item.calculatedAmountMinor
+      : item.effectiveAmountMinor
+  const defaultSecondsSource =
+    isGpsConflict && item.reviewStatus === 'needs_review'
+      ? item.calculatedSeconds
+      : item.effectiveSeconds
 
   const mutation = useMutation({
     mutationFn: (values: {
@@ -1266,12 +1891,12 @@ function ReviewDecisionForm({
     defaultValues: {
       action: allowedActions[0],
       overrideAmount:
-        item.effectiveAmountMinor !== null
-          ? salaryAmountInput(item.effectiveAmountMinor)
+        defaultAmountSource !== null
+          ? salaryAmountInput(defaultAmountSource)
           : '',
       overrideHours:
-        item.effectiveSeconds !== null
-          ? String(Math.round((item.effectiveSeconds / 3600) * 100) / 100)
+        defaultSecondsSource !== null
+          ? String(Math.round((defaultSecondsSource / 3600) * 100) / 100)
           : '',
       note: item.note,
       reason: '',
@@ -1342,20 +1967,23 @@ function ReviewDecisionForm({
                     id={`decision-action-${item.itemKey}`}
                     className="w-full"
                   >
-                    <SelectValue>
-                      {attendancePayrollActionLabels[field.state.value]}
-                    </SelectValue>
+                    <SelectValue>{actionLabels[field.state.value]}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
                       {allowedActions.map((act) => (
                         <SelectItem key={act} value={act}>
-                          {attendancePayrollActionLabels[act]}
+                          {actionLabels[act]}
                         </SelectItem>
                       ))}
                     </SelectGroup>
                   </SelectContent>
                 </Select>
+                {isGpsConflict ? (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {gpsConflictActionDescriptions[field.state.value]}
+                  </p>
+                ) : null}
               </Field>
             )}
           </form.Field>

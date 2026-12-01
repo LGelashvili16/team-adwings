@@ -20,11 +20,20 @@ import {
   needsSessionReview,
 } from '../attendance.rules'
 import type { CompanyAttendanceSession } from '../company-attendance.types'
+import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
+import { matchGpsVisitsForSession } from '#/features/gps/gps-visit.types'
+import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { AttendanceDeviationBadges } from './attendance-deviation-badges'
 import { AttendanceReviewDialog } from './attendance-review-dialog'
 import { useMemo } from 'react'
 
-type Row = CompanyAttendanceSession & { serverNow: string }
+type SessionRowInput = Omit<CompanyAttendanceSession, 'gpsVisitId'> & {
+  gpsVisitId?: string | null
+  serverNow: string
+}
+type Row = SessionRowInput & {
+  matchedGpsVisits: EmployeeGpsZoneVisit[]
+}
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, Row>()
 const columns = helper.columns([
@@ -39,7 +48,9 @@ const columns = helper.columns([
           )}
         </span>
         <span className="text-xs text-muted-foreground">
-          აღრიცხა: {row.original.startedBy ?? 'ისტორიული ჩანაწერი'}
+          აღრიცხა:{' '}
+          {row.original.startedBy ??
+            (row.original.gpsVisitId ? 'GPS სისტემა' : 'ისტორიული ჩანაწერი')}
         </span>
       </div>
     ),
@@ -60,7 +71,11 @@ const columns = helper.columns([
           <span className="text-xs text-muted-foreground">
             აღრიცხა:{' '}
             {row.original.endedBy ??
-              (row.original.autoClosedAt ? 'სისტემა' : 'ისტორიული ჩანაწერი')}
+              (row.original.gpsVisitId
+                ? 'GPS სისტემა'
+                : row.original.autoClosedAt
+                  ? 'სისტემა'
+                  : 'ისტორიული ჩანაწერი')}
           </span>
         ) : null}
       </div>
@@ -69,16 +84,37 @@ const columns = helper.columns([
   helper.display({
     id: 'duration',
     header: 'აღრიცხული დრო',
-    cell: ({ row }) =>
-      formatWorkedTime(
-        sessionMetrics(
-          row.original.startedAt,
-          row.original.endedAt,
-          row.original.expectedStartAt,
-          row.original.expectedEndAt,
-          row.original.serverNow,
-        ).seconds,
-      ),
+    cell: ({ row }) => (
+      <div className="flex flex-col gap-1.5 tabular-nums">
+        <span>
+          {formatWorkedTime(
+            sessionMetrics(
+              row.original.startedAt,
+              row.original.endedAt,
+              row.original.expectedStartAt,
+              row.original.expectedEndAt,
+              row.original.serverNow,
+            ).seconds,
+          )}
+        </span>
+        {row.original.matchedGpsVisits.length > 0 ? (
+          <GpsZoneVisitsPopover
+            visits={row.original.matchedGpsVisits}
+            serverNow={row.original.serverNow}
+            manualSession={
+              row.original.gpsVisitId
+                ? null
+                : {
+                    startedAt: row.original.startedAt,
+                    endedAt: row.original.endedAt,
+                    timezone: row.original.timezone,
+                  }
+            }
+            compact
+          />
+        ) : null}
+      </div>
+    ),
   }),
   helper.accessor('reviewState', {
     header: 'სტატუსი',
@@ -93,6 +129,9 @@ const columns = helper.columns([
       )
       return (
         <div className="flex min-w-48 flex-col gap-2">
+          {item.gpsVisitId ? (
+            <Badge variant="secondary">ავტომატური GPS</Badge>
+          ) : null}
           {item.manuallyRecorded ? (
             <Badge variant="secondary">ხელით აღრიცხული</Badge>
           ) : null}
@@ -166,18 +205,36 @@ const columns = helper.columns([
     cell: ({ row }) => <AttendanceReviewDialog session={row.original} />,
   }),
 ])
-export function CompanyAttendanceSessionsTable({ rows }: { rows: Array<Row> }) {
+export function CompanyAttendanceSessionsTable({
+  rows,
+  gpsVisits = [],
+}: {
+  rows: Array<SessionRowInput>
+  gpsVisits?: readonly EmployeeGpsZoneVisit[]
+}) {
+  const enrichedRows = useMemo<Array<Row>>(
+    () =>
+      rows.map((session) => ({
+        ...session,
+        matchedGpsVisits: matchGpsVisitsForSession(
+          session,
+          gpsVisits,
+          session.serverNow,
+        ),
+      })),
+    [rows, gpsVisits],
+  )
   const visibleColumns = useMemo(
     () =>
-      rows.some((row) => row.canReview || row.canCorrect)
+      enrichedRows.some((row) => row.canReview || row.canCorrect)
         ? columns
         : columns.filter((column) => column.id !== 'actions'),
-    [rows],
+    [enrichedRows],
   )
   const table = useTable({
     features,
     columns: visibleColumns,
-    data: rows,
+    data: enrichedRows,
     getRowId: (row) => row.id,
   })
   return (

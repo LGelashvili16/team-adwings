@@ -25,6 +25,8 @@ import type { clockProofSchema } from '#/features/attendance-security/attendance
 import type { ClockSecurityContext } from '#/features/attendance-security/server/attendance-security-context.server'
 import type { z } from 'zod'
 import { currentActor } from '#/features/attendance-security/server/attendance-security.repository.server'
+import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
+import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 
 export async function getAssistedClockState(actor: Actor, userId: string) {
@@ -87,7 +89,26 @@ export async function getAttendanceOverview(
     )
     const open = await repository.openSession(tx, employeeId)
     const last = await repository.latestSession(tx, employeeId)
-    const recent = await repository.attendanceDays(tx, employeeId, now)
+    const recentRaw = await repository.attendanceDays(tx, employeeId, now)
+    const recentDates = recentRaw.map((day) => day.date).sort()
+    const gpsByDate = new Map<string, EmployeeGpsZoneVisit[]>()
+    if (recentDates.length > 0) {
+      const gpsRows = await readEmployeeGpsZoneVisits(
+        tx,
+        [employeeId],
+        recentDates[0],
+        recentDates[recentDates.length - 1],
+      )
+      for (const { employeeId: _employeeId, ...visit } of gpsRows) {
+        const list = gpsByDate.get(visit.workDate) ?? []
+        list.push(visit)
+        gpsByDate.set(visit.workDate, list)
+      }
+    }
+    const recent = recentRaw.map((day) => ({
+      ...day,
+      gpsVisits: gpsByDate.get(day.date) ?? [],
+    }))
     const weekDays = await repository.attendanceDays(
       tx,
       employeeId,
@@ -137,10 +158,14 @@ export async function readEmployeeDaySessions(
       date,
       page,
     )
+    const gpsVisits = (
+      await readEmployeeGpsZoneVisits(tx, [employeeId], date, date)
+    ).map(({ employeeId: _employeeId, ...visit }) => visit)
     return {
       date,
       serverNow: new Date().toISOString(),
       hasMore: rows.length > 20,
+      gpsVisits,
       items: rows.slice(0, 20).map((row) => ({
         ...row,
         startedAt: row.startedAt.toISOString(),

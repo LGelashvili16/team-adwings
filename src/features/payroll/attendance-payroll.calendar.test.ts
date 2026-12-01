@@ -245,4 +245,110 @@ describe('attendance-payroll calendar helpers', () => {
     expect(fixedFirst.breakdown.restDayAmountMinor).toBeGreaterThan(0)
     expect(fixedSecond.breakdown.restDayAmountMinor).toBe(0)
   })
+
+  it('narrows salaryKind and hasMixedSalaryKinds per half-month and week inside a mid-month transition', () => {
+    // December 2026: weekdays are all days except Sat/Sun (5,6,12,13,19,20,26,27).
+    const scheduleDays = buildSchedule(
+      '2026-12',
+      31,
+      [5, 6, 12, 13, 19, 20, 26, 27],
+    )
+    const mixedEval = evaluateAttendancePayrollMonth({
+      month: '2026-12',
+      today: '2026-12-31',
+      timezone: 'Asia/Tbilisi',
+      employmentConfirmed: true,
+      employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
+      salaryTerms: [
+        {
+          version: 1,
+          effectiveFrom: '2026-01-01',
+          kind: 'hourly',
+          amountBasis: 'net',
+          amountMinor: 2000,
+          currency: 'GEL',
+        },
+        {
+          version: 2,
+          effectiveFrom: '2026-12-16',
+          kind: 'monthly',
+          amountBasis: 'net',
+          amountMinor: 230000,
+          currency: 'GEL',
+        },
+      ],
+      scheduleDays,
+      approvedLeaves: [],
+      restDayPolicyTimeline: [],
+      sessions: [
+        {
+          id: 'h-dec-3',
+          workDate: '2026-12-03',
+          timezone: 'Asia/Tbilisi',
+          startedAt: new Date('2026-12-03T10:00:00+04:00'),
+          endedAt: new Date('2026-12-03T18:00:00+04:00'),
+          autoClosedAt: null,
+          reviewState: 'approved',
+        },
+        {
+          id: 'f-dec-22',
+          workDate: '2026-12-22',
+          timezone: 'Asia/Tbilisi',
+          startedAt: new Date('2026-12-22T10:00:00+04:00'),
+          endedAt: new Date('2026-12-22T18:00:00+04:00'),
+          autoClosedAt: null,
+          reviewState: 'approved',
+        },
+      ],
+      decisionsByKey: new Map(),
+    })
+
+    const source = {
+      month: '2026-12',
+      salaryKind: 'monthly' as const,
+      hasMixedSalaryKinds: mixedEval.hasMixedSalaryKinds,
+      fixedProrationComplete: mixedEval.fixedProrationComplete,
+      proratedFixedMinor: mixedEval.proratedFixedMinor,
+      firstHalfProratedFixedMinor: mixedEval.firstHalfProratedFixedMinor,
+      breakdown: mixedEval.breakdown,
+      dailySummaries: mixedEval.dailySummaries,
+      items: mixedEval.items,
+    }
+
+    // Whole month is mixed
+    const full = sliceAttendancePayrollSummary(source, 'all')
+    expect(full.hasMixedSalaryKinds).toBe(true)
+
+    // 1/2 (Dec 1-15) is purely hourly
+    const first = sliceAttendancePayrollSummary(source, 'first')
+    expect(first.hasMixedSalaryKinds).toBe(false)
+    expect(first.salaryKind).toBe('hourly')
+    expect(first.breakdown.totalEarnedMinor).toBe(16000)
+
+    // 2/2 (Dec 16-31) is purely monthly (prorated fixed base)
+    const second = sliceAttendancePayrollSummary(source, 'second')
+    expect(second.hasMixedSalaryKinds).toBe(false)
+    expect(second.salaryKind).toBe('monthly')
+    expect(second.breakdown.standardAmountMinor).toBe(
+      mixedEval.proratedFixedMinor,
+    )
+    expect(second.breakdown.totalEarnedMinor).toBe(mixedEval.proratedFixedMinor)
+
+    // Week 1 (Dec 1-6) is purely hourly
+    const week1 = sliceAttendancePayrollSummary(source, 'all', 1)
+    expect(week1.hasMixedSalaryKinds).toBe(false)
+    expect(week1.salaryKind).toBe('hourly')
+    expect(week1.breakdown.totalEarnedMinor).toBe(16000)
+
+    // Week 3 (Dec 14-20) crosses Dec 16 -> mixed
+    const week3 = sliceAttendancePayrollSummary(source, 'all', 3)
+    expect(week3.hasMixedSalaryKinds).toBe(true)
+
+    // Week 4 (Dec 21-27) is purely monthly -> reports fixed tariff (null weekly earned), not 0
+    const week4 = sliceAttendancePayrollSummary(source, 'all', 4)
+    expect(week4.hasMixedSalaryKinds).toBe(false)
+    expect(week4.salaryKind).toBe('monthly')
+    expect(week4.breakdown.standardAmountMinor).toBeNull()
+    expect(week4.breakdown.totalEarnedMinor).toBeNull()
+  })
 })

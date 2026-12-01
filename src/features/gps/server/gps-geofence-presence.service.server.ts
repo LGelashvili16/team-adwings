@@ -11,6 +11,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  ne,
   sql,
 } from 'drizzle-orm'
 import { db } from '#/db'
@@ -36,10 +37,12 @@ import {
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import { evaluatePresenceFix } from '../gps-geofence.rules'
+import type { EmployeeGpsZoneVisit } from '../gps-visit.types'
 import type { GpsJobVisitPayrollInput } from '#/features/payroll/attendance-payroll.rules'
 import type { PayrollTransaction } from '#/features/payroll/server/payroll-settings.repository.server'
 
 type GpsPresenceTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+type GpsReadTx = Pick<GpsPresenceTx, 'select'>
 
 export type ProcessGpsPresenceResult = {
   devicesProcessed: number
@@ -307,7 +310,9 @@ async function handleVisitEntry(
           expectedStartAt: nonWorking
             ? params.entryAt
             : new Date(workday.startsAt!),
-          expectedEndAt: nonWorking ? params.entryAt : new Date(workday.endsAt!),
+          expectedEndAt: nonWorking
+            ? params.entryAt
+            : new Date(workday.endsAt!),
           startedAt: params.entryAt,
           originalStartedAt: params.entryAt,
           maxOpenHours,
@@ -352,11 +357,14 @@ async function handleVisitExit(
       .where(eq(gpsJobVisit.id, params.visitId))
       .for('update')
   ).at(0)
-  if (!visit || visit.confirmedExitAt) return { completed: false, clockedOut: 0 }
+  if (!visit || visit.confirmedExitAt)
+    return { completed: false, clockedOut: 0 }
 
   const onSiteSeconds = Math.max(
     0,
-    Math.round((params.exitAt.getTime() - visit.confirmedEntryAt.getTime()) / 1000),
+    Math.round(
+      (params.exitAt.getTime() - visit.confirmedEntryAt.getTime()) / 1000,
+    ),
   )
 
   await tx
@@ -667,6 +675,64 @@ export async function processGpsGeofencePresence(options?: {
   return summary
 }
 
+/** Reads persisted GPS job zone visits (automatic and observation) for authorized employees in a date range. Caller owns authorization and transaction. */
+export async function readEmployeeGpsZoneVisits(
+  tx: GpsReadTx,
+  employeeIds: readonly string[],
+  startDate: string,
+  endDate: string,
+): Promise<Array<EmployeeGpsZoneVisit & { employeeId: string }>> {
+  const uniqueIds = [...new Set(employeeIds.filter(Boolean))]
+  if (uniqueIds.length === 0) return []
+  const rows = await tx
+    .select({
+      employeeId: gpsJobVisitCrew.employeeId,
+      visitId: gpsJobVisit.id,
+      jobId: gpsJobVisit.jobId,
+      jobTitle: job.title,
+      workDate: gpsJobVisit.workDate,
+      timezone: gpsJobVisit.timezone,
+      confirmedEntryAt: gpsJobVisit.confirmedEntryAt,
+      confirmedExitAt: gpsJobVisit.confirmedExitAt,
+      mode: gpsJobVisit.mode,
+      visitStatus: gpsJobVisit.status,
+      visitNote: gpsJobVisit.note,
+      crewOutcome: gpsJobVisitCrew.outcome,
+      onSiteSeconds: gpsJobVisitCrew.onSiteSeconds,
+      conflictReason: gpsJobVisitCrew.conflictReason,
+      attendanceSessionId: gpsJobVisitCrew.attendanceSessionId,
+    })
+    .from(gpsJobVisitCrew)
+    .innerJoin(gpsJobVisit, eq(gpsJobVisit.id, gpsJobVisitCrew.visitId))
+    .innerJoin(job, eq(job.id, gpsJobVisit.jobId))
+    .where(
+      and(
+        inArray(gpsJobVisitCrew.employeeId, uniqueIds),
+        gte(gpsJobVisit.workDate, startDate),
+        lte(gpsJobVisit.workDate, endDate),
+        ne(gpsJobVisitCrew.outcome, 'ineligible'),
+      ),
+    )
+    .orderBy(asc(gpsJobVisit.confirmedEntryAt), asc(gpsJobVisit.id))
+
+  return rows.map((row) => ({
+    employeeId: row.employeeId,
+    visitId: row.visitId,
+    jobId: row.jobId,
+    jobTitle: row.jobTitle,
+    workDate: row.workDate,
+    timezone: row.timezone,
+    confirmedEntryAt: row.confirmedEntryAt.toISOString(),
+    confirmedExitAt: row.confirmedExitAt?.toISOString() ?? null,
+    onSiteSeconds: row.onSiteSeconds,
+    mode: row.mode,
+    visitStatus: row.visitStatus,
+    crewOutcome: row.crewOutcome,
+    conflictReason: row.conflictReason || row.visitNote || null,
+    attendanceSessionId: row.attendanceSessionId,
+  }))
+}
+
 /** Reads automatic-mode GPS job visits for one employee in a date range for hourly payroll evaluation. */
 export async function readGpsVisitsForPayroll(
   tx: PayrollTransaction,
@@ -680,8 +746,10 @@ export async function readGpsVisitsForPayroll(
       jobId: gpsJobVisit.jobId,
       jobTitle: job.title,
       workDate: gpsJobVisit.workDate,
+      timezone: gpsJobVisit.timezone,
       confirmedEntryAt: gpsJobVisit.confirmedEntryAt,
       confirmedExitAt: gpsJobVisit.confirmedExitAt,
+      mode: gpsJobVisit.mode,
       visitStatus: gpsJobVisit.status,
       visitNote: gpsJobVisit.note,
       crewOutcome: gpsJobVisitCrew.outcome,
@@ -720,10 +788,14 @@ export async function readGpsVisitsForPayroll(
         jobId: row.jobId,
         jobTitle: row.jobTitle,
         workDate: row.workDate,
+        timezone: row.timezone,
         confirmedEntryAt: row.confirmedEntryAt,
         confirmedExitAt: row.confirmedExitAt,
         onSiteSeconds: row.onSiteSeconds,
         status,
+        mode: row.mode,
+        visitStatus: row.visitStatus,
+        crewOutcome: row.crewOutcome,
         conflictReason: row.conflictReason || row.visitNote || null,
         attendanceSessionId: row.attendanceSessionId,
       }
