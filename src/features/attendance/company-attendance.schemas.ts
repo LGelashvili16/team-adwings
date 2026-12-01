@@ -11,7 +11,7 @@ export type CompanyAttendancePageSize =
 export const DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE: CompanyAttendancePageSize = 20
 
 export const companyAttendanceStatusFilterSchema = z.enum(
-  ['all', 'working', 'inactive', 'recorded', 'not-recorded'],
+  ['all', 'working', 'inactive', 'recorded', 'not-recorded', 'auto-closed'],
   { error: 'დასწრების სტატუსი არასწორია.' },
 )
 export type CompanyAttendanceStatusFilter = z.infer<
@@ -42,10 +42,17 @@ const page = z
   .int('გვერდი არასწორია.')
   .min(1, 'გვერდი არასწორია.')
   .max(100000, 'გვერდი არასწორია.')
+export const attendanceDaySchema = scheduleDateSchema.refine(
+  (value) => value >= '2000-01-01' && value <= '2100-12-31',
+  'თარიღი დასაშვებ დიაპაზონს სცდება.',
+)
+export const attendanceDayFormSchema = z.object({ date: attendanceDaySchema })
+
 export const companyAttendanceSearchSchema =
   accountDirectorySearchSchema.extend({
     sort: companyAttendanceSortSchema.optional(),
     userId: recordIdSchema.optional(),
+    date: attendanceDaySchema.optional(),
     employment: employmentDirectoryStatusSchema.optional(),
     attendance: companyAttendanceStatusFilterSchema.optional(),
     pageSize: pageSize.optional(),
@@ -64,11 +71,6 @@ export const attendanceRealtimeSchema = z
     changed: z.boolean(),
   })
   .strict()
-export const attendanceDaySchema = scheduleDateSchema.refine(
-  (value) => value >= '2000-01-01' && value <= '2100-12-31',
-  'თარიღი დასაშვებ დიაპაზონს სცდება.',
-)
-export const attendanceDayFormSchema = z.object({ date: attendanceDaySchema })
 const attendanceHistorySearchSchema = z.object({
   date: attendanceDaySchema.optional(),
 })

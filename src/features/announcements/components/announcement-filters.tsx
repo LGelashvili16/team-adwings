@@ -2,6 +2,10 @@ import { useEffect, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { IconSearch } from '@tabler/icons-react'
 import {
+  FilterResetButton,
+  PILL_FILTER_SELECT_CLASS,
+} from '#/components/common/filter-reset-button'
+import {
   Field,
   FieldError,
   FieldGroup,
@@ -65,6 +69,9 @@ export function AnnouncementFilters({
     if (timer.current) clearTimeout(timer.current)
     if (form.state.values.q.trim() !== search.q) form.reset({ q: search.q })
   }, [form, search.q, search.status, search.sort, search.page])
+  const hasFilters = Boolean(
+    search.q || search.status !== 'all' || search.sort !== 'newest',
+  )
   return (
     <form
       className="w-full"
@@ -74,22 +81,23 @@ export function AnnouncementFilters({
         void form.handleSubmit()
       }}
     >
-      <FieldGroup className="flex flex-col gap-3 sm:flex-row">
+      <FieldGroup className="flex flex-wrap items-start gap-2 md:flex-row">
         <form.Field name="q">
           {(field) => (
             <Field
-              className="w-full min-w-0 sm:max-w-sm"
+              className="min-w-0 md:w-72"
               data-invalid={!field.state.meta.isValid}
             >
               <FieldLabel htmlFor="announcements-search" className="sr-only">
                 განცხადების ძიება
               </FieldLabel>
-              <InputGroup>
+              <InputGroup className="h-11 rounded-full px-1 md:h-9">
                 <InputGroupAddon>
                   <IconSearch aria-hidden="true" />
                 </InputGroupAddon>
                 <InputGroupInput
                   id="announcements-search"
+                  className="h-full"
                   placeholder="სათაური ან ტექსტი"
                   value={field.state.value}
                   onBlur={field.handleBlur}
@@ -111,7 +119,7 @@ export function AnnouncementFilters({
             </Field>
           )}
         </form.Field>
-        <Field className="w-full sm:w-48">
+        <Field className="w-full md:w-auto">
           <FieldLabel htmlFor="announcements-status" className="sr-only">
             წაკითხვის სტატუსი
           </FieldLabel>
@@ -128,7 +136,10 @@ export function AnnouncementFilters({
               if (parsed.success) onChange(parsed.data)
             }}
           >
-            <SelectTrigger id="announcements-status" className="w-full">
+            <SelectTrigger
+              id="announcements-status"
+              className={PILL_FILTER_SELECT_CLASS}
+            >
               <SelectValue>{statuses[search.status]}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -142,6 +153,22 @@ export function AnnouncementFilters({
             </SelectContent>
           </Select>
         </Field>
+        {hasFilters ? (
+          <FilterResetButton
+            onClick={() => {
+              if (timer.current) clearTimeout(timer.current)
+              form.reset({ q: '' })
+              onChange({
+                ...search,
+                q: '',
+                status: 'all',
+                sort: 'newest',
+                page: 1,
+                announcementId: undefined,
+              })
+            }}
+          />
+        ) : null}
       </FieldGroup>
     </form>
   )

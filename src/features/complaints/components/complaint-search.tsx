@@ -1,7 +1,10 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { IconSearch } from '@tabler/icons-react'
-import { Button } from '#/components/ui/button'
+import {
+  FilterResetButton,
+  PILL_FILTER_SELECT_CLASS,
+} from '#/components/common/filter-reset-button'
 import {
   Field,
   FieldError,
@@ -108,22 +111,23 @@ export function ComplaintSearch({
         void form.handleSubmit()
       }}
     >
-      <FieldGroup className="flex flex-col gap-3 sm:flex-row sm:items-start">
+      <FieldGroup className="flex flex-wrap items-start gap-2 md:flex-row">
         <form.Field name="q">
           {(field) => (
             <Field
-              className="min-w-0 flex-1 sm:max-w-sm"
+              className="min-w-0 md:w-72"
               data-invalid={!field.state.meta.isValid}
             >
               <FieldLabel htmlFor="complaint-search" className="sr-only">
                 საჩივრების ძიება
               </FieldLabel>
-              <InputGroup>
+              <InputGroup className="h-11 rounded-full px-1 md:h-9">
                 <InputGroupAddon>
                   <IconSearch aria-hidden="true" />
                 </InputGroupAddon>
                 <InputGroupInput
                   id="complaint-search"
+                  className="h-full"
                   placeholder="თემა ან თანამშრომლის სახელი"
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
@@ -141,7 +145,7 @@ export function ComplaintSearch({
         </form.Field>
         <form.Field name="status">
           {(field) => (
-            <Field className="w-full sm:w-48">
+            <Field className="w-full md:w-auto">
               <FieldLabel htmlFor="complaint-status" className="sr-only">
                 საჩივრის სტატუსი
               </FieldLabel>
@@ -149,6 +153,7 @@ export function ComplaintSearch({
                 id="complaint-status"
                 value={field.state.value}
                 items={statuses}
+                triggerClassName={PILL_FILTER_SELECT_CLASS}
                 onChange={(value) => {
                   const parsed =
                     complaintSearchSchema.shape.status.safeParse(value)
@@ -163,7 +168,7 @@ export function ComplaintSearch({
         </form.Field>
         <form.Field name="sort">
           {(field) => (
-            <Field className="w-full sm:w-56">
+            <Field className="w-full md:w-auto">
               <FieldLabel htmlFor="complaint-sort" className="sr-only">
                 საჩივრების დალაგება
               </FieldLabel>
@@ -171,6 +176,7 @@ export function ComplaintSearch({
                 id="complaint-sort"
                 value={field.state.value}
                 items={sorts}
+                triggerClassName={PILL_FILTER_SELECT_CLASS}
                 onChange={(value) => {
                   const parsed =
                     complaintSearchSchema.shape.sort.safeParse(value)
@@ -183,26 +189,29 @@ export function ComplaintSearch({
             </Field>
           )}
         </form.Field>
-        {search.q || (search.status && search.status !== 'all') ? (
-          <Button
-            type="button"
-            variant="outline"
-            depth="raised"
+        {search.q ||
+        (search.status && search.status !== 'all') ||
+        (search.sort && search.sort !== 'newest') ? (
+          <FilterResetButton
             onClick={() => {
               pending.current.clear()
               form.reset({
                 q: '',
                 status: 'all',
-                sort: search.sort ?? 'newest',
+                sort: 'newest',
               })
               onChange(
-                { ...search, page: 1, q: undefined, status: undefined },
+                {
+                  ...search,
+                  page: 1,
+                  q: undefined,
+                  status: undefined,
+                  sort: undefined,
+                },
                 false,
               )
             }}
-          >
-            გასუფთავება
-          </Button>
+          />
         ) : null}
       </FieldGroup>
     </form>

@@ -33,4 +33,13 @@ it('debounces search, resets pagination, and restores text after external URL na
   expect(
     screen.getByRole('textbox', { name: 'განცხადების ძიება' }),
   ).toHaveValue('სხვა')
+  await user.click(screen.getByRole('button', { name: 'ფილტრების გასუფთავება' }))
+  expect(change).toHaveBeenLastCalledWith({
+    ...search,
+    q: '',
+    status: 'all',
+    sort: 'newest',
+    page: 1,
+    announcementId: undefined,
+  })
 })

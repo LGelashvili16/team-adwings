@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { IconSearch, IconX } from '@tabler/icons-react'
+import { IconSearch } from '@tabler/icons-react'
 import type { z } from 'zod'
 import {
   securityListSchema,
   securityListFormSchema,
 } from '../attendance-security.schemas'
-import { Button } from '#/components/ui/button'
+import {
+  FilterResetButton,
+  PILL_FILTER_SELECT_CLASS,
+} from '#/components/common/filter-reset-button'
 import {
   Field,
   FieldError,
@@ -26,9 +29,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
-
-const pillSelectTriggerClass =
-  'w-full rounded-full px-3 dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-11 md:w-auto md:data-[size=default]:h-9'
 
 export function DeviceFilters({
   search,
@@ -146,7 +146,7 @@ export function DeviceFilters({
               <SelectTrigger
                 id="device-state"
                 aria-label="სტატუსი"
-                className={pillSelectTriggerClass}
+                className={PILL_FILTER_SELECT_CLASS}
               >
                 <SelectValue>{stateLabels[search.state]}</SelectValue>
               </SelectTrigger>
@@ -181,7 +181,7 @@ export function DeviceFilters({
             <SelectTrigger
               id="device-sort"
               aria-label="დალაგება"
-              className={pillSelectTriggerClass}
+              className={PILL_FILTER_SELECT_CLASS}
             >
               <SelectValue>
                 {search.sort === 'newest' ? 'ჯერ ახალი' : 'ჯერ ძველი'}
@@ -196,11 +196,7 @@ export function DeviceFilters({
           </Select>
         </Field>
         {hasFilters ? (
-          <Button
-            type="button"
-            variant="outline"
-            depth="raised"
-            className="h-11 rounded-full px-3 md:h-9"
+          <FilterResetButton
             onClick={() => {
               if (timer.current) clearTimeout(timer.current)
               onChange(
@@ -213,10 +209,7 @@ export function DeviceFilters({
                 }),
               )
             }}
-          >
-            <IconX data-icon="inline-start" aria-hidden="true" />
-            გასუფთავება
-          </Button>
+          />
         ) : null}
       </FieldGroup>
     </form>

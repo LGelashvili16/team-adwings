@@ -19,7 +19,9 @@ import {
 } from '#/components/ui/select'
 import { Spinner } from '#/components/ui/spinner'
 import { Skeleton } from '#/components/ui/skeleton'
+import { PILL_FILTER_SELECT_CLASS } from '#/components/common/filter-reset-button'
 import { EmploymentDirectoryFilter } from '#/features/employees/components/employment-directory-filter'
+import { CompanyAttendanceDateFilter } from '../components/company-attendance-date-filter'
 import { CompanyAttendanceSearch } from '../components/company-attendance-search'
 import { CompanyAttendanceUsersTable } from '../components/company-attendance-users-table'
 import { CompanyAttendancePagination } from '../components/company-attendance-pagination'
@@ -41,6 +43,7 @@ const attendanceStatuses = [
   { value: 'inactive', label: 'არ არის სამუშაოზე' },
   { value: 'recorded', label: 'დაფიქსირებულია' },
   { value: 'not-recorded', label: 'არ დაფიქსირებულა' },
+  { value: 'auto-closed', label: 'ავტომატური გასვლა' },
 ] as const
 
 const baseSortOptions = [
@@ -60,9 +63,6 @@ const attendanceSortOptions = [
   label: string
 }>
 
-const pillSelectTriggerClass =
-  'w-full rounded-full px-3 dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-11 md:w-auto md:data-[size=default]:h-9'
-
 const route = getRouteApi('/_authenticated/manage/attendance/')
 export function CompanyAttendancePage() {
   const { actor } = route.useRouteContext()
@@ -74,6 +74,9 @@ export function CompanyAttendancePage() {
   })
   const showAttendanceFilter =
     search.employment !== 'former' && query.data?.canReadAttendance !== false
+  const hasDateFilter = Boolean(
+    search.date && (!query.data?.today || search.date !== query.data.today),
+  )
   const hasAttendanceFilter = Boolean(
     search.attendance && search.attendance !== 'all',
   )
@@ -86,13 +89,17 @@ export function CompanyAttendancePage() {
     'name-asc'
   const hasSortFilter = activeSort !== 'name-asc'
   const filtered = Boolean(
-    search.q || (search.state && search.state !== 'all') || hasAttendanceFilter,
+    search.q ||
+      (search.state && search.state !== 'all') ||
+      hasAttendanceFilter ||
+      hasDateFilter,
   )
   const reset = {
     ...search,
     page: 1,
     q: undefined,
     state: undefined,
+    date: undefined,
     attendance: undefined,
     employment: undefined,
     sort: undefined,
@@ -119,57 +126,79 @@ export function CompanyAttendancePage() {
           pill
           showAccountState={false}
           hasExtraFilters={
-            hasAttendanceFilter || hasEmploymentFilter || hasSortFilter
+            hasDateFilter ||
+            hasAttendanceFilter ||
+            hasEmploymentFilter ||
+            hasSortFilter
           }
           onReset={() => void navigate({ search: reset, replace: false })}
           extraFilters={
             <>
               {showAttendanceFilter ? (
-                <div className="w-full md:w-auto">
-                  <Select
-                    items={attendanceStatuses}
-                    value={search.attendance ?? 'all'}
-                    onValueChange={(value) => {
-                      const parsed =
-                        companyAttendanceStatusFilterSchema.safeParse(value)
-                      if (!parsed.success) return
-                      void navigate({
-                        search: (previous) => ({
-                          ...previous,
-                          attendance:
-                            parsed.data === 'all' ? undefined : parsed.data,
-                          page: 1,
-                        }),
-                      })
-                    }}
-                  >
-                    <SelectTrigger
-                      aria-label="დასწრების სტატუსი"
-                      className={pillSelectTriggerClass}
+                <>
+                  <div className="w-full md:w-auto">
+                    <CompanyAttendanceDateFilter
+                      date={search.date}
+                      today={query.data?.today}
+                      onChange={(date) =>
+                        void navigate({
+                          search: (previous) => ({
+                            ...previous,
+                            date,
+                            page: 1,
+                          }),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="w-full md:w-auto">
+                    <Select
+                      items={attendanceStatuses}
+                      value={search.attendance ?? 'all'}
+                      onValueChange={(value) => {
+                        const parsed =
+                          companyAttendanceStatusFilterSchema.safeParse(value)
+                        if (!parsed.success) return
+                        void navigate({
+                          search: (previous) => ({
+                            ...previous,
+                            attendance:
+                              parsed.data === 'all' ? undefined : parsed.data,
+                            page: 1,
+                          }),
+                        })
+                      }}
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {attendanceStatuses.map((status) => (
-                          <SelectItem key={status.value} value={status.value}>
-                            {status.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
+                      <SelectTrigger
+                        aria-label="დასწრების სტატუსი"
+                        className={PILL_FILTER_SELECT_CLASS}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {attendanceStatuses.map((status) => (
+                            <SelectItem key={status.value} value={status.value}>
+                              {status.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
               ) : null}
               <div className="w-full md:w-auto">
                 <EmploymentDirectoryFilter
                   value={search.employment}
-                  triggerClassName={pillSelectTriggerClass}
+                  triggerClassName={PILL_FILTER_SELECT_CLASS}
                   onChange={(employment) =>
                     void navigate({
                       search: (previous) => ({
                         ...previous,
                         employment,
+                        date:
+                          employment === 'former' ? undefined : previous.date,
                         attendance:
                           employment === 'former'
                             ? undefined
@@ -204,7 +233,7 @@ export function CompanyAttendancePage() {
                 >
                   <SelectTrigger
                     aria-label="დალაგება"
-                    className={pillSelectTriggerClass}
+                    className={PILL_FILTER_SELECT_CLASS}
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -283,6 +312,8 @@ export function CompanyAttendancePage() {
                   items={query.data.items}
                   timezone={query.data.companyTimezone}
                   search={search}
+                  selectedDate={query.data.date}
+                  today={query.data.today}
                   canSortAttendance={showAttendanceFilter}
                 />
               ) : (

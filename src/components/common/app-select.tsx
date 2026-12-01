@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import {
   Select,
   SelectContent,
@@ -16,6 +17,7 @@ export function AppSelect({
   onChange,
   onBlur,
   required,
+  triggerClassName,
 }: {
   id: string
   value: string
@@ -25,6 +27,7 @@ export function AppSelect({
   onChange: (value: string) => void
   onBlur?: () => void
   required?: boolean
+  triggerClassName?: string
 }) {
   return (
     <Select
@@ -43,7 +46,10 @@ export function AppSelect({
         id={id}
         aria-invalid={invalid}
         aria-describedby={`${id}-error`}
-        className="w-full dark:shadow-control-raised dark:active:shadow-control-pressed"
+        className={cn(
+          'w-full dark:shadow-control-raised dark:active:shadow-control-pressed',
+          triggerClassName,
+        )}
       >
         <SelectValue />
       </SelectTrigger>

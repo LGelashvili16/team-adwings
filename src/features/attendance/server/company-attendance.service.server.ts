@@ -25,20 +25,26 @@ export async function listCompanyAttendanceUsers(
     async (tx) => {
       const access = await authorizeAttendanceWorkspace(tx, actor)
       const now = new Date()
-      const workday = await getCompanyWorkday(now, tx)
+      const todayWorkday = await getCompanyWorkday(now, tx)
+      const selectedDate = data.date ?? todayWorkday.date
+      const isToday = selectedDate === todayWorkday.date
+      const selectedWorkday = isToday
+        ? todayWorkday
+        : await getCompanyWorkday(now, tx, selectedDate)
       const result = await repository.companyAttendanceUsers(
         tx,
         data,
         access.company ? undefined : access.actor.id,
         {
-          date: workday.date,
+          date: selectedDate,
+          isToday,
           now: now.toISOString(),
           canReadAttendance: access.canReadAttendance,
         },
       )
       const remoteEmployees = access.canReadAttendance
         ? await readRemoteWorkdayEmployeeIds(
-            workday,
+            selectedWorkday,
             result.items.flatMap((item) =>
               item.employeeId && item.employmentStatus !== 'inactive'
                 ? [item.employeeId]
@@ -49,12 +55,16 @@ export async function listCompanyAttendanceUsers(
         : new Set<string>()
       return {
         ...result,
-        companyTimezone: workday.timezone,
+        date: selectedDate,
+        today: todayWorkday.date,
+        companyTimezone: todayWorkday.timezone,
         items: result.items.map(
           ({
             employeeId,
             hasOpenSession,
-            hasTodaySession,
+            hasDaySession,
+            hasAutoClosed,
+            hasPendingAutoClosed,
             latestCheckIn,
             employmentStatus,
             ...item
@@ -66,9 +76,19 @@ export async function listCompanyAttendanceUsers(
                 ? ('former' as const)
                 : hasOpenSession
                   ? ('working' as const)
-                  : hasTodaySession
+                  : hasDaySession
                     ? ('recorded' as const)
                     : ('not-recorded' as const),
+            autoClosed: Boolean(
+              access.canReadAttendance &&
+                employmentStatus !== 'inactive' &&
+                hasAutoClosed,
+            ),
+            autoClosedPending: Boolean(
+              access.canReadAttendance &&
+                employmentStatus !== 'inactive' &&
+                hasPendingAutoClosed,
+            ),
             remoteWorkday: Boolean(
               employeeId && remoteEmployees.has(employeeId),
             ),

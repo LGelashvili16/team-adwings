@@ -119,4 +119,26 @@ describe('vacation URL filter behavior', () => {
     })
     expect(onChange).not.toHaveBeenCalled()
   })
+  it('clears active leave filters with the reset icon button', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <LeaveSearch
+        search={{ page: 2, q: 'ანა', status: 'cancelled', sort: 'oldest' }}
+        onChange={onChange}
+      />,
+    )
+    await user.click(
+      screen.getByRole('button', { name: 'ფილტრების გასუფთავება' }),
+    )
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      {
+        page: 1,
+        q: undefined,
+        status: undefined,
+        sort: undefined,
+      },
+      false,
+    )
+  })
 })

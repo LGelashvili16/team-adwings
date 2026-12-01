@@ -60,14 +60,24 @@ export async function companyAttendanceUsers(
   tx: AttendanceTransaction,
   input: z.infer<typeof companyAttendanceListSchema>,
   reviewerId: string | undefined,
-  summary: { date: string; now: string; canReadAttendance: boolean },
+  summary: {
+    date: string
+    isToday: boolean
+    now: string
+    canReadAttendance: boolean
+  },
 ) {
   // Treat SQL LIKE metacharacters as literal search text.
   const pattern = `%${input.q.replace(/[\\%_]/g, '\\$&')}%`
   const name = sql<string>`coalesce(${employee.fullName}, ${user.name})`
   const username = sql<string>`coalesce(${user.username}, '')`
-  const hasOpenSessionSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.endedAt} is null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
-  const hasTodaySessionSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+  // For today, include overnight open sessions still running; for historical days, scope open sessions to that work date.
+  const hasOpenSessionSql = summary.isToday
+    ? sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.endedAt} is null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+    : sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.endedAt} is null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+  const hasDaySessionSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+  const hasAutoClosedSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.autoClosedAt} is not null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+  const hasPendingAutoClosedSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.autoClosedAt} is not null and ${attendanceSession.reviewState} = 'pending' and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
   const attendanceFilter =
     !input.attendance || input.attendance === 'all'
       ? undefined
@@ -78,11 +88,13 @@ export async function companyAttendanceUsers(
           : input.attendance === 'inactive'
             ? sql`not (${hasOpenSessionSql})`
             : input.attendance === 'recorded'
-              ? and(sql`not (${hasOpenSessionSql})`, hasTodaySessionSql)
-              : and(
-                  sql`not (${hasOpenSessionSql})`,
-                  sql`not (${hasTodaySessionSql})`,
-                )
+              ? and(sql`not (${hasOpenSessionSql})`, hasDaySessionSql)
+              : input.attendance === 'auto-closed'
+                ? hasAutoClosedSql
+                : and(
+                    sql`not (${hasOpenSessionSql})`,
+                    sql`not (${hasDaySessionSql})`,
+                  )
   const where = and(
     reviewerId ? assignedEmployee(reviewerId) : undefined,
     input.q ? or(ilike(name, pattern), ilike(username, pattern)) : undefined,
@@ -105,8 +117,8 @@ export async function companyAttendanceUsers(
       ? [
           asc(
             input.sort === 'attendance-desc'
-              ? sql<number>`case when ${hasOpenSessionSql} then 0 when ${hasTodaySessionSql} then 1 else 2 end`
-              : sql<number>`case when ${hasOpenSessionSql} then 2 when ${hasTodaySessionSql} then 0 else 1 end`,
+              ? sql<number>`case when ${hasOpenSessionSql} then 0 when ${hasDaySessionSql} then 1 else 2 end`
+              : sql<number>`case when ${hasOpenSessionSql} then 2 when ${hasDaySessionSql} then 0 else 1 end`,
           ),
           asc(name),
           asc(user.id),
@@ -135,13 +147,23 @@ export async function companyAttendanceUsers(
       hasOpenSession: summary.canReadAttendance
         ? hasOpenSessionSql
         : sql<boolean>`false`,
-      hasTodaySession: summary.canReadAttendance
-        ? hasTodaySessionSql
+      hasDaySession: summary.canReadAttendance
+        ? hasDaySessionSql
+        : sql<boolean>`false`,
+      hasAutoClosed: summary.canReadAttendance
+        ? hasAutoClosedSql
+        : sql<boolean>`false`,
+      hasPendingAutoClosed: summary.canReadAttendance
+        ? hasPendingAutoClosedSql
         : sql<boolean>`false`,
       latestCheckIn: summary.canReadAttendance
-        ? sql<
-            string | null
-          >`(select max(${attendanceSession.startedAt})::text from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+        ? summary.isToday
+          ? sql<
+              string | null
+            >`(select max(${attendanceSession.startedAt})::text from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+          : sql<
+              string | null
+            >`(select max(${attendanceSession.startedAt})::text from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
         : sql<string | null>`null`,
     })
     .from(user)

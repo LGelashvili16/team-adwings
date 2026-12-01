@@ -27,6 +27,8 @@
     "auth:generate:exact": "pnpm dlx auth@1.7.15 generate --config ./src/lib/auth/auth.ts --output ./src/db/schema/auth/auth.generated.schema.ts",
     "test": "vitest run",
     "lint": "eslint",
+    "verify": "pnpm lint && pnpm exec tsc --noEmit && pnpm run db:check && pnpm test",
+    "prepare": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');if(fs.existsSync('.git')&&fs.existsSync('.githooks'))cp.spawnSync('git',['config','core.hooksPath','.githooks'],{stdio:'inherit'})\"",
     "format": "prettier --write . && eslint --fix",
     "check": "prettier --check ."
   },
