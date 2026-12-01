@@ -19,6 +19,7 @@ import {
   sessionMetrics,
   needsSessionReview,
 } from '../attendance.rules'
+import { autoClosedSessionBadge } from '../attendance.presentation'
 import type { CompanyAttendanceSession } from '../company-attendance.types'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { matchGpsVisitsForSession } from '#/features/gps/gps-visit.types'
@@ -136,11 +137,12 @@ const columns = helper.columns([
             <Badge variant="secondary">ხელით აღრიცხული</Badge>
           ) : null}
           {item.autoClosedAt ? (
-            <Badge variant="secondary">
-              {item.reviewState === 'pending'
-                ? 'ავტომატური გასვლა, გადასამოწმებელია'
-                : 'ავტომატური გასვლა'}
-            </Badge>
+            (() => {
+              const autoClosed = autoClosedSessionBadge(item.reviewState)
+              return (
+                <Badge variant={autoClosed.variant}>{autoClosed.label}</Badge>
+              )
+            })()
           ) : null}
           {item.reviewState === 'approved' ||
           item.reviewState === 'rejected' ? (

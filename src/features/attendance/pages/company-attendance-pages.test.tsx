@@ -136,10 +136,14 @@ beforeEach(() => {
           jobTitle: 'ოპერატორი',
           salaryKind: 'monthly',
           attendanceStatus: 'working',
+          autoClosed: false,
+          autoClosedPending: false,
           remoteWorkday: false,
           latestCheckIn: '2026-11-17T06:30:00.000Z',
         },
       ],
+      date: '2026-11-17',
+      today: '2026-11-17',
       companyTimezone: 'Asia/Tbilisi',
       total: 41,
       page: 2,
@@ -452,6 +456,8 @@ it.each([
             jobTitle: null,
             salaryKind: null,
             attendanceStatus,
+            autoClosed: false,
+            autoClosedPending: false,
             remoteWorkday: false,
             latestCheckIn: null,
           },
@@ -586,6 +592,8 @@ it('sorts clocked-in and clocked-out employees from the toolbar and table header
           jobTitle: null,
           salaryKind: null,
           attendanceStatus: 'working',
+          autoClosed: false,
+          autoClosedPending: false,
           remoteWorkday: false,
           latestCheckIn: null,
         },
@@ -620,6 +628,8 @@ it.each([true, false])(
             jobTitle: null,
             salaryKind: 'hourly',
             attendanceStatus: 'working',
+            autoClosed: false,
+            autoClosedPending: false,
             remoteWorkday,
             latestCheckIn: null,
           },
@@ -746,4 +756,122 @@ it('shows manual session time intact alongside clickable GPS zone visits with jo
   ).toBeInTheDocument()
   expect(screen.getByText(/11:00 - 13:00/)).toBeInTheDocument()
   expect(screen.getByText('ხელით დასწრებასთან დამთხვევა')).toBeInTheDocument()
+})
+
+it('validates date and auto-closed directory filters in companyAttendanceListSchema', () => {
+  expect(
+    companyAttendanceListSchema.parse({
+      date: '2026-11-15',
+      attendance: 'auto-closed',
+    }),
+  ).toMatchObject({
+    date: '2026-11-15',
+    attendance: 'auto-closed',
+    page: 1,
+  })
+  expect(
+    companyAttendanceListSchema.safeParse({ date: '2026-99-99' }).success,
+  ).toBe(false)
+  expect(
+    companyAttendanceListSchema.safeParse({ date: '1999-12-31' }).success,
+  ).toBe(false)
+})
+
+it('filters directory attendance by calendar day and auto clock-out status', async () => {
+  const user = userEvent.setup()
+  calls.usersSearch = { page: 2, q: 'ანა', sort: 'name-asc' }
+  mount('users')
+  await screen.findByRole('table')
+
+  const dayTrigger = screen.getByRole('button', { name: 'დღის ფილტრი' })
+  expect(dayTrigger).toHaveTextContent('დღეს')
+  await user.click(dayTrigger)
+  await user.click(
+    await screen.findByRole('button', { name: 'შაბათი, 14 ნოემბერი 2026' }),
+  )
+  const dayUpdater = calls.navigate.mock.calls.at(-1)?.[0]?.search
+  expect(typeof dayUpdater).toBe('function')
+  expect(dayUpdater(calls.usersSearch)).toEqual({
+    page: 1,
+    q: 'ანა',
+    sort: 'name-asc',
+    date: '2026-11-14',
+  })
+
+  await user.click(screen.getByRole('button', { name: 'დღის ფილტრი' }))
+  await user.click(await screen.findByRole('button', { name: 'გუშინ' }))
+  const yesterdayUpdater = calls.navigate.mock.calls.at(-1)?.[0]?.search
+  expect(yesterdayUpdater(calls.usersSearch)).toEqual({
+    page: 1,
+    q: 'ანა',
+    sort: 'name-asc',
+    date: '2026-11-16',
+  })
+
+  await user.click(screen.getByRole('combobox', { name: 'დასწრების სტატუსი' }))
+  await user.click(
+    await screen.findByRole('option', { name: 'ავტომატური გასვლა' }),
+  )
+  const autoClosedUpdater = calls.navigate.mock.calls.at(-1)?.[0]?.search
+  expect(typeof autoClosedUpdater).toBe('function')
+  expect(autoClosedUpdater(calls.usersSearch)).toEqual({
+    page: 1,
+    q: 'ანა',
+    sort: 'name-asc',
+    attendance: 'auto-closed',
+  })
+})
+
+it('shows historical day headings, preserves the selected date in detail links, and renders auto clock-out badges', async () => {
+  const user = userEvent.setup()
+  render(
+    <CompanyAttendanceUsersTable
+      items={[
+        {
+          userId: 'worker',
+          name: 'ანა',
+          username: 'worker',
+          state: 'active',
+          jobTitle: 'ოპერატორი',
+          salaryKind: 'hourly',
+          attendanceStatus: 'recorded',
+          autoClosed: true,
+          autoClosedPending: true,
+          remoteWorkday: true,
+          latestCheckIn: '2026-11-14T06:24:00.000Z',
+        },
+      ]}
+      timezone="Asia/Tbilisi"
+      selectedDate="2026-11-14"
+      today="2026-11-17"
+      search={{ page: 1, date: '2026-11-14', attendance: 'auto-closed' }}
+    />,
+  )
+
+  expect(
+    screen.getByRole('columnheader', { name: 'დასწრება (14 ნოე)' }),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole('columnheader', { name: 'დღის შემოსვლა' }),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'ანა' })).toHaveAttribute(
+    'href',
+    '/manage/attendance/worker?date=2026-11-14',
+  )
+  expect(screen.getByRole('link', { name: 'სესიების ნახვა: ანა' })).toHaveAttribute(
+    'href',
+    '/manage/attendance/worker?date=2026-11-14',
+  )
+  const status = screen.getByText('დაფიქსირებულია')
+  expect(status.nextElementSibling).toHaveTextContent('დისტანციურად')
+  expect(
+    screen.getByText('ავტომატური გასვლა, გადასამოწმებელია'),
+  ).toBeInTheDocument()
+
+  await user.click(screen.getByText('@worker'))
+  expect(calls.navigate).toHaveBeenCalledWith({
+    to: '/manage/attendance/$userId',
+    params: { userId: 'worker' },
+    search: { date: '2026-11-14' },
+  })
 })

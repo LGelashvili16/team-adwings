@@ -6,6 +6,8 @@ const runningDbIntegrationTests =
     ([key, value]) => /^RUN_.*_DB_TESTS$/.test(key) && value === '1',
   ) || Boolean(process.env.GPS_TEST_DATABASE_URL)
 
+const unitEnv = runningDbIntegrationTests ? undefined : { DATABASE_URL: '' }
+
 export default defineConfig({
   plugins: [
     {
@@ -23,10 +25,27 @@ export default defineConfig({
     },
   },
   test: {
-    environment: 'jsdom',
-    setupFiles: ['./tests/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
     // Match CI (no .env / DATABASE_URL) during unit tests so unmocked #/db imports fail locally.
-    env: runningDbIntegrationTests ? undefined : { DATABASE_URL: '' },
+    env: unitEnv,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['src/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          pool: 'vmThreads',
+          setupFiles: ['./tests/setup.ts'],
+          include: ['src/**/*.test.tsx'],
+        },
+      },
+    ],
   },
 })

@@ -24,7 +24,10 @@ import {
   formatAttendanceTimestamp,
   formatWorkedTime,
 } from '../attendance.rules'
-import { formatAttendanceDate } from '../attendance.presentation'
+import {
+  autoClosedSessionBadge,
+  formatAttendanceDate,
+} from '../attendance.presentation'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { matchGpsVisitsForSession } from '#/features/gps/gps-visit.types'
 
@@ -137,11 +140,16 @@ export function EmployeeSessionSheet({
                           <Badge variant="secondary">ავტომატური GPS</Badge>
                         ) : null}
                         {session.autoClosedAt ? (
-                          <Badge variant="secondary">
-                            {session.reviewState === 'pending'
-                              ? 'ავტომატური გასვლა, გადასამოწმებელია'
-                              : 'ავტომატური გასვლა'}
-                          </Badge>
+                          (() => {
+                            const autoClosed = autoClosedSessionBadge(
+                              session.reviewState,
+                            )
+                            return (
+                              <Badge variant={autoClosed.variant}>
+                                {autoClosed.label}
+                              </Badge>
+                            )
+                          })()
                         ) : null}
                         {session.corrected ? (
                           <Badge variant="secondary">შესწორებულია</Badge>

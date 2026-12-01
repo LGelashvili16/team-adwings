@@ -75,7 +75,7 @@ describe('EmployeeAccountsFilters', () => {
       />,
     )
 
-    const input = screen.getByPlaceholderText('სახელი ან მომხმარებლის სახელი')
+    const input = screen.getByRole('textbox', { name: 'თანამშრომლის ძიება' })
     await user.type(input, 'ლადო{Enter}')
 
     await waitFor(() =>

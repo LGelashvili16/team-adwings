@@ -1,3 +1,5 @@
+import { format } from 'date-fns'
+import { ka } from 'date-fns/locale'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 import { useMemo } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -24,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
+import { autoClosedSessionBadge } from '../attendance.presentation'
 import type {
   CompanyAttendanceAccount,
   CompanyAttendanceSearch,
@@ -35,15 +38,29 @@ export function CompanyAttendanceUsersTable({
   items,
   search,
   timezone,
+  selectedDate,
+  today,
   canSortAttendance = search.employment !== 'former',
 }: {
   items: Array<CompanyAttendanceAccount>
   timezone: string
   search: CompanyAttendanceSearch
+  selectedDate?: string
+  today?: string
   canSortAttendance?: boolean
 }) {
   const navigate = useNavigate()
   const sort = (search.sort ?? 'name-asc').replace('code-', 'username-')
+  const isHistoricalDay = Boolean(
+    selectedDate && today && selectedDate !== today,
+  )
+  const attendanceColumnLabel =
+    isHistoricalDay && selectedDate
+      ? `დასწრება (${format(new Date(`${selectedDate}T12:00:00`), 'd MMM', { locale: ka })})`
+      : 'დღევანდელი დასწრება'
+  const checkInColumnLabel = isHistoricalDay ? 'დღის შემოსვლა' : 'ბოლო შემოსვლა'
+  const detailSearch =
+    isHistoricalDay && selectedDate ? { date: selectedDate } : undefined
   const columns = useMemo(
     () =>
       helper.columns([
@@ -78,7 +95,7 @@ export function CompanyAttendanceUsersTable({
             </Button>
           ),
           cell: ({ row }) => (
-            <div className="flex min-w-48 items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <Avatar aria-hidden="true">
                 <AvatarFallback>
                   {row.original.name
@@ -109,6 +126,7 @@ export function CompanyAttendanceUsersTable({
                   className="group w-fit rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   to="/manage/attendance/$userId"
                   params={{ userId: row.original.userId }}
+                  search={detailSearch}
                 >
                   <span className="group-hover:underline group-hover:underline-offset-4">
                     {row.original.name}
@@ -168,7 +186,7 @@ export function CompanyAttendanceUsersTable({
                   />
                 }
               >
-                დღევანდელი დასწრება
+                {attendanceColumnLabel}
                 {sort.startsWith('attendance') ? (
                   sort.endsWith('desc') ? (
                     <IconArrowDown data-icon="inline-end" aria-hidden="true" />
@@ -180,10 +198,15 @@ export function CompanyAttendanceUsersTable({
                 )}
               </Button>
             ) : (
-              'დღევანდელი დასწრება'
+              attendanceColumnLabel
             ),
           cell: ({ row }) => {
             const status = row.original.attendanceStatus
+            const autoClosed = row.original.autoClosed
+              ? autoClosedSessionBadge(
+                  row.original.autoClosedPending ? 'pending' : 'resolved',
+                )
+              : null
             return (
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={status === 'working' ? 'green' : 'secondary'}>
@@ -200,12 +223,15 @@ export function CompanyAttendanceUsersTable({
                 {row.original.remoteWorkday ? (
                   <Badge variant="blue">{workLocationLabel(true)}</Badge>
                 ) : null}
+                {autoClosed ? (
+                  <Badge variant={autoClosed.variant}>{autoClosed.label}</Badge>
+                ) : null}
               </div>
             )
           },
         }),
         helper.accessor('latestCheckIn', {
-          header: 'ბოლო შემოსვლა',
+          header: checkInColumnLabel,
           cell: ({ row }) =>
             row.original.latestCheckIn ? (
               <time dateTime={row.original.latestCheckIn}>
@@ -232,6 +258,7 @@ export function CompanyAttendanceUsersTable({
                 <Link
                   to="/manage/attendance/$userId"
                   params={{ userId: row.original.userId }}
+                  search={detailSearch}
                   aria-label={`სესიების ნახვა: ${row.original.name}`}
                 />
               }
@@ -241,7 +268,15 @@ export function CompanyAttendanceUsersTable({
           ),
         }),
       ]),
-    [canSortAttendance, search, sort, timezone],
+    [
+      attendanceColumnLabel,
+      canSortAttendance,
+      checkInColumnLabel,
+      detailSearch,
+      search,
+      sort,
+      timezone,
+    ],
   )
   const table = useTable({
     features,
@@ -250,7 +285,15 @@ export function CompanyAttendanceUsersTable({
     getRowId: (row) => row.userId,
   })
   return (
-    <Table className="min-w-[56rem]">
+    <Table className="min-w-[68rem] table-fixed">
+      <colgroup>
+        <col className="w-[22%]" />
+        <col className="w-[17%]" />
+        <col className="w-[14%]" />
+        <col />
+        <col className="w-[18%]" />
+        <col className="w-14" />
+      </colgroup>
       <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
@@ -306,6 +349,7 @@ export function CompanyAttendanceUsersTable({
               void navigate({
                 to: '/manage/attendance/$userId',
                 params: { userId: row.original.userId },
+                ...(detailSearch ? { search: detailSearch } : {}),
               })
             }}
           >
@@ -315,7 +359,7 @@ export function CompanyAttendanceUsersTable({
                 className={
                   cell.column.id === 'details'
                     ? 'px-4 py-4 text-right'
-                    : 'px-4 py-4'
+                    : 'px-4 py-4 whitespace-normal'
                 }
               >
                 <table.FlexRender cell={cell} />

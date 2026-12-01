@@ -287,10 +287,11 @@ export function readRemoteWorkdayEmployeeIds(
 export function getCompanyWorkday(
   now: Date,
   transaction?: repository.ScheduleTransaction,
+  localDate?: string,
 ) {
-  if (transaction) return repository.companyWorkdayAt(now, transaction)
+  if (transaction) return repository.companyWorkdayAt(now, transaction, localDate)
   return repository.transactSchedules((tx) =>
-    repository.companyWorkdayAt(now, tx),
+    repository.companyWorkdayAt(now, tx, localDate),
   )
 }
 

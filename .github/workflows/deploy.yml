@@ -23,22 +23,61 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Build and check the committed source
-        env:
-          BUILD_IMAGE: team-adwings-checks:${{ github.sha }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Validate release scripts
         run: |
           bash -n docker/deploy/release.sh
           bash docker/deploy/test-release.sh
-          docker build --target build --tag "$BUILD_IMAGE" .
-          docker run --rm "$BUILD_IMAGE" pnpm lint
-          docker run --rm "$BUILD_IMAGE" pnpm exec tsc --noEmit
-          docker run --rm "$BUILD_IMAGE" pnpm test
+      - name: Build check image with GitHub Actions cache
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: build
+          load: true
+          tags: team-adwings-checks:${{ github.sha }}
+          cache-from: type=gha,scope=team-adwings-build
+          cache-to: type=gha,scope=team-adwings-build,mode=max
+      - name: Run lint, typecheck, migration check, and tests in parallel
+        env:
+          BUILD_IMAGE: team-adwings-checks:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          static_log=$(mktemp)
+          (
+            set -euo pipefail
+            echo "=== pnpm lint ==="
+            docker run --rm "$BUILD_IMAGE" pnpm lint
+            echo "=== pnpm exec tsc --noEmit ==="
+            docker run --rm "$BUILD_IMAGE" pnpm exec tsc --noEmit
+            echo "=== pnpm run db:check ==="
+            docker run --rm "$BUILD_IMAGE" pnpm run db:check
+          ) >"$static_log" 2>&1 &
+          static_pid=$!
+
+          test_status=0
+          docker run --rm "$BUILD_IMAGE" pnpm test || test_status=$?
+
+          static_status=0
+          wait "$static_pid" || static_status=$?
+          cat "$static_log"
+          rm -f "$static_log"
+
+          if [ "$static_status" -ne 0 ] || [ "$test_status" -ne 0 ]; then
+            exit 1
+          fi
+      - name: Build runtime image for smoke check
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          load: true
+          tags: team-adwings-runtime-check:${{ github.sha }}
+          cache-from: type=gha,scope=team-adwings-build
       - name: Check attendance modules in the production runtime image
         env:
           RUNTIME_IMAGE: team-adwings-runtime-check:${{ github.sha }}
         run: |
           set -euo pipefail
-          docker build --target runtime --tag "$RUNTIME_IMAGE" .
           docker run --rm -i --network none --entrypoint node \
             -e DATABASE_URL=postgresql://fixture:fixture@127.0.0.1:1/fixture \
             -e BETTER_AUTH_URL=https://example.test \
@@ -65,32 +104,49 @@ jobs:
       contents: read
       packages: write
     outputs:
-      image: ${{ steps.publish.outputs.image }}
-      migrations: ${{ steps.publish.outputs.migrations }}
+      image: ${{ steps.digests.outputs.image }}
+      migrations: ${{ steps.digests.outputs.migrations }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Publish immutable runtime and migration images
-        id: publish
+      - uses: docker/setup-buildx-action@v3
+      - name: Compute lowercase image repository
+        id: meta
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_USER: ${{ github.actor }}
           REPOSITORY: ${{ github.repository }}
-          REVISION: ${{ github.sha }}
+        run: echo "repository=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish immutable runtime image
+        id: runtime
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          push: true
+          tags: ${{ steps.meta.outputs.repository }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=team-adwings-build
+      - name: Publish immutable migrations image
+        id: migrations
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrations
+          push: true
+          tags: ${{ steps.meta.outputs.repository }}:migrate-${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=team-adwings-build
+      - name: Export verified image digests
+        id: digests
         run: |
-          set -euo pipefail
-          repository="ghcr.io/${REPOSITORY,,}"
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_USER" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
-          docker build --target runtime --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" --tag "$repository:$REVISION" .
-          docker build --target migrations --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" --tag "$repository:migrate-$REVISION" .
-          docker push "$repository:$REVISION"
-          docker push "$repository:migrate-$REVISION"
-          docker pull "$repository:$REVISION"
-          docker pull "$repository:migrate-$REVISION"
-          echo "image=$(docker inspect --format '{{index .RepoDigests 0}}' "$repository:$REVISION")" >> "$GITHUB_OUTPUT"
-          echo "migrations=$(docker inspect --format '{{index .RepoDigests 0}}' "$repository:migrate-$REVISION")" >> "$GITHUB_OUTPUT"
+          echo "image=${{ steps.meta.outputs.repository }}@${{ steps.runtime.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          echo "migrations=${{ steps.meta.outputs.repository }}@${{ steps.migrations.outputs.digest }}" >> "$GITHUB_OUTPUT"
 
   deploy:
     if: github.ref == 'refs/heads/main'

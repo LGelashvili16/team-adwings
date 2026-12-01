@@ -66,6 +66,18 @@ export function attendanceStatus(overview: AttendanceOverview): {
   return { label: 'არ დაწყებულა', variant: 'yellow' }
 }
 
+export function autoClosedSessionBadge(reviewState: string) {
+  return reviewState === 'pending'
+    ? ({
+        label: 'ავტომატური გასვლა, გადასამოწმებელია',
+        variant: 'yellow',
+      } as const)
+    : ({
+        label: 'ავტომატური გასვლა',
+        variant: 'secondary',
+      } as const)
+}
+
 export function formatAttendanceDate(date: string, compact = false) {
   // Format a calendar date without depending on the host's Georgian ICU data.
   return format(parseISO(date), compact ? 'd MMM' : 'd MMMM yyyy', {
