@@ -350,7 +350,7 @@ describe('company attendance navigation', () => {
     ).not.toBeInTheDocument()
     expect(screen.getByText('ოპერატორი')).toBeInTheDocument()
     expect(screen.getByText('სამუშაოზეა')).toBeInTheDocument()
-    expect(screen.getByText('10:30')).toHaveAttribute(
+    expect(screen.getByText('10:30').closest('time')).toHaveAttribute(
       'datetime',
       '2026-11-17T06:30:00.000Z',
     )
@@ -902,23 +902,22 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
   expect(
     screen.getByRole('columnheader', { name: 'აღრიცხული დრო' }),
   ).toBeInTheDocument()
-  expect(screen.getByText('10:24')).toHaveAttribute(
+  expect(screen.getByText('10:24').closest('time')).toHaveAttribute(
     'datetime',
     '2026-11-14T06:24:00.000Z',
   )
-  expect(screen.getByText('19:10')).toHaveAttribute(
+  expect(screen.getByText('19:10').closest('time')).toHaveAttribute(
     'datetime',
     '2026-11-14T15:10:00.000Z',
   )
   expect(screen.getByText('2 სესია')).toBeInTheDocument()
-  expect(screen.getByText('22:00')).toHaveAttribute(
+  expect(screen.getByText('22:00').closest('time')).toHaveAttribute(
     'datetime',
     '2026-11-14T18:00:00.000Z',
   )
-  expect(screen.getByText('15 ნოე, 06:00')).toHaveAttribute(
-    'datetime',
-    '2026-11-15T02:00:00.000Z',
-  )
+  const overnightOut = screen.getByText('06:00').closest('time')
+  expect(overnightOut).toHaveAttribute('datetime', '2026-11-15T02:00:00.000Z')
+  expect(overnightOut).toHaveTextContent('15 ნოე')
   expect(screen.getByRole('link', { name: 'ანა' })).toHaveAttribute(
     'href',
     '/manage/attendance/worker?date=2026-11-14',

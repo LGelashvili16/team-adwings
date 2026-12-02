@@ -9,11 +9,16 @@ import {
   useTable,
 } from '@tanstack/react-table'
 import {
-  IconArrowsSort,
-  IconChevronRight,
-  IconArrowUp,
   IconArrowDown,
+  IconArrowsSort,
+  IconArrowUp,
+  IconChevronRight,
+  IconClock,
+  IconLogin2,
+  IconLogout2,
+  IconStack2,
 } from '@tabler/icons-react'
+import { cn } from 'cn'
 import { Avatar, AvatarBadge, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
@@ -39,22 +44,84 @@ import type {
   CompanyAttendanceSearch,
 } from '../company-attendance.types'
 
-function formatDirectoryPunchTime(
+function directoryPunchParts(
   instant: string,
   selectedDate: string | undefined,
   timezone: string,
 ) {
   const local = formatAttendanceLocalInput(instant, timezone)
   const localDate = local.slice(0, 10)
-  const localTime = local.slice(11, 16)
-  if (selectedDate && localDate === selectedDate) return localTime
-  return `${formatAttendanceDate(localDate, true)}, ${localTime}`
+  const time = local.slice(11, 16)
+  const dateLabel =
+    selectedDate && localDate === selectedDate
+      ? null
+      : formatAttendanceDate(localDate, true)
+  return { time, dateLabel }
 }
 
 function emptyAttendanceLabel(
   status: CompanyAttendanceAccount['attendanceStatus'],
 ) {
   return status === 'unavailable' ? 'წვდომა შეზღუდულია' : 'არ დაფიქსირებულა'
+}
+
+function EmptyCell({ label }: { label: string }) {
+  return (
+    <span
+      className="block leading-none text-muted-foreground/40 select-none"
+      aria-label={label}
+    >
+      -
+    </span>
+  )
+}
+
+function PunchTimeCell({
+  instant,
+  selectedDate,
+  timezone,
+  kind,
+}: {
+  instant: string
+  selectedDate?: string
+  timezone: string
+  kind: 'in' | 'out'
+}) {
+  const { time, dateLabel } = directoryPunchParts(
+    instant,
+    selectedDate,
+    timezone,
+  )
+  const Icon = kind === 'in' ? IconLogin2 : IconLogout2
+  return (
+    <div className="flex flex-col items-start">
+      <time
+        dateTime={instant}
+        title={formatGeorgianDateTime(instant, timezone)}
+        className="flex flex-col leading-none tabular-nums"
+      >
+        <span className="flex items-center gap-2">
+          <Icon
+            aria-hidden="true"
+            className={cn(
+              'size-3.5 shrink-0',
+              kind === 'in'
+                ? 'text-emerald-600/80 dark:text-emerald-400/80'
+                : 'text-muted-foreground/75',
+            )}
+          />
+          <span className="font-mono text-[13px] leading-none font-medium text-foreground">
+            {time}
+          </span>
+        </span>
+        {dateLabel ? (
+          <span className="mt-1 pl-5.5 text-[11px] leading-none text-muted-foreground">
+            {dateLabel}
+          </span>
+        ) : null}
+      </time>
+    </div>
+  )
 }
 
 const features = tableFeatures({})
@@ -95,6 +162,7 @@ export function CompanyAttendanceUsersTable({
               size="sm"
               nativeButton={false}
               role="link"
+              className="-ml-2.5 h-8 text-xs font-medium text-muted-foreground hover:text-foreground hover:no-underline"
               render={
                 <Link
                   to="/manage/attendance"
@@ -180,17 +248,18 @@ export function CompanyAttendanceUsersTable({
           cell: ({ row }) => {
             const kind = row.original.salaryKind
             if (kind === 'hourly')
-              return <Badge variant="blue">საათობრივი</Badge>
+              return (
+                <div className="flex items-center">
+                  <Badge variant="blue">საათობრივი</Badge>
+                </div>
+              )
             if (kind === 'monthly')
-              return <Badge variant="outline">ყოველთვიური</Badge>
-            return (
-              <span
-                className="text-muted-foreground"
-                aria-label="არ არის მითითებული"
-              >
-                -
-              </span>
-            )
+              return (
+                <div className="flex items-center">
+                  <Badge variant="outline">ყოველთვიური</Badge>
+                </div>
+              )
+            return <EmptyCell label="არ არის მითითებული" />
           },
         }),
         helper.accessor('attendanceStatus', {
@@ -201,6 +270,7 @@ export function CompanyAttendanceUsersTable({
                 size="sm"
                 nativeButton={false}
                 role="link"
+                className="-ml-2.5 h-8 text-xs font-medium text-muted-foreground hover:text-foreground hover:no-underline"
                 render={
                   <Link
                     to="/manage/attendance"
@@ -237,7 +307,7 @@ export function CompanyAttendanceUsersTable({
                 )
               : null
             return (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Badge variant={status === 'working' ? 'green' : 'secondary'}>
                   {status === 'working'
                     ? 'სამუშაოზეა'
@@ -268,104 +338,115 @@ export function CompanyAttendanceUsersTable({
           header: 'შემოსვლა',
           cell: ({ row }) =>
             row.original.dayCheckIn ? (
-              <time
-                dateTime={row.original.dayCheckIn}
-                title={formatGeorgianDateTime(
-                  row.original.dayCheckIn,
-                  timezone,
-                )}
-                className="whitespace-nowrap tabular-nums"
-              >
-                {formatDirectoryPunchTime(
-                  row.original.dayCheckIn,
-                  selectedDate,
-                  timezone,
-                )}
-              </time>
+              <PunchTimeCell
+                instant={row.original.dayCheckIn}
+                selectedDate={selectedDate}
+                timezone={timezone}
+                kind="in"
+              />
             ) : (
-              <span
-                className="text-muted-foreground"
-                aria-label={emptyAttendanceLabel(row.original.attendanceStatus)}
-              >
-                -
-              </span>
+              <EmptyCell
+                label={emptyAttendanceLabel(row.original.attendanceStatus)}
+              />
             ),
         }),
         helper.accessor('dayCheckOut', {
           header: 'გასვლა',
           cell: ({ row }) =>
             row.original.attendanceStatus === 'working' ? (
-              <span className="whitespace-nowrap text-muted-foreground">
-                მიმდინარე
-              </span>
+              <div className="flex items-center">
+                <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 text-xs leading-none font-medium whitespace-nowrap text-emerald-700 ring-1 ring-emerald-500/20 ring-inset dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25">
+                  <span
+                    className="size-1.5 rounded-full bg-emerald-500"
+                    aria-hidden="true"
+                  />
+                  მიმდინარე
+                </span>
+              </div>
             ) : row.original.dayCheckOut ? (
-              <time
-                dateTime={row.original.dayCheckOut}
-                title={formatGeorgianDateTime(
-                  row.original.dayCheckOut,
-                  timezone,
-                )}
-                className="whitespace-nowrap tabular-nums"
-              >
-                {formatDirectoryPunchTime(
-                  row.original.dayCheckOut,
-                  selectedDate,
-                  timezone,
-                )}
-              </time>
+              <PunchTimeCell
+                instant={row.original.dayCheckOut}
+                selectedDate={selectedDate}
+                timezone={timezone}
+                kind="out"
+              />
             ) : (
-              <span
-                className="text-muted-foreground"
-                aria-label={emptyAttendanceLabel(row.original.attendanceStatus)}
-              >
-                -
-              </span>
+              <EmptyCell
+                label={emptyAttendanceLabel(row.original.attendanceStatus)}
+              />
             ),
         }),
         helper.accessor('dayWorkedSeconds', {
           header: 'აღრიცხული დრო',
-          cell: ({ row }) =>
-            row.original.daySessionCount > 0 &&
-            row.original.dayWorkedSeconds !== null ? (
-              <div className="flex flex-col gap-0.5 tabular-nums">
-                <span className="font-medium">
-                  {formatWorkedTime(row.original.dayWorkedSeconds)}
-                </span>
-                {row.original.daySessionCount > 1 ? (
-                  <span className="text-xs text-muted-foreground">
-                    {row.original.daySessionCount} სესია
+          cell: ({ row }) => {
+            if (
+              row.original.daySessionCount > 0 &&
+              row.original.dayWorkedSeconds !== null
+            ) {
+              const isWorking = row.original.attendanceStatus === 'working'
+              return (
+                <div className="flex flex-col items-start gap-1">
+                  <span
+                    className={cn(
+                      'inline-flex h-6 items-center gap-1.5 rounded-md border px-2 font-mono text-[13px] leading-none font-medium tabular-nums',
+                      isWorking
+                        ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300'
+                        : 'border-border/70 bg-muted/50 text-foreground dark:bg-muted/40',
+                    )}
+                  >
+                    <IconClock
+                      aria-hidden="true"
+                      className={cn(
+                        'size-3.5 shrink-0',
+                        isWorking ? 'opacity-80' : 'text-muted-foreground',
+                      )}
+                    />
+                    {formatWorkedTime(row.original.dayWorkedSeconds)}
                   </span>
-                ) : null}
-              </div>
-            ) : (
-              <span
-                className="text-muted-foreground"
-                aria-label={emptyAttendanceLabel(row.original.attendanceStatus)}
-              >
-                -
-              </span>
-            ),
+                  {row.original.daySessionCount > 1 ? (
+                    <span className="inline-flex items-center gap-1 pl-0.5 text-[11px] leading-none text-muted-foreground tabular-nums">
+                      <IconStack2
+                        aria-hidden="true"
+                        className="size-3 shrink-0"
+                      />
+                      {row.original.daySessionCount} სესია
+                    </span>
+                  ) : null}
+                </div>
+              )
+            }
+            return (
+              <EmptyCell
+                label={emptyAttendanceLabel(row.original.attendanceStatus)}
+              />
+            )
+          },
         }),
         helper.display({
           id: 'details',
           header: () => <span className="sr-only">დეტალები</span>,
           cell: ({ row }) => (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              nativeButton={false}
-              role="link"
-              render={
-                <Link
-                  to="/manage/attendance/$userId"
-                  params={{ userId: row.original.userId }}
-                  search={detailSearch}
-                  aria-label={`სესიების ნახვა: ${row.original.name}`}
+            <div className="flex items-center justify-end">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                nativeButton={false}
+                role="link"
+                render={
+                  <Link
+                    to="/manage/attendance/$userId"
+                    params={{ userId: row.original.userId }}
+                    search={detailSearch}
+                    aria-label={`სესიების ნახვა: ${row.original.name}`}
+                  />
+                }
+              >
+                <IconChevronRight
+                  aria-hidden="true"
+                  className="text-muted-foreground/60 transition-all group-hover/row:translate-x-0.5 group-hover/row:text-foreground motion-reduce:transform-none"
                 />
-              }
-            >
-              <IconChevronRight aria-hidden="true" />
-            </Button>
+              </Button>
+            </div>
           ),
         }),
       ]),
@@ -389,16 +470,16 @@ export function CompanyAttendanceUsersTable({
     <Table className="min-w-[60rem] table-fixed">
       <colgroup>
         <col className="w-[21.5%]" />
-        <col className="w-[11.5%]" />
+        <col className="w-[11%]" />
         <col />
         <col className="w-[11%]" />
-        <col className="w-[11.5%]" />
-        <col className="w-[12%]" />
-        <col className="w-12" />
+        <col className="w-[12.5%]" />
+        <col className="w-[13.5%]" />
+        <col className="w-11" />
       </colgroup>
-      <TableHeader className="bg-muted/40">
+      <TableHeader className="bg-muted/35">
         {table.getHeaderGroups().map((group) => (
-          <TableRow key={group.id}>
+          <TableRow key={group.id} className="hover:bg-transparent">
             {group.headers.map((header) => {
               const isSortedColumn =
                 (header.column.id === 'name' && sort.startsWith('name')) ||
@@ -410,8 +491,8 @@ export function CompanyAttendanceUsersTable({
                   key={header.id}
                   className={
                     header.column.id === 'details'
-                      ? 'h-12 px-2 text-right'
-                      : 'h-12 px-4'
+                      ? 'h-11 px-2 text-right text-xs font-medium text-muted-foreground'
+                      : 'h-11 px-4 text-xs font-medium text-muted-foreground'
                   }
                   aria-sort={
                     isSortedColumn
@@ -432,7 +513,7 @@ export function CompanyAttendanceUsersTable({
         {table.getRowModel().rows.map((row) => (
           <TableRow
             key={row.id}
-            className="cursor-pointer focus-within:bg-muted/50"
+            className="group/row cursor-pointer transition-colors hover:bg-muted/40 focus-within:bg-muted/50"
             onClick={(event) => {
               if (
                 event.defaultPrevented ||
@@ -460,8 +541,8 @@ export function CompanyAttendanceUsersTable({
                 key={cell.id}
                 className={
                   cell.column.id === 'details'
-                    ? 'px-2 py-4 text-right'
-                    : 'px-4 py-4 whitespace-normal'
+                    ? 'px-2 py-3.5 text-right'
+                    : 'px-4 py-3.5 whitespace-normal'
                 }
               >
                 <table.FlexRender cell={cell} />
