@@ -9,10 +9,8 @@ export function TimesheetDetailPage() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        ჩემი სამუშაო საათები
-      </h1>
+    <div className="flex min-w-0 flex-col gap-section-gap">
+      <h1 className="text-page-title">ჩემი სამუშაო საათები</h1>
       <Link
         to="/timesheets"
         className="w-fit text-sm underline underline-offset-4"

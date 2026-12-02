@@ -44,7 +44,10 @@ export function JobsList({
             >
               სამუშაო
               {search.sort === 'title' ? (
-                <IconArrowUp className="size-4" aria-hidden="true" />
+                <IconArrowUp
+                  className="size-icon-sm md:size-icon-md"
+                  aria-hidden="true"
+                />
               ) : null}
             </Link>
           ),
@@ -61,7 +64,7 @@ export function JobsList({
                   ახალი
                 </Badge>
               ) : null}
-              <span className="mt-1 block text-sm font-normal text-muted-foreground">
+              <span className="text-caption mt-0.5 block font-normal">
                 {row.original.address || 'მისამართი არ არის მითითებული'}
               </span>
             </Link>
@@ -101,7 +104,10 @@ export function JobsList({
               className="inline-flex items-center gap-2 text-primary underline-offset-4 hover:underline"
             >
               ჩაბარების ვადა
-              <IconArrowsSort className="size-4" aria-hidden="true" />
+              <IconArrowsSort
+                className="size-icon-sm md:size-icon-md"
+                aria-hidden="true"
+              />
             </Link>
           ),
           cell: ({ row }) =>
@@ -131,7 +137,10 @@ export function JobsList({
               className="inline-flex items-center gap-2 text-primary underline-offset-4 hover:underline"
             >
               დამატების თარიღი
-              <IconArrowsSort className="size-4" aria-hidden="true" />
+              <IconArrowsSort
+                className="size-icon-sm md:size-icon-md"
+                aria-hidden="true"
+              />
             </Link>
           ),
           cell: ({ row }) => (
@@ -150,7 +159,7 @@ export function JobsList({
     getRowId: (row) => row.id,
   })
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
+    <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
       <Table>
         <TableHeader className="bg-muted/40">
           {table.getHeaderGroups().map((group) => (
@@ -158,7 +167,7 @@ export function JobsList({
               {group.headers.map((header) => (
                 <TableHead
                   key={header.id}
-                  className="h-12 px-4"
+                  className="h-10 px-3 text-xs md:h-12 md:px-4 md:text-sm"
                   aria-sort={
                     header.column.id === 'title' && search.sort === 'title'
                       ? 'ascending'
@@ -214,7 +223,10 @@ export function JobsList({
               }}
             >
               {row.getAllCells().map((cell) => (
-                <TableCell key={cell.id} className="px-4 py-4">
+                <TableCell
+                  key={cell.id}
+                  className="px-3 py-2.5 text-xs md:px-4 md:py-3.5 md:text-sm"
+                >
                   <table.FlexRender cell={cell} />
                 </TableCell>
               ))}

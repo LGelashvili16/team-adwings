@@ -1,6 +1,6 @@
 # Team Adwings UI and design guidelines
 
-Status: required project instructions. Version: 100. Last updated: 2026-12-01.
+Status: required project instructions. Version: 104. Last updated: 2026-12-02.
 
 Read this guide before designing, implementing, changing, or reviewing application UI. Apply it alongside `AGENTS.md`, feature rules, and the installed library versions. This is a living standard, not a claim that every existing screen already complies.
 
@@ -27,6 +27,85 @@ Deliver an ultra-modern, visually polished interface from the first implementati
 | Iconography            | Consistent Tabler icons reinforce meaning with predictable size and placement.                                        | Mixed icon families, decorative icons everywhere, unexplained icon-only actions.                     |
 | Consistency and polish | Matching controls look and behave alike across employee, management, and admin pages.                                 | Local substitutes for shared primitives, one-off shadows, mismatched tabs or pagination.             |
 | Clarity                | Concise Georgian copy, explicit actions, precise information, and honest loading/empty/error states.                  | Unnecessary descriptions, vague labels, fake success, unexplained empty screens.                     |
+
+## Desktop and mobile design system
+
+Keep design-system tokens and semantic typography utilities in `src/styles.css`, component size variants in `src/components/ui/*`, and usage rules in this guide. Do not duplicate raw responsive sizing classes across individual pages when a token or primitive variant exists.
+
+### 1. Color and semantic tokens
+
+Use the semantic light/dark CSS variables and 15 accent palettes in `src/styles.css` and `src/lib/appearance.ts`. Keep `src/styles.css` free of unused starter classes or duplicate `@theme` declarations.
+
+### 2. Typography scale (mobile and desktop)
+
+Use the semantic typography utilities defined in `src/styles.css` (Georgian-safe line heights, scaling at `md:` 768px). Avoid arbitrary pixel text sizes such as `text-[10px]`, `text-[11px]`, or `text-[13px]` in new or updated UI.
+
+| Role | Utility | Mobile (`< 768px`) | Desktop (`>= 768px`) | Use for |
+| --- | --- | --- | --- | --- |
+| Page title | `text-page-title` | 20px / 1.3 semibold | 24px / 1.25 semibold | Single page `h1` |
+| Section title | `text-section-title` | 16px / 1.35 semibold | 18px / 1.35 semibold | Major section `h2` |
+| Card / dialog title | `text-card-title` | 15px / 1.35 medium | 16px / 1.35 medium | Card, dialog, and sheet titles |
+| Body | `text-body` | 14px / 1.5 regular | 14px / 1.5 regular | Primary content and table cells |
+| Label | `text-label` | 14px / 1.35 medium | 14px / 1.35 medium | Form labels, controls, headings |
+| Caption / metadata | `text-caption` | 12px / 1.4 muted | 12px / 1.4 muted | Timestamps, secondary metadata |
+| Metric / timer | `text-metric` | 28px / 1.1 semibold | 36px / 1.1 semibold | Tabular-numeric KPIs and timers |
+
+### 3. Icon system
+
+Use `@tabler/icons-react` with default stroke weight and the tokenized icon scale in `src/styles.css`:
+
+| Token | Utility | Size | Use for |
+| --- | --- | --- | --- |
+| `--icon-xs` | `size-icon-xs` (`size-3`) | 12px | Badges, `Button size="xs"` |
+| `--icon-sm` | `size-icon-sm` (`size-3.5`) | 14px | Mobile page tabs, compact tabs, `Button size="sm"`, metadata |
+| `--icon-md` | `size-icon-md` (`size-4`) | 16px | Default buttons, inputs, selects, desktop tabs, alerts, navigation |
+| `--icon-lg` | `size-icon-lg` (`size-5`) | 20px | Card-title badges, prominent status indicators |
+| `--icon-xl` | `size-icon-xl` (`size-6`) | 24px | Empty states and hero illustrations |
+
+### 4. Control height and density scale
+
+Align interactive controls along one height ladder defined in `src/styles.css` (`--control-xs` through `--control-touch`):
+
+| Token | Height | Matching controls |
+| --- | --- | --- |
+| `--control-xs` | 28px (`h-7`) | Ultra-compact inline controls |
+| `--control-sm` | 32px (`h-8`) | `Button size="sm"`, `SelectTrigger size="sm"`, `TabsList size="compact"` |
+| `--control-md` | 36px (`h-9`) | Default `Button`, `Input`, `InputGroup`, `SelectTrigger`, `Pagination`, `ContextMenuItem`, filter controls, and mobile `TabsList size="page"` |
+| `--control-lg` | 40px (`h-10`) | `Button size="lg"` / `icon-lg` for prominent actions and `TableHead` |
+| `--control-touch` | 44px (`h-11`) | Hero touch-priority CTAs (such as the attendance clock action button) |
+
+### 5. Shared page tabs
+
+Use `TabsList size="page"` in `src/components/ui/tabs.tsx` for higher-level page section tabs instead of copying height, padding, font, and icon classes per feature. `size="page"` keeps 36px (`h-9`) tab triggers on both mobile and desktop (matching default `Button` height, inside a 42px outer strip), while stepping down horizontally on mobile (`< 640px`) to `px-2.5`, 12px text, and 14px icons (`px-4`, 14px text, and 16px icons at `sm+`) to prevent tab rail scrolling. Use `size="compact"` for dense inline sub-tabs (32px height, 12px text, 14px icons).
+
+### 6. Responsive spacing and layout tokens
+
+Use the responsive spacing tokens in `src/styles.css` (stepping up at `md:` 768px):
+
+| Token | Utility | Mobile (`< 768px`) | Desktop (`>= 768px`) | Purpose |
+| --- | --- | --- | --- | --- |
+| `--shell-gutter` | `p-shell-gutter` | 16px (`1rem`) | 32px (`2rem`) | Main content shell padding |
+| `--section-gap` | `gap-section-gap` | 16px (`1rem`) | 24px (`1.5rem`) | Major vertical page sections |
+| `--group-gap` | `gap-group-gap` | 12px (`0.75rem`) | 16px (`1rem`) | Related field or card groups |
+| `--control-gap` | `gap-control-gap` | 8px (`0.5rem`) | 8px (`0.5rem`) | Adjacent controls and label/input pairs |
+
+### 7. Breakpoint policy
+
+- **`sm` (640px)**: Compact inline component refinement (for example, `TabsList size="page"` switching from mobile compact tabs to desktop trigger sizing, dialog max-width).
+- **`md` (768px)**: Primary mobile-to-desktop layout boundary (matches the sidebar drawer threshold, shell padding, section spacing, and `Input` `text-base md:text-sm`).
+- **`lg` (1024px) / `xl` (1280px)**: Multi-column dashboards, split views, and wide directory toolbars.
+
+### 8. Mobile touch and form ergonomics
+
+- Keep text inputs and textareas at `text-base` (16px) on mobile and `md:text-sm` (14px) on desktop to prevent iOS Safari zoom on focus.
+- Keep touch targets at least 36px to 44px high on mobile; avoid shrinking primary actions below 36px (`h-9`).
+- On narrow viewports, contain data tables inside horizontal scroll wrappers or provide stacked summary cards when rows carry dense metadata.
+
+### 9. Elevation, z-index, and motion tokens
+
+- **Shadows**: Use `shadow-card` (flat in dark mode), `shadow-popover`, `shadow-control-raised`, `shadow-control-pressed`, and `shadow-button-primary*` from `src/styles.css` rather than inline shadow strings.
+- **Z-index layers**: Follow `--z-sticky` (20), `--z-header` (30), `--z-drawer` (40), `--z-overlay` (50), and `--z-toast` (60).
+- **Motion durations**: Use `--duration-fast` (100ms) for micro-popovers/dialogs, `--duration-normal` (150ms) for color/hover/backdrop transitions, and `--duration-slow` (200ms) for sheets and sliding panels, always honoring `prefers-reduced-motion`.
 
 ## Employee position and system access
 
@@ -469,7 +548,7 @@ Assignment-change history shows exactly two lines: შემსრულებ�
 
 In job history, a status transition back to pending reads `თავიდან დაგეგმილი`; the current pending status remains `დაგეგმილი`. Keep creation and editing labels distinct. Timeline dots and their outgoing line segments use the existing semantic foreground colors: blue for creation and starting travel, orange for arrival, violet for reopening, red for rejection and green for completion. Detail edits stay neutral. Use a quieter tint of each dot color for its connector and omit the connector after the last visible event. Keep labels, actor, date and reasons readable so color is supplementary, and share this presentation between the map panel and list sheet.
 
-Jobs filters use fully rounded pill controls, including search, the date range, selects and clear action. Keep them 36px high on desktop and 44px on mobile. Space desktop filter controls 8px apart. Preserve complete Georgian option labels and the shared raised control treatment. Use a 12px gap between the filter block and map/list results.
+Jobs filters use fully rounded pill controls, including search, the date range, selects and clear action. Keep filter controls 36px high (`h-control-md`) on both mobile and desktop, with compact 12px mobile trigger text (`text-xs md:text-sm`), 14px mobile icons (`size-icon-sm md:size-icon-md`), and 8px spacing (`gap-control-gap`) between controls inside the collapsed mobile `ფილტრები` accordion and desktop toolbar. Apply this same compact 36px mobile filter-control sizing consistently across filtered pages. Preserve complete Georgian option labels, iOS focus-zoom-safe text input sizing (`text-base md:text-sm`), and the shared raised control treatment. Use a 12px gap between the filter block and map/list results.
 
 Use one Jobs dropdown on the map and list for standard sort choices, upcoming deadlines and overdue work. Show the active deadline option in the trigger. Selecting a sort choice restores the previous creation-date range.
 
@@ -591,3 +670,11 @@ Version 76 (2026-11-17): Preserve the teams directory while an editor loads. Tea
 Unfinished jobs due tomorrow in Asia/Tbilisi show a separate crimson calendar marker, with ვადა ხვალ in the map legend. Overdue job pins show a red exclamation mark in the same position. Use the same icon in the legend and on overdue badges in cards, the list and job details. Keep category colors and workflow status markers visible. New jobs retain a vivid red (#dc2626) ახალი badge with white text, matching across pins, cards, table titles and the legend, per account until that account successfully opens details. List cards and table titles show the same unread badge. The jobs sidebar red dot follows any unread job across the full authorized scope, independently of current filters or notification-role subscriptions. Persist receipts server-side and refresh all tabs through the existing jobs live topic. Queries, loaders, prefetches and context menus never acknowledge a job. Historical jobs before this feature are excluded; new jobs are unread for every authorized account until viewed.
 
 Pulse the whole new pin with a subtle 2.5-second scale/opacity animation for the first five minutes after creation. Scale around the pointed tip so its map anchor stays stationary. Stop after acknowledgement and keep the pin static for reduced motion. Place the new tag 28px above the pin body, leaving a small clear gap above the deadline indicator. When job pins overlap at any zoom, draw the selected job above all other jobs, then jobs with both new and deadline indicators, new jobs, jobs with a deadline indicator and ordinary jobs. Apply priority to the outer MapLibre marker container so neighboring pins cannot cover these indicators. Unread labels continue after the pulse expires. Avoid replaying a full five-minute pulse on reload.
+
+Version 101 (2026-12-02): Standardized the desktop and mobile design system across all 9 pillars in `src/styles.css` (control height, icon size, responsive spacing, elevation, z-index, and motion tokens plus semantic typography utilities) and shared primitives (`TabsList` `page`/`compact` sizes, `Button` `md`/`icon-md`, `SelectTrigger` `sm` aligned to `h-8`, and tokenized `Card` shadow), and removed unused starter CSS rules.
+
+Version 102 (2026-12-02): Standardized mobile filter controls across Jobs and upcoming pages to compact 36px (`h-control-md`) height with `text-xs md:text-sm` triggers, `size-icon-sm md:size-icon-md` icons, and `gap-control-gap` spacing.
+
+Version 103 (2026-12-02): Standardized default control height globally to `h-9` (36px) across `Button`, `Input`, `InputGroup`, `SelectTrigger`, `Pagination`, and `ContextMenuItem`, reserving `size="lg"` (`h-10`, 40px) for prominent actions and `h-11` (44px) for hero CTAs.
+
+Version 104 (2026-12-02): Matched `TabsList size="page"` mobile trigger height to the standardized 36px (`h-9`) button height while keeping compact horizontal mobile padding, 12px text, and 14px icons.

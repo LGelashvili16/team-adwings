@@ -11,7 +11,6 @@ import {
 } from '@tabler/icons-react'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Button } from '#/components/ui/button'
-import { Badge } from '#/components/ui/badge'
 import { Input } from '#/components/ui/input'
 import { Textarea } from '#/components/ui/textarea'
 import { Switch } from '#/components/ui/switch'
@@ -51,8 +50,14 @@ import type { DayOffBalanceView } from '../day-off-allowance.schemas'
 
 function PendingBalance() {
   return (
-    <div role="status" aria-busy="true" aria-label="ბალანსი იტვირთება">
-      <Skeleton className="h-24 w-full" aria-hidden="true" />
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="ბალანსი იტვირთება"
+      className="flex flex-wrap gap-control-gap"
+    >
+      <Skeleton className="h-11 w-32 rounded-xl" aria-hidden="true" />
+      <Skeleton className="h-11 w-64 rounded-xl" aria-hidden="true" />
     </div>
   )
 }
@@ -70,19 +75,30 @@ export function OwnDayOffBalance({ actorId }: { actorId: string }) {
   if (query.isPending) return <PendingBalance />
   if (!query.data) return <BalanceError />
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-      <Badge
-        variant="blue"
-        className="h-auto w-full max-w-full px-3 py-1.5 text-sm whitespace-normal sm:w-fit"
-      >
-        Day off: {query.data.remainingDays}
-      </Badge>
-      <Badge
-        variant="purple"
-        className="h-auto w-full max-w-full px-3 py-1.5 text-sm whitespace-normal sm:w-fit"
-      >
-        შვებულება: {query.data.vacationRemainingDays} კალენდარული დღე
-      </Badge>
+    <div className="flex flex-col gap-control-gap sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="inline-flex w-full items-center gap-2.5 rounded-xl border border-border/70 bg-card py-1.5 pr-3.5 pl-1.5 text-xs shadow-2xs sm:w-fit md:text-sm">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-sky-500/12 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-400/12 dark:text-sky-400 dark:ring-sky-400/20">
+          <IconCalendarPause className="size-icon-sm" aria-hidden="true" />
+        </span>
+        <span className="text-muted-foreground">
+          Day off:{' '}
+          <strong className="font-semibold text-foreground tabular-nums">
+            {query.data.remainingDays}
+          </strong>
+        </span>
+      </div>
+      <div className="inline-flex w-full items-center gap-2.5 rounded-xl border border-border/70 bg-card py-1.5 pr-3.5 pl-1.5 text-xs shadow-2xs sm:w-fit md:text-sm">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:bg-amber-400/12 dark:text-amber-400 dark:ring-amber-400/20">
+          <IconSun className="size-icon-sm" aria-hidden="true" />
+        </span>
+        <span className="text-muted-foreground">
+          შვებულება:{' '}
+          <strong className="font-semibold text-foreground tabular-nums">
+            {query.data.vacationRemainingDays}
+          </strong>{' '}
+          კალენდარული დღე
+        </span>
+      </div>
     </div>
   )
 }

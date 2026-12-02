@@ -46,7 +46,7 @@ export function JobMapSearch({
           ref={trigger}
           variant="outline-solid"
           depth="raised"
-          size="icon-lg"
+          size="icon"
           className="job-map-search-trigger"
           inert={!model.minimized}
           aria-hidden={!model.minimized || undefined}
@@ -80,15 +80,19 @@ export function JobMapSearch({
                   მდებარეობის ან სამუშაოს ძიება
                 </FieldLabel>
                 <div ref={anchor}>
-                  <InputGroup className="h-11 bg-background shadow-md dark:bg-background">
+                  <InputGroup className="h-control-md bg-background shadow-popover dark:bg-background">
                     <InputGroupAddon>
-                      <IconSearch aria-hidden="true" />
+                      <IconSearch
+                        className="size-icon-sm md:size-icon-md"
+                        aria-hidden="true"
+                      />
                     </InputGroupAddon>
                     <InputGroupInput
                       ref={input}
                       id="job-map-search"
                       role="combobox"
                       aria-autocomplete="list"
+                      className="placeholder:text-xs md:placeholder:text-sm"
                       placeholder="ქუჩა, მისამართი ან სამუშაო"
                       value={field.state.value}
                       onChange={(event) => {
@@ -128,28 +132,30 @@ export function JobMapSearch({
                     />
                     <InputGroupAddon
                       align="inline-end"
-                      className="gap-1.5 pr-1.5 has-[>button]:mr-0"
+                      className="gap-1 pr-1 has-[>button]:mr-0"
                     >
                       {model.value ? (
                         <Button
                           type="button"
                           variant="secondary"
                           depth="raised"
-                          size="icon-sm"
+                          size="icon-xs"
+                          className="size-7"
                           aria-label="რუკის ძიების გასუფთავება"
                           onClick={() => {
                             field.handleChange('')
                             input.current?.focus()
                           }}
                         >
-                          <IconX aria-hidden="true" />
+                          <IconX className="size-icon-sm" aria-hidden="true" />
                         </Button>
                       ) : null}
                       <Button
                         type="button"
                         variant="secondary"
                         depth="raised"
-                        size="icon-sm"
+                        size="icon-xs"
+                        className="size-7"
                         aria-label="რუკის ძიების ჩაკეცვა"
                         title="ძიების ჩაკეცვა"
                         onClick={() => {
@@ -158,7 +164,10 @@ export function JobMapSearch({
                           requestAnimationFrame(() => trigger.current?.focus())
                         }}
                       >
-                        <IconMinus aria-hidden="true" />
+                        <IconMinus
+                          className="size-icon-sm"
+                          aria-hidden="true"
+                        />
                       </Button>
                     </InputGroupAddon>
                   </InputGroup>

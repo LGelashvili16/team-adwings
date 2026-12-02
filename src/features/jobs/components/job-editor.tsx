@@ -149,12 +149,12 @@ export function JobEditor({
       <DialogContent
         // The map's dialog context also wraps inline details. Base UI otherwise omits this nested backdrop.
         forceBackdrop
-        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-2xl"
         aria-describedby={undefined}
         showCloseButton={!mutation.isPending}
       >
-        <DialogHeader className="shrink-0 border-b px-6 py-5 pr-12">
-          <DialogTitle>
+        <DialogHeader className="shrink-0 border-b px-4 py-3.5 pr-12 md:px-6 md:py-5">
+          <DialogTitle className="text-card-title">
             {job ? 'სამუშაოს რედაქტირება' : 'ახალი სამუშაო'}
           </DialogTitle>
         </DialogHeader>
@@ -166,9 +166,9 @@ export function JobEditor({
             void form.handleSubmit()
           }}
         >
-          <div className="min-h-0 overflow-y-auto px-6 py-5">
-            <FieldGroup>
-              <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_12rem]">
+          <div className="min-h-0 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
+            <FieldGroup className="gap-4 md:gap-5">
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem] md:gap-5">
                 <form.Field name="title">
                   {(field) => (
                     <Field data-invalid={!field.state.meta.isValid}>
@@ -399,7 +399,7 @@ export function JobEditor({
                   </Field>
                 )}
               </form.Field>
-              <FieldGroup className="gap-4 rounded-xl border bg-muted/30 p-4">
+              <FieldGroup className="gap-3 rounded-xl border bg-muted/30 p-3 md:gap-4 md:p-4">
                 <form.Field name="hasCoordinates">
                   {(field) => (
                     <Field orientation="horizontal">
@@ -506,10 +506,7 @@ export function JobEditor({
                             </form.Field>
                           ))}
                         </div>
-                        <p
-                          id="job-location-help"
-                          className="text-sm text-muted-foreground"
-                        >
+                        <p id="job-location-help" className="text-caption">
                           მდებარეობა საქართველოს ტერიტორიაზე უნდა იყოს.
                         </p>
                       </FieldGroup>
@@ -578,7 +575,7 @@ export function JobEditor({
               </p>
             ) : null}
           </div>
-          <DialogFooter className="m-0 shrink-0 px-6 py-4">
+          <DialogFooter className="m-0 shrink-0 gap-control-gap px-4 py-3 md:px-6 md:py-4">
             <Button
               variant="outline"
               depth="raised"

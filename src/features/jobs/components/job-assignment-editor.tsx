@@ -1,7 +1,13 @@
 import { useId, useState } from 'react'
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { IconChevronDown, IconGps, IconUsers, IconX } from '@tabler/icons-react'
+import {
+  IconChevronDown,
+  IconGps,
+  IconUserPlus,
+  IconUsers,
+  IconX,
+} from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
@@ -145,13 +151,15 @@ export function JobAssignmentEditor({
       }}
     >
       <DialogContent
-        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-xl"
         aria-describedby={undefined}
         showCloseButton={!pending}
         forceBackdrop
       >
-        <DialogHeader className="shrink-0 border-b px-6 py-5">
-          <DialogTitle>სამუშაოზე დამატება</DialogTitle>
+        <DialogHeader className="shrink-0 border-b px-4 py-3.5 pr-12 md:px-6 md:py-5">
+          <DialogTitle className="text-card-title">
+            სამუშაოზე დამატება
+          </DialogTitle>
         </DialogHeader>
         <form
           className="flex min-h-0 flex-1 flex-col"
@@ -161,13 +169,18 @@ export function JobAssignmentEditor({
             void form.handleSubmit()
           }}
         >
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-6">
+          <div className="flex min-h-0 flex-1 flex-col gap-group-gap overflow-y-auto px-4 py-4 md:gap-4 md:px-6 md:py-5">
             <Card size="sm" className="shrink-0">
               <CardHeader>
-                <CardTitle>GPS მოწყობილობა</CardTitle>
+                <CardTitle className="text-card-title flex items-center gap-control-gap">
+                  <IconGps
+                    className="size-icon-md text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  GPS მოწყობილობა
+                </CardTitle>
               </CardHeader>
               <CardContent>
-                {' '}
                 <form.Field name="gpsDeviceId">
                   {(field) => (
                     <Field data-invalid={!field.state.meta.isValid}>
@@ -177,7 +190,7 @@ export function JobAssignmentEditor({
                       >
                         GPS მოწყობილობა
                       </FieldLabel>
-                      <div className="flex gap-2">
+                      <div className="flex gap-control-gap">
                         <Popover open={deviceOpen} onOpenChange={setDeviceOpen}>
                           <PopoverTrigger
                             render={
@@ -187,7 +200,7 @@ export function JobAssignmentEditor({
                                 variant="outline"
                                 depth="raised"
                                 disabled={pending}
-                                className="h-auto min-h-10 min-w-0 flex-1 justify-start whitespace-normal text-left"
+                                className="h-auto min-h-control-md min-w-0 flex-1 justify-start whitespace-normal text-left"
                               />
                             }
                           >
@@ -221,7 +234,7 @@ export function JobAssignmentEditor({
                             type="button"
                             variant="outline"
                             depth="raised"
-                            size="icon-lg"
+                            size="icon"
                             aria-label="GPS მოწყობილობის მოხსნა"
                             disabled={pending}
                             onClick={() => {
@@ -241,8 +254,14 @@ export function JobAssignmentEditor({
             </Card>
             <Card size="sm" className="shrink-0">
               <CardHeader>
-                <CardTitle className="flex items-center justify-between gap-2">
-                  დამატებული თანამშრომლები
+                <CardTitle className="text-card-title flex items-center justify-between gap-control-gap">
+                  <span className="flex items-center gap-control-gap">
+                    <IconUsers
+                      className="size-icon-md text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    დამატებული თანამშრომლები
+                  </span>
                   <Badge variant="secondary">{people.length}</Badge>
                 </CardTitle>
               </CardHeader>
@@ -252,18 +271,18 @@ export function JobAssignmentEditor({
                     <Field data-invalid={!field.state.meta.isValid}>
                       <div className="max-h-52 overflow-y-auto">
                         {people.length ? (
-                          <ul className="flex flex-col gap-3">
+                          <ul className="flex flex-col gap-2.5 md:gap-3">
                             {people.map((person) => (
                               <li
                                 key={person.id}
-                                className="flex items-center gap-3"
+                                className="flex items-center gap-2.5 md:gap-3"
                               >
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-sm font-medium break-words">
+                                  <p className="text-xs font-medium break-words md:text-sm">
                                     {person.name}
                                   </p>
                                   {person.jobTitle ? (
-                                    <p className="text-xs break-words text-muted-foreground">
+                                    <p className="text-caption break-words">
                                       {person.jobTitle}
                                     </p>
                                   ) : null}
@@ -289,7 +308,7 @@ export function JobAssignmentEditor({
                             ))}
                           </ul>
                         ) : (
-                          <p className="text-sm text-muted-foreground">
+                          <p className="text-caption md:text-sm">
                             თანამშრომლები ჯერ არ არიან დამატებული.
                           </p>
                         )}
@@ -302,7 +321,13 @@ export function JobAssignmentEditor({
             </Card>
             <Card size="sm" className="shrink-0">
               <CardHeader>
-                <CardTitle>თანამშრომლის დამატება</CardTitle>
+                <CardTitle className="text-card-title flex items-center gap-control-gap">
+                  <IconUserPlus
+                    className="size-icon-md text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  თანამშრომლის დამატება
+                </CardTitle>
               </CardHeader>
               <CardContent>
                 <JobAssignmentPicker
@@ -321,17 +346,18 @@ export function JobAssignmentEditor({
               <CardContent>
                 <Accordion>
                   <AccordionItem value="team">
-                    <AccordionTrigger>დამატებითი პარამეტრები</AccordionTrigger>
+                    <AccordionTrigger className="text-card-title py-1 hover:no-underline">
+                      დამატებითი პარამეტრები
+                    </AccordionTrigger>
                     <AccordionContent className="pt-3">
                       <FieldGroup>
-                        {' '}
                         <form.Field name="teamId">
                           {(field) => (
                             <Field data-invalid={!field.state.meta.isValid}>
                               <FieldLabel htmlFor={`${fieldId}-team`}>
                                 გუნდი
                               </FieldLabel>
-                              <div className="flex gap-2">
+                              <div className="flex gap-control-gap">
                                 <Popover
                                   open={teamOpen}
                                   onOpenChange={setTeamOpen}
@@ -344,7 +370,7 @@ export function JobAssignmentEditor({
                                         variant="outline"
                                         depth="raised"
                                         disabled={pending}
-                                        className="h-auto min-h-10 min-w-0 flex-1 justify-start whitespace-normal text-left"
+                                        className="h-auto min-h-control-md min-w-0 flex-1 justify-start whitespace-normal text-left"
                                       />
                                     }
                                   >
@@ -380,7 +406,7 @@ export function JobAssignmentEditor({
                                     type="button"
                                     variant="outline"
                                     depth="raised"
-                                    size="icon-lg"
+                                    size="icon"
                                     aria-label="გუნდის მოხსნა"
                                     disabled={pending}
                                     onClick={() => {
@@ -393,7 +419,7 @@ export function JobAssignmentEditor({
                                   </Button>
                                 ) : null}
                               </div>
-                              <p className="text-xs leading-relaxed text-muted-foreground">
+                              <p className="text-caption leading-relaxed">
                                 გუნდის არჩევა მის მოქმედ წევრებს სიაში ამატებს.
                                 თანამშრომლები ცალ-ცალკე შეცვალეთ. გუნდის მოხსნა
                                 თანამშრომლებს არ შლის.
@@ -429,7 +455,7 @@ export function JobAssignmentEditor({
               />
             ) : null}
           </div>
-          <DialogFooter className="m-0 shrink-0 border-t px-6 py-4">
+          <DialogFooter className="m-0 shrink-0 gap-control-gap border-t px-4 py-3 md:px-6 md:py-4">
             <Button
               type="button"
               variant="outline"

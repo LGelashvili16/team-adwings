@@ -63,19 +63,23 @@ export function CompanyTimesheetResults({
         </span>
       ) : null}
       {query.isPending ? (
-        <div role="status" aria-busy="true" className="flex flex-col gap-4 p-4">
+        <div
+          role="status"
+          aria-busy="true"
+          className="flex flex-col gap-group-gap p-3.5 md:p-5"
+        >
           <span className="sr-only">სამუშაო საათები იტვირთება</span>
-          <div aria-hidden="true" className="flex flex-col gap-4">
+          <div aria-hidden="true" className="flex flex-col gap-control-gap md:gap-3">
             {[0, 1, 2, 3].map((row) => (
               <Skeleton
                 key={row}
-                className="h-12 w-full motion-reduce:animate-none"
+                className="h-12 w-full rounded-lg motion-reduce:animate-none"
               />
             ))}
           </div>
         </div>
       ) : query.isError ? (
-        <div className="p-4">
+        <div className="p-3.5 md:p-5">
           <Alert variant="destructive">
             <AlertTitle>სამუშაო საათები ვერ ჩაიტვირთა.</AlertTitle>
             <AlertDescription>
@@ -140,7 +144,7 @@ export function CompanyTimesheetResults({
               ) : null}
             </Empty>
           )}
-          <div className="border-t px-4 py-3">
+          <div className="border-t px-3.5 py-3 md:px-5">
             {/* Existing timesheet URLs use a zero-based page; the shared pagination displays one-based pages. */}
             <DataPagination
               page={(search.page ?? 0) + 1}
@@ -151,10 +155,6 @@ export function CompanyTimesheetResults({
               }
             />
           </div>
-          <p className="border-t px-4 py-3 text-xs leading-5 text-muted-foreground">
-            დღე ეკუთვნის შესვლის თარიღს. დრო ნაჩვენებია ჩანაწერის დროის
-            სარტყელში.
-          </p>
         </>
       ) : null}
     </div>

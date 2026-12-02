@@ -202,8 +202,16 @@ export function LeaveReviewForm({
                 ) : null
               }
             </form.Subscribe>
-            <Button type="submit" disabled={pending} aria-busy={pending}>
-              {pending ? <Spinner aria-hidden="true" /> : null}განხილვის შენახვა
+            <Button
+              type="submit"
+              depth="raised"
+              disabled={pending}
+              aria-busy={pending}
+            >
+              {pending ? (
+                <Spinner data-icon="inline-start" aria-hidden="true" />
+              ) : null}
+              განხილვის შენახვა
             </Button>
           </FieldGroup>
         )}

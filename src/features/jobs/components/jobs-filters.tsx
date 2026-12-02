@@ -198,8 +198,8 @@ export function JobsFilters({
     <FieldGroup
       className={cn(
         isMobile
-          ? 'flex flex-col gap-3'
-          : 'flex flex-row flex-wrap items-start gap-2',
+          ? 'flex flex-col gap-control-gap'
+          : 'flex flex-row flex-wrap items-start gap-control-gap',
       )}
     >
       {showSearch ? (
@@ -212,9 +212,12 @@ export function JobsFilters({
               <FieldLabel className="sr-only" htmlFor="jobs-search">
                 სამუშაოს ძიება
               </FieldLabel>
-              <InputGroup className="h-11 rounded-full px-1 md:h-9">
+              <InputGroup className="h-control-md rounded-full px-1">
                 <InputGroupAddon>
-                  <IconSearch aria-hidden="true" />
+                  <IconSearch
+                    className="size-icon-sm md:size-icon-md"
+                    aria-hidden="true"
+                  />
                 </InputGroupAddon>
                 <InputGroupInput
                   id="jobs-search"
@@ -284,7 +287,7 @@ export function JobsFilters({
               >
                 <SelectTrigger
                   id={`jobs-filter-${name}`}
-                  className="w-full rounded-full px-3 dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-11 md:data-[size=default]:h-9"
+                  className="w-full rounded-full px-3 text-xs md:text-sm dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-control-md"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -308,7 +311,7 @@ export function JobsFilters({
         variant="destructive"
         depth="raised"
         className={cn(
-          'h-11 rounded-full px-3 md:size-9 md:p-0',
+          'h-control-md rounded-full px-3 text-xs md:size-control-md md:p-0 md:text-sm',
           isMobile && 'w-full',
         )}
         aria-label="ფილტრების გასუფთავება"
@@ -328,7 +331,7 @@ export function JobsFilters({
           onChange({ ...search, ...defaults, page: 1, pin: undefined })
         }}
       >
-        <IconX aria-hidden="true" />
+        <IconX className="size-icon-sm md:size-icon-md" aria-hidden="true" />
         <span className={cn(!isMobile && 'md:sr-only')}>გასუფთავება</span>
       </Button>
     </FieldGroup>
@@ -343,13 +346,13 @@ export function JobsFilters({
       }}
     >
       {isMobile ? (
-        <div className="rounded-xl border bg-card px-3.5">
+        <div className="rounded-xl border bg-card px-3 shadow-card">
           <Accordion>
             <AccordionItem value="filters">
-              <AccordionTrigger className="items-center py-3 hover:no-underline">
-                <span className="flex items-center gap-2 font-medium">
+              <AccordionTrigger className="items-center py-2.5 text-sm hover:no-underline">
+                <span className="flex items-center gap-control-gap font-medium">
                   <IconAdjustmentsHorizontal
-                    className="size-4 text-muted-foreground"
+                    className="size-icon-md text-muted-foreground"
                     aria-hidden="true"
                   />
                   ფილტრები
@@ -360,7 +363,7 @@ export function JobsFilters({
                   ) : null}
                 </span>
               </AccordionTrigger>
-              <AccordionContent className="pt-1 pb-3.5">
+              <AccordionContent className="pt-1 pb-3">
                 {fields}
               </AccordionContent>
             </AccordionItem>

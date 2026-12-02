@@ -45,16 +45,19 @@ export function DataPagination({
     label: String(value),
   }))
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <p className="text-sm text-muted-foreground" aria-live="polite">
+    <div className="flex flex-wrap items-center justify-between gap-group-gap">
+      <p
+        className="text-caption tabular-nums md:text-sm"
+        aria-live="polite"
+      >
         სულ: {total}. გვერდი {page} / {pages}
       </p>
       <div className="flex flex-wrap items-center gap-3">
         {pageSizeItems?.length && onPageSizeChange ? (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-control-gap">
             <span
               id={pageSizeLabelId}
-              className="text-sm whitespace-nowrap text-muted-foreground"
+              className="text-caption whitespace-nowrap md:text-sm"
             >
               გვერდზე:
             </span>

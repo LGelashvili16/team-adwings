@@ -12,6 +12,8 @@ import {
 } from '#/components/ui/popover'
 import { payrollMonthSchema } from '../monthly.schemas'
 
+const shortWeekdays = ['კვ', 'ორ', 'სა', 'ოთ', 'ხუ', 'პა', 'შა'] as const
+
 function monthDate(month: string) {
   return new Date(`${month}-01T12:00:00`)
 }
@@ -53,21 +55,27 @@ export function PayrollMonthControl({
           <Button
             type="button"
             variant="outline"
-            className="h-11 w-full rounded-full border-input bg-white px-3 font-normal dark:bg-input/30 dark:shadow-control-raised dark:active:shadow-control-pressed md:h-9 md:w-auto"
+            depth="raised"
+            className="h-control-md w-full justify-start rounded-full px-3 text-xs font-normal md:w-auto md:text-sm"
           />
         }
       >
-        <IconCalendar aria-hidden="true" data-icon="inline-start" />
+        <IconCalendar
+          aria-hidden="true"
+          data-icon="inline-start"
+          className="size-icon-sm md:size-icon-md"
+        />
         {label}
       </PopoverTrigger>
       <PopoverContent
-        align="start"
-        className="w-auto max-w-[calc(100vw-2rem)] gap-2 p-2"
+        align="end"
+        className="w-auto max-w-[calc(100vw-2rem)] gap-control-gap rounded-xl p-2.5 shadow-popover"
       >
         <Calendar
           className="[--cell-size:--spacing(9)]"
           month={draft}
           onMonthChange={setDraft}
+          weekStartsOn={1}
           startMonth={new Date(2000, 0, 1)}
           endMonth={new Date(2100, 11, 1)}
           captionLayout="dropdown"
@@ -75,7 +83,7 @@ export function PayrollMonthControl({
           locale={ka}
           formatters={{
             formatMonthDropdown: (date) => format(date, 'MMMM', { locale: ka }),
-            formatWeekdayName: (day) => format(day, 'EEEEEE', { locale: ka }),
+            formatWeekdayName: (day) => shortWeekdays[day.getDay()] ?? '',
           }}
           labels={{
             labelNav: () => 'თვეების ნავიგაცია',
@@ -84,11 +92,13 @@ export function PayrollMonthControl({
             labelMonthDropdown: () => 'თვე',
             labelYearDropdown: () => 'წელი',
             labelGrid: (date) => format(date, 'MMMM yyyy', { locale: ka }),
+            labelWeekday: (day) => format(day, 'EEEE', { locale: ka }),
           }}
         />
         <Button
           type="button"
           size="sm"
+          depth="raised"
           className="w-full"
           onClick={() => {
             const selected = payrollMonthSchema.safeParse(

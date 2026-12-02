@@ -5,6 +5,11 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table'
+import {
+  IconCalendarPause,
+  IconFirstAidKit,
+  IconSun,
+} from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
 import { Button } from '#/components/ui/button'
@@ -21,10 +26,18 @@ import { CancelLeaveDialog } from './cancel-leave-dialog'
 import {
   formatLeaveDate,
   formatLeaveEndDate,
+  kindAccentClasses,
   kindLabels,
   statusLabels,
   statusVariants,
 } from '../leave.presentation'
+import { cn } from '#/lib/utils'
+
+const kindIcons = {
+  day_off: IconCalendarPause,
+  vacation: IconSun,
+  sick_leave: IconFirstAidKit,
+} as const
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, LeaveItem>()
@@ -71,15 +84,39 @@ export function LeaveTable({
           : []),
         helper.accessor('kind', {
           header: 'ტიპი',
-          cell: (info) => kindLabels[info.getValue()],
+          cell: (info) => {
+            const kind = info.getValue()
+            const Icon = kindIcons[kind]
+            return (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/25 py-1 pr-2.5 pl-1.5 text-xs font-medium whitespace-nowrap text-foreground">
+                <span
+                  className={cn(
+                    'flex size-5 shrink-0 items-center justify-center rounded-md ring-1 ring-inset',
+                    kindAccentClasses[kind],
+                  )}
+                >
+                  <Icon className="size-icon-xs" aria-hidden="true" />
+                </span>
+                {kindLabels[kind]}
+              </span>
+            )
+          },
         }),
         helper.accessor('startDate', {
           header: 'დაწყება',
-          cell: (info) => formatLeaveDate(info.getValue()),
+          cell: (info) => (
+            <span className="whitespace-nowrap tabular-nums">
+              {formatLeaveDate(info.getValue())}
+            </span>
+          ),
         }),
         helper.accessor('endDate', {
           header: 'დასრულება',
-          cell: (info) => formatLeaveEndDate(info.getValue()),
+          cell: (info) => (
+            <span className="whitespace-nowrap tabular-nums">
+              {formatLeaveEndDate(info.getValue())}
+            </span>
+          ),
         }),
         helper.accessor('status', {
           header: 'სტატუსი',
@@ -123,10 +160,10 @@ export function LeaveTable({
           id: 'actions',
           header: 'მოქმედება',
           cell: ({ row }) => (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-control-gap">
               {review && row.original.status === 'pending' ? (
                 row.original.requesterId === actorId ? (
-                  <span className="text-sm text-muted-foreground">
+                  <span className="text-caption md:text-sm">
                     საკუთარი მოთხოვნა
                   </span>
                 ) : (
@@ -166,11 +203,17 @@ export function LeaveTable({
   })
   return (
     <Table>
-      <TableHeader>
+      <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
             {group.headers.map((header) => (
-              <TableHead key={header.id} className="px-4">
+              <TableHead
+                key={header.id}
+                className={cn(
+                  'h-10 px-3 text-xs md:h-11 md:px-4 md:text-sm',
+                  header.column.id === 'actions' && 'text-right',
+                )}
+              >
                 {header.isPlaceholder ? null : (
                   <table.FlexRender header={header} />
                 )}
@@ -183,7 +226,13 @@ export function LeaveTable({
         {table.getRowModel().rows.map((row) => (
           <TableRow key={row.id}>
             {row.getAllCells().map((cell) => (
-              <TableCell key={cell.id} className="px-4 py-4">
+              <TableCell
+                key={cell.id}
+                className={cn(
+                  'px-3 py-2.5 text-xs md:px-4 md:py-3.5 md:text-sm',
+                  cell.column.id === 'actions' && 'text-right',
+                )}
+              >
                 <table.FlexRender cell={cell} />
               </TableCell>
             ))}

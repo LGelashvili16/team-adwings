@@ -68,14 +68,16 @@ export function CancelLeaveDialog({ item }: { item: LeaveItem }) {
       }}
     >
       <DialogTrigger
-        render={<Button size="sm" variant="outline" depth="raised" />}
+        render={<Button size="sm" variant="destructive" depth="raised" />}
       >
         გაუქმება
       </DialogTrigger>
       <DialogContent showCloseButton={!pending}>
         <DialogHeader>
-          <DialogTitle>მოთხოვნის გაუქმება</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="text-section-title">
+            მოთხოვნის გაუქმება
+          </DialogTitle>
+          <DialogDescription className="text-body">
             {kindLabels[item.kind]}: {formatLeaveDate(item.startDate)}
             {item.endDate !== item.startDate
               ? ` / ${formatLeaveEndDate(item.endDate)}`
@@ -105,7 +107,10 @@ export function CancelLeaveDialog({ item }: { item: LeaveItem }) {
             aria-busy={pending}
             onClick={() => void confirm()}
           >
-            {pending ? <Spinner aria-hidden="true" /> : null}მოთხოვნის გაუქმება
+            {pending ? (
+              <Spinner data-icon="inline-start" aria-hidden="true" />
+            ) : null}
+            მოთხოვნის გაუქმება
           </Button>
         </DialogFooter>
       </DialogContent>

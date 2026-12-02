@@ -84,24 +84,24 @@ export function AttendanceClock({
   return (
     <Card
       className={cn(
-        'h-full rounded-2xl shadow-sm [--card-spacing:--spacing(5)]',
-        !compact && 'sm:[--card-spacing:--spacing(6)]',
+        'h-full rounded-2xl [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(5)]',
+        !compact && 'md:[--card-spacing:--spacing(6)]',
       )}
     >
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-            <IconClock className="size-5" aria-hidden="true" />
+      <CardHeader className="flex flex-wrap items-center justify-between gap-group-gap">
+        <CardTitle className="text-card-title flex items-center gap-control-gap">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:size-9 md:rounded-xl">
+            <IconClock className="size-icon-md md:size-icon-lg" aria-hidden="true" />
           </span>
           {oldSession
             ? `${formatGeorgianDate(open.workDate)} დღის აღრიცხული დრო`
             : 'დღეს ნამუშევარი'}
         </CardTitle>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-control-gap md:gap-3">
           {workLog ? (
             <time
               dateTime={overview.workday.date}
-              className="text-sm text-muted-foreground"
+              className="text-caption tabular-nums md:text-sm"
             >
               {formatAttendanceDate(overview.workday.date)}
             </time>
@@ -115,9 +115,9 @@ export function AttendanceClock({
       <CardContent
         className={cn(
           workLog
-            ? 'grid items-center gap-6 lg:grid-cols-[auto_1fr_auto]'
+            ? 'grid items-center gap-group-gap md:gap-6 lg:grid-cols-[auto_1fr_auto]'
             : 'flex flex-1 flex-col',
-          compact ? 'gap-4' : 'gap-6',
+          compact ? 'gap-4' : 'gap-group-gap md:gap-6',
         )}
       >
         {setupRequired && deviceStatus ? (
@@ -170,9 +170,12 @@ export function AttendanceClock({
             showWorkTarget={!overview.approvedLeave}
           />
           <Button
+            depth="raised"
             className={cn(
-              'work-current-button relative h-11 w-full sm:w-auto sm:min-w-52',
-              workLog && 'order-3 lg:justify-self-end',
+              'work-current-button relative w-full sm:w-auto',
+              workLog
+                ? 'order-3 h-control-md sm:min-w-48 lg:justify-self-end'
+                : 'h-control-touch sm:min-w-52',
             )}
             disabled={
               action.pending ||
@@ -252,7 +255,7 @@ export function AttendanceClock({
         </div>
         <div
           className={cn(
-            'flex flex-wrap gap-4 text-sm text-muted-foreground',
+            'flex flex-wrap gap-group-gap text-xs text-muted-foreground md:text-sm',
             workLog && 'order-2 flex-col lg:border-l lg:pl-6',
           )}
         >
@@ -361,10 +364,7 @@ export function ClockTimer({
         className="flex flex-col items-start gap-2"
       >
         <span className="sr-only">{formatWorkedTime(total)}</span>
-        <span
-          aria-hidden="true"
-          className="text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl"
-        >
+        <span aria-hidden="true" className="text-metric">
           {values.map((value) => String(value).padStart(2, '0')).join(':')}
         </span>
         {showWorkTarget ? (

@@ -87,7 +87,9 @@ export function JobTransitionDialog({
     >
       <DialogContent showCloseButton={!mutation.isPending}>
         <DialogHeader>
-          <DialogTitle>{jobStatuses[status].action}</DialogTitle>
+          <DialogTitle className="text-card-title">
+            {jobStatuses[status].action}
+          </DialogTitle>
           <DialogDescription className="break-words">
             {job.title}
             {status === 'en_route'

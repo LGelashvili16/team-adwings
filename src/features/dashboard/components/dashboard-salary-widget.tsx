@@ -41,13 +41,16 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
   return (
     <Card
       size="sm"
-      className="@container/salary h-full rounded-2xl bg-gradient-to-br from-badge-green/10 via-card to-card shadow-sm"
+      className="@container/salary h-full rounded-2xl bg-gradient-to-br from-badge-green/10 via-card to-card"
     >
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex min-w-0 items-center gap-2 text-sm">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-badge-green text-badge-green-foreground">
-              <IconWallet className="size-5" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-control-gap">
+          <CardTitle className="text-card-title flex min-w-0 items-center gap-control-gap">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-badge-green text-badge-green-foreground md:size-9 md:rounded-xl">
+              <IconWallet
+                className="size-icon-md md:size-icon-lg"
+                aria-hidden="true"
+              />
             </span>
             <span className="truncate">ხელფასი</span>
           </CardTitle>
@@ -62,9 +65,9 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
             <Link
               to="/payroll"
               aria-label="ხელფასის გვერდზე გადასვლა"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex size-control-sm shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
-              <IconArrowUpRight className="size-4" aria-hidden="true" />
+              <IconArrowUpRight className="size-icon-md" aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -120,7 +123,7 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
                   formatOptions={currencyFormat}
                   suffix=" ₾"
                   label={`${view.employee.current.kind === 'monthly' ? 'მოქმედი ხელფასი · თვეში' : 'საათობრივი განაკვეთი'} · ${salaryBasisLabels[view.employee.current.amountBasis]}`}
-                  valueClassName="text-3xl font-semibold tracking-tight"
+                  valueClassName="text-2xl font-semibold tracking-tight md:text-3xl"
                 />
               ) : (
                 <div className="flex flex-col items-start gap-1.5">
@@ -208,7 +211,7 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
                     <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <IconGift
                         className={cn(
-                          'size-4 shrink-0',
+                          'size-icon-sm shrink-0',
                           summary.rewardsMinor > 0 &&
                             'text-badge-green-foreground',
                         )}
@@ -224,7 +227,7 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
                     </dt>
                     <dd
                       className={cn(
-                        'text-lg leading-tight font-semibold whitespace-nowrap tabular-nums',
+                        'text-base leading-tight font-semibold whitespace-nowrap tabular-nums md:text-lg',
                         summary.rewardsMinor > 0 &&
                           'text-badge-green-foreground',
                       )}
@@ -233,7 +236,7 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
                       {formatSalary({ amountMinor: summary.rewardsMinor })}
                     </dd>
                     {summary.bonusMinor > 0 && summary.premiumMinor > 0 ? (
-                      <dd className="text-xs leading-snug text-muted-foreground tabular-nums">
+                      <dd className="text-caption leading-snug tabular-nums">
                         ბონუსი{' '}
                         {formatSalary({ amountMinor: summary.bonusMinor })}
                         {' · '}
@@ -254,7 +257,7 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
                     <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <IconAlertTriangle
                         className={cn(
-                          'size-4 shrink-0',
+                          'size-icon-sm shrink-0',
                           summary.fineMinor > 0 && 'text-badge-red-foreground',
                         )}
                         aria-hidden="true"
@@ -263,7 +266,7 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
                     </dt>
                     <dd
                       className={cn(
-                        'text-lg leading-tight font-semibold whitespace-nowrap tabular-nums',
+                        'text-base leading-tight font-semibold whitespace-nowrap tabular-nums md:text-lg',
                         summary.fineMinor > 0 && 'text-badge-red-foreground',
                       )}
                     >

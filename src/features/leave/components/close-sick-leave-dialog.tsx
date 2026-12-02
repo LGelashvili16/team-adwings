@@ -62,16 +62,24 @@ export function CloseSickLeaveDialog({ item }: { item: LeaveItem }) {
         }
       }}
     >
-      <DialogTrigger render={<Button variant="outline" size="sm" />}>
+      <DialogTrigger
+        render={<Button variant="outline" depth="raised" size="sm" />}
+      >
         ბიულეტენის დახურვა
       </DialogTrigger>
-      <DialogContent showCloseButton={!pending}>
-        <DialogHeader>
-          <DialogTitle>ბიულეტენის დახურვა</DialogTitle>
+      <DialogContent
+        aria-describedby={undefined}
+        showCloseButton={!pending}
+        className="gap-0 overflow-hidden p-0 sm:max-w-md"
+      >
+        <DialogHeader className="border-b px-4 py-3.5 pr-12 md:px-6 md:py-4">
+          <DialogTitle className="text-section-title">
+            ბიულეტენის დახურვა
+          </DialogTitle>
         </DialogHeader>
         <form
           noValidate
-          className="flex flex-col gap-5"
+          className="flex flex-col gap-group-gap p-4 md:p-6"
           onSubmit={(event) => {
             event.preventDefault()
             void form.handleSubmit()
@@ -103,8 +111,16 @@ export function CloseSickLeaveDialog({ item }: { item: LeaveItem }) {
               {error}
             </p>
           ) : null}
-          <Button type="submit" disabled={pending} aria-busy={pending}>
-            {pending ? <Spinner aria-hidden="true" /> : null}დასრულების შენახვა
+          <Button
+            type="submit"
+            depth="raised"
+            disabled={pending}
+            aria-busy={pending}
+          >
+            {pending ? (
+              <Spinner data-icon="inline-start" aria-hidden="true" />
+            ) : null}
+            დასრულების შენახვა
           </Button>
         </form>
       </DialogContent>
