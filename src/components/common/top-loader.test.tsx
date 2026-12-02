@@ -69,7 +69,7 @@ describe('TopLoaderProvider and TopLoader', () => {
     ) as HTMLDivElement
     expect(root.dataset.state).toBe('idle')
     expect(bar.className).not.toContain('scale-x-0')
-    expect(bar.style.transform).toBe('translate3d(-100%, 0, 0)')
+    expect(bar.style.transform).toBe('translate3d(-100%, 0px, 0px)')
     expect(bar.style.boxShadow).toBe('')
     expect(
       container.querySelector('[data-slot="top-loader-glow"]'),
@@ -86,27 +86,27 @@ describe('TopLoaderProvider and TopLoader', () => {
     })
     expect(root.dataset.state).toBe('loading')
     expect(root.style.opacity).toBe('1')
-    expect(bar.style.transform).toBe('translate3d(-92%, 0, 0)')
+    expect(bar.style.transform).toBe('translate3d(-92%, 0px, 0px)')
 
     act(() => {
       vi.advanceTimersByTime(250)
     })
-    expect(bar.style.transform).not.toBe('translate3d(-92%, 0, 0)')
-    expect(bar.style.transform).not.toBe('translate3d(0%, 0, 0)')
+    expect(bar.style.transform).not.toBe('translate3d(-92%, 0px, 0px)')
+    expect(bar.style.transform).not.toBe('translate3d(0%, 0px, 0px)')
 
     act(() => {
       routerMocks.emit('onResolved', {})
       vi.advanceTimersByTime(180)
     })
     expect(root.dataset.state).toBe('finishing')
-    expect(bar.style.transform).toBe('translate3d(0%, 0, 0)')
+    expect(bar.style.transform).toBe('translate3d(0%, 0px, 0px)')
     expect(root.style.opacity).toBe('0')
 
     act(() => {
       vi.advanceTimersByTime(200)
     })
     expect(root.dataset.state).toBe('idle')
-    expect(bar.style.transform).toBe('translate3d(-100%, 0, 0)')
+    expect(bar.style.transform).toBe('translate3d(-100%, 0px, 0px)')
     // Children never re-rendered during the entire loading lifecycle.
     expect(childRender).toHaveBeenCalledTimes(1)
 
@@ -128,7 +128,7 @@ describe('TopLoaderProvider and TopLoader', () => {
     })
     expect(root.dataset.state).toBe('idle')
     expect(bar.className).not.toContain('scale-x-0')
-    expect(bar.style.transform).toBe('translate3d(-100%, 0, 0)')
+    expect(bar.style.transform).toBe('translate3d(-100%, 0px, 0px)')
     expect(root.style.opacity).toBe('')
   })
 
@@ -224,7 +224,7 @@ describe('TopLoaderProvider and TopLoader', () => {
     })
     expect(root.dataset.state).toBe('idle')
     expect(bar.className).not.toContain('scale-x-0')
-    expect(bar.style.transform).toBe('translate3d(-100%, 0, 0)')
+    expect(bar.style.transform).toBe('translate3d(-100%, 0px, 0px)')
 
     // Runtime disable unmounts the bar and detaches router listeners.
     act(() => {
@@ -278,7 +278,7 @@ describe('TopLoaderProvider and TopLoader', () => {
     })
     expect(root.dataset.state).toBe('loading')
     expect(root.style.opacity).toBe('1')
-    expect(bar.style.transform).toBe('translate3d(0%, 0, 0)')
+    expect(bar.style.transform).toBe('translate3d(0%, 0px, 0px)')
     expect(bar.style.transition).toBe('none')
   })
 })
