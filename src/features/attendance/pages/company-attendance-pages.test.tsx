@@ -139,7 +139,10 @@ beforeEach(() => {
           autoClosed: false,
           autoClosedPending: false,
           remoteWorkday: false,
-          latestCheckIn: '2026-11-17T06:30:00.000Z',
+          dayCheckIn: '2026-11-17T06:30:00.000Z',
+          dayCheckOut: null,
+          dayWorkedSeconds: 3600,
+          daySessionCount: 1,
         },
       ],
       date: '2026-11-17',
@@ -331,17 +334,28 @@ describe('company attendance navigation', () => {
       await screen.findByRole('link', { name: 'სესიების ნახვა: ანა' }),
     ).toHaveAttribute('href', '/manage/attendance/worker')
     expect(
-      screen.getByRole('columnheader', { name: 'თანამდებობა' }),
+      screen.queryByRole('columnheader', { name: 'თანამდებობა' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('columnheader', { name: 'შემოსვლა' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('columnheader', { name: 'გასვლა' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('columnheader', { name: 'აღრიცხული დრო' }),
     ).toBeInTheDocument()
     expect(
       screen.queryByRole('columnheader', { name: 'ანგარიშის სტატუსი' }),
     ).not.toBeInTheDocument()
     expect(screen.getByText('ოპერატორი')).toBeInTheDocument()
     expect(screen.getByText('სამუშაოზეა')).toBeInTheDocument()
-    expect(screen.getByText('17 ნოემბერი, 2026, 10:30')).toHaveAttribute(
+    expect(screen.getByText('10:30')).toHaveAttribute(
       'datetime',
       '2026-11-17T06:30:00.000Z',
     )
+    expect(screen.getByText('მიმდინარე')).toBeInTheDocument()
+    expect(screen.getByText('01:00:00')).toBeInTheDocument()
     expect(
       screen.queryByRole('columnheader', { name: 'სესიები' }),
     ).not.toBeInTheDocument()
@@ -459,7 +473,10 @@ it.each([
             autoClosed: false,
             autoClosedPending: false,
             remoteWorkday: false,
-            latestCheckIn: null,
+            dayCheckIn: null,
+            dayCheckOut: null,
+            dayWorkedSeconds: null,
+            daySessionCount: 0,
           },
         ]}
         timezone="Asia/Tbilisi"
@@ -595,7 +612,10 @@ it('sorts clocked-in and clocked-out employees from the toolbar and table header
           autoClosed: false,
           autoClosedPending: false,
           remoteWorkday: false,
-          latestCheckIn: null,
+          dayCheckIn: null,
+          dayCheckOut: null,
+          dayWorkedSeconds: null,
+          daySessionCount: 0,
         },
       ]}
       timezone="Asia/Tbilisi"
@@ -609,9 +629,9 @@ it('sorts clocked-in and clocked-out employees from the toolbar and table header
   const toggleHref = within(headers.at(-1)!)
     .getByRole('link', { name: 'დღევანდელი დასწრება' })
     .getAttribute('href')
-  expect(new URL(toggleHref ?? '', 'http://localhost').searchParams.get('sort')).toBe(
-    'attendance-asc',
-  )
+  expect(
+    new URL(toggleHref ?? '', 'http://localhost').searchParams.get('sort'),
+  ).toBe('attendance-asc')
 })
 
 it.each([true, false])(
@@ -631,7 +651,10 @@ it.each([true, false])(
             autoClosed: false,
             autoClosedPending: false,
             remoteWorkday,
-            latestCheckIn: null,
+            dayCheckIn: null,
+            dayCheckOut: null,
+            dayWorkedSeconds: null,
+            daySessionCount: 0,
           },
         ]}
         timezone="Asia/Tbilisi"
@@ -822,7 +845,7 @@ it('filters directory attendance by calendar day and auto clock-out status', asy
   })
 })
 
-it('shows historical day headings, preserves the selected date in detail links, and renders auto clock-out badges', async () => {
+it('shows historical day headings, daily clock-in/out and worked time, preserves the selected date in detail links, and renders auto clock-out badges', async () => {
   const user = userEvent.setup()
   render(
     <CompanyAttendanceUsersTable
@@ -838,7 +861,26 @@ it('shows historical day headings, preserves the selected date in detail links, 
           autoClosed: true,
           autoClosedPending: true,
           remoteWorkday: true,
-          latestCheckIn: '2026-11-14T06:24:00.000Z',
+          dayCheckIn: '2026-11-14T06:24:00.000Z',
+          dayCheckOut: '2026-11-14T15:10:00.000Z',
+          dayWorkedSeconds: 28800,
+          daySessionCount: 2,
+        },
+        {
+          userId: 'night-worker',
+          name: 'ბექა',
+          username: 'beka',
+          state: 'active',
+          jobTitle: null,
+          salaryKind: null,
+          attendanceStatus: 'recorded',
+          autoClosed: false,
+          autoClosedPending: false,
+          remoteWorkday: false,
+          dayCheckIn: '2026-11-14T18:00:00.000Z',
+          dayCheckOut: '2026-11-15T02:00:00.000Z',
+          dayWorkedSeconds: 28800,
+          daySessionCount: 1,
         },
       ]}
       timezone="Asia/Tbilisi"
@@ -852,17 +894,39 @@ it('shows historical day headings, preserves the selected date in detail links, 
     screen.getByRole('columnheader', { name: 'დასწრება (14 ნოე)' }),
   ).toBeInTheDocument()
   expect(
-    screen.getByRole('columnheader', { name: 'დღის შემოსვლა' }),
+    screen.getByRole('columnheader', { name: 'შემოსვლა' }),
   ).toBeInTheDocument()
+  expect(
+    screen.getByRole('columnheader', { name: 'გასვლა' }),
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole('columnheader', { name: 'აღრიცხული დრო' }),
+  ).toBeInTheDocument()
+  expect(screen.getByText('10:24')).toHaveAttribute(
+    'datetime',
+    '2026-11-14T06:24:00.000Z',
+  )
+  expect(screen.getByText('19:10')).toHaveAttribute(
+    'datetime',
+    '2026-11-14T15:10:00.000Z',
+  )
+  expect(screen.getByText('2 სესია')).toBeInTheDocument()
+  expect(screen.getByText('22:00')).toHaveAttribute(
+    'datetime',
+    '2026-11-14T18:00:00.000Z',
+  )
+  expect(screen.getByText('15 ნოე, 06:00')).toHaveAttribute(
+    'datetime',
+    '2026-11-15T02:00:00.000Z',
+  )
   expect(screen.getByRole('link', { name: 'ანა' })).toHaveAttribute(
     'href',
     '/manage/attendance/worker?date=2026-11-14',
   )
-  expect(screen.getByRole('link', { name: 'სესიების ნახვა: ანა' })).toHaveAttribute(
-    'href',
-    '/manage/attendance/worker?date=2026-11-14',
-  )
-  const status = screen.getByText('დაფიქსირებულია')
+  expect(
+    screen.getByRole('link', { name: 'სესიების ნახვა: ანა' }),
+  ).toHaveAttribute('href', '/manage/attendance/worker?date=2026-11-14')
+  const status = screen.getAllByText('დაფიქსირებულია')[0]
   expect(status.nextElementSibling).toHaveTextContent('დისტანციურად')
   expect(
     screen.getByText('ავტომატური გასვლა, გადასამოწმებელია'),

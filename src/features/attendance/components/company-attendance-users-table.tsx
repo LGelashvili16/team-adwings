@@ -26,11 +26,36 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { autoClosedSessionBadge } from '../attendance.presentation'
+import {
+  autoClosedSessionBadge,
+  formatAttendanceDate,
+} from '../attendance.presentation'
+import {
+  formatAttendanceLocalInput,
+  formatWorkedTime,
+} from '../attendance.rules'
 import type {
   CompanyAttendanceAccount,
   CompanyAttendanceSearch,
 } from '../company-attendance.types'
+
+function formatDirectoryPunchTime(
+  instant: string,
+  selectedDate: string | undefined,
+  timezone: string,
+) {
+  const local = formatAttendanceLocalInput(instant, timezone)
+  const localDate = local.slice(0, 10)
+  const localTime = local.slice(11, 16)
+  if (selectedDate && localDate === selectedDate) return localTime
+  return `${formatAttendanceDate(localDate, true)}, ${localTime}`
+}
+
+function emptyAttendanceLabel(
+  status: CompanyAttendanceAccount['attendanceStatus'],
+) {
+  return status === 'unavailable' ? 'წვდომა შეზღუდულია' : 'არ დაფიქსირებულა'
+}
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, CompanyAttendanceAccount>()
@@ -58,7 +83,6 @@ export function CompanyAttendanceUsersTable({
     isHistoricalDay && selectedDate
       ? `დასწრება (${format(new Date(`${selectedDate}T12:00:00`), 'd MMM', { locale: ka })})`
       : 'დღევანდელი დასწრება'
-  const checkInColumnLabel = isHistoricalDay ? 'დღის შემოსვლა' : 'ბოლო შემოსვლა'
   const detailSearch =
     isHistoricalDay && selectedDate ? { date: selectedDate } : undefined
   const columns = useMemo(
@@ -132,21 +156,23 @@ export function CompanyAttendanceUsersTable({
                     {row.original.name}
                   </span>
                 </Link>
-                {row.original.username ? (
-                  <span className="font-mono text-xs text-muted-foreground">
-                    @{row.original.username}
-                  </span>
+                {row.original.username || row.original.jobTitle ? (
+                  <p className="min-w-0 text-xs leading-5 text-muted-foreground">
+                    {row.original.username ? (
+                      <span className="font-mono">
+                        @{row.original.username}
+                      </span>
+                    ) : null}
+                    {row.original.username && row.original.jobTitle ? (
+                      <span aria-hidden="true"> · </span>
+                    ) : null}
+                    {row.original.jobTitle ? (
+                      <span>{row.original.jobTitle}</span>
+                    ) : null}
+                  </p>
                 ) : null}
               </div>
             </div>
-          ),
-        }),
-        helper.accessor('jobTitle', {
-          header: 'თანამდებობა',
-          cell: ({ row }) => (
-            <span className="text-sm text-muted-foreground">
-              {row.original.jobTitle || 'არ არის მითითებული'}
-            </span>
           ),
         }),
         helper.accessor('salaryKind', {
@@ -158,8 +184,11 @@ export function CompanyAttendanceUsersTable({
             if (kind === 'monthly')
               return <Badge variant="outline">ყოველთვიური</Badge>
             return (
-              <span className="text-sm text-muted-foreground">
-                არ არის მითითებული
+              <span
+                className="text-muted-foreground"
+                aria-label="არ არის მითითებული"
+              >
+                -
               </span>
             )
           },
@@ -224,24 +253,96 @@ export function CompanyAttendanceUsersTable({
                   <Badge variant="blue">{workLocationLabel(true)}</Badge>
                 ) : null}
                 {autoClosed ? (
-                  <Badge variant={autoClosed.variant}>{autoClosed.label}</Badge>
+                  <Badge
+                    variant={autoClosed.variant}
+                    className="h-auto max-w-full whitespace-normal py-0.5 text-left leading-snug"
+                  >
+                    {autoClosed.label}
+                  </Badge>
                 ) : null}
               </div>
             )
           },
         }),
-        helper.accessor('latestCheckIn', {
-          header: checkInColumnLabel,
+        helper.accessor('dayCheckIn', {
+          header: 'შემოსვლა',
           cell: ({ row }) =>
-            row.original.latestCheckIn ? (
-              <time dateTime={row.original.latestCheckIn}>
-                {formatGeorgianDateTime(row.original.latestCheckIn, timezone)}
+            row.original.dayCheckIn ? (
+              <time
+                dateTime={row.original.dayCheckIn}
+                title={formatGeorgianDateTime(
+                  row.original.dayCheckIn,
+                  timezone,
+                )}
+                className="whitespace-nowrap tabular-nums"
+              >
+                {formatDirectoryPunchTime(
+                  row.original.dayCheckIn,
+                  selectedDate,
+                  timezone,
+                )}
               </time>
             ) : (
-              <span className="text-muted-foreground">
-                {row.original.attendanceStatus === 'unavailable'
-                  ? 'წვდომა შეზღუდულია'
-                  : 'არ დაფიქსირებულა'}
+              <span
+                className="text-muted-foreground"
+                aria-label={emptyAttendanceLabel(row.original.attendanceStatus)}
+              >
+                -
+              </span>
+            ),
+        }),
+        helper.accessor('dayCheckOut', {
+          header: 'გასვლა',
+          cell: ({ row }) =>
+            row.original.attendanceStatus === 'working' ? (
+              <span className="whitespace-nowrap text-muted-foreground">
+                მიმდინარე
+              </span>
+            ) : row.original.dayCheckOut ? (
+              <time
+                dateTime={row.original.dayCheckOut}
+                title={formatGeorgianDateTime(
+                  row.original.dayCheckOut,
+                  timezone,
+                )}
+                className="whitespace-nowrap tabular-nums"
+              >
+                {formatDirectoryPunchTime(
+                  row.original.dayCheckOut,
+                  selectedDate,
+                  timezone,
+                )}
+              </time>
+            ) : (
+              <span
+                className="text-muted-foreground"
+                aria-label={emptyAttendanceLabel(row.original.attendanceStatus)}
+              >
+                -
+              </span>
+            ),
+        }),
+        helper.accessor('dayWorkedSeconds', {
+          header: 'აღრიცხული დრო',
+          cell: ({ row }) =>
+            row.original.daySessionCount > 0 &&
+            row.original.dayWorkedSeconds !== null ? (
+              <div className="flex flex-col gap-0.5 tabular-nums">
+                <span className="font-medium">
+                  {formatWorkedTime(row.original.dayWorkedSeconds)}
+                </span>
+                {row.original.daySessionCount > 1 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {row.original.daySessionCount} სესია
+                  </span>
+                ) : null}
+              </div>
+            ) : (
+              <span
+                className="text-muted-foreground"
+                aria-label={emptyAttendanceLabel(row.original.attendanceStatus)}
+              >
+                -
               </span>
             ),
         }),
@@ -271,9 +372,9 @@ export function CompanyAttendanceUsersTable({
     [
       attendanceColumnLabel,
       canSortAttendance,
-      checkInColumnLabel,
       detailSearch,
       search,
+      selectedDate,
       sort,
       timezone,
     ],
@@ -285,14 +386,15 @@ export function CompanyAttendanceUsersTable({
     getRowId: (row) => row.userId,
   })
   return (
-    <Table className="min-w-[68rem] table-fixed">
+    <Table className="min-w-[60rem] table-fixed">
       <colgroup>
-        <col className="w-[22%]" />
-        <col className="w-[17%]" />
-        <col className="w-[14%]" />
+        <col className="w-[21.5%]" />
+        <col className="w-[11.5%]" />
         <col />
-        <col className="w-[18%]" />
-        <col className="w-14" />
+        <col className="w-[11%]" />
+        <col className="w-[11.5%]" />
+        <col className="w-[12%]" />
+        <col className="w-12" />
       </colgroup>
       <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
@@ -308,7 +410,7 @@ export function CompanyAttendanceUsersTable({
                   key={header.id}
                   className={
                     header.column.id === 'details'
-                      ? 'h-12 px-4 text-right'
+                      ? 'h-12 px-2 text-right'
                       : 'h-12 px-4'
                   }
                   aria-sort={
@@ -358,7 +460,7 @@ export function CompanyAttendanceUsersTable({
                 key={cell.id}
                 className={
                   cell.column.id === 'details'
-                    ? 'px-4 py-4 text-right'
+                    ? 'px-2 py-4 text-right'
                     : 'px-4 py-4 whitespace-normal'
                 }
               >
