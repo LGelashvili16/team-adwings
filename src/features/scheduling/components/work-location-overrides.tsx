@@ -10,16 +10,16 @@ export function WorkLocationOverrides({
 }) {
   if (!overrides.length) return null
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium">უახლოესი ცვლილებები</p>
-      <ul className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-control-gap">
+      <p className="text-label">უახლოესი ცვლილებები</p>
+      <ul className="flex flex-wrap gap-control-gap">
         {overrides.map(({ date, remote }) => (
           <li
             key={date}
-            className="flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+            className="flex flex-wrap items-center gap-control-gap rounded-xl border border-border/70 bg-muted/25 px-3 py-1.5 text-xs tabular-nums"
           >
             <time dateTime={date}>{formatGeorgianDate(date)}</time>
-            <Badge variant={remote ? 'blue' : 'secondary'}>
+            <Badge variant={remote ? 'sky' : 'secondary'}>
               {workLocationLabel(remote)}
             </Badge>
           </li>

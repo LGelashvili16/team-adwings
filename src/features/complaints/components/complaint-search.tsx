@@ -1,10 +1,17 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { IconSearch } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import {
   FilterResetButton,
   PILL_FILTER_SELECT_CLASS,
 } from '#/components/common/filter-reset-button'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '#/components/ui/accordion'
+import { Badge } from '#/components/ui/badge'
 import {
   Field,
   FieldError,
@@ -16,6 +23,8 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '#/components/ui/input-group'
+import { useIsMobile } from '#/hooks/use-mobile'
+import { cn } from '#/lib/utils'
 import {
   complaintSearchSchema,
   complaintFilterSchema,
@@ -48,6 +57,7 @@ export function ComplaintSearch({
   search: Search
   onChange: (next: Search, replace: boolean) => void
 }) {
+  const isMobile = useIsMobile()
   const applied = signature(search)
   const previous = useRef(applied)
   const pending = useRef(new Set<string>())
@@ -103,117 +113,160 @@ export function ComplaintSearch({
     search.status,
     search.sort,
   ])
+  const activeCount =
+    (search.q?.trim() ? 1 : 0) +
+    (search.status && search.status !== 'all' ? 1 : 0) +
+    (search.sort && search.sort !== 'newest' ? 1 : 0)
+  const hasFilters = activeCount > 0
+
+  const fields = (
+    <FieldGroup
+      className={cn(
+        isMobile
+          ? 'flex flex-col gap-control-gap'
+          : 'flex flex-row flex-wrap items-start gap-control-gap',
+      )}
+    >
+      <form.Field name="q">
+        {(field) => (
+          <Field
+            className={cn(isMobile ? 'w-full' : 'min-w-0 md:w-72')}
+            data-invalid={!field.state.meta.isValid}
+          >
+            <FieldLabel htmlFor="complaint-search" className="sr-only">
+              საჩივრების ძიება
+            </FieldLabel>
+            <InputGroup className="h-control-md rounded-full px-1">
+              <InputGroupAddon>
+                <IconSearch
+                  className="size-icon-sm md:size-icon-md"
+                  aria-hidden="true"
+                />
+              </InputGroupAddon>
+              <InputGroupInput
+                id="complaint-search"
+                className="h-full"
+                placeholder="თემა ან თანამშრომლის სახელი"
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+                onBlur={field.handleBlur}
+                aria-invalid={!field.state.meta.isValid}
+                aria-describedby="complaint-search-error"
+              />
+            </InputGroup>
+            <FieldError
+              id="complaint-search-error"
+              errors={field.state.meta.errors}
+            />
+          </Field>
+        )}
+      </form.Field>
+      <form.Field name="status">
+        {(field) => (
+          <Field className={cn(isMobile ? 'w-full' : 'w-full md:w-auto')}>
+            <FieldLabel htmlFor="complaint-status" className="sr-only">
+              საჩივრის სტატუსი
+            </FieldLabel>
+            <AppSelect
+              id="complaint-status"
+              value={field.state.value}
+              items={statuses}
+              triggerClassName={PILL_FILTER_SELECT_CLASS}
+              onChange={(value) => {
+                const parsed =
+                  complaintSearchSchema.shape.status.safeParse(value)
+                if (parsed.success && parsed.data) {
+                  field.handleChange(parsed.data)
+                  commit({ ...form.state.values, status: parsed.data }, false)
+                }
+              }}
+            />
+          </Field>
+        )}
+      </form.Field>
+      <form.Field name="sort">
+        {(field) => (
+          <Field className={cn(isMobile ? 'w-full' : 'w-full md:w-auto')}>
+            <FieldLabel htmlFor="complaint-sort" className="sr-only">
+              საჩივრების დალაგება
+            </FieldLabel>
+            <AppSelect
+              id="complaint-sort"
+              value={field.state.value}
+              items={sorts}
+              triggerClassName={PILL_FILTER_SELECT_CLASS}
+              onChange={(value) => {
+                const parsed = complaintSearchSchema.shape.sort.safeParse(value)
+                if (parsed.success && parsed.data) {
+                  field.handleChange(parsed.data)
+                  commit({ ...form.state.values, sort: parsed.data }, false)
+                }
+              }}
+            />
+          </Field>
+        )}
+      </form.Field>
+      {hasFilters ? (
+        <FilterResetButton
+          onClick={() => {
+            pending.current.clear()
+            form.reset({
+              q: '',
+              status: 'all',
+              sort: 'newest',
+            })
+            onChange(
+              {
+                ...search,
+                page: 1,
+                q: undefined,
+                status: undefined,
+                sort: undefined,
+              },
+              false,
+            )
+          }}
+        />
+      ) : null}
+    </FieldGroup>
+  )
+
   return (
     <form
+      className="w-full"
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()
       }}
     >
-      <FieldGroup className="flex flex-wrap items-start gap-2 md:flex-row">
-        <form.Field name="q">
-          {(field) => (
-            <Field
-              className="min-w-0 md:w-72"
-              data-invalid={!field.state.meta.isValid}
-            >
-              <FieldLabel htmlFor="complaint-search" className="sr-only">
-                საჩივრების ძიება
-              </FieldLabel>
-              <InputGroup className="h-11 rounded-full px-1 md:h-9">
-                <InputGroupAddon>
-                  <IconSearch aria-hidden="true" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="complaint-search"
-                  className="h-full"
-                  placeholder="თემა ან თანამშრომლის სახელი"
-                  value={field.state.value}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  onBlur={field.handleBlur}
-                  aria-invalid={!field.state.meta.isValid}
-                  aria-describedby="complaint-search-error"
-                />
-              </InputGroup>
-              <FieldError
-                id="complaint-search-error"
-                errors={field.state.meta.errors}
-              />
-            </Field>
-          )}
-        </form.Field>
-        <form.Field name="status">
-          {(field) => (
-            <Field className="w-full md:w-auto">
-              <FieldLabel htmlFor="complaint-status" className="sr-only">
-                საჩივრის სტატუსი
-              </FieldLabel>
-              <AppSelect
-                id="complaint-status"
-                value={field.state.value}
-                items={statuses}
-                triggerClassName={PILL_FILTER_SELECT_CLASS}
-                onChange={(value) => {
-                  const parsed =
-                    complaintSearchSchema.shape.status.safeParse(value)
-                  if (parsed.success && parsed.data) {
-                    field.handleChange(parsed.data)
-                    commit({ ...form.state.values, status: parsed.data }, false)
-                  }
-                }}
-              />
-            </Field>
-          )}
-        </form.Field>
-        <form.Field name="sort">
-          {(field) => (
-            <Field className="w-full md:w-auto">
-              <FieldLabel htmlFor="complaint-sort" className="sr-only">
-                საჩივრების დალაგება
-              </FieldLabel>
-              <AppSelect
-                id="complaint-sort"
-                value={field.state.value}
-                items={sorts}
-                triggerClassName={PILL_FILTER_SELECT_CLASS}
-                onChange={(value) => {
-                  const parsed =
-                    complaintSearchSchema.shape.sort.safeParse(value)
-                  if (parsed.success && parsed.data) {
-                    field.handleChange(parsed.data)
-                    commit({ ...form.state.values, sort: parsed.data }, false)
-                  }
-                }}
-              />
-            </Field>
-          )}
-        </form.Field>
-        {search.q ||
-        (search.status && search.status !== 'all') ||
-        (search.sort && search.sort !== 'newest') ? (
-          <FilterResetButton
-            onClick={() => {
-              pending.current.clear()
-              form.reset({
-                q: '',
-                status: 'all',
-                sort: 'newest',
-              })
-              onChange(
-                {
-                  ...search,
-                  page: 1,
-                  q: undefined,
-                  status: undefined,
-                  sort: undefined,
-                },
-                false,
-              )
-            }}
-          />
-        ) : null}
-      </FieldGroup>
+      {isMobile ? (
+        <div className="rounded-xl border bg-card px-3 shadow-card">
+          <Accordion>
+            <AccordionItem value="filters">
+              <AccordionTrigger className="items-center py-2.5 text-sm hover:no-underline">
+                <span className="flex items-center gap-control-gap font-medium">
+                  <IconAdjustmentsHorizontal
+                    className="size-icon-md text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  ფილტრები
+                  {activeCount > 0 ? (
+                    <Badge variant="secondary" className="tabular-nums">
+                      {activeCount}
+                    </Badge>
+                  ) : null}
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="pt-1 pb-3">
+                {fields}
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </div>
+      ) : (
+        fields
+      )}
     </form>
   )
 }

@@ -71,11 +71,11 @@ export function NotificationList({
           <time
             dateTime={item.createdAt}
             className={cn(
-              'flex items-center gap-1.5 text-xs text-muted-foreground',
-              variant === 'page' ? 'self-center' : 'mt-0.5',
+              'text-caption flex items-center gap-1.5 tabular-nums',
+              variant === 'popover' && 'mt-0.5',
             )}
           >
-            <IconClock className="size-3 shrink-0" aria-hidden="true" />
+            <IconClock className="size-icon-xs shrink-0" aria-hidden="true" />
             {formatGeorgianDateTime(item.createdAt, 'Asia/Tbilisi')}
           </time>
         )
@@ -85,8 +85,8 @@ export function NotificationList({
             className={cn(
               'group relative gap-3 transition-colors motion-reduce:transition-none',
               variant === 'page'
-                ? 'grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-start px-4 py-4 hover:bg-accent/55 focus-within:bg-accent/55 sm:px-6'
-                : 'flex items-start rounded-xl px-3 py-3 hover:bg-accent/70 focus-within:bg-accent/70',
+                ? 'grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-start px-4 py-3.5 hover:bg-accent/55 focus-within:bg-accent/55 sm:gap-x-3.5 sm:px-5 sm:py-4'
+                : 'flex items-start rounded-xl px-3 py-2.5 hover:bg-accent/70 focus-within:bg-accent/70',
               unseen && (variant === 'page' ? 'bg-muted/20' : 'bg-muted/35'),
             )}
           >
@@ -94,57 +94,69 @@ export function NotificationList({
               aria-hidden="true"
               data-slot="notification-item-icon"
               className={cn(
-                'relative flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground',
-                unseen && 'border-border bg-background text-primary shadow-xs',
+                'relative flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/60 text-muted-foreground',
+                unseen && 'border-border bg-background text-foreground shadow-xs',
               )}
             >
               {unseen ? (
-                <IconBellRinging className="size-4" />
+                <IconBellRinging className="size-icon-md" />
               ) : (
-                <IconBellCheck className="size-4" />
+                <IconBellCheck className="size-icon-md" />
               )}
               {unseen ? (
                 <span
                   data-slot="notification-item-unread-dot"
-                  className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-2 ring-popover"
+                  className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-2 ring-card"
                 />
               ) : null}
             </div>
-            {variant === 'page' ? timestamp : null}
+            {variant === 'page' ? (
+              <div className="flex min-w-0 items-center self-center sm:hidden">
+                {timestamp}
+              </div>
+            ) : null}
             <div
               className={cn(
                 'flex min-w-0 flex-1 flex-col gap-1',
-                variant === 'page' && 'col-span-3 row-start-2 gap-2',
+                variant === 'page' &&
+                  'col-span-3 row-start-2 gap-1.5 sm:col-span-1 sm:col-start-2 sm:row-start-1',
               )}
             >
-              <p
-                className={cn(
-                  'text-sm leading-5 font-medium wrap-anywhere',
-                  variant === 'page' && 'leading-6 font-semibold',
-                  unseen || variant === 'page'
-                    ? 'text-foreground'
-                    : 'text-muted-foreground',
-                )}
-              >
-                {linkTarget ? (
-                  <Link
-                    {...linkTarget}
-                    onClick={onNavigate}
-                    className="rounded-sm underline-offset-4 after:absolute after:inset-0 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  >
-                    {item.title}
-                  </Link>
-                ) : (
-                  item.title
-                )}
-                {unseen ? <span className="sr-only">, ახალი</span> : null}
-              </p>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <p
+                  className={cn(
+                    'text-sm leading-5 font-medium wrap-anywhere',
+                    variant === 'page' && 'leading-6 font-semibold',
+                    unseen || variant === 'page'
+                      ? 'text-foreground'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {linkTarget ? (
+                    <Link
+                      {...linkTarget}
+                      onClick={onNavigate}
+                      className="rounded-sm underline-offset-4 after:absolute after:inset-0 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      {item.title}
+                    </Link>
+                  ) : (
+                    item.title
+                  )}
+                  {unseen ? <span className="sr-only">, ახალი</span> : null}
+                </p>
+                {variant === 'page' ? (
+                  <span className="hidden shrink-0 sm:inline-flex">
+                    {timestamp}
+                  </span>
+                ) : null}
+              </div>
               <p
                 className={cn(
                   'whitespace-pre-line wrap-anywhere text-muted-foreground',
                   variant === 'page'
-                    ? 'text-sm leading-6'
-                    : 'text-[0.8125rem] leading-5',
+                    ? 'text-xs leading-5 md:text-sm md:leading-6'
+                    : 'text-xs leading-5',
                 )}
               >
                 {item.body}
@@ -160,7 +172,7 @@ export function NotificationList({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-11 text-muted-foreground hover:bg-transparent aria-expanded:bg-transparent"
+                        className="size-control-md rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                         disabled={rowBusy}
                         aria-busy={pending || deleting}
                         aria-label={`შეტყობინების მოქმედებები: ${item.title}`}
@@ -173,12 +185,15 @@ export function NotificationList({
                       </Button>
                     }
                   />
-                  <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuContent
+                    align="end"
+                    className="w-60 rounded-xl shadow-popover"
+                  >
                     <DropdownMenuGroup>
                       <DropdownMenuItem
                         disabled={rowBusy}
                         onClick={toggleRead}
-                        className="min-h-11"
+                        className="min-h-control-md"
                       >
                         <ReadActionIcon aria-hidden="true" />
                         {readActionLabel}
@@ -192,7 +207,7 @@ export function NotificationList({
                             variant="destructive"
                             disabled={rowBusy}
                             onClick={() => onDelete(item)}
-                            className="min-h-11"
+                            className="min-h-control-md"
                           >
                             <IconTrash aria-hidden="true" />
                             წაშლა
@@ -206,8 +221,10 @@ export function NotificationList({
             ) : (
               <div
                 className={cn(
-                  'relative z-10 flex shrink-0 items-center justify-center self-center',
-                  variant === 'page' && 'col-start-3 row-start-1',
+                  'relative z-10 flex shrink-0 items-center justify-center',
+                  variant === 'page'
+                    ? 'col-start-3 row-start-1 self-start'
+                    : 'self-center',
                   onDelete && 'gap-1',
                 )}
               >
@@ -215,10 +232,8 @@ export function NotificationList({
                   variant="ghost"
                   size="icon-sm"
                   className={cn(
-                    'rounded-lg text-muted-foreground',
-                    variant === 'page'
-                      ? 'size-11'
-                      : 'size-9 hover:bg-background/80 hover:text-foreground',
+                    'rounded-lg text-muted-foreground hover:bg-muted/80 hover:text-foreground',
+                    variant === 'page' ? 'size-control-md' : 'size-control-sm',
                   )}
                   disabled={rowBusy}
                   aria-busy={pending}
@@ -237,10 +252,8 @@ export function NotificationList({
                     variant="ghost"
                     size="icon-sm"
                     className={cn(
-                      'rounded-lg text-muted-foreground',
-                      variant === 'page'
-                        ? 'size-11'
-                        : 'size-9 hover:bg-destructive/10 hover:text-destructive',
+                      'rounded-lg text-muted-foreground hover:bg-destructive/12 hover:text-destructive',
+                      variant === 'page' ? 'size-control-md' : 'size-control-sm',
                     )}
                     disabled={rowBusy}
                     aria-busy={deleting}
@@ -295,14 +308,14 @@ export function NotificationsLoading({
             <>
               <Skeleton className="h-3 w-full max-w-40 motion-reduce:animate-none" />
               <div className="flex gap-1">
-                <Skeleton className="size-11 rounded-lg motion-reduce:animate-none" />
-                <Skeleton className="hidden size-11 rounded-lg motion-reduce:animate-none md:block" />
+                <Skeleton className="size-control-md rounded-lg motion-reduce:animate-none" />
+                <Skeleton className="hidden size-control-md rounded-lg motion-reduce:animate-none md:block" />
               </div>
             </>
           ) : null}
           <div
             className={cn(
-              'flex min-w-0 flex-1 flex-col gap-3',
+              'flex min-w-0 flex-1 flex-col gap-2.5',
               variant === 'page' && 'col-span-3',
             )}
           >
@@ -325,12 +338,12 @@ export function NotificationsEmpty() {
       className="flex flex-col items-center gap-3 px-6 py-12 text-center"
     >
       <div
-        className="flex size-16 items-center justify-center rounded-2xl border bg-muted/50"
+        className="flex size-12 items-center justify-center rounded-xl bg-muted/80 text-muted-foreground ring-1 ring-inset ring-border/70"
         aria-hidden="true"
       >
-        <IconBellCheck className="size-7 text-muted-foreground" />
+        <IconBellCheck className="size-icon-xl" />
       </div>
-      <p className="font-medium">შეტყობინებები ჯერ არ გაქვთ</p>
+      <p className="text-card-title">შეტყობინებები ჯერ არ გაქვთ</p>
     </div>
   )
 }

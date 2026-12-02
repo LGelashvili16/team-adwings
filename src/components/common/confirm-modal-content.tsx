@@ -46,14 +46,14 @@ export function ConfirmModalContent({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-group-gap">
       {body}
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-control-gap border-t pt-4 sm:flex-row sm:justify-end">
         <Button
           variant="outline"
           depth="raised"
@@ -69,7 +69,9 @@ export function ConfirmModalContent({
           aria-busy={pending}
           onClick={() => void handleConfirm()}
         >
-          {pending ? <Spinner aria-hidden="true" /> : null}
+          {pending ? (
+            <Spinner data-icon="inline-start" aria-hidden="true" />
+          ) : null}
           {confirmLabel}
         </Button>
       </div>

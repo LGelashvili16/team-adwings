@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   IconCalendar,
@@ -77,7 +77,7 @@ function AnnouncementCountdown({
             className="text-primary transition-[stroke-dashoffset] duration-100 ease-linear motion-reduce:transition-none"
           />
         </svg>
-        <span className="absolute text-[11px] font-semibold tabular-nums text-foreground">
+        <span className="absolute text-xs font-semibold tabular-nums text-foreground">
           {seconds}
         </span>
       </div>
@@ -108,6 +108,7 @@ export function AnnouncementDialog({
   lockDurationMs?: number
 }) {
   const client = useQueryClient()
+  const popupRef = useRef<HTMLDivElement>(null)
   const deferOnClose = Boolean(
     value &&
     (automatic || (value.showOnLogin && value.isRecipient && !value.readAt)),
@@ -176,8 +177,10 @@ export function AnnouncementDialog({
       }}
     >
       <DialogContent
+        ref={popupRef}
+        initialFocus={popupRef}
         showCloseButton={false}
-        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
+        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-2xl p-0 shadow-popover sm:max-w-lg"
       >
         {shouldLock ? (
           <div
@@ -191,20 +194,23 @@ export function AnnouncementDialog({
           </div>
         ) : null}
 
-        <DialogHeader className="shrink-0 border-b px-6 pt-5 pb-4 text-left">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-start gap-3.5">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                <IconSpeakerphone className="size-5" aria-hidden="true" />
+        <DialogHeader className="shrink-0 border-b border-border/60 px-5 pt-5 pb-4 text-left md:px-6">
+          <div className="flex items-start justify-between gap-group-gap">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <IconSpeakerphone
+                  className="size-icon-lg"
+                  aria-hidden="true"
+                />
               </span>
               <div className="min-w-0 space-y-1">
-                <DialogTitle className="text-lg font-semibold leading-snug tracking-tight wrap-anywhere">
+                <DialogTitle className="text-section-title leading-snug wrap-anywhere">
                   {title}
                 </DialogTitle>
                 {publishedAt ? (
-                  <DialogDescription className="flex items-center gap-1.5 text-xs">
+                  <DialogDescription className="text-caption flex items-center gap-1.5 tabular-nums">
                     <IconCalendar
-                      className="size-3.5 shrink-0"
+                      className="size-icon-sm shrink-0"
                       aria-hidden="true"
                     />
                     {formatAnnouncementDate(publishedAt)}
@@ -226,44 +232,43 @@ export function AnnouncementDialog({
           </div>
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+        <div className="app-scrollbar flex min-h-0 flex-1 flex-col gap-group-gap overflow-y-auto px-5 py-5 md:px-6 md:py-6">
           {value ? (
-            <div className="min-h-24 rounded-xl border border-border/60 bg-muted/20 p-4 sm:p-5">
-              <p className="text-sm leading-7 whitespace-pre-wrap wrap-anywhere text-foreground/95">
-                {value.body}
-              </p>
-            </div>
+            <p className="text-body min-h-14 leading-7 whitespace-pre-wrap wrap-anywhere text-foreground/90">
+              {value.body}
+            </p>
           ) : loading ? (
             <div
               role="status"
               aria-label="განცხადება იტვირთება"
               aria-busy="true"
-              className="flex min-h-24 flex-col gap-2.5 py-1"
+              className="flex min-h-16 flex-col gap-2.5 py-1"
             >
               <Skeleton className="h-4 w-full" aria-hidden="true" />
               <Skeleton className="h-4 w-11/12" aria-hidden="true" />
               <Skeleton className="h-4 w-2/3" aria-hidden="true" />
             </div>
           ) : error ? (
-            <div className="min-h-24">
-              <Alert variant="destructive">
-                <AlertDescription>
-                  განცხადება ვერ ჩაიტვირთა. გადაამოწმეთ თქვენი წვდომა და სცადეთ
-                  ხელახლა.
-                </AlertDescription>
-              </Alert>
-            </div>
+            <Alert variant="destructive">
+              <AlertDescription>
+                განცხადება ვერ ჩაიტვირთა. გადაამოწმეთ თქვენი წვდომა და სცადეთ
+                ხელახლა.
+              </AlertDescription>
+            </Alert>
           ) : null}
 
           {deferOnClose ? (
-            <p className="flex items-center gap-2 text-xs leading-5 text-muted-foreground">
-              <IconInfoCircle className="size-4 shrink-0" aria-hidden="true" />
+            <p className="text-caption flex items-center gap-2 rounded-xl bg-muted/35 px-3.5 py-2.5 leading-5">
+              <IconInfoCircle
+                className="size-icon-md shrink-0"
+                aria-hidden="true"
+              />
               დახურული განცხადება შემდეგი შესვლისას კვლავ გამოჩნდება.
             </p>
           ) : null}
         </div>
 
-        <DialogFooter className="mx-0 mb-0 shrink-0 flex-col gap-3 border-t bg-muted/20 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <DialogFooter className="mx-0 mb-0 shrink-0 flex-col gap-group-gap border-t border-border/60 bg-muted/15 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between md:px-6 md:py-4">
           <div className="flex items-center">
             {locked ? (
               <AnnouncementCountdown
@@ -272,7 +277,7 @@ export function AnnouncementDialog({
               />
             ) : null}
           </div>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+          <div className="flex flex-col-reverse gap-control-gap sm:flex-row sm:items-center">
             <Button
               depth="raised"
               variant="outline"
@@ -281,7 +286,7 @@ export function AnnouncementDialog({
               aria-busy={mutation.isPending && mutation.variables === 'dismiss'}
             >
               {mutation.isPending && mutation.variables === 'dismiss' ? (
-                <Spinner aria-hidden="true" />
+                <Spinner data-icon="inline-start" aria-hidden="true" />
               ) : null}
               დახურვა
             </Button>
@@ -294,9 +299,9 @@ export function AnnouncementDialog({
                 aria-busy={mutation.isPending && mutation.variables === 'read'}
               >
                 {mutation.isPending && mutation.variables === 'read' ? (
-                  <Spinner aria-hidden="true" />
+                  <Spinner data-icon="inline-start" aria-hidden="true" />
                 ) : (
-                  <IconCheck aria-hidden="true" />
+                  <IconCheck data-icon="inline-start" aria-hidden="true" />
                 )}
                 წავიკითხე
               </Button>

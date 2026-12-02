@@ -65,22 +65,25 @@ export function NotificationsPopover({ actorId }: { actorId: string }) {
       <PopoverContent
         align="end"
         sideOffset={12}
-        className="max-h-[min(36rem,var(--available-height))] w-[min(27rem,calc(100vw-2rem))] gap-0 overflow-hidden rounded-2xl p-0 shadow-xl motion-reduce:animate-none"
+        className="max-h-[min(36rem,var(--available-height))] w-[min(27rem,calc(100vw-2rem))] gap-0 overflow-hidden rounded-2xl p-0 shadow-popover motion-reduce:animate-none"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 bg-muted/15 px-4 py-3.5">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-control-gap">
             <div
               aria-hidden="true"
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background text-muted-foreground shadow-xs"
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background text-muted-foreground md:size-9 md:rounded-xl"
             >
-              <IconInbox className="size-4" />
+              <IconInbox className="size-icon-md" />
             </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <PopoverTitle className="text-sm font-semibold tracking-tight">
+            <div className="flex min-w-0 flex-wrap items-center gap-control-gap">
+              <PopoverTitle className="text-card-title">
                 შეტყობინებები
               </PopoverTitle>
               {query.data && !query.isError ? (
-                <Badge variant={unseenCount > 0 ? 'accent' : 'secondary'}>
+                <Badge
+                  variant={unseenCount > 0 ? 'green' : 'secondary'}
+                  className="tabular-nums"
+                >
                   {unseenCount > 0
                     ? `${unseenCount} წაუკითხავი`
                     : 'ყველა ნანახია'}
@@ -148,16 +151,14 @@ export function NotificationsPopover({ actorId }: { actorId: string }) {
         </div>
         <Separator className="shrink-0" />
         <div className="flex shrink-0 items-center justify-between gap-3 bg-muted/15 px-4 py-2">
-          <span className="text-xs text-muted-foreground">
-            ბოლო შეტყობინებები
-          </span>
+          <span className="text-caption">ბოლო შეტყობინებები</span>
           <Link
             to="/notifications"
             onClick={() => setOpen(false)}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-1 text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+            className="inline-flex min-h-control-md items-center gap-1.5 rounded-md px-1 text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
           >
             ყველას ნახვა
-            <IconArrowRight className="size-3.5" aria-hidden="true" />
+            <IconArrowRight className="size-icon-sm" aria-hidden="true" />
           </Link>
         </div>
       </PopoverContent>

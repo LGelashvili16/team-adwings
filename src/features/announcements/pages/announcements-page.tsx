@@ -74,14 +74,16 @@ export function AnnouncementsPage({
       page: 1,
     })
   return (
-    <div className="flex w-full min-w-0 flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">
+    <div className="flex w-full min-w-0 flex-col gap-section-gap">
+      <header className="flex flex-wrap items-center justify-between gap-group-gap">
+        <h1 className="text-page-title">
           {manage ? 'განცხადებების მართვა' : 'განცხადებები'}
         </h1>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-control-gap md:gap-3">
           {query.data ? (
-            <Badge variant="secondary">სულ {query.data.total}</Badge>
+            <Badge variant="secondary" className="tabular-nums">
+              სულ {query.data.total}
+            </Badge>
           ) : null}
           {manage ? (
             <PublishAnnouncementSheet
@@ -94,7 +96,7 @@ export function AnnouncementsPage({
         </div>
       </header>
       <AnnouncementFilters search={search} onChange={onSearch} />
-      <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+      <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
         <div aria-busy={query.isFetching}>
           {query.isPending ? (
             <div
@@ -102,18 +104,24 @@ export function AnnouncementsPage({
               aria-label="განცხადებები იტვირთება"
               aria-busy="true"
             >
-              <div aria-hidden="true" className="flex flex-col gap-4 p-5">
+              <div
+                aria-hidden="true"
+                className="flex flex-col gap-control-gap p-3.5 md:gap-3 md:p-5"
+              >
                 {[1, 2, 3, 4].map((key) => (
-                  <Skeleton key={key} className="h-14" />
+                  <Skeleton key={key} className="h-12 rounded-lg" />
                 ))}
               </div>
             </div>
           ) : query.isError ? (
-            <Alert variant="destructive" className="m-5 w-auto">
-              <AlertDescription>
-                განცხადებები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ ხელახლა.
-              </AlertDescription>
-            </Alert>
+            <div className="p-3.5 md:p-5">
+              <Alert variant="destructive">
+                <AlertDescription>
+                  განცხადებები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ
+                  ხელახლა.
+                </AlertDescription>
+              </Alert>
+            </div>
           ) : query.data.items.length ? (
             <AnnouncementsTable
               showDelivery={manage}
@@ -127,35 +135,40 @@ export function AnnouncementsPage({
               onPrefetch={prefetch}
             />
           ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia aria-hidden="true">
-                  <IconSpeakerphone />
-                </EmptyMedia>
-                <EmptyTitle>
-                  {search.q || search.status !== 'all'
-                    ? 'შედეგი ვერ მოიძებნა.'
-                    : search.page > 1
-                      ? 'ამ გვერდზე განცხადებები არ არის.'
-                      : 'განცხადებები ჯერ არ გამოქვეყნებულა.'}
-                </EmptyTitle>
-              </EmptyHeader>
-              {search.page > 1 ? (
-                <EmptyContent>
-                  <Button
-                    variant="outline"
-                    depth="raised"
-                    onClick={() => onSearch({ ...search, page: 1 })}
+            <div className="p-3.5 md:p-5">
+              <Empty className="rounded-xl border border-dashed bg-muted/20 px-4 py-10 md:py-10">
+                <EmptyHeader>
+                  <EmptyMedia
+                    aria-hidden="true"
+                    className="flex size-11 items-center justify-center rounded-xl bg-muted/80 text-muted-foreground ring-1 ring-inset ring-border/70"
                   >
-                    პირველ გვერდზე დაბრუნება
-                  </Button>
-                </EmptyContent>
-              ) : null}
-            </Empty>
+                    <IconSpeakerphone className="size-icon-lg" />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-card-title">
+                    {search.q || search.status !== 'all'
+                      ? 'შედეგი ვერ მოიძებნა.'
+                      : search.page > 1
+                        ? 'ამ გვერდზე განცხადებები არ არის.'
+                        : 'განცხადებები ჯერ არ გამოქვეყნებულა.'}
+                  </EmptyTitle>
+                </EmptyHeader>
+                {search.page > 1 ? (
+                  <EmptyContent>
+                    <Button
+                      variant="outline"
+                      depth="raised"
+                      onClick={() => onSearch({ ...search, page: 1 })}
+                    >
+                      პირველ გვერდზე დაბრუნება
+                    </Button>
+                  </EmptyContent>
+                ) : null}
+              </Empty>
+            </div>
           )}
         </div>
         {query.data ? (
-          <div className="border-t px-4 py-3">
+          <div className="border-t px-3.5 py-3 md:px-5">
             <DataPagination
               page={search.page}
               total={query.data.total}

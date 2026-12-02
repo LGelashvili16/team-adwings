@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
-import { IconPlus } from '@tabler/icons-react'
+import { IconMessageReport, IconPlus } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
 import { Spinner } from '#/components/ui/spinner'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -33,6 +33,7 @@ export function ComplaintListView({
 }) {
   const [creating, setCreating] = useState(false)
   const [saving, setSaving] = useState(false)
+  const detailPopupRef = useRef<HTMLDivElement>(null)
   const client = useQueryClient()
   const query = useQuery(complaintListOptions(actorId, search, review))
   async function retry() {
@@ -41,24 +42,28 @@ export function ComplaintListView({
     else toast.success('სია განახლებულია.')
   }
   return (
-    <section className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">
+    <section className="flex min-w-0 flex-col gap-section-gap">
+      <div className="flex flex-col gap-control-gap sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <h1 className="text-page-title">
           {review ? 'საჩივრების მართვა' : 'საჩივრები'}
         </h1>
         {!review ? (
-          <Button onClick={() => setCreating(true)}>
+          <Button
+            depth="raised"
+            className="w-full sm:w-auto"
+            onClick={() => setCreating(true)}
+          >
             <IconPlus data-icon="inline-start" aria-hidden="true" />
             ახალი საჩივარი
           </Button>
         ) : null}
       </div>
       <Search search={search} onChange={onChange} />
-      <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+      <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
         {query.isPending ? (
           <ComplaintsLoading />
         ) : query.isError ? (
-          <div className="flex flex-col gap-4 p-4">
+          <div className="flex flex-col gap-group-gap p-3.5 md:p-5">
             <Alert variant="destructive">
               <AlertDescription>
                 საჩივრები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
@@ -66,12 +71,16 @@ export function ComplaintListView({
             </Alert>
             <Button
               variant="outline"
+              depth="raised"
+              className="w-full self-start sm:w-auto"
               disabled={query.isFetching}
               aria-busy={query.isFetching}
               onClick={() => void retry()}
             >
-              {query.isFetching ? <Spinner aria-hidden="true" /> : null}ხელახლა
-              ცდა
+              {query.isFetching ? (
+                <Spinner data-icon="inline-start" aria-hidden="true" />
+              ) : null}
+              ხელახლა ცდა
             </Button>
           </div>
         ) : (
@@ -83,26 +92,32 @@ export function ComplaintListView({
                 search={search}
               />
             ) : (
-              <div
-                role="status"
-                className="flex flex-col items-center gap-4 p-8 text-center"
-              >
-                <p className="text-sm text-muted-foreground">
-                  {search.q || (search.status && search.status !== 'all')
-                    ? 'შესაბამისი საჩივრები ვერ მოიძებნა.'
-                    : 'საჩივრები ჯერ არ არის.'}
-                </p>
-                {(search.page ?? 1) > 1 ? (
-                  <Button
-                    variant="outline"
-                    onClick={() => onChange({ ...search, page: 1 }, false)}
-                  >
-                    პირველ გვერდზე დაბრუნება
-                  </Button>
-                ) : null}
+              <div className="p-3.5 md:p-5">
+                <div
+                  role="status"
+                  className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-muted/20 px-4 py-10 text-center"
+                >
+                  <span className="flex size-10 items-center justify-center rounded-xl border border-border/70 bg-card text-muted-foreground shadow-xs">
+                    <IconMessageReport className="size-5" aria-hidden="true" />
+                  </span>
+                  <p className="text-caption max-w-sm">
+                    {search.q || (search.status && search.status !== 'all')
+                      ? 'შესაბამისი საჩივრები ვერ მოიძებნა.'
+                      : 'საჩივრები ჯერ არ არის.'}
+                  </p>
+                  {(search.page ?? 1) > 1 ? (
+                    <Button
+                      variant="outline"
+                      depth="raised"
+                      onClick={() => onChange({ ...search, page: 1 }, false)}
+                    >
+                      პირველ გვერდზე დაბრუნება
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             )}
-            <div className="border-t px-4 py-3">
+            <div className="border-t px-3.5 py-3 md:px-5">
               <DataPagination
                 page={search.page ?? 1}
                 total={query.data.total}
@@ -128,10 +143,15 @@ export function ComplaintListView({
           className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
           aria-describedby={undefined}
         >
-          <SheetHeader className="shrink-0 border-b px-6 py-5">
-            <SheetTitle>ახალი საჩივარი</SheetTitle>
+          <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12 md:px-6">
+            <SheetTitle className="text-section-title flex items-center gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <IconPlus className="size-icon-md" aria-hidden="true" />
+              </span>
+              ახალი საჩივარი
+            </SheetTitle>
           </SheetHeader>
-          <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto p-5 md:p-6">
             {creating ? (
               <ComplaintCreateForm
                 onPendingChange={setSaving}
@@ -161,15 +181,20 @@ export function ComplaintListView({
         }}
       >
         <SheetContent
+          ref={detailPopupRef}
+          initialFocus={detailPopupRef}
           className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
           aria-describedby={undefined}
         >
-          <SheetHeader className="shrink-0 border-b px-6 py-5">
-            <SheetTitle>
+          <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12 md:px-6">
+            <SheetTitle className="text-section-title flex items-center gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <IconMessageReport className="size-icon-md" aria-hidden="true" />
+              </span>
               {review ? 'საჩივრის განხილვა' : 'საჩივრის დეტალები'}
             </SheetTitle>
           </SheetHeader>
-          <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto p-5 md:p-6">
             {search.complaintId ? (
               <ComplaintDetailView
                 actorId={actorId}

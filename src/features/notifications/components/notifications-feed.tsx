@@ -45,9 +45,9 @@ export function NotificationsFeed({
     return (
       <div
         role="alert"
-        className="flex flex-col items-center gap-3 p-6 text-center"
+        className="flex flex-col items-center gap-group-gap p-6 text-center"
       >
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           შეტყობინებები ვერ ჩაიტვირთა.
         </p>
         <Button
@@ -62,7 +62,9 @@ export function NotificationsFeed({
             else toast.success('შეტყობინებები განახლდა.')
           }}
         >
-          {query.isFetching ? <Spinner aria-hidden="true" /> : null}
+          {query.isFetching ? (
+            <Spinner data-icon="inline-start" aria-hidden="true" />
+          ) : null}
           ხელახლა ცდა
         </Button>
       </div>
