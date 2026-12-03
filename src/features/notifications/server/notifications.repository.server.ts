@@ -221,17 +221,17 @@ export async function listForRecipient(
         .orderBy(desc(notification.createdAt), desc(notification.id))
         .limit(limit + 1)
         .offset(offset)
-      const [unseenSummary, totalSummary] = await Promise.all([
-        tx
-          .select({ value: count() })
-          .from(notification)
-          .where(and(baseVisible, isNull(notification.seenAt))),
-        tx.select({ value: count() }).from(notification).where(listFilter),
-      ])
+      const [summary] = await tx
+        .select({
+          unseenCount: sql<number>`count(*) filter (where ${isNull(notification.seenAt)})::int`,
+          totalCount: count(),
+        })
+        .from(notification)
+        .where(baseVisible)
       return {
         items,
-        unseenCount: unseenSummary[0].value,
-        totalCount: totalSummary[0].value,
+        unseenCount: summary.unseenCount,
+        totalCount: unreadOnly ? summary.unseenCount : summary.totalCount,
       }
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },

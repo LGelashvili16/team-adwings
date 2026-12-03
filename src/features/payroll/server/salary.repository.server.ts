@@ -168,30 +168,28 @@ export async function paidThroughDates(
     )
     .as('latest_monthly_entries')
 
-  const [paymentRows, finalizedRows] = await Promise.all([
-    tx
-      .select({
-        employeeId: payrollPayment.employeeId,
-        stage: payrollPayment.stage,
-        maxMonth: max(payrollPayment.month),
-      })
-      .from(payrollPayment)
-      .where(
-        and(
-          inArray(payrollPayment.employeeId, [...employeeIds]),
-          inArray(payrollPayment.stage, ['first', 'salary']),
-        ),
-      )
-      .groupBy(payrollPayment.employeeId, payrollPayment.stage),
-    tx
-      .select({
-        employeeId: latestEntries.employeeId,
-        maxMonth: max(latestEntries.month),
-      })
-      .from(latestEntries)
-      .where(eq(latestEntries.status, 'finalized'))
-      .groupBy(latestEntries.employeeId),
-  ])
+  const paymentRows = await tx
+    .select({
+      employeeId: payrollPayment.employeeId,
+      stage: payrollPayment.stage,
+      maxMonth: max(payrollPayment.month),
+    })
+    .from(payrollPayment)
+    .where(
+      and(
+        inArray(payrollPayment.employeeId, [...employeeIds]),
+        inArray(payrollPayment.stage, ['first', 'salary']),
+      ),
+    )
+    .groupBy(payrollPayment.employeeId, payrollPayment.stage)
+  const finalizedRows = await tx
+    .select({
+      employeeId: latestEntries.employeeId,
+      maxMonth: max(latestEntries.month),
+    })
+    .from(latestEntries)
+    .where(eq(latestEntries.status, 'finalized'))
+    .groupBy(latestEntries.employeeId)
 
   const record = (employeeId: string, candidate: string) => {
     const existing = result.get(employeeId)

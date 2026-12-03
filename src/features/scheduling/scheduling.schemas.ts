@@ -150,3 +150,6 @@ export const scheduleRangeSchema = z
 export const employeeScheduleRangeSchema = scheduleRangeSchema.safeExtend({
   employeeId: z.uuid({ error: 'თანამშრომელი არასწორია.' }),
 })
+export const employeesScheduleRangeSchema = scheduleRangeSchema.safeExtend({
+  employeeIds: z.array(z.uuid({ error: 'თანამშრომელი არასწორია.' })),
+})

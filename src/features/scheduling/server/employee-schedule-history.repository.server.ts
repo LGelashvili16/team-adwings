@@ -1,9 +1,10 @@
 import '@tanstack/react-start/server-only'
-import { desc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm'
 import { employee, employeeScheduleVersion } from '#/db/schema'
 import type { ScheduleTransaction } from './scheduling.repository.server'
 import type {
   employeeScheduleRangeSchema,
+  employeesScheduleRangeSchema,
   scheduleRangeSchema,
 } from '../scheduling.schemas'
 import type { z } from 'zod'
@@ -102,4 +103,114 @@ export async function readCompanyScheduleDates(
       and weekday.weekday = extract(isodow from dates.day)::int order by dates.day
   `)
   ).rows
+}
+
+/** Batched equivalent of readEmployeeScheduleDates: resolves shared company dates once and merges per-employee version timelines without N+1 queries. */
+export async function readEmployeesScheduleDates(
+  tx: ScheduleTransaction,
+  {
+    employeeIds,
+    startDate,
+    endDate,
+  }: z.infer<typeof employeesScheduleRangeSchema>,
+) {
+  const result = new Map<string, ScheduleHistoryDayRow[]>()
+  const uniqueIds = [...new Set(employeeIds)]
+  if (!uniqueIds.length) return result
+
+  const companyDays = await readCompanyScheduleDates(tx, { startDate, endDate })
+  const initialVersions = await tx
+    .selectDistinctOn([employeeScheduleVersion.employeeId], {
+      employeeId: employeeScheduleVersion.employeeId,
+      effectiveFrom: employeeScheduleVersion.effectiveFrom,
+      version: employeeScheduleVersion.version,
+      days: employeeScheduleVersion.days,
+    })
+    .from(employeeScheduleVersion)
+    .where(
+      and(
+        inArray(employeeScheduleVersion.employeeId, uniqueIds),
+        lte(employeeScheduleVersion.effectiveFrom, startDate),
+      ),
+    )
+    .orderBy(
+      employeeScheduleVersion.employeeId,
+      desc(employeeScheduleVersion.effectiveFrom),
+      desc(employeeScheduleVersion.version),
+    )
+
+  const rangeVersions = await tx
+    .selectDistinctOn(
+      [
+        employeeScheduleVersion.employeeId,
+        employeeScheduleVersion.effectiveFrom,
+      ],
+      {
+        employeeId: employeeScheduleVersion.employeeId,
+        effectiveFrom: employeeScheduleVersion.effectiveFrom,
+        version: employeeScheduleVersion.version,
+        days: employeeScheduleVersion.days,
+      },
+    )
+    .from(employeeScheduleVersion)
+    .where(
+      and(
+        inArray(employeeScheduleVersion.employeeId, uniqueIds),
+        gt(employeeScheduleVersion.effectiveFrom, startDate),
+        lte(employeeScheduleVersion.effectiveFrom, endDate),
+      ),
+    )
+    .orderBy(
+      employeeScheduleVersion.employeeId,
+      asc(employeeScheduleVersion.effectiveFrom),
+      desc(employeeScheduleVersion.version),
+    )
+
+  const timelineByEmployee = new Map<
+    string,
+    Array<{ effectiveFrom: string; version: number; days: unknown }>
+  >()
+  for (const row of initialVersions) {
+    timelineByEmployee.set(row.employeeId, [
+      {
+        effectiveFrom: row.effectiveFrom,
+        version: row.version,
+        days: row.days,
+      },
+    ])
+  }
+  for (const row of rangeVersions) {
+    const bucket = timelineByEmployee.get(row.employeeId) ?? []
+    bucket.push({
+      effectiveFrom: row.effectiveFrom,
+      version: row.version,
+      days: row.days,
+    })
+    timelineByEmployee.set(row.employeeId, bucket)
+  }
+
+  for (const employeeId of uniqueIds) {
+    const timeline = timelineByEmployee.get(employeeId) ?? []
+    let cursor = 0
+    const rows: ScheduleHistoryDayRow[] = []
+    for (const day of companyDays) {
+      while (
+        cursor + 1 < timeline.length &&
+        timeline[cursor + 1].effectiveFrom <= day.date
+      ) {
+        cursor++
+      }
+      const active =
+        cursor < timeline.length && timeline[cursor].effectiveFrom <= day.date
+          ? timeline[cursor]
+          : null
+      rows.push({
+        ...day,
+        employee_version: active?.version ?? null,
+        history_days: active ? active.days : null,
+      })
+    }
+    result.set(employeeId, rows)
+  }
+  return result
 }

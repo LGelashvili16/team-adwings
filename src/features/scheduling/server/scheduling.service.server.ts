@@ -13,6 +13,7 @@ import {
   saveCompanyScheduleSchema,
   employeeWorkingWeekSchema,
   employeeScheduleRangeSchema,
+  employeesScheduleRangeSchema,
   scheduleRangeSchema,
 } from '../scheduling.schemas'
 import {
@@ -64,11 +65,12 @@ export async function updateEmployeeWorkLocations(
       )
   }
   if (remoteWeekdays?.length) {
-    const [individual, companyWeek] = await Promise.all([
-      repository.employeeNotificationContext(tx, employeeId),
-      repository.readCurrentCompanyWeek(tx),
-    ])
-    const week = individual?.week ?? companyWeek
+    const individual = await repository.employeeNotificationContext(
+      tx,
+      employeeId,
+    )
+    const week =
+      individual?.week ?? (await repository.readCurrentCompanyWeek(tx))
     if (
       !week ||
       remoteWeekdays.some(
@@ -289,7 +291,8 @@ export function getCompanyWorkday(
   transaction?: repository.ScheduleTransaction,
   localDate?: string,
 ) {
-  if (transaction) return repository.companyWorkdayAt(now, transaction, localDate)
+  if (transaction)
+    return repository.companyWorkdayAt(now, transaction, localDate)
   return repository.transactSchedules((tx) =>
     repository.companyWorkdayAt(now, tx, localDate),
   )
@@ -425,6 +428,23 @@ export async function getHistoricalEmployeeSchedule(
   return (await scheduleHistory.readEmployeeScheduleDates(tx, range)).map(
     historicalScheduleDay,
   )
+}
+
+/** Batched private calculation interface for resolving retained historical schedules across multiple employees in one consistent transaction. */
+export async function getHistoricalEmployeesSchedule(
+  tx: repository.ScheduleTransaction,
+  input: unknown,
+) {
+  const range = employeesScheduleRangeSchema.parse(input)
+  const rowsByEmployee = await scheduleHistory.readEmployeesScheduleDates(
+    tx,
+    range,
+  )
+  const result = new Map<string, ReturnType<typeof historicalScheduleDay>[]>()
+  for (const [employeeId, rows] of rowsByEmployee) {
+    result.set(employeeId, rows.map(historicalScheduleDay))
+  }
+  return result
 }
 
 /** Authorized reporting workflows own the read transaction and consume only retained company versions. */

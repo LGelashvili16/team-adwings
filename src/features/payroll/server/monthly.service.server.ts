@@ -37,7 +37,10 @@ import {
 } from './payroll-settings.repository.server'
 import * as salaries from './salary.repository.server'
 import * as repository from './monthly.repository.server'
-import { evaluateEmployeeAttendancePayroll } from './attendance-payroll.service.server'
+import {
+  evaluateEmployeeAttendancePayroll,
+  evaluateEmployeesAttendancePayroll,
+} from './attendance-payroll.service.server'
 import { payStageLabel } from '../payroll-settings.schemas'
 import type { Actor } from '#/lib/authorization/actor'
 import type { MonthlyPaymentDates } from '../monthly.schemas'
@@ -394,56 +397,52 @@ export async function readMonthlyPayroll(
         string,
         { salary: MonthlySource['salary']; baseMinor: number | null }
       >()
-      await Promise.all(
-        result.records.map(async (row) => {
-          const term = salaryByEmployee.get(row.employeeId)
-          if (
-            !term ||
-            row.status !== 'draft' ||
-            row.salary?.kind !== 'monthly' ||
-            (term.salary.version === row.salary.version &&
-              row.salary.effectiveFrom <= start)
-          )
-            return
-          try {
-            const prepared = await source(tx, row.userId, month)
-            const baseMinor = refreshedDraftBase(
-              row,
-              prepared,
-              row.firstPaidBase,
-            )
-            if (baseMinor !== undefined)
-              revisedDrafts.set(row.employeeId, {
-                salary: prepared.salary,
-                baseMinor,
-              })
-          } catch (error) {
-            if (!(error instanceof MonthlyPayrollError)) throw error
+      for (const row of result.records) {
+        const term = salaryByEmployee.get(row.employeeId)
+        if (
+          !term ||
+          row.status !== 'draft' ||
+          row.salary?.kind !== 'monthly' ||
+          (term.salary.version === row.salary.version &&
+            row.salary.effectiveFrom <= start)
+        )
+          continue
+        try {
+          const prepared = await source(tx, row.userId, month)
+          const baseMinor = refreshedDraftBase(row, prepared, row.firstPaidBase)
+          if (baseMinor !== undefined)
             revisedDrafts.set(row.employeeId, {
-              salary: term.salary,
-              baseMinor: null,
+              salary: prepared.salary,
+              baseMinor,
             })
-          }
-        }),
-      )
+        } catch (error) {
+          if (!(error instanceof MonthlyPayrollError)) throw error
+          revisedDrafts.set(row.employeeId, {
+            salary: term.salary,
+            baseMinor: null,
+          })
+        }
+      }
       const attendanceEvaluations = new Map<
         string,
-        Awaited<ReturnType<typeof evaluateEmployeeAttendancePayroll>>['evaluation']
+        Awaited<
+          ReturnType<typeof evaluateEmployeeAttendancePayroll>
+        >['evaluation']
       >()
-      if (!snapshot.closed) {
-        await Promise.all(
-          result.records.map(async (row) => {
-            const { evaluation } = await evaluateEmployeeAttendancePayroll(tx, {
-              employeeId: row.employeeId,
-              userId: row.userId,
-              employeeName: row.employeeName,
-              month,
-              today: currentWorkday.date,
-              timezone: currentWorkday.timezone,
-            })
-            attendanceEvaluations.set(row.employeeId, evaluation)
-          }),
-        )
+      if (!snapshot.closed && result.records.length) {
+        const evaluated = await evaluateEmployeesAttendancePayroll(tx, {
+          employees: result.records.map((row) => ({
+            employeeId: row.employeeId,
+            userId: row.userId,
+            employeeName: row.employeeName,
+          })),
+          month,
+          today: currentWorkday.date,
+          timezone: currentWorkday.timezone,
+        })
+        for (const [employeeId, { evaluation }] of evaluated) {
+          attendanceEvaluations.set(employeeId, evaluation)
+        }
       }
       const records = result.records.map(
         ({
