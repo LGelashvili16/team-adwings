@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -251,6 +251,7 @@ export function AttendancePayrollReviewSheet({
   onClose: () => void
   finalFocus?: RefObject<HTMLButtonElement | null>
 }) {
+  const popupRef = useRef<HTMLDivElement>(null)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [sheetPeriod, setSheetPeriod] = useState<AttendancePayrollPeriod>(
@@ -524,26 +525,28 @@ export function AttendancePayrollReviewSheet({
       }}
     >
       <SheetContent
+        ref={popupRef}
+        initialFocus={popupRef}
         finalFocus={finalFocus}
         showCloseButton={false}
         className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
       >
-        <SheetHeader className="shrink-0 border-b p-5 pr-14 sm:px-6 sm:py-4 sm:pr-14">
+        <SheetHeader className="shrink-0 border-b border-border/60 p-4 pr-14 sm:px-6 sm:py-4 sm:pr-14">
           <div className="flex min-w-0 items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <Avatar
                 aria-hidden="true"
-                className="size-10 shrink-0 ring-1 ring-border"
+                className="size-9 shrink-0 ring-1 ring-border md:size-10"
               >
-                <AvatarFallback className="bg-accent font-semibold text-accent-foreground">
+                <AvatarFallback className="bg-primary/10 font-semibold text-primary">
                   {accountInitials(employeeName)}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0">
-                <SheetTitle className="wrap-anywhere sm:text-lg">
+                <SheetTitle className="text-section-title wrap-anywhere">
                   {employeeName}
                 </SheetTitle>
-                <SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                <SheetDescription className="text-caption flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span>{formatGeorgianMonth(month)}</span>
                   {view ? (
                     <>
@@ -580,8 +583,8 @@ export function AttendancePayrollReviewSheet({
           </div>
           <Button
             variant="ghost"
-            size="icon"
-            className="absolute top-3.5 right-3.5"
+            size="icon-sm"
+            className="absolute top-3.5 right-3.5 md:top-4 md:right-4"
             aria-label="დახურვა"
             disabled={pending}
             onClick={onClose}
@@ -590,7 +593,7 @@ export function AttendancePayrollReviewSheet({
           </Button>
         </SheetHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {query.isPending ? (
             <div
               role="status"
@@ -638,7 +641,7 @@ export function AttendancePayrollReviewSheet({
                       ) : null}
                     </div>
                     <div className="flex flex-wrap items-baseline gap-2.5 tabular-nums">
-                      <span className="text-xl font-semibold tracking-tight">
+                      <span className="text-metric">
                         {displayedBreakdown.totalEarnedMinor !== null
                           ? formatSalary({
                               amountMinor: displayedBreakdown.totalEarnedMinor,
@@ -1362,7 +1365,7 @@ function WorkedDayCard({
   return (
     <article
       className={cn(
-        'flex flex-col gap-2.5 rounded-xl border bg-card p-3.5 transition-colors',
+        'flex flex-col gap-2.5 rounded-2xl border bg-card p-3.5 shadow-card transition-colors',
         borderClass,
       )}
     >
@@ -1528,7 +1531,7 @@ function ReviewItemCard({
   return (
     <article
       className={cn(
-        'flex flex-col gap-2.5 rounded-xl border bg-card p-3.5 transition-colors',
+        'flex flex-col gap-2.5 rounded-2xl border bg-card p-3.5 shadow-card transition-colors',
         reviewCardBorderClass(item.reviewStatus),
       )}
     >
@@ -2058,6 +2061,7 @@ function ReviewDecisionForm({
           <Button
             type="submit"
             size="sm"
+            depth="raised"
             disabled={mutation.isPending}
             aria-busy={mutation.isPending}
           >

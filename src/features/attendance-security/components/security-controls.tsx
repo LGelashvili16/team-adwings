@@ -13,9 +13,10 @@ export function SecuritySubmit({
   return (
     <Button
       type="submit"
+      depth="raised"
       disabled={pending}
       aria-busy={pending}
-      className="relative min-w-44 px-8"
+      className="relative w-full min-w-44 px-8 sm:w-auto"
     >
       {pending ? (
         <Spinner className="absolute left-3" aria-hidden="true" />

@@ -101,7 +101,7 @@ export function ScheduleWeekEditor({
                       id={`${part}-${day.weekday}`}
                       type="time"
                       step={60}
-                      className="h-10 tabular-nums"
+                      className="h-control-md tabular-nums"
                       value={day.hours?.[part] ?? ''}
                       disabled={disabled || !day.hours}
                       aria-invalid={issues.length > 0}

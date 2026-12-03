@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -77,6 +77,7 @@ export function SalaryEditor({
   onClose: () => void
 }) {
   const client = useQueryClient()
+  const popupRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const latestPaidThroughDate = targets.reduce<string | null>(
     (latest, target) => {
@@ -190,13 +191,15 @@ export function SalaryEditor({
           }}
         >
           <SheetContent
+            ref={popupRef}
+            initialFocus={popupRef}
             className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
             showCloseButton={false}
           >
-            <SheetHeader className="relative shrink-0 border-b p-4 pr-14 sm:p-6 sm:pr-16">
-              <SheetTitle className="flex min-w-0 items-center gap-3 text-base sm:text-lg">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                  <IconWallet className="size-5" aria-hidden="true" />
+            <SheetHeader className="relative shrink-0 border-b border-border/60 p-4 pr-14 sm:px-6 sm:py-4 sm:pr-16">
+              <SheetTitle className="text-section-title flex min-w-0 items-center gap-3">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary md:size-9">
+                  <IconWallet className="size-icon-lg" aria-hidden="true" />
                 </span>
                 ხელფასის განსაზღვრა
               </SheetTitle>
@@ -205,7 +208,7 @@ export function SalaryEditor({
               </SheetDescription>
               <Button
                 variant="ghost"
-                size="icon"
+                size="icon-sm"
                 aria-label="დახურვა"
                 className="absolute top-1/2 right-3 -translate-y-1/2 sm:right-4"
                 type="button"
@@ -228,13 +231,13 @@ export function SalaryEditor({
                 disabled={pending}
                 className="flex min-h-0 flex-1 flex-col"
               >
-                <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-4 sm:p-6">
-                  <Card className="shrink-0 gap-0 rounded-xl bg-muted/35">
+                <div className="app-scrollbar flex min-h-0 flex-1 flex-col gap-group-gap overflow-y-auto overscroll-contain p-4 sm:p-6">
+                  <Card className="shrink-0 gap-0 rounded-2xl bg-muted/25 py-3.5 shadow-card">
                     {targets.length > 1 ? (
                       <CardHeader className="pb-3">
-                        <CardTitle className="flex items-center gap-2 text-sm">
+                        <CardTitle className="text-card-title flex items-center gap-2">
                           <IconUsers
-                            className="size-4 text-muted-foreground"
+                            className="size-icon-md text-muted-foreground"
                             aria-hidden="true"
                           />
                           თანამშრომლები
@@ -258,14 +261,14 @@ export function SalaryEditor({
                               aria-hidden="true"
                               className="size-9 shrink-0 ring-1 ring-border"
                             >
-                              <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
+                              <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
                                 {accountInitials(target.name)}
                               </AvatarFallback>
                             </Avatar>
                             <div className="min-w-0 wrap-anywhere">
                               <p className="font-medium">{target.name}</p>
                               {target.jobTitle ? (
-                                <p className="text-xs text-muted-foreground">
+                                <p className="text-caption">
                                   {target.jobTitle}
                                 </p>
                               ) : null}
@@ -284,11 +287,13 @@ export function SalaryEditor({
                       </AlertDescription>
                     </Alert>
                   ) : null}
-                  <Card className="shrink-0 rounded-xl sm:[--card-spacing:--spacing(5)]">
-                    <CardHeader className="border-b border-border/70">
-                      <CardTitle>ანაზღაურების პირობები</CardTitle>
+                  <Card className="shrink-0 gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+                    <CardHeader className="border-b border-border/60 bg-muted/20 px-4 py-3 md:px-5">
+                      <CardTitle className="text-card-title">
+                        ანაზღაურების პირობები
+                      </CardTitle>
                     </CardHeader>
-                    <CardContent>
+                    <CardContent className="p-4 md:p-5">
                       <FieldGroup className="grid gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
                         <form.Field name="kind">
                           {(field) => (
@@ -454,6 +459,7 @@ export function SalaryEditor({
                   </Button>
                   <Button
                     type="submit"
+                    depth="raised"
                     className="flex-1 sm:min-w-28 sm:flex-none"
                     disabled={pending}
                     aria-busy={pending}

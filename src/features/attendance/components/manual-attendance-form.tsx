@@ -3,15 +3,10 @@ import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import type { z } from 'zod'
-import { IconLogin2, IconLogout2 } from '@tabler/icons-react'
+import { IconDeviceFloppy, IconLogin2, IconLogout2 } from '@tabler/icons-react'
 import { toast } from 'sonner'
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardFooter,
-} from '#/components/ui/card'
+import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Card, CardContent, CardHeader } from '#/components/ui/card'
 import {
   Field,
   FieldLabel,
@@ -95,113 +90,122 @@ export function ManualAttendanceForm({
   return (
     <form
       noValidate
+      className="flex flex-col gap-group-gap"
       onSubmit={(event) => {
         event.preventDefault()
         void form.handleSubmit()
       }}
     >
-      <Card>
-        <CardHeader>
-          <CardTitle>{employeeName}</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            დასწრების ახალი ჩანაწერი
-          </p>
+      <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+        <CardHeader className="border-b border-border/60 bg-muted/20 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <IconLogin2 className="size-icon-sm" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-card-title">შესვლა</h3>
+              <p className="text-caption truncate">
+                {employeeName} · დასწრების ახალი ჩანაწერი
+              </p>
+            </div>
+          </div>
         </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <div className="rounded-lg border bg-muted/20 p-4">
-              <div className="mb-3 flex items-center gap-2 font-medium">
-                <IconLogin2
-                  className="size-4 text-muted-foreground"
-                  aria-hidden="true"
+        <CardContent className="p-4">
+          <form.Field name="start">
+            {(field) => (
+              <AttendanceDateTimeField
+                id="manual-start"
+                label="შესვლის დრო"
+                dateLabel="შესვლის თარიღი"
+                value={field.state.value}
+                workDate="2000-01-01"
+                fixedDate={false}
+                disabled={pending}
+                invalid={!field.state.meta.isValid}
+                errors={field.state.meta.errors}
+                onChange={field.handleChange}
+                onBlur={field.handleBlur}
+              />
+            )}
+          </form.Field>
+        </CardContent>
+      </Card>
+
+      <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+        <CardContent className="p-4">
+          <form.Field name="includeEnd">
+            {(field) => (
+              <Field orientation="horizontal">
+                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400">
+                    <IconLogout2 className="size-icon-sm" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <FieldLabel htmlFor="manual-include-end">
+                      გასვლის დამატება
+                    </FieldLabel>
+                    <FieldDescription className="text-caption">
+                      გამორთვისას ჩანაწერი მიმდინარე დარჩება.
+                    </FieldDescription>
+                  </div>
+                </div>
+                <Switch
+                  id="manual-include-end"
+                  checked={field.state.value}
+                  onCheckedChange={(checked) => {
+                    field.handleChange(checked)
+                    if (checked && !form.state.values.end)
+                      form.setFieldValue('end', initial)
+                  }}
+                  disabled={pending}
                 />
-                შესვლა
-              </div>
-              <form.Field name="start">
-                {(field) => (
-                  <AttendanceDateTimeField
-                    id="manual-start"
-                    label="შესვლის დრო"
-                    dateLabel="შესვლის თარიღი"
-                    value={field.state.value}
-                    workDate="2000-01-01"
-                    fixedDate={false}
-                    disabled={pending}
-                    invalid={!field.state.meta.isValid}
-                    errors={field.state.meta.errors}
-                    onChange={field.handleChange}
-                    onBlur={field.handleBlur}
-                  />
-                )}
-              </form.Field>
-            </div>
-            <div className="rounded-lg border bg-muted/20 p-4">
-              <form.Field name="includeEnd">
-                {(field) => (
-                  <Field orientation="horizontal">
-                    <div className="flex-1">
-                      <FieldLabel htmlFor="manual-include-end">
-                        <IconLogout2
-                          className="size-4 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        გასვლის დამატება
-                      </FieldLabel>
-                      <FieldDescription>
-                        გამორთვისას ჩანაწერი მიმდინარე დარჩება.
-                      </FieldDescription>
-                    </div>
-                    <Switch
-                      id="manual-include-end"
-                      checked={field.state.value}
-                      onCheckedChange={(checked) => {
-                        field.handleChange(checked)
-                        if (checked && !form.state.values.end)
-                          form.setFieldValue('end', initial)
-                      }}
-                      disabled={pending}
-                    />
-                  </Field>
-                )}
-              </form.Field>
-              <form.Subscribe
-                selector={(state) => ({
-                  includeEnd: state.values.includeEnd,
-                  start: state.values.start,
-                  busy: state.isSubmitting,
-                })}
-              >
-                {({ includeEnd, start, busy }) =>
-                  includeEnd ? (
-                    <div className="mt-4 border-t pt-4">
-                      <form.Field name="end">
-                        {(field) => (
-                          <AttendanceDateTimeField
-                            id="manual-end"
-                            label="გასვლის დრო"
-                            dateLabel="გასვლის თარიღი"
-                            value={field.state.value}
-                            workDate={start.slice(0, 10)}
-                            fixedDate={false}
-                            disabled={busy}
-                            invalid={!field.state.meta.isValid}
-                            errors={field.state.meta.errors}
-                            onChange={field.handleChange}
-                            onBlur={field.handleBlur}
-                          />
-                        )}
-                      </form.Field>
-                    </div>
-                  ) : null
-                }
-              </form.Subscribe>
-            </div>
+              </Field>
+            )}
+          </form.Field>
+          <form.Subscribe
+            selector={(state) => ({
+              includeEnd: state.values.includeEnd,
+              start: state.values.start,
+              busy: state.isSubmitting,
+            })}
+          >
+            {({ includeEnd, start, busy }) =>
+              includeEnd ? (
+                <div className="mt-4 border-t border-border/60 pt-4">
+                  <form.Field name="end">
+                    {(field) => (
+                      <AttendanceDateTimeField
+                        id="manual-end"
+                        label="გასვლის დრო"
+                        dateLabel="გასვლის თარიღი"
+                        value={field.state.value}
+                        workDate={start.slice(0, 10)}
+                        fixedDate={false}
+                        disabled={busy}
+                        invalid={!field.state.meta.isValid}
+                        errors={field.state.meta.errors}
+                        onChange={field.handleChange}
+                        onBlur={field.handleBlur}
+                      />
+                    )}
+                  </form.Field>
+                </div>
+              ) : null
+            }
+          </form.Subscribe>
+        </CardContent>
+      </Card>
+
+      <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+        <CardContent className="p-4">
+          <FieldGroup>
             <form.Field name="reason">
               {(field) => (
                 <Field data-invalid={!field.state.meta.isValid}>
                   <FieldLabel htmlFor="manual-reason">შენიშვნა</FieldLabel>
                   <Textarea
                     id="manual-reason"
+                    placeholder="დაამატეთ მოკლე შენიშვნა (არასავალდებულო)"
                     aria-describedby="manual-reason-error"
                     value={field.state.value ?? ''}
                     onChange={(event) => field.handleChange(event.target.value)}
@@ -216,34 +220,49 @@ export function ManualAttendanceForm({
                 </Field>
               )}
             </form.Field>
-            {error ? (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
           </FieldGroup>
         </CardContent>
-        <CardFooter className="justify-end gap-2 border-t">
-          <form.Subscribe selector={(state) => state.isSubmitting}>
-            {(busy) => (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={close}
-                >
-                  გაუქმება
-                </Button>
-                <Button type="submit" disabled={busy} aria-busy={busy}>
-                  {busy ? <Spinner aria-hidden="true" /> : null}ჩანაწერის
-                  შენახვა
-                </Button>
-              </>
-            )}
-          </form.Subscribe>
-        </CardFooter>
       </Card>
+
+      {error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <div className="flex flex-col-reverse justify-end gap-control-gap border-t border-border/60 pt-4 sm:flex-row">
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(busy) => (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                depth="raised"
+                disabled={busy}
+                onClick={close}
+              >
+                გაუქმება
+              </Button>
+              <Button
+                type="submit"
+                depth="raised"
+                disabled={busy}
+                aria-busy={busy}
+              >
+                {busy ? (
+                  <Spinner data-icon="inline-start" aria-hidden="true" />
+                ) : (
+                  <IconDeviceFloppy
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                  />
+                )}
+                ჩანაწერის შენახვა
+              </Button>
+            </>
+          )}
+        </form.Subscribe>
+      </div>
     </form>
   )
 }

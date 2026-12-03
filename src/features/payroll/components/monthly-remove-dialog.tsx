@@ -139,6 +139,7 @@ export function MonthlyRemoveDialog({
             <Button
               type="button"
               variant="outline"
+              depth="raised"
               disabled={mutation.isPending}
               onClick={onClose}
             >
@@ -146,10 +147,14 @@ export function MonthlyRemoveDialog({
             </Button>
             <Button
               type="submit"
+              variant="destructive"
+              depth="raised"
               disabled={mutation.isPending}
               aria-busy={mutation.isPending}
             >
-              {mutation.isPending ? <Spinner /> : null}
+              {mutation.isPending ? (
+                <Spinner data-icon="inline-start" aria-hidden="true" />
+              ) : null}
               {label}
             </Button>
           </DialogFooter>

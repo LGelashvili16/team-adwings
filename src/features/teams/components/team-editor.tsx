@@ -1,12 +1,16 @@
-import { useState, useId } from 'react'
+import { useRef, useState, useId } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-  IconTrash,
-  IconChevronDown,
   IconArchive,
+  IconChevronDown,
+  IconDeviceFloppy,
+  IconHistory,
   IconRestore,
+  IconTrash,
+  IconUsers,
+  IconUsersGroup,
 } from '@tabler/icons-react'
 import {
   Collapsible,
@@ -79,6 +83,7 @@ export function TeamEditor({
   const client = useQueryClient()
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleteDialogRef = useRef<HTMLDivElement>(null)
   const [availabilityPending, setAvailabilityPending] = useState(false)
   async function changeAvailability(action: 'delete' | 'restore') {
     if (!initial) return
@@ -166,32 +171,41 @@ export function TeamEditor({
       <form
         id={formId}
         noValidate
-        className="min-h-0 flex-1 overflow-y-auto px-6 py-6"
+        className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6"
         onSubmit={(event) => {
           event.preventDefault()
           void form.handleSubmit()
         }}
       >
-        <FieldGroup className="gap-6">
+        <FieldGroup className="gap-4">
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Card>
-            <CardHeader>
-              <CardTitle>გუნდის ინფორმაცია</CardTitle>
+          <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+            <CardHeader className="border-b border-border/60 bg-muted/20 px-4 py-3.5 sm:px-5">
+              <CardTitle className="flex items-center gap-2.5 text-card-title">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/70 text-muted-foreground">
+                  <IconUsersGroup className="size-3.5" aria-hidden="true" />
+                </span>
+                გუნდის ინფორმაცია
+              </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-4 sm:p-5">
               <form.Field name="name">
                 {(field) => (
                   <Field data-invalid={!field.state.meta.isValid}>
                     <FieldLabel htmlFor={nameId}>
-                      გუნდის სახელი <span aria-hidden="true">*</span>
+                      გუნდის სახელი{' '}
+                      <span aria-hidden="true" className="text-destructive">
+                        *
+                      </span>
                     </FieldLabel>
                     <Input
                       id={nameId}
                       required
+                      className="h-control-md"
                       disabled={mutation.isPending || initial?.active === false}
                       value={field.state.value}
                       onBlur={field.handleBlur}
@@ -209,85 +223,100 @@ export function TeamEditor({
           <form.Subscribe selector={(state) => state.values}>
             {(draft) => (
               <>
-                <Card>
-                  <CardHeader>
-                    <CardTitle>გუნდის წევრები</CardTitle>
+                <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+                  <CardHeader className="flex items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-3.5 sm:px-5">
+                    <CardTitle className="flex items-center gap-2.5 text-card-title">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/70 text-muted-foreground">
+                        <IconUsers className="size-3.5" aria-hidden="true" />
+                      </span>
+                      გუნდის წევრები
+                    </CardTitle>
                     <CardAction>
-                      <Badge variant="secondary">{draft.members.length}</Badge>
+                      <Badge variant="secondary" className="tabular-nums">
+                        {draft.members.length}
+                      </Badge>
                     </CardAction>
                   </CardHeader>
-                  <CardContent className="flex flex-col gap-3">
-                    {!draft.members.length && (
-                      <p className="text-sm text-muted-foreground">
+                  <CardContent className="p-4 sm:p-5">
+                    {!draft.members.length ? (
+                      <p className="rounded-xl border border-dashed border-border/70 bg-muted/15 px-4 py-5 text-center text-sm text-muted-foreground">
                         დაამატეთ თანამშრომლები ქვემოთ მოცემული სიიდან.
                       </p>
-                    )}
-                    {draft.members.map((member) => (
-                      <div
-                        key={member.userId}
-                        className="flex flex-wrap items-center justify-between gap-3 border-b py-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="break-words">
-                            {people[member.userId]?.name}
-                          </p>
-                          {draft.leaderId === member.userId && (
-                            <Badge>ხელმძღვანელი</Badge>
-                          )}
-                          {member.fromTeamId &&
-                            member.fromTeamId !== initial?.id && (
-                              <p className="text-sm text-muted-foreground">
-                                შენახვისას დატოვებს გუნდს „
-                                {people[member.userId]?.teamName}“.
-                              </p>
+                    ) : (
+                      <div className="divide-y divide-border/60">
+                        {draft.members.map((member) => (
+                          <div
+                            key={member.userId}
+                            className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-medium break-words">
+                                  {people[member.userId]?.name}
+                                </p>
+                                {draft.leaderId === member.userId && (
+                                  <Badge>ხელმძღვანელი</Badge>
+                                )}
+                              </div>
+                              {member.fromTeamId &&
+                                member.fromTeamId !== initial?.id && (
+                                  <p className="text-caption">
+                                    შენახვისას დატოვებს გუნდს „
+                                    {people[member.userId]?.teamName}“.
+                                  </p>
+                                )}
+                            </div>
+                            {initial?.active !== false && (
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  depth="raised"
+                                  disabled={mutation.isPending}
+                                  onClick={() =>
+                                    form.setFieldValue(
+                                      'leaderId',
+                                      draft.leaderId === member.userId
+                                        ? null
+                                        : member.userId,
+                                    )
+                                  }
+                                >
+                                  {draft.leaderId === member.userId
+                                    ? 'ხელმძღვანელობის მოხსნა'
+                                    : 'ხელმძღვანელად არჩევა'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="destructive"
+                                  depth="raised"
+                                  disabled={mutation.isPending}
+                                  onClick={() => {
+                                    form.setFieldValue(
+                                      'members',
+                                      draft.members.filter(
+                                        (person) =>
+                                          person.userId !== member.userId,
+                                      ),
+                                    )
+                                    if (draft.leaderId === member.userId)
+                                      form.setFieldValue('leaderId', null)
+                                  }}
+                                >
+                                  <IconTrash
+                                    data-icon="inline-start"
+                                    aria-hidden="true"
+                                  />
+                                  ამოღება
+                                </Button>
+                              </div>
                             )}
-                        </div>
-                        {initial?.active !== false && (
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={mutation.isPending}
-                              onClick={() =>
-                                form.setFieldValue(
-                                  'leaderId',
-                                  draft.leaderId === member.userId
-                                    ? null
-                                    : member.userId,
-                                )
-                              }
-                            >
-                              {draft.leaderId === member.userId
-                                ? 'ხელმძღვანელობის მოხსნა'
-                                : 'ხელმძღვანელად არჩევა'}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="destructive"
-                              disabled={mutation.isPending}
-                              onClick={() => {
-                                form.setFieldValue(
-                                  'members',
-                                  draft.members.filter(
-                                    (person) => person.userId !== member.userId,
-                                  ),
-                                )
-                                if (draft.leaderId === member.userId)
-                                  form.setFieldValue('leaderId', null)
-                              }}
-                            >
-                              <IconTrash
-                                data-icon="inline-start"
-                                aria-hidden="true"
-                              />
-                              ამოღება
-                            </Button>
                           </div>
-                        )}
+                        ))}
                       </div>
-                    ))}
+                    )}
                     <form.Field name="members">
                       {(field) => (
                         <FieldError errors={field.state.meta.errors} />
@@ -322,130 +351,158 @@ export function TeamEditor({
                   />
                 )}
                 {initial && (
-                  <section className="flex flex-col gap-3 border-t pt-4">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      {initial.active ? (
-                        <Button
-                          type="button"
-                          variant={draft.active ? 'warning' : 'outline'}
-                          disabled={
-                            mutation.isPending || draft.members.length > 0
-                          }
-                          onClick={() =>
-                            form.setFieldValue('active', !draft.active)
-                          }
-                        >
-                          <IconArchive
-                            data-icon="inline-start"
-                            aria-hidden="true"
+                  <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+                    <Collapsible className="group/history">
+                      <CollapsibleTrigger
+                        render={
+                          <button
+                            type="button"
+                            className="flex w-full items-center justify-between gap-3 bg-muted/20 px-4 py-3.5 text-left transition-colors hover:bg-muted/35 sm:px-5"
                           />
-                          {draft.active
-                            ? 'გუნდის გაუქმება'
-                            : 'გაუქმების მოხსნა'}
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={availabilityPending}
-                          onClick={() => {
-                            void changeAvailability('restore')
-                          }}
-                        >
-                          <IconRestore
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />
-                          გუნდის აღდგენა
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        disabled={availabilityPending || mutation.isPending}
-                        onClick={() => setConfirmDelete(true)}
+                        }
                       >
-                        <IconTrash
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />
-                        გუნდის სამუდამოდ წაშლა
-                      </Button>
-                    </div>
-                    {initial.active && !draft.active && (
-                      <Alert>
-                        <AlertDescription>
-                          გუნდი გაუქმდება ცვლილებების შენახვისას.
-                        </AlertDescription>
-                      </Alert>
-                    )}
-                  </section>
+                        <span className="flex items-center gap-2.5 text-card-title">
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/70 text-muted-foreground">
+                            <IconHistory
+                              className="size-3.5"
+                              aria-hidden="true"
+                            />
+                          </span>
+                          ცვლილებების ისტორია
+                        </span>
+                        <span className="flex items-center gap-2">
+                          <Badge variant="secondary" className="tabular-nums">
+                            {initial.history.length}
+                          </Badge>
+                          <IconChevronDown
+                            className="size-4 text-muted-foreground transition-transform group-data-[panel-open]/history:rotate-180"
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <div className="divide-y divide-border/60 border-t border-border/60 px-4 py-2 sm:px-5">
+                          {initial.history.map((event) => (
+                            <div
+                              key={event.id}
+                              className="flex flex-col gap-0.5 py-3 text-sm"
+                            >
+                              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <p className="font-medium">
+                                  {event.actorName}
+                                  {event.subjectName
+                                    ? ` · ${event.subjectName}`
+                                    : ''}
+                                </p>
+                                <time
+                                  dateTime={new Date(
+                                    event.createdAt,
+                                  ).toISOString()}
+                                  className="text-caption tabular-nums"
+                                >
+                                  {new Intl.DateTimeFormat('ka-GE', {
+                                    dateStyle: 'short',
+                                    timeStyle: 'short',
+                                    timeZone: 'Asia/Tbilisi',
+                                  }).format(new Date(event.createdAt))}
+                                </time>
+                              </div>
+                              <p className="text-muted-foreground">
+                                {
+                                  (
+                                    {
+                                      created: 'გუნდი შეიქმნა',
+                                      renamed: 'სახელი შეიცვალა',
+                                      member_added: 'წევრი დაემატა',
+                                      member_removed: 'წევრი ამოღებულია',
+                                      leader_changed: 'ხელმძღვანელი შეიცვალა',
+                                      deactivated: 'გუნდი გაუქმდა',
+                                      reactivated: 'გუნდი აღდგა',
+                                    } as Record<string, string>
+                                  )[event.action]
+                                }
+                                {event.details.name
+                                  ? ` · ${event.details.name}`
+                                  : ''}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  </Card>
+                )}
+                {initial && (
+                  <Card className="gap-0 overflow-hidden rounded-2xl border-border/70 py-0 shadow-card">
+                    <CardContent className="flex flex-col gap-3 p-4 sm:p-5">
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+                        {initial.active ? (
+                          <Button
+                            type="button"
+                            variant={draft.active ? 'warning' : 'outline'}
+                            depth="raised"
+                            className="w-full sm:w-auto"
+                            disabled={
+                              mutation.isPending || draft.members.length > 0
+                            }
+                            onClick={() =>
+                              form.setFieldValue('active', !draft.active)
+                            }
+                          >
+                            <IconArchive
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />
+                            {draft.active
+                              ? 'გუნდის გაუქმება'
+                              : 'გაუქმების მოხსნა'}
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            depth="raised"
+                            className="w-full sm:w-auto"
+                            disabled={availabilityPending}
+                            onClick={() => {
+                              void changeAvailability('restore')
+                            }}
+                          >
+                            <IconRestore
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />
+                            გუნდის აღდგენა
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          depth="raised"
+                          className="w-full sm:w-auto"
+                          disabled={availabilityPending || mutation.isPending}
+                          onClick={() => setConfirmDelete(true)}
+                        >
+                          <IconTrash
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />
+                          გუნდის სამუდამოდ წაშლა
+                        </Button>
+                      </div>
+                      {initial.active && !draft.active && (
+                        <Alert>
+                          <AlertDescription>
+                            გუნდი გაუქმდება ცვლილებების შენახვისას.
+                          </AlertDescription>
+                        </Alert>
+                      )}
+                    </CardContent>
+                  </Card>
                 )}
               </>
             )}
           </form.Subscribe>
-          {initial && (
-            <Card>
-              <CardContent>
-                <Collapsible className="group/history">
-                  <CollapsibleTrigger
-                    render={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="w-full justify-between"
-                      />
-                    }
-                  >
-                    ცვლილებების ისტორია
-                    <IconChevronDown
-                      data-icon="inline-end"
-                      className="transition-transform group-data-[panel-open]/history:rotate-180"
-                      aria-hidden="true"
-                    />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <div className="mt-4 flex flex-col gap-3">
-                      {initial.history.map((event) => (
-                        <div key={event.id} className="border-b pb-3 text-sm">
-                          <p>
-                            {event.actorName}
-                            {event.subjectName ? ` · ${event.subjectName}` : ''}
-                          </p>
-                          <p>
-                            {
-                              (
-                                {
-                                  created: 'გუნდი შეიქმნა',
-                                  renamed: 'სახელი შეიცვალა',
-                                  member_added: 'წევრი დაემატა',
-                                  member_removed: 'წევრი ამოღებულია',
-                                  leader_changed: 'ხელმძღვანელი შეიცვალა',
-                                  deactivated: 'გუნდი გაუქმდა',
-                                  reactivated: 'გუნდი აღდგა',
-                                } as Record<string, string>
-                              )[event.action]
-                            }
-                          </p>
-                          <p>{event.details.name}</p>
-                          <time
-                            dateTime={new Date(event.createdAt).toISOString()}
-                            className="text-muted-foreground"
-                          >
-                            {new Intl.DateTimeFormat('ka-GE', {
-                              dateStyle: 'short',
-                              timeStyle: 'short',
-                              timeZone: 'Asia/Tbilisi',
-                            }).format(new Date(event.createdAt))}
-                          </time>
-                        </div>
-                      ))}
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              </CardContent>
-            </Card>
-          )}
         </FieldGroup>
       </form>
       <Dialog
@@ -454,9 +511,15 @@ export function TeamEditor({
           if (!availabilityPending) setConfirmDelete(open)
         }}
       >
-        <DialogContent>
+        <DialogContent
+          ref={deleteDialogRef}
+          initialFocus={deleteDialogRef}
+          className="rounded-2xl shadow-popover outline-none"
+        >
           <DialogHeader>
-            <DialogTitle>გუნდის სამუდამოდ წაშლა</DialogTitle>
+            <DialogTitle className="text-card-title">
+              გუნდის სამუდამოდ წაშლა
+            </DialogTitle>
             <DialogDescription>
               გუნდი „{initial?.name}“ წაიშლება და მისი წევრები გათავისუფლდებიან.
               მოქმედების გაუქმება შეუძლებელია. ისტორია აუდიტისთვის შეინახება.
@@ -466,6 +529,8 @@ export function TeamEditor({
             <Button
               type="button"
               variant="outline"
+              depth="raised"
+              className="w-full sm:w-auto"
               disabled={availabilityPending}
               onClick={() => setConfirmDelete(false)}
             >
@@ -474,6 +539,8 @@ export function TeamEditor({
             <Button
               type="button"
               variant="destructive"
+              depth="raised"
+              className="w-full sm:w-auto"
               disabled={availabilityPending}
               aria-busy={availabilityPending}
               onClick={() => {
@@ -490,10 +557,12 @@ export function TeamEditor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <SheetFooter className="flex-row justify-end border-t px-6 py-4">
+      <SheetFooter className="shrink-0 flex-col-reverse gap-2 border-t border-border/60 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
         <Button
           type="button"
           variant="outline"
+          depth="raised"
+          className="w-full sm:w-auto"
           disabled={mutation.isPending}
           onClick={onClose}
         >
@@ -503,13 +572,16 @@ export function TeamEditor({
           <Button
             type="submit"
             form={formId}
-            className="min-w-32"
+            depth="raised"
+            className="w-full sm:w-auto"
             disabled={mutation.isPending}
             aria-busy={mutation.isPending}
           >
-            <span className="inline-flex size-4" aria-hidden="true">
-              {mutation.isPending && <Spinner />}
-            </span>
+            {mutation.isPending ? (
+              <Spinner data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <IconDeviceFloppy data-icon="inline-start" aria-hidden="true" />
+            )}
             შენახვა
           </Button>
         )}

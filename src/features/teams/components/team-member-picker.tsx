@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { IconSearch, IconFilter, IconX } from '@tabler/icons-react'
+import { IconSearch, IconFilter, IconUserPlus, IconX } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Card, CardHeader, CardTitle, CardContent } from '#/components/ui/card'
 import { Button } from '#/components/ui/button'
@@ -147,25 +147,39 @@ export function TeamMemberPicker({
     }
   }
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>თანამშრომლები</CardTitle>
+    <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border/60 bg-muted/20 px-4 py-3.5 sm:px-5">
+        <CardTitle className="flex items-center gap-2.5 text-card-title">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/70 text-muted-foreground">
+            <IconUserPlus className="size-3.5" aria-hidden="true" />
+          </span>
+          თანამშრომლები
+        </CardTitle>
+        {!query.isPending && !(query.isError && !query.data) ? (
+          <p className="text-caption tabular-nums" aria-live="polite">
+            ნაჩვენებია {items.length} / {total}
+          </p>
+        ) : null}
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <FieldGroup className="gap-3">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+      <CardContent className="flex flex-col p-0">
+        <FieldGroup className="gap-3 border-b border-border/60 bg-muted/10 px-4 py-3 sm:px-5">
+          <div className="flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
             <form.Field name="q">
               {(field) => (
                 <Field data-invalid={!field.state.meta.isValid}>
                   <FieldLabel htmlFor={`${fieldId}-name`} className="sr-only">
                     სახელის, მომხმარებლის ან თანამდებობის ძიება
                   </FieldLabel>
-                  <InputGroup>
+                  <InputGroup className="h-control-md rounded-full px-1">
                     <InputGroupAddon>
-                      <IconSearch aria-hidden="true" />
+                      <IconSearch
+                        className="size-icon-sm md:size-icon-md"
+                        aria-hidden="true"
+                      />
                     </InputGroupAddon>
                     <InputGroupInput
                       id={`${fieldId}-name`}
+                      className="h-full"
                       disabled={disabled}
                       value={draft.q}
                       maxLength={100}
@@ -183,6 +197,7 @@ export function TeamMemberPicker({
                       <InputGroupAddon align="inline-end">
                         <InputGroupButton
                           size="icon-xs"
+                          className="rounded-full"
                           aria-label="ძიების გასუფთავება"
                           disabled={disabled}
                           onClick={() => {
@@ -205,6 +220,8 @@ export function TeamMemberPicker({
                   <Button
                     type="button"
                     variant="outline"
+                    depth="raised"
+                    className="h-control-md w-full rounded-full sm:w-auto"
                     disabled={disabled}
                     aria-label={`როლების ფილტრი, არჩეულია ${draft.roles.length}`}
                   />
@@ -216,7 +233,7 @@ export function TeamMemberPicker({
               <PopoverContent
                 align="end"
                 sideOffset={8}
-                className="w-72 max-w-[calc(100vw-2rem)] gap-3 p-3"
+                className="w-72 max-w-[calc(100vw-2rem)] gap-3 rounded-2xl p-3 shadow-popover"
               >
                 <PopoverHeader>
                   <PopoverTitle>როლებით გაფილტვრა</PopoverTitle>
@@ -281,34 +298,33 @@ export function TeamMemberPicker({
           </div>
         </FieldGroup>
         {query.isPending ? (
-          <div role="status" aria-busy="true">
+          <div role="status" aria-busy="true" className="p-4 sm:p-5">
             <span className="sr-only">თანამშრომლები იტვირთება</span>
             <div className="flex flex-col gap-3" aria-hidden="true">
               {[0, 1, 2].map((value) => (
-                <Skeleton key={value} className="h-16 w-full" />
+                <Skeleton key={value} className="h-14 w-full rounded-xl" />
               ))}
             </div>
           </div>
         ) : query.isError && !query.data ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              თანამშრომლები ვერ ჩაიტვირთა. შეცვალეთ ფილტრი ან გახსენით სია
-              ხელახლა.
-            </AlertDescription>
-          </Alert>
+          <div className="p-4 sm:p-5">
+            <Alert variant="destructive">
+              <AlertDescription>
+                თანამშრომლები ვერ ჩაიტვირთა. შეცვალეთ ფილტრი ან გახსენით სია
+                ხელახლა.
+              </AlertDescription>
+            </Alert>
+          </div>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground" aria-live="polite">
-              ნაჩვენებია {items.length} / {total}
-            </p>
             <div
               ref={root}
-              className="max-h-80 overflow-y-auto overscroll-contain rounded-lg border"
+              className="max-h-80 overflow-y-auto overscroll-contain"
               role="region"
               aria-label="თანამშრომლების სია"
               tabIndex={0}
             >
-              <ul className="divide-y">
+              <ul className="divide-y divide-border/60">
                 {items.map((person) => (
                   <TeamCandidateRow
                     key={person.userId}
@@ -340,26 +356,32 @@ export function TeamMemberPicker({
               )}
             </div>
             {hasNextPage && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isFetchingNextPage}
-                aria-busy={isFetchingNextPage}
-                onClick={() => {
-                  void loadMore()
-                }}
-              >
-                {isFetchingNextPage && <Spinner />}
-                {isFetchNextPageError ? 'ხელახლა ცდა' : 'მეტის ჩატვირთვა'}
-              </Button>
+              <div className="border-t border-border/60 p-3 sm:px-5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  depth="raised"
+                  className="w-full"
+                  disabled={isFetchingNextPage}
+                  aria-busy={isFetchingNextPage}
+                  onClick={() => {
+                    void loadMore()
+                  }}
+                >
+                  {isFetchingNextPage && <Spinner />}
+                  {isFetchNextPageError ? 'ხელახლა ცდა' : 'მეტის ჩატვირთვა'}
+                </Button>
+              </div>
             )}
             {isFetchNextPageError && (
-              <Alert variant="destructive">
-                <AlertDescription>
-                  დარჩენილი თანამშრომლები ვერ ჩაიტვირთა. უკვე ჩატვირთული სია
-                  შენარჩუნებულია.
-                </AlertDescription>
-              </Alert>
+              <div className="border-t border-border/60 p-4 sm:px-5">
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    დარჩენილი თანამშრომლები ვერ ჩაიტვირთა. უკვე ჩატვირთული სია
+                    შენარჩუნებულია.
+                  </AlertDescription>
+                </Alert>
+              </div>
             )}
           </>
         )}

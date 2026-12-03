@@ -81,7 +81,7 @@ export function PayrollEmployeePicker({
             type="button"
             variant="outline"
             className={cn(
-              'h-auto min-h-10 w-full justify-between whitespace-normal text-left',
+              'h-auto min-h-9 w-full justify-between whitespace-normal text-left',
               className,
             )}
           />
@@ -94,7 +94,7 @@ export function PayrollEmployeePicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="flex w-[min(26rem,calc(100vw-2rem))] flex-col gap-3"
+        className="flex w-[min(26rem,calc(100vw-2rem))] flex-col gap-3 rounded-2xl shadow-popover"
       >
         <form
           noValidate
@@ -162,7 +162,7 @@ export function PayrollEmployeePicker({
               <Button
                 key={item.id}
                 variant="ghost"
-                className="h-auto min-h-11 justify-start whitespace-normal text-left"
+                className="h-auto min-h-9 justify-start whitespace-normal text-left"
                 onClick={() => {
                   onChange(item)
                   setOpen(false)

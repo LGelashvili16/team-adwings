@@ -13,6 +13,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '#/components/ui/accordion'
+import { Badge } from '#/components/ui/badge'
+import { PILL_FILTER_SELECT_CLASS } from '#/components/common/filter-reset-button'
 import {
   Field,
   FieldError,
@@ -108,6 +110,78 @@ export function MonthlyFilters({
       form.reset({ q, sort, period })
     }
   }, [form, q, sort, page, month, view, period])
+  const activeCount =
+    (q.trim() ? 1 : 0) +
+    (sort !== 'name' ? 1 : 0) +
+    (periodPanelId && (payrollPeriod ?? period ?? 'all') !== 'all' ? 1 : 0)
+
+  const periodTabs = periodPanelId ? (
+    <form.Field name="period">
+      {(field) => {
+        const selectPeriod = (value: unknown) => {
+          const selected = monthlyPeriodSchema.safeParse(value)
+          if (selected.success && selected.data !== field.state.value) {
+            field.handleChange(selected.data)
+            void form.handleSubmit()
+          }
+        }
+        return (
+          <Tabs
+            className="w-full shrink-0 md:w-auto"
+            value={payrollPeriod ?? field.state.value ?? 'all'}
+            onValueChange={selectPeriod}
+          >
+            <TabsList
+              aria-label="სახელფასო პერიოდი"
+              activateOnFocus={false}
+              className="w-full gap-0.5 group-data-horizontal/tabs:h-control-md md:w-max"
+            >
+              {monthlyPeriodSchema.options.map((value) => (
+                <TabsTrigger
+                  key={value}
+                  id={`${periodPanelId}-${value}`}
+                  value={value}
+                  type="button"
+                  aria-label={
+                    value === 'all'
+                      ? periods[value]
+                      : `${compactPeriods[value]} ${periods[value]}`
+                  }
+                  aria-controls={periodPanelId}
+                  onClick={
+                    isPeriodLoading && value === payrollPeriod
+                      ? () => selectPeriod(value)
+                      : undefined
+                  }
+                  className="px-2 text-xs tabular-nums"
+                >
+                  {isPeriodLoading && value === search.period ? (
+                    <Spinner className="size-3.5" aria-hidden="true" />
+                  ) : value === 'all' ? (
+                    <IconCalendarMonth
+                      className="size-3.5"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <IconCircleHalf2
+                      className={
+                        value === 'first'
+                          ? 'size-3.5 -scale-x-100'
+                          : 'size-3.5'
+                      }
+                      aria-hidden="true"
+                    />
+                  )}
+                  {compactPeriods[value]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )
+      }}
+    </form.Field>
+  ) : null
+
   const fields = (
     <>
       <form.Field name="q">
@@ -119,9 +193,12 @@ export function MonthlyFilters({
             <FieldLabel htmlFor="monthly-search" className="sr-only">
               თანამშრომლის ძიება
             </FieldLabel>
-            <InputGroup className="h-11 rounded-full px-1 md:h-9">
+            <InputGroup className="h-control-md rounded-full px-1">
               <InputGroupAddon>
-                <IconSearch aria-hidden="true" />
+                <IconSearch
+                  className="size-icon-sm md:size-icon-md"
+                  aria-hidden="true"
+                />
               </InputGroupAddon>
               <InputGroupInput
                 className="h-full"
@@ -171,7 +248,7 @@ export function MonthlyFilters({
             >
               <SelectTrigger
                 id="monthly-sort"
-                className="w-full rounded-full px-3 dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-11 md:data-[size=default]:h-9"
+                className={PILL_FILTER_SELECT_CLASS}
               >
                 <SelectValue>
                   {field.state.value === 'name'
@@ -189,13 +266,14 @@ export function MonthlyFilters({
           </Field>
         )}
       </form.Field>
+      {periodTabs}
     </>
   )
 
   return (
     <form
       aria-label="სახელფასო ფილტრები"
-      className="flex min-w-0 flex-col gap-2 md:-m-1 md:flex-row md:items-start md:overflow-x-auto md:p-1"
+      className="flex min-w-0 flex-col gap-control-gap md:-m-1 md:flex-row md:items-start md:overflow-x-auto md:p-1"
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
@@ -203,16 +281,21 @@ export function MonthlyFilters({
       }}
     >
       {isMobile ? (
-        <div className="w-full rounded-xl border bg-card px-3.5">
+        <div className="w-full rounded-xl border bg-card px-3 shadow-card">
           <Accordion>
             <AccordionItem value="filters">
-              <AccordionTrigger className="items-center gap-3 py-3 hover:no-underline">
-                <span className="flex shrink-0 items-center gap-2 font-medium">
+              <AccordionTrigger className="items-center gap-3 py-2.5 text-sm hover:no-underline">
+                <span className="flex shrink-0 items-center gap-control-gap font-medium">
                   <IconAdjustmentsHorizontal
-                    className="size-4 text-muted-foreground"
+                    className="size-icon-md text-muted-foreground"
                     aria-hidden="true"
                   />
                   ფილტრები
+                  {activeCount > 0 ? (
+                    <Badge variant="secondary" className="tabular-nums">
+                      {activeCount}
+                    </Badge>
+                  ) : null}
                 </span>
                 {payrollMonth ? (
                   <span className="ml-auto text-right text-xs text-muted-foreground">
@@ -220,8 +303,8 @@ export function MonthlyFilters({
                   </span>
                 ) : null}
               </AccordionTrigger>
-              <AccordionContent className="pt-1 pb-3.5">
-                <FieldGroup className="gap-2">{fields}</FieldGroup>
+              <AccordionContent className="pt-1 pb-3">
+                <FieldGroup className="gap-control-gap">{fields}</FieldGroup>
               </AccordionContent>
             </AccordionItem>
           </Accordion>
@@ -229,72 +312,6 @@ export function MonthlyFilters({
       ) : (
         fields
       )}
-      {periodPanelId ? (
-        <form.Field name="period">
-          {(field) => {
-            const selectPeriod = (value: unknown) => {
-              const selected = monthlyPeriodSchema.safeParse(value)
-              if (selected.success && selected.data !== field.state.value) {
-                field.handleChange(selected.data)
-                void form.handleSubmit()
-              }
-            }
-            return (
-              <Tabs
-                className="w-full shrink-0 md:w-auto"
-                value={payrollPeriod ?? field.state.value ?? 'all'}
-                onValueChange={selectPeriod}
-              >
-                <TabsList
-                  aria-label="სახელფასო პერიოდი"
-                  activateOnFocus={false}
-                  className="w-full gap-0.5 group-data-horizontal/tabs:h-11 md:w-max md:group-data-horizontal/tabs:h-9"
-                >
-                  {monthlyPeriodSchema.options.map((value) => (
-                    <TabsTrigger
-                      key={value}
-                      id={`${periodPanelId}-${value}`}
-                      value={value}
-                      type="button"
-                      aria-label={
-                        value === 'all'
-                          ? periods[value]
-                          : `${compactPeriods[value]} ${periods[value]}`
-                      }
-                      aria-controls={periodPanelId}
-                      onClick={
-                        isPeriodLoading && value === payrollPeriod
-                          ? () => selectPeriod(value)
-                          : undefined
-                      }
-                      className="px-2 text-xs tabular-nums"
-                    >
-                      {isPeriodLoading && value === search.period ? (
-                        <Spinner className="size-3.5" aria-hidden="true" />
-                      ) : value === 'all' ? (
-                        <IconCalendarMonth
-                          className="size-3.5"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <IconCircleHalf2
-                          className={
-                            value === 'first'
-                              ? 'size-3.5 -scale-x-100'
-                              : 'size-3.5'
-                          }
-                          aria-hidden="true"
-                        />
-                      )}
-                      {compactPeriods[value]}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            )
-          }}
-        </form.Field>
-      ) : null}
       {children}
     </form>
   )

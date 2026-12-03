@@ -165,10 +165,10 @@ export function PayrollSettingsForm({
             disabled={pending}
             className="grid min-w-0 items-start gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]"
           >
-            <Card className="min-w-0 rounded-2xl [--card-spacing:--spacing(5)]">
-              <CardHeader className="border-b">
-                <CardTitle className="flex items-center gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+            <Card className="min-w-0 rounded-2xl shadow-card [--card-spacing:--spacing(5)]">
+              <CardHeader className="border-b border-border/60">
+                <CardTitle className="text-card-title flex items-center gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <IconAdjustmentsHorizontal
                       className="size-5"
                       aria-hidden="true"
@@ -252,10 +252,10 @@ export function PayrollSettingsForm({
                 </form.Field>
               </CardContent>
             </Card>
-            <Card className="@container min-w-0 gap-0 rounded-2xl [--card-spacing:--spacing(5)]">
-              <CardHeader className="border-b">
-                <CardTitle className="flex items-center gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+            <Card className="@container min-w-0 gap-0 rounded-2xl shadow-card [--card-spacing:--spacing(5)]">
+              <CardHeader className="border-b border-border/60">
+                <CardTitle className="text-card-title flex items-center gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <IconCalendarDollar className="size-5" aria-hidden="true" />
                   </span>
                   <h2>გაცემის გრაფიკი</h2>
@@ -275,7 +275,12 @@ export function PayrollSettingsForm({
                     <AlertDescription>{error}</AlertDescription>
                   </Alert>
                 ) : null}
-                <Button type="submit" disabled={pending} aria-busy={pending}>
+                <Button
+                  type="submit"
+                  depth="raised"
+                  disabled={pending}
+                  aria-busy={pending}
+                >
                   {pending ? (
                     <Spinner data-icon="inline-start" aria-hidden="true" />
                   ) : (

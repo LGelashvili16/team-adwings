@@ -53,7 +53,7 @@ export function MonthlyEntryHistory({
           return (
             <li
               key={item.version}
-              className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+              className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-card"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex flex-col items-start gap-1.5">

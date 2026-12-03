@@ -467,17 +467,17 @@ export function CompanyAttendanceUsersTable({
     getRowId: (row) => row.userId,
   })
   return (
-    <Table className="min-w-[60rem] table-fixed">
+    <Table className="min-w-[56rem] table-fixed">
       <colgroup>
-        <col className="w-[21.5%]" />
+        <col className="w-[22%]" />
         <col className="w-[11%]" />
         <col />
         <col className="w-[11%]" />
         <col className="w-[12.5%]" />
         <col className="w-[13.5%]" />
-        <col className="w-11" />
+        <col className="w-10" />
       </colgroup>
-      <TableHeader className="bg-muted/35">
+      <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id} className="hover:bg-transparent">
             {group.headers.map((header) => {
@@ -491,8 +491,8 @@ export function CompanyAttendanceUsersTable({
                   key={header.id}
                   className={
                     header.column.id === 'details'
-                      ? 'h-11 px-2 text-right text-xs font-medium text-muted-foreground'
-                      : 'h-11 px-4 text-xs font-medium text-muted-foreground'
+                      ? 'h-10 px-2 text-right text-xs font-medium text-muted-foreground md:h-11'
+                      : 'h-10 px-3 text-xs font-medium text-muted-foreground md:h-11 md:px-4'
                   }
                   aria-sort={
                     isSortedColumn
@@ -541,8 +541,8 @@ export function CompanyAttendanceUsersTable({
                 key={cell.id}
                 className={
                   cell.column.id === 'details'
-                    ? 'px-2 py-3.5 text-right'
-                    : 'px-4 py-3.5 whitespace-normal'
+                    ? 'px-2 py-2.5 text-right md:py-3.5'
+                    : 'px-3 py-2.5 text-xs whitespace-normal md:px-4 md:py-3.5 md:text-sm'
                 }
               >
                 <table.FlexRender cell={cell} />

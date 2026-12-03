@@ -75,113 +75,115 @@ export function AnnouncementsPage({
     })
   return (
     <div className="flex w-full min-w-0 flex-col gap-section-gap">
-      <header className="flex flex-wrap items-center justify-between gap-group-gap">
-        <h1 className="text-page-title">
-          {manage ? 'განცხადებების მართვა' : 'განცხადებები'}
-        </h1>
-        <div className="flex items-center gap-control-gap md:gap-3">
+      <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-page-title">
+            {manage ? 'განცხადებების მართვა' : 'განცხადებები'}
+          </h1>
           {query.data ? (
             <Badge variant="secondary" className="tabular-nums">
               სულ {query.data.total}
             </Badge>
           ) : null}
-          {manage ? (
-            <PublishAnnouncementSheet
-              actorId={actorId}
-              onPublished={() =>
-                onSearch({ page: 1, q: '', status: 'all', sort: 'newest' })
-              }
-            />
+        </div>
+        {manage ? (
+          <PublishAnnouncementSheet
+            actorId={actorId}
+            onPublished={() =>
+              onSearch({ page: 1, q: '', status: 'all', sort: 'newest' })
+            }
+          />
+        ) : null}
+      </header>
+      <div className="flex min-w-0 flex-col gap-group-gap">
+        <AnnouncementFilters search={search} onChange={onSearch} />
+        <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
+          <div aria-busy={query.isFetching}>
+            {query.isPending ? (
+              <div
+                role="status"
+                aria-label="განცხადებები იტვირთება"
+                aria-busy="true"
+              >
+                <div
+                  aria-hidden="true"
+                  className="flex flex-col gap-control-gap p-3.5 md:gap-3 md:p-5"
+                >
+                  {[1, 2, 3, 4].map((key) => (
+                    <Skeleton key={key} className="h-12 rounded-lg" />
+                  ))}
+                </div>
+              </div>
+            ) : query.isError ? (
+              <div className="p-3.5 md:p-5">
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    განცხადებები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ
+                    ხელახლა.
+                  </AlertDescription>
+                </Alert>
+              </div>
+            ) : query.data.items.length ? (
+              <AnnouncementsTable
+                showDelivery={manage}
+                showAuthor={manage}
+                showStatus={!manage}
+                showContent={!manage}
+                items={query.data.items}
+                sort={search.sort}
+                onSort={changeSort}
+                onOpen={(id) => onSearch({ ...search, announcementId: id })}
+                onPrefetch={prefetch}
+              />
+            ) : (
+              <div className="p-3.5 md:p-5">
+                <Empty className="rounded-xl border border-dashed bg-muted/20 px-4 py-10 md:py-10">
+                  <EmptyHeader>
+                    <EmptyMedia
+                      aria-hidden="true"
+                      className="flex size-11 items-center justify-center rounded-xl bg-muted/80 text-muted-foreground ring-1 ring-inset ring-border/70"
+                    >
+                      <IconSpeakerphone className="size-icon-lg" />
+                    </EmptyMedia>
+                    <EmptyTitle className="text-card-title">
+                      {search.q || search.status !== 'all'
+                        ? 'შედეგი ვერ მოიძებნა.'
+                        : search.page > 1
+                          ? 'ამ გვერდზე განცხადებები არ არის.'
+                          : 'განცხადებები ჯერ არ გამოქვეყნებულა.'}
+                    </EmptyTitle>
+                  </EmptyHeader>
+                  {search.page > 1 ? (
+                    <EmptyContent>
+                      <Button
+                        variant="outline"
+                        depth="raised"
+                        onClick={() => onSearch({ ...search, page: 1 })}
+                      >
+                        პირველ გვერდზე დაბრუნება
+                      </Button>
+                    </EmptyContent>
+                  ) : null}
+                </Empty>
+              </div>
+            )}
+          </div>
+          {query.data ? (
+            <div className="border-t px-3.5 py-3 md:px-5 md:py-4">
+              <DataPagination
+                page={search.page}
+                total={query.data.total}
+                pageSize={20}
+                renderLink={(page) => (
+                  <Link
+                    to={manage ? '/manage/announcements' : '/announcements'}
+                    search={{ ...search, page, announcementId: undefined }}
+                  />
+                )}
+              />
+            </div>
           ) : null}
         </div>
-      </header>
-      <AnnouncementFilters search={search} onChange={onSearch} />
-      <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
-        <div aria-busy={query.isFetching}>
-          {query.isPending ? (
-            <div
-              role="status"
-              aria-label="განცხადებები იტვირთება"
-              aria-busy="true"
-            >
-              <div
-                aria-hidden="true"
-                className="flex flex-col gap-control-gap p-3.5 md:gap-3 md:p-5"
-              >
-                {[1, 2, 3, 4].map((key) => (
-                  <Skeleton key={key} className="h-12 rounded-lg" />
-                ))}
-              </div>
-            </div>
-          ) : query.isError ? (
-            <div className="p-3.5 md:p-5">
-              <Alert variant="destructive">
-                <AlertDescription>
-                  განცხადებები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ
-                  ხელახლა.
-                </AlertDescription>
-              </Alert>
-            </div>
-          ) : query.data.items.length ? (
-            <AnnouncementsTable
-              showDelivery={manage}
-              showAuthor={manage}
-              showStatus={!manage}
-              showContent={!manage}
-              items={query.data.items}
-              sort={search.sort}
-              onSort={changeSort}
-              onOpen={(id) => onSearch({ ...search, announcementId: id })}
-              onPrefetch={prefetch}
-            />
-          ) : (
-            <div className="p-3.5 md:p-5">
-              <Empty className="rounded-xl border border-dashed bg-muted/20 px-4 py-10 md:py-10">
-                <EmptyHeader>
-                  <EmptyMedia
-                    aria-hidden="true"
-                    className="flex size-11 items-center justify-center rounded-xl bg-muted/80 text-muted-foreground ring-1 ring-inset ring-border/70"
-                  >
-                    <IconSpeakerphone className="size-icon-lg" />
-                  </EmptyMedia>
-                  <EmptyTitle className="text-card-title">
-                    {search.q || search.status !== 'all'
-                      ? 'შედეგი ვერ მოიძებნა.'
-                      : search.page > 1
-                        ? 'ამ გვერდზე განცხადებები არ არის.'
-                        : 'განცხადებები ჯერ არ გამოქვეყნებულა.'}
-                  </EmptyTitle>
-                </EmptyHeader>
-                {search.page > 1 ? (
-                  <EmptyContent>
-                    <Button
-                      variant="outline"
-                      depth="raised"
-                      onClick={() => onSearch({ ...search, page: 1 })}
-                    >
-                      პირველ გვერდზე დაბრუნება
-                    </Button>
-                  </EmptyContent>
-                ) : null}
-              </Empty>
-            </div>
-          )}
-        </div>
-        {query.data ? (
-          <div className="border-t px-3.5 py-3 md:px-5">
-            <DataPagination
-              page={search.page}
-              total={query.data.total}
-              pageSize={20}
-              renderLink={(page) => (
-                <Link
-                  to={manage ? '/manage/announcements' : '/announcements'}
-                  search={{ ...search, page, announcementId: undefined }}
-                />
-              )}
-            />
-          </div>
-        ) : null}
       </div>
       {search.announcementId ? (
         <AnnouncementReader

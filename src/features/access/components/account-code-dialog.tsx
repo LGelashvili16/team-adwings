@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { format } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import {
@@ -48,6 +48,7 @@ export function AccountCodeDialog({
 }) {
   const [pending, setPending] = useState(false)
   const [copied, setCopied] = useState(false)
+  const popupRef = useRef<HTMLDivElement>(null)
   const displayCode = value ? formatSetupCode(value.code) : ''
 
   async function copy() {
@@ -66,7 +67,12 @@ export function AccountCodeDialog({
 
   return (
     <Dialog open={!!value} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent showCloseButton={false} className="gap-5 sm:max-w-md">
+      <DialogContent
+        ref={popupRef}
+        initialFocus={popupRef}
+        showCloseButton={false}
+        className="gap-5 rounded-2xl shadow-popover outline-none sm:max-w-md"
+      >
         <DialogHeader className="items-center gap-3 pt-2 text-center">
           <span
             aria-hidden="true"
@@ -74,7 +80,7 @@ export function AccountCodeDialog({
           >
             <IconKey className="size-6" />
           </span>
-          <DialogTitle className="text-lg">
+          <DialogTitle className="text-card-title">
             {titles[value?.purpose ?? 'activation']}
           </DialogTitle>
           <DialogDescription>
@@ -83,7 +89,7 @@ export function AccountCodeDialog({
         </DialogHeader>
         {value ? (
           <>
-            <div className="flex flex-col items-center gap-3.5 rounded-xl border bg-muted/40 px-4 py-6">
+            <div className="flex flex-col items-center gap-3.5 rounded-xl border border-border/60 bg-muted/30 px-4 py-6">
               <code
                 aria-label={`ერთჯერადი კოდი: ${displayCode}`}
                 className="border-0 bg-transparent p-0 font-mono text-4xl leading-none font-bold tracking-[0.2em] text-foreground tabular-nums select-all sm:text-5xl"
@@ -113,10 +119,20 @@ export function AccountCodeDialog({
           </>
         ) : null}
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>
+          <DialogClose
+            render={
+              <Button
+                variant="outline"
+                depth="raised"
+                className="w-full sm:w-auto"
+              />
+            }
+          >
             დახურვა
           </DialogClose>
           <Button
+            depth="raised"
+            className="w-full sm:w-auto"
             onClick={() => void copy()}
             disabled={pending}
             aria-busy={pending}

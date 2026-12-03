@@ -25,7 +25,7 @@ export function SalaryDirectoryPage() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-section-gap">
       <PayrollPageHeader actor={actor} active="employees" title="ხელფასები" />
       <SalaryDirectoryResults
         key={JSON.stringify(search)}
@@ -84,7 +84,7 @@ function SalaryDirectoryResults({
     )
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-group-gap sm:grid-cols-3">
         {[
           {
             label: 'ყოველთვიური ხელფასი',
@@ -105,16 +105,16 @@ function SalaryDirectoryResults({
         ].map(({ label, value, icon: Icon, attention }) => (
           <Card
             key={label}
-            className={
-              attention
-                ? 'bg-badge-red/45 text-badge-red-foreground ring-badge-red-foreground/20'
-                : undefined
-            }
+            className={cn(
+              'rounded-2xl shadow-card',
+              attention &&
+                'bg-badge-red/45 text-badge-red-foreground ring-badge-red-foreground/20',
+            )}
           >
-            <CardContent className="flex items-center gap-4">
+            <CardContent className="flex items-center gap-group-gap">
               <span
                 className={cn(
-                  'flex size-10 items-center justify-center rounded-xl border',
+                  'flex size-10 shrink-0 items-center justify-center rounded-xl border',
                   attention
                     ? 'border-badge-red-foreground/20 bg-badge-red text-badge-red-foreground'
                     : 'bg-muted/40 text-muted-foreground',
@@ -123,44 +123,44 @@ function SalaryDirectoryResults({
                 <Icon className="size-5" aria-hidden="true" />
               </span>
               <div>
-                <p className="text-sm text-muted-foreground">{label}</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums">
-                  {value}
-                </p>
+                <p className="text-caption">{label}</p>
+                <p className="text-metric mt-0.5 tabular-nums">{value}</p>
               </div>
             </CardContent>
           </Card>
         ))}
       </div>
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-group-gap">
         {filters}
-        {view.records.length ? (
-          <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+        <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
+          {view.records.length ? (
             <SalaryDirectoryTable records={view.records} />
+          ) : (
+            <div className="p-3.5 md:p-5">
+              <Empty className="rounded-xl border border-dashed bg-muted/20 py-10">
+                <EmptyHeader>
+                  <EmptyTitle>თანამშრომლები ვერ მოიძებნა</EmptyTitle>
+                  <p className="text-caption">შეცვალეთ ძიება ან ფილტრები.</p>
+                </EmptyHeader>
+              </Empty>
+            </div>
+          )}
+          <div className="border-t px-3.5 py-3 md:px-5">
+            <DataPagination
+              page={search.page}
+              total={view.total}
+              pageSize={view.pageSize}
+              renderLink={(page) => (
+                <Link
+                  to="/manage/payroll"
+                  search={{ ...search, page }}
+                  resetScroll={false}
+                />
+              )}
+            />
           </div>
-        ) : (
-          <Empty className="rounded-xl border border-dashed">
-            <EmptyHeader>
-              <EmptyTitle>თანამშრომლები ვერ მოიძებნა</EmptyTitle>
-              <p className="text-sm text-muted-foreground">
-                შეცვალეთ ძიება ან ფილტრები.
-              </p>
-            </EmptyHeader>
-          </Empty>
-        )}
+        </div>
       </div>
-      <DataPagination
-        page={search.page}
-        total={view.total}
-        pageSize={view.pageSize}
-        renderLink={(page) => (
-          <Link
-            to="/manage/payroll"
-            search={{ ...search, page }}
-            resetScroll={false}
-          />
-        )}
-      />
     </>
   )
 }

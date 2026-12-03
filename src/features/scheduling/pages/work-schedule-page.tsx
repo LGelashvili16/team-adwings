@@ -63,16 +63,16 @@ function SettingsContent({
     }
   }
   return (
-    <section className="flex w-full min-w-0 flex-col gap-6 pb-6">
-      <header className="flex flex-wrap items-start justify-between gap-5">
-        <h1 className="text-2xl font-semibold tracking-tight">
+    <section className="flex w-full min-w-0 flex-col gap-section-gap pb-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <h1 className="text-page-title">
           {schedulingContent.manageSchedule.title}
         </h1>
         {query.isError || result?.ok === false ? (
           <Button
             variant="outline"
             depth="raised"
-            className="min-h-10"
+            className="h-control-md w-full sm:w-auto"
             disabled={query.isFetching}
             aria-busy={query.isFetching}
             onClick={() => void refreshSettings()}
@@ -86,21 +86,18 @@ function SettingsContent({
           </Button>
         ) : null}
       </header>
-      <Tabs defaultValue="schedule" className="min-w-0 gap-6">
+      <Tabs defaultValue="schedule" className="min-w-0 gap-section-gap">
         <div className="-my-1 flex max-w-full overflow-x-auto overflow-y-hidden py-1">
-          <TabsList
-            aria-label="სამუშაო პარამეტრები"
-            className="w-max gap-1 rounded-xl border p-0.5 group-data-horizontal/tabs:h-auto"
-          >
-            <TabsTrigger value="schedule" className="min-h-10 px-4">
+          <TabsList size="page" aria-label="სამუშაო პარამეტრები">
+            <TabsTrigger value="schedule">
               <IconCalendarWeek aria-hidden="true" />
               განრიგი
             </TabsTrigger>
-            <TabsTrigger value="leave" className="min-h-10 px-4">
+            <TabsTrigger value="leave">
               <IconCalendarOff aria-hidden="true" />
               Day off და შვებულება
             </TabsTrigger>
-            <TabsTrigger value="attendance" className="min-h-10 px-4">
+            <TabsTrigger value="attendance">
               <IconChecklist aria-hidden="true" />
               დასწრების წესები
             </TabsTrigger>

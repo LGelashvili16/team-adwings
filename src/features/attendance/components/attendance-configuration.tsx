@@ -38,11 +38,11 @@ export function AttendanceConfiguration({ actorId }: { actorId: string }) {
   const settings = result.value
   return (
     <div className="max-w-xl">
-      <Card className="rounded-2xl [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
-        <CardHeader className="border-b">
-          <CardTitle className="flex items-center gap-3 font-semibold">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-              <IconClockHour4 className="size-5" aria-hidden="true" />
+      <Card className="rounded-2xl shadow-card [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
+        <CardHeader className="border-b border-border/60">
+          <CardTitle className="flex items-center gap-3 text-card-title">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+              <IconClockHour4 className="size-4" aria-hidden="true" />
             </span>
             ავტომატური სამუშაოს დასრულება
           </CardTitle>

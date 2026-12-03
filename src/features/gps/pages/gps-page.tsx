@@ -29,29 +29,32 @@ export function GpsPage({
     setEditorOpen(true)
   }, [])
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          GPS მოწყობილობები
-        </h1>
+    <div className="flex min-w-0 flex-col gap-section-gap">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-page-title">GPS მოწყობილობები</h1>
         {canManage && (
           <Button
+            depth="raised"
+            className="w-full sm:w-auto"
             onClick={() => {
               setEditing(null)
               setEditorOpen(true)
             }}
           >
-            <IconPlus aria-hidden="true" /> მოწყობილობის დამატება
+            <IconPlus data-icon="inline-start" aria-hidden="true" />{' '}
+            მოწყობილობის დამატება
           </Button>
         )}
       </div>
-      <GpsDeviceSearch search={search} onSearch={onSearch} />
-      <GpsMapView
-        actorId={actorId}
-        canManage={canManage}
-        q={search.q}
-        onEdit={canManage ? edit : undefined}
-      />
+      <div className="flex min-w-0 flex-col gap-group-gap">
+        <GpsDeviceSearch search={search} onSearch={onSearch} />
+        <GpsMapView
+          actorId={actorId}
+          canManage={canManage}
+          q={search.q}
+          onEdit={canManage ? edit : undefined}
+        />
+      </div>
       {canManage && (
         <Sheet
           open={editorOpen}

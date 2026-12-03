@@ -7,6 +7,7 @@ import {
   useTable,
 } from '@tanstack/react-table'
 import {
+  IconAdjustmentsHorizontal,
   IconAlertCircle,
   IconCalendarMonth,
   IconCalendarWeek,
@@ -14,6 +15,12 @@ import {
   IconRotate,
   IconSearch,
 } from '@tabler/icons-react'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '#/components/ui/accordion'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
@@ -24,7 +31,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from '#/components/ui/empty'
-import { Field, FieldLabel } from '#/components/ui/field'
+import { Field, FieldGroup, FieldLabel } from '#/components/ui/field'
 import {
   InputGroup,
   InputGroupAddon,
@@ -53,6 +60,9 @@ import {
 } from '#/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { DataPagination } from '#/components/common/data-pagination'
+import { PILL_FILTER_SELECT_CLASS } from '#/components/common/filter-reset-button'
+import { useIsMobile } from '#/hooks/use-mobile'
+import { formatGeorgianMonth } from '#/lib/date-format'
 import { accountInitials } from '#/features/access/access.presentation'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import { PayrollPageHeader } from '../components/payroll-page-header'
@@ -88,6 +98,7 @@ export function AttendancePayrollReviewPage() {
   const { actor } = route.useRouteContext()
   const search = route.useSearch()
   const navigate = route.useNavigate()
+  const isMobile = useIsMobile()
   const resultsId = useId()
   const [searchDraft, setSearchDraft] = useState(search.q)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -704,18 +715,196 @@ export function AttendancePayrollReviewPage() {
     })
   }
 
+  const activeFilterCount =
+    (search.q.trim() ? 1 : 0) +
+    (search.onlyFlagged ? 1 : 0) +
+    (normalizedSearch.period !== 'all' ? 1 : 0) +
+    (search.week !== undefined ? 1 : 0)
+
+  const filterControls = (
+    <>
+      <Field className="min-w-0 md:w-56 md:min-w-44">
+        <FieldLabel htmlFor="review-search" className="sr-only">
+          თანამშრომლის ძიება
+        </FieldLabel>
+        <InputGroup className="h-control-md rounded-full px-1">
+          <InputGroupAddon>
+            <IconSearch
+              className="size-icon-sm md:size-icon-md"
+              aria-hidden="true"
+            />
+          </InputGroupAddon>
+          <InputGroupInput
+            id="review-search"
+            type="search"
+            className="h-full"
+            placeholder="თანამშრომლის ძიება"
+            maxLength={100}
+            value={searchDraft}
+            onChange={(event) => setSearchDraft(event.target.value)}
+          />
+        </InputGroup>
+      </Field>
+      {displayedMonth ? (
+        <PayrollMonthControl
+          month={displayedMonth}
+          onChange={(month) =>
+            void navigate({
+              search: {
+                ...normalizedSearch,
+                month,
+                week: undefined,
+                page: 1,
+              },
+              resetScroll: false,
+            })
+          }
+        />
+      ) : (
+        <Skeleton
+          className="h-control-md w-full rounded-full md:w-36"
+          aria-hidden="true"
+        />
+      )}
+      <Tabs
+        className="w-full shrink-0 md:w-auto"
+        value={activeWeek ? null : displayedPeriod}
+        onValueChange={selectPeriod}
+      >
+        <TabsList
+          aria-label="სახელფასო პერიოდი"
+          activateOnFocus={false}
+          className="w-full gap-0.5 group-data-horizontal/tabs:h-control-md md:w-max"
+        >
+          {attendancePayrollPeriodSchema.options.map((value) => (
+            <TabsTrigger
+              key={value}
+              id={`${resultsId}-${value}`}
+              value={value}
+              type="button"
+              aria-label={attendancePayrollPeriodLabels[value]}
+              aria-controls={resultsId}
+              onClick={
+                activeWeek || (isSliceLoading && value === displayedPeriod)
+                  ? () => selectPeriod(value)
+                  : undefined
+              }
+              className="px-2.5 text-xs tabular-nums"
+            >
+              {isSliceLoading &&
+              !search.week &&
+              value === normalizedSearch.period ? (
+                <Spinner className="size-3.5" aria-hidden="true" />
+              ) : value === 'all' ? (
+                <IconCalendarMonth className="size-3.5" aria-hidden="true" />
+              ) : (
+                <IconCircleHalf2
+                  className={
+                    value === 'first' ? 'size-3.5 -scale-x-100' : 'size-3.5'
+                  }
+                  aria-hidden="true"
+                />
+              )}
+              {attendancePayrollPeriodCompactLabels[value]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      {displayedMonth ? (
+        <Field className="md:w-max md:shrink-0">
+          <FieldLabel htmlFor="review-week-filter" className="sr-only">
+            კვირის ფილტრი
+          </FieldLabel>
+          <Select
+            value={activeWeek ? String(activeWeek.weekNumber) : 'all'}
+            onValueChange={selectWeek}
+          >
+            <SelectTrigger
+              id="review-week-filter"
+              aria-label="კვირის ფილტრი"
+              className={PILL_FILTER_SELECT_CLASS}
+            >
+              <IconCalendarWeek
+                className="size-icon-sm shrink-0 text-muted-foreground md:size-icon-md"
+                aria-hidden="true"
+              />
+              <SelectValue>
+                {activeWeek
+                  ? formatCalendarWeekOption(activeWeek)
+                  : 'ყველა კვირა'}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="all">ყველა კვირა</SelectItem>
+                {monthWeeks.map((week) => (
+                  <SelectItem
+                    key={week.weekNumber}
+                    value={String(week.weekNumber)}
+                  >
+                    {formatCalendarWeekOption(week)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+      ) : (
+        <Skeleton
+          className="h-control-md w-full rounded-full md:w-36"
+          aria-hidden="true"
+        />
+      )}
+      <div className="inline-flex h-control-md w-full items-center gap-2.5 rounded-full border border-input bg-white px-3.5 transition-colors hover:bg-muted/50 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 dark:bg-input/30 dark:shadow-control-raised dark:hover:bg-input/50 md:w-auto">
+        <Switch
+          id="only-flagged-filter"
+          size="sm"
+          checked={search.onlyFlagged}
+          onCheckedChange={(checked) =>
+            void navigate({
+              search: {
+                ...normalizedSearch,
+                onlyFlagged: checked,
+                page: 1,
+              },
+              resetScroll: false,
+            })
+          }
+        />
+        <Label
+          htmlFor="only-flagged-filter"
+          className="cursor-pointer text-xs font-normal whitespace-nowrap md:text-sm"
+        >
+          მხოლოდ გადასამოწმებელი
+        </Label>
+      </div>
+      {hasActiveFilters ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-control-md rounded-full px-3 text-muted-foreground"
+          onClick={resetFilters}
+        >
+          <IconRotate data-icon="inline-start" aria-hidden="true" />
+          გასუფთავება
+        </Button>
+      ) : null}
+    </>
+  )
+
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-section-gap">
       <PayrollPageHeader
         actor={actor}
         active="review"
         month={displayedMonth}
         title="დასწრებით გამოთვლები"
       />
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-group-gap">
         <form
           aria-label="დასწრებით გამოთვლების ფილტრები"
-          className="flex min-w-0 flex-col gap-2 md:-m-1 md:flex-row md:flex-wrap md:items-center md:p-1"
+          className="flex min-w-0 flex-col gap-control-gap md:-m-1 md:flex-row md:flex-wrap md:items-center md:p-1"
           noValidate
           onSubmit={(event) => {
             event.preventDefault()
@@ -727,173 +916,40 @@ export function AttendancePayrollReviewPage() {
             })
           }}
         >
-          <Field className="min-w-0 md:w-56 md:min-w-44">
-            <FieldLabel htmlFor="review-search" className="sr-only">
-              თანამშრომლის ძიება
-            </FieldLabel>
-            <InputGroup className="h-11 rounded-full px-1 md:h-9">
-              <InputGroupAddon>
-                <IconSearch aria-hidden="true" />
-              </InputGroupAddon>
-              <InputGroupInput
-                id="review-search"
-                type="search"
-                className="h-full"
-                placeholder="თანამშრომლის ძიება"
-                maxLength={100}
-                value={searchDraft}
-                onChange={(event) => setSearchDraft(event.target.value)}
-              />
-            </InputGroup>
-          </Field>
-          {displayedMonth ? (
-            <PayrollMonthControl
-              month={displayedMonth}
-              onChange={(month) =>
-                void navigate({
-                  search: {
-                    ...normalizedSearch,
-                    month,
-                    week: undefined,
-                    page: 1,
-                  },
-                  resetScroll: false,
-                })
-              }
-            />
+          {isMobile ? (
+            <div className="w-full rounded-xl border bg-card px-3 shadow-card">
+              <Accordion>
+                <AccordionItem value="filters">
+                  <AccordionTrigger className="items-center gap-3 py-2.5 text-sm hover:no-underline">
+                    <span className="flex shrink-0 items-center gap-control-gap font-medium">
+                      <IconAdjustmentsHorizontal
+                        className="size-icon-md text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      ფილტრები
+                      {activeFilterCount > 0 ? (
+                        <Badge variant="secondary" className="tabular-nums">
+                          {activeFilterCount}
+                        </Badge>
+                      ) : null}
+                    </span>
+                    {displayedMonth ? (
+                      <span className="ml-auto text-right text-xs text-muted-foreground">
+                        {formatGeorgianMonth(displayedMonth)}
+                      </span>
+                    ) : null}
+                  </AccordionTrigger>
+                  <AccordionContent className="pt-1 pb-3">
+                    <FieldGroup className="gap-control-gap">
+                      {filterControls}
+                    </FieldGroup>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
+            </div>
           ) : (
-            <Skeleton
-              className="h-11 w-full rounded-full md:h-9 md:w-36"
-              aria-hidden="true"
-            />
+            filterControls
           )}
-          <Tabs
-            className="w-full shrink-0 md:w-auto"
-            value={activeWeek ? null : displayedPeriod}
-            onValueChange={selectPeriod}
-          >
-            <TabsList
-              aria-label="სახელფასო პერიოდი"
-              activateOnFocus={false}
-              className="w-full gap-0.5 group-data-horizontal/tabs:h-11 md:w-max md:group-data-horizontal/tabs:h-9"
-            >
-              {attendancePayrollPeriodSchema.options.map((value) => (
-                <TabsTrigger
-                  key={value}
-                  id={`${resultsId}-${value}`}
-                  value={value}
-                  type="button"
-                  aria-label={attendancePayrollPeriodLabels[value]}
-                  aria-controls={resultsId}
-                  onClick={
-                    activeWeek || (isSliceLoading && value === displayedPeriod)
-                      ? () => selectPeriod(value)
-                      : undefined
-                  }
-                  className="px-2.5 text-xs tabular-nums"
-                >
-                  {isSliceLoading &&
-                  !search.week &&
-                  value === normalizedSearch.period ? (
-                    <Spinner className="size-3.5" aria-hidden="true" />
-                  ) : value === 'all' ? (
-                    <IconCalendarMonth
-                      className="size-3.5"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <IconCircleHalf2
-                      className={
-                        value === 'first' ? 'size-3.5 -scale-x-100' : 'size-3.5'
-                      }
-                      aria-hidden="true"
-                    />
-                  )}
-                  {attendancePayrollPeriodCompactLabels[value]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-          {displayedMonth ? (
-            <Field className="md:w-max md:shrink-0">
-              <FieldLabel htmlFor="review-week-filter" className="sr-only">
-                კვირის ფილტრი
-              </FieldLabel>
-              <Select
-                value={activeWeek ? String(activeWeek.weekNumber) : 'all'}
-                onValueChange={selectWeek}
-              >
-                <SelectTrigger
-                  id="review-week-filter"
-                  aria-label="კვირის ფილტრი"
-                  className="w-full rounded-full px-3 dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-11 md:data-[size=default]:h-9"
-                >
-                  <IconCalendarWeek
-                    className="size-4 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <SelectValue>
-                    {activeWeek
-                      ? formatCalendarWeekOption(activeWeek)
-                      : 'ყველა კვირა'}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="all">ყველა კვირა</SelectItem>
-                    {monthWeeks.map((week) => (
-                      <SelectItem
-                        key={week.weekNumber}
-                        value={String(week.weekNumber)}
-                      >
-                        {formatCalendarWeekOption(week)}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : (
-            <Skeleton
-              className="h-11 w-full rounded-full md:h-9 md:w-36"
-              aria-hidden="true"
-            />
-          )}
-          <div className="inline-flex h-11 w-full items-center gap-2.5 rounded-full border border-input bg-white px-3.5 transition-colors hover:bg-muted/50 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 dark:bg-input/30 dark:shadow-control-raised dark:hover:bg-input/50 md:h-9 md:w-auto">
-            <Switch
-              id="only-flagged-filter"
-              size="sm"
-              checked={search.onlyFlagged}
-              onCheckedChange={(checked) =>
-                void navigate({
-                  search: {
-                    ...normalizedSearch,
-                    onlyFlagged: checked,
-                    page: 1,
-                  },
-                  resetScroll: false,
-                })
-              }
-            />
-            <Label
-              htmlFor="only-flagged-filter"
-              className="cursor-pointer text-sm font-normal whitespace-nowrap"
-            >
-              მხოლოდ გადასამოწმებელი
-            </Label>
-          </div>
-          {hasActiveFilters ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-11 rounded-full px-3 text-muted-foreground md:h-9"
-              onClick={resetFilters}
-            >
-              <IconRotate data-icon="inline-start" aria-hidden="true" />
-              გასუფთავება
-            </Button>
-          ) : null}
           <AttendancePayrollRulesPopover />
         </form>
         {query.isPending ? (
@@ -902,7 +958,7 @@ export function AttendancePayrollReviewPage() {
             aria-busy="true"
             aria-label="დასწრებით გამოთვლები იტვირთება"
           >
-            <Skeleton className="h-80 rounded-xl" aria-hidden="true" />
+            <Skeleton className="h-80 rounded-2xl" aria-hidden="true" />
           </div>
         ) : !view ? (
           <Alert variant="destructive">
@@ -917,14 +973,14 @@ export function AttendancePayrollReviewPage() {
           <div
             id={resultsId}
             aria-busy={isSliceLoading}
-            className="flex flex-col gap-4"
+            className="flex flex-col gap-group-gap"
           >
-            {view.records.length > 0 ? (
-              <div
-                className={`min-w-0 overflow-hidden rounded-xl border bg-card transition-opacity ${isSliceLoading ? 'opacity-70' : ''}`}
-              >
+            <div
+              className={`min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card transition-opacity ${isSliceLoading ? 'opacity-70' : ''}`}
+            >
+              {view.records.length > 0 ? (
                 <Table>
-                  <TableHeader>
+                  <TableHeader className="bg-muted/40">
                     {table.getHeaderGroups().map((headerGroup) => (
                       <TableRow key={headerGroup.id}>
                         {headerGroup.headers.map((header) => (
@@ -933,8 +989,8 @@ export function AttendancePayrollReviewPage() {
                             key={header.id}
                             className={
                               activeWeek
-                                ? 'h-auto px-2.5 py-2.5'
-                                : 'h-auto px-3.5 py-2.5'
+                                ? 'h-auto px-2 py-2.5 text-xs md:text-sm'
+                                : 'h-auto px-2 py-2.5 text-xs first:pl-3.5 last:pr-3.5 2xl:px-3.5 md:text-sm'
                             }
                           >
                             <table.FlexRender header={header} />
@@ -947,7 +1003,7 @@ export function AttendancePayrollReviewPage() {
                     {table.getRowModel().rows.map((row) => (
                       <TableRow
                         key={row.id}
-                        className="cursor-pointer focus-within:bg-muted/50"
+                        className="cursor-pointer transition-colors focus-within:bg-muted/50"
                         onClick={(event) => {
                           if (
                             (event.target as HTMLElement).closest(
@@ -962,7 +1018,9 @@ export function AttendancePayrollReviewPage() {
                           <TableCell
                             key={cell.id}
                             className={
-                              activeWeek ? 'px-2.5 py-2.5' : 'px-3.5 py-3'
+                              activeWeek
+                                ? 'px-2 py-2.5 text-xs md:text-sm'
+                                : 'px-2 py-2.5 text-xs first:pl-3.5 last:pr-3.5 2xl:px-3.5 md:py-3.5 md:text-sm'
                             }
                           >
                             <table.FlexRender cell={cell} />
@@ -972,39 +1030,43 @@ export function AttendancePayrollReviewPage() {
                     ))}
                   </TableBody>
                 </Table>
-              </div>
-            ) : (
-              <Empty className="rounded-xl border border-dashed py-12">
-                <EmptyHeader>
-                  <EmptyTitle>
-                    {search.onlyFlagged
-                      ? activeWeek
-                        ? 'არჩეულ კვირაში გადასამოწმებელი ჩანაწერები არ არის'
-                        : displayedPeriod !== 'all'
-                          ? 'არჩეულ პერიოდში გადასამოწმებელი ჩანაწერები არ არის'
-                          : 'გადასამოწმებელი ჩანაწერები არ არის'
-                      : search.q
-                        ? 'შესაბამისი თანამშრომელი არ მოიძებნა'
-                        : 'ამ თვეში გამოთვლები ჯერ არ არის'}
-                  </EmptyTitle>
-                  {hasActiveFilters ? (
-                    <EmptyContent>შეცვალეთ ფილტრის პირობები.</EmptyContent>
-                  ) : null}
-                </EmptyHeader>
-              </Empty>
-            )}
-            <DataPagination
-              page={search.page}
-              total={view.total}
-              pageSize={view.pageSize}
-              renderLink={(page) => (
-                <Link
-                  to="/manage/payroll/review"
-                  search={{ ...normalizedSearch, page }}
-                  resetScroll={false}
-                />
+              ) : (
+                <div className="p-3.5 md:p-5">
+                  <Empty className="rounded-xl border border-dashed bg-muted/20 py-10">
+                    <EmptyHeader>
+                      <EmptyTitle>
+                        {search.onlyFlagged
+                          ? activeWeek
+                            ? 'არჩეულ კვირაში გადასამოწმებელი ჩანაწერები არ არის'
+                            : displayedPeriod !== 'all'
+                              ? 'არჩეულ პერიოდში გადასამოწმებელი ჩანაწერები არ არის'
+                              : 'გადასამოწმებელი ჩანაწერები არ არის'
+                          : search.q
+                            ? 'შესაბამისი თანამშრომელი არ მოიძებნა'
+                            : 'ამ თვეში გამოთვლები ჯერ არ არის'}
+                      </EmptyTitle>
+                      {hasActiveFilters ? (
+                        <EmptyContent>შეცვალეთ ფილტრის პირობები.</EmptyContent>
+                      ) : null}
+                    </EmptyHeader>
+                  </Empty>
+                </div>
               )}
-            />
+              <div className="border-t px-3.5 py-3 md:px-5">
+                <DataPagination
+                  page={search.page}
+                  total={view.total}
+                  pageSize={view.pageSize}
+                  renderLink={(page) => (
+                    <Link
+                      to="/manage/payroll/review"
+                      search={{ ...normalizedSearch, page }}
+                      resetScroll={false}
+                    />
+                  )}
+                />
+              </div>
+            </div>
           </div>
         )}
       </div>

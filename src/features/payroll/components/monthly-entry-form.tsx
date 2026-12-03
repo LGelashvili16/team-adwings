@@ -292,7 +292,7 @@ export function MonthlyEntryForm({
       <Field>
         <FieldTitle>{label}</FieldTitle>
         <time
-          className="flex min-h-10 items-center rounded-lg border bg-muted/20 px-2.5 text-sm tabular-nums"
+          className="flex min-h-9 items-center rounded-lg border bg-muted/20 px-2.5 text-xs tabular-nums md:text-sm"
           dateTime={paid.paidOn}
         >
           {formatGeorgianDate(paid.paidOn)}
@@ -367,17 +367,17 @@ export function MonthlyEntryForm({
               </form.Subscribe>
             ) : null}
             {source ? (
-              <Card className="bg-muted/30">
+              <Card className="rounded-2xl bg-muted/25 py-4 shadow-card">
                 <CardContent className="flex min-w-0 items-start gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <IconWallet className="size-5" aria-hidden="true" />
                   </span>
-                  <div className="flex min-w-0 flex-col gap-2">
+                  <div className="flex min-w-0 flex-col gap-1.5">
                     <p className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="text-2xl font-semibold tracking-tight tabular-nums">
+                      <span className="text-metric tabular-nums">
                         {formatSalary(source.salary)}
                       </span>
-                      <span className="text-sm text-muted-foreground">
+                      <span className="text-caption">
                         {source.salary.kind === 'monthly' ? 'თვეში' : 'საათში'}
                       </span>
                     </p>
@@ -385,7 +385,7 @@ export function MonthlyEntryForm({
                       <Badge variant="secondary">
                         {salaryKindLabels[source.salary.kind]}
                       </Badge>
-                      <span className="text-sm text-muted-foreground">
+                      <span className="text-caption">
                         {salaryBasisLabels[source.salary.amountBasis]}
                       </span>
                     </div>
@@ -404,7 +404,7 @@ export function MonthlyEntryForm({
               </Alert>
             ) : null}
             {source ? (
-              <FieldGroup className="gap-4 rounded-xl border bg-card p-4">
+              <FieldGroup className="gap-group-gap rounded-2xl border bg-card p-4 shadow-card">
                 {source.salary.kind === 'hourly' ? (
                   <form.Field name="hours">
                     {(field) => (
@@ -553,13 +553,11 @@ export function MonthlyEntryForm({
                   ).totalMinor
                   return (
                     <div
-                      className="flex flex-col gap-1 rounded-xl border bg-muted/30 p-4"
+                      className="flex flex-col gap-1 rounded-2xl border bg-muted/25 p-4 shadow-card"
                       aria-live="polite"
                     >
-                      <span className="text-sm text-muted-foreground">
-                        თვის ჯამი
-                      </span>
-                      <strong className="text-2xl tabular-nums">
+                      <span className="text-caption">თვის ჯამი</span>
+                      <strong className="text-metric tabular-nums">
                         {total >= 0 && total <= 100000000
                           ? formatSalary({ amountMinor: total })
                           : 'გადაამოწმეთ თანხები'}
@@ -620,7 +618,7 @@ export function MonthlyEntryForm({
                       {(fine) => (
                         <FieldGroup
                           data-fine={fine || undefined}
-                          className="gap-3 rounded-xl border bg-card p-3 data-[fine=true]:border-destructive/20 data-[fine=true]:bg-destructive/5 sm:p-4"
+                          className="gap-3 rounded-2xl border bg-card p-3.5 shadow-card data-[fine=true]:border-destructive/20 data-[fine=true]:bg-destructive/5 sm:p-4"
                         >
                           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_auto] items-start gap-2 sm:gap-3">
                             <form.Field name={`adjustments[${index}].kind`}>
@@ -764,17 +762,17 @@ export function MonthlyEntryForm({
             >
               {({ fineStage, hasFine, hasAdditions }) =>
                 hasFine || hasAdditions ? (
-                  <Card className="gap-0">
-                    <CardHeader className="border-b bg-muted/25">
-                      <h3 className="flex items-center gap-2 font-semibold">
+                  <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+                    <CardHeader className="border-b border-border/60 bg-muted/20 px-4 py-3">
+                      <h3 className="text-card-title flex items-center gap-2">
                         <IconCalendarDollar
-                          className="size-4 text-muted-foreground"
+                          className="size-icon-md text-muted-foreground"
                           aria-hidden="true"
                         />
                         გადახდის გრაფიკი
                       </h3>
                     </CardHeader>
-                    <CardContent className="pt-4">
+                    <CardContent className="p-4">
                       <FieldGroup className="gap-4">
                         {hasFine ? (
                           <FieldGroup className="grid items-start gap-4 sm:has-[>:nth-child(2)]:grid-cols-2">
@@ -868,11 +866,12 @@ export function MonthlyEntryForm({
       {showSubmit ? (
         <Button
           type="submit"
+          depth="raised"
           disabled={mutation.isPending}
           aria-busy={mutation.isPending}
         >
           {mutation.isPending ? (
-            <Spinner />
+            <Spinner data-icon="inline-start" aria-hidden="true" />
           ) : (
             <IconDeviceFloppy aria-hidden="true" data-icon="inline-start" />
           )}

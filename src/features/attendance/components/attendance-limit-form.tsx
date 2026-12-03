@@ -65,6 +65,7 @@ export function AttendanceLimitForm({
               <Input
                 id="attendance-limit"
                 type="number"
+                className="h-control-md tabular-nums"
                 required
                 min={8}
                 max={72}
@@ -94,7 +95,7 @@ export function AttendanceLimitForm({
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(pending) => (
             <Button
-              className="relative min-w-40 self-end px-8"
+              className="relative h-control-md w-full px-8 sm:w-auto sm:min-w-40 sm:self-end"
               depth="raised"
               disabled={pending}
               aria-busy={pending}

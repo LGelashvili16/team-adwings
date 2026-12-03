@@ -1,6 +1,10 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
+import {
+  IconAdjustmentsHorizontal,
+  IconSearch,
+  IconX,
+} from '@tabler/icons-react'
 import {
   FilterResetButton,
   PILL_FILTER_SELECT_CLASS,
@@ -21,6 +25,7 @@ import {
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
 } from '#/components/ui/input-group'
 import { useIsMobile } from '#/hooks/use-mobile'
@@ -153,6 +158,21 @@ export function ComplaintSearch({
                 aria-invalid={!field.state.meta.isValid}
                 aria-describedby="complaint-search-error"
               />
+              {field.state.value ? (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    className="rounded-full"
+                    aria-label="ძიების გასუფთავება"
+                    onClick={() => {
+                      field.handleChange('')
+                      commit({ ...form.state.values, q: '' }, false)
+                    }}
+                  >
+                    <IconX aria-hidden="true" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              ) : null}
             </InputGroup>
             <FieldError
               id="complaint-search-error"

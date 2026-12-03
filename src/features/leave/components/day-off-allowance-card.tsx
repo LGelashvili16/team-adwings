@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -115,14 +115,15 @@ export function EmployeeDayOffBalanceCard({
   const [editing, setEditing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [openSession, setOpenSession] = useState(0)
+  const dialogRef = useRef<HTMLDivElement>(null)
   return (
-    <Card className="rounded-2xl py-4 sm:py-5">
+    <Card className="rounded-2xl py-4 shadow-card sm:py-5">
       <CardHeader className="px-4 sm:px-5">
         <CardTitle className="flex items-center gap-3">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
             <IconCalendarPause className="size-4" aria-hidden="true" />
           </span>
-          <h2>Day off და შვებულება</h2>
+          <h2 className="text-card-title">Day off და შვებულება</h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 sm:px-5">
@@ -140,34 +141,44 @@ export function EmployeeDayOffBalanceCard({
           <BalanceError />
         ) : (
           <>
-            <dl className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-badge-green-foreground/15 bg-badge-green/40 p-3.5">
-                <dt className="flex items-center gap-1.5 text-xs font-medium text-badge-green-foreground">
-                  <IconCalendarPause className="size-3.5 shrink-0" aria-hidden="true" />
-                  Day off
+            <dl className="grid grid-cols-2 gap-2.5 sm:gap-3">
+              <div className="min-w-0 rounded-xl border border-border/70 bg-card p-3 shadow-2xs sm:p-3.5">
+                <dt className="flex items-center gap-1.5 text-caption font-medium sm:gap-2">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-sky-500/12 text-sky-600 ring-1 ring-inset ring-sky-500/20 sm:size-7 dark:bg-sky-400/12 dark:text-sky-400 dark:ring-sky-400/20">
+                    <IconCalendarPause
+                      className="size-3.5 sm:size-icon-sm"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="truncate text-foreground">Day off</span>
                 </dt>
-                <dd className="mt-2 flex items-baseline gap-1.5 text-badge-green-foreground">
-                  <span className="text-3xl font-semibold tracking-tight tabular-nums">
+                <dd className="mt-2.5 flex items-baseline gap-1.5">
+                  <span className="text-metric tabular-nums">
                     {query.data.remainingDays}
                   </span>
-                  <span className="text-xs">დღე</span>
+                  <span className="text-caption">დღე</span>
                 </dd>
-                <dd className="mt-2 text-xs leading-4 text-muted-foreground">
+                <dd className="mt-1.5 text-caption">
                   წლიური ლიმიტი: {query.data.annualDays}
                 </dd>
               </div>
-              <div className="rounded-xl border border-badge-orange-foreground/15 bg-badge-orange/40 p-3.5">
-                <dt className="flex items-center gap-1.5 text-xs font-medium text-badge-orange-foreground">
-                  <IconSun className="size-3.5 shrink-0" aria-hidden="true" />
-                  შვებულება
+              <div className="min-w-0 rounded-xl border border-border/70 bg-card p-3 shadow-2xs sm:p-3.5">
+                <dt className="flex items-center gap-1.5 text-caption font-medium sm:gap-2">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 ring-1 ring-inset ring-amber-500/20 sm:size-7 dark:bg-amber-400/12 dark:text-amber-400 dark:ring-amber-400/20">
+                    <IconSun
+                      className="size-3.5 sm:size-icon-sm"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="truncate text-foreground">შვებულება</span>
                 </dt>
-                <dd className="mt-2 flex items-baseline gap-1.5 text-badge-orange-foreground">
-                  <span className="text-3xl font-semibold tracking-tight tabular-nums">
+                <dd className="mt-2.5 flex items-baseline gap-1.5">
+                  <span className="text-metric tabular-nums">
                     {query.data.vacationRemainingDays}
                   </span>
-                  <span className="text-xs">დღე</span>
+                  <span className="text-caption">დღე</span>
                 </dd>
-                <dd className="mt-2 text-xs leading-4 text-muted-foreground">
+                <dd className="mt-1.5 text-caption">
                   წლიური ლიმიტი: {query.data.vacationAnnualDays}
                 </dd>
               </div>
@@ -196,12 +207,20 @@ export function EmployeeDayOffBalanceCard({
               }}
             >
               <DialogContent
+                ref={dialogRef}
+                initialFocus={dialogRef}
                 aria-describedby={undefined}
                 showCloseButton={!submitting}
-                className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
+                className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-2xl p-0 shadow-popover outline-none sm:max-w-lg"
               >
-                <DialogHeader className="shrink-0 border-b px-6 py-4 pr-12">
-                  <DialogTitle className="text-base font-semibold">
+                <DialogHeader className="shrink-0 border-b border-border/60 px-6 py-4 pr-12">
+                  <DialogTitle className="flex items-center gap-2.5 text-card-title">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+                      <IconAdjustmentsHorizontal
+                        className="size-4"
+                        aria-hidden="true"
+                      />
+                    </span>
                     ლიმიტების რედაქტირება
                   </DialogTitle>
                 </DialogHeader>
@@ -282,10 +301,10 @@ function BalanceForm({
     >
       <div className="min-h-0 overflow-y-auto px-6 py-5">
         <FieldGroup className="gap-4">
-          <div className="rounded-xl border border-badge-green-foreground/15 bg-badge-green/25 p-4">
+          <div className="rounded-xl border border-border/70 bg-muted/20 p-4">
             <FieldSet className="gap-3.5">
-              <FieldLegend className="mb-4 flex items-center gap-2.5 text-sm font-semibold text-badge-green-foreground">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-badge-green-foreground/15 bg-badge-green/50 text-badge-green-foreground">
+              <FieldLegend className="mb-3 flex items-center gap-2.5 text-sm font-semibold text-foreground">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-sky-500/12 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-400/12 dark:text-sky-400 dark:ring-sky-400/20">
                   <IconCalendarPause className="size-4" aria-hidden="true" />
                 </span>
                 Day off
@@ -306,7 +325,7 @@ function BalanceForm({
                         min={0}
                         max={366}
                         required
-                        className="tabular-nums"
+                        className="h-control-md tabular-nums"
                         value={
                           Number.isNaN(field.state.value)
                             ? ''
@@ -348,7 +367,7 @@ function BalanceForm({
                         min={0}
                         max={3660}
                         required
-                        className="tabular-nums"
+                        className="h-control-md tabular-nums"
                         value={
                           Number.isNaN(field.state.value)
                             ? ''
@@ -376,16 +395,16 @@ function BalanceForm({
             </FieldSet>
           </div>
 
-          <div className="rounded-xl border border-badge-orange-foreground/15 bg-badge-orange/25 p-4">
+          <div className="rounded-xl border border-border/70 bg-muted/20 p-4">
             <FieldSet className="gap-3.5">
-              <FieldLegend className="mb-4 flex w-full items-center justify-between gap-2 text-sm font-semibold text-badge-orange-foreground">
+              <FieldLegend className="mb-3 flex w-full items-center justify-between gap-2 text-sm font-semibold text-foreground">
                 <span className="flex items-center gap-2.5">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-badge-orange-foreground/15 bg-badge-orange/50 text-badge-orange-foreground">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/12 text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:bg-amber-400/12 dark:text-amber-400 dark:ring-amber-400/20">
                     <IconSun className="size-4" aria-hidden="true" />
                   </span>
                   შვებულება
                 </span>{' '}
-                <span className="text-xs font-normal text-muted-foreground">
+                <span className="text-caption font-normal">
                   კალენდარული დღე
                 </span>
               </FieldLegend>
@@ -409,7 +428,7 @@ function BalanceForm({
                         min={24}
                         max={366}
                         required
-                        className="tabular-nums"
+                        className="h-control-md tabular-nums"
                         value={
                           Number.isNaN(field.state.value)
                             ? ''
@@ -452,7 +471,7 @@ function BalanceForm({
                         min={0}
                         max={100000}
                         required
-                        className="tabular-nums"
+                        className="h-control-md tabular-nums"
                         value={
                           Number.isNaN(field.state.value)
                             ? ''
@@ -514,17 +533,24 @@ function BalanceForm({
       </div>
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(pending) => (
-          <DialogFooter className="m-0 shrink-0 px-6 py-4">
+          <DialogFooter className="m-0 shrink-0 border-t border-border/60 px-6 py-4">
             <Button
               type="button"
               variant="outline"
               depth="raised"
+              className="w-full sm:w-auto"
               disabled={pending}
               onClick={onCancel}
             >
               გაუქმება
             </Button>
-            <Button type="submit" disabled={pending} aria-busy={pending}>
+            <Button
+              type="submit"
+              depth="raised"
+              className="w-full sm:w-auto"
+              disabled={pending}
+              aria-busy={pending}
+            >
               {pending ? (
                 <Spinner data-icon="inline-start" aria-hidden="true" />
               ) : (
@@ -541,9 +567,9 @@ function BalanceForm({
 export function DayOffSettingsCard({ canEdit }: { canEdit: boolean }) {
   const query = useQuery(dayOffSettingsQuery())
   return (
-    <Card className="rounded-2xl [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
-      <CardHeader className="border-b">
-        <CardTitle className="font-semibold">
+    <Card className="rounded-2xl shadow-card [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
+      <CardHeader className="border-b border-border/60">
+        <CardTitle className="text-card-title">
           Day off-ისა და შვებულების ლიმიტები
         </CardTitle>
       </CardHeader>
@@ -622,9 +648,9 @@ function SettingsForm({
     >
       <div className="grid gap-6 md:grid-cols-2 md:gap-8">
         <FieldSet className="min-w-0 gap-5">
-          <FieldLegend className="flex items-center gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-              <IconCalendarPause className="size-5" aria-hidden="true" />
+          <FieldLegend className="flex items-center gap-2.5 text-card-title">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-400/12 dark:text-sky-400 dark:ring-sky-400/20">
+              <IconCalendarPause className="size-4" aria-hidden="true" />
             </span>
             Day off
           </FieldLegend>
@@ -640,6 +666,7 @@ function SettingsForm({
                 <Input
                   id="default-day-offs"
                   type="number"
+                  className="h-control-md tabular-nums"
                   min={0}
                   max={366}
                   required
@@ -665,7 +692,7 @@ function SettingsForm({
             {(field) => (
               <Field
                 orientation="horizontal"
-                className="rounded-xl border bg-muted/30 p-4"
+                className="rounded-xl border border-border/60 bg-muted/25 p-4"
               >
                 <FieldLabel htmlFor="reset-day-offs">
                   ბალანსის წლიური განახლება 1 იანვარს
@@ -689,9 +716,9 @@ function SettingsForm({
           </Alert>
         </FieldSet>
         <FieldSet className="min-w-0 gap-5">
-          <FieldLegend className="flex items-center gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-              <IconSun className="size-5" aria-hidden="true" />
+          <FieldLegend className="flex items-center gap-2.5 text-card-title">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:bg-amber-400/12 dark:text-amber-400 dark:ring-amber-400/20">
+              <IconSun className="size-4" aria-hidden="true" />
             </span>
             შვებულება
           </FieldLegend>
@@ -706,6 +733,7 @@ function SettingsForm({
                 </FieldLabel>
                 <Input
                   id="default-vacation-days"
+                  className="h-control-md tabular-nums"
                   required
                   type="number"
                   min={24}
@@ -748,7 +776,7 @@ function SettingsForm({
             {(pending) => (
               <Button
                 type="submit"
-                className="self-end"
+                className="h-control-md w-full sm:w-auto sm:self-end"
                 depth="raised"
                 disabled={pending}
                 aria-busy={pending}

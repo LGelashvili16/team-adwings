@@ -227,7 +227,7 @@ export function MonthlyPayrollPage() {
     )
   }
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-section-gap">
       <PayrollPageHeader
         actor={actor}
         active={adjustmentsOnly ? 'adjustments' : 'monthly'}
@@ -237,14 +237,19 @@ export function MonthlyPayrollPage() {
         }
       >
         {view && canEdit && adjustmentsOnly && !view.closed ? (
-          <Button onClick={() => edit(null)}>
+          <Button
+            depth="raised"
+            className="w-full sm:w-auto"
+            onClick={() => edit(null)}
+          >
             <IconPlus aria-hidden="true" data-icon="inline-start" />
             დამატება
           </Button>
         ) : null}
         {view && canEdit && !adjustmentsOnly && !view.closed ? (
           <Button
-            className="h-11 w-full md:h-10 md:w-auto"
+            depth="raised"
+            className="w-full sm:w-auto"
             disabled={!firstWindow}
             onClick={() =>
               setPaymentDialog((previous) => ({
@@ -258,7 +263,7 @@ export function MonthlyPayrollPage() {
           </Button>
         ) : null}
       </PayrollPageHeader>
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-group-gap">
         <MonthlyFilters
           search={search}
           periodPanelId={showPeriod ? resultsId : undefined}
@@ -284,8 +289,8 @@ export function MonthlyPayrollPage() {
             <DropdownMenu>
               <DropdownMenuTrigger
                 type="button"
-                render={<Button variant="outline" size="sm" />}
-                className="h-11 w-full shrink-0 md:ml-auto md:h-9 md:w-auto"
+                render={<Button variant="outline" depth="raised" />}
+                className="w-full shrink-0 md:ml-auto md:w-auto"
                 disabled={!view?.total || query.isPlaceholderData}
                 aria-busy={exportPayroll.isPending}
               >
@@ -304,7 +309,6 @@ export function MonthlyPayrollPage() {
               >
                 <DropdownMenuGroup>
                   <DropdownMenuItem
-                    className="min-h-11 md:min-h-8"
                     disabled={exportPayroll.isPending}
                     onClick={() => exportPayroll.mutate('xlsx')}
                   >
@@ -313,7 +317,6 @@ export function MonthlyPayrollPage() {
                   </DropdownMenuItem>
                   {csvExportEnabled ? (
                     <DropdownMenuItem
-                      className="min-h-11 md:min-h-8"
                       disabled={exportPayroll.isPending}
                       onClick={() => exportPayroll.mutate('csv')}
                     >
@@ -322,7 +325,6 @@ export function MonthlyPayrollPage() {
                     </DropdownMenuItem>
                   ) : null}
                   <DropdownMenuItem
-                    className="min-h-11 md:min-h-8"
                     disabled={exportPayroll.isPending}
                     onClick={() => exportPayroll.mutate('pdf')}
                   >
@@ -357,7 +359,7 @@ export function MonthlyPayrollPage() {
               ? `${resultsId}-${view?.period ?? search.period ?? 'all'}`
               : undefined
           }
-          className="flex min-w-0 flex-col gap-6"
+          className="flex min-w-0 flex-col gap-group-gap"
         >
           {query.isPending ? (
             <div
@@ -365,7 +367,7 @@ export function MonthlyPayrollPage() {
               aria-label="თვის უწყისი იტვირთება"
               aria-busy="true"
             >
-              <Skeleton className="h-80 rounded-xl" aria-hidden="true" />
+              <Skeleton className="h-80 rounded-2xl" aria-hidden="true" />
             </div>
           ) : !view ? (
             <Alert variant="destructive">
@@ -377,54 +379,56 @@ export function MonthlyPayrollPage() {
               </AlertDescription>
             </Alert>
           ) : (
-            <>
+            <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
               {view.records.length ? (
-                <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-                  <MonthlyTable
-                    records={view.records}
-                    period={view.period}
-                    adjustmentsOnly={adjustmentsOnly}
-                    adjustmentActions={
-                      adjustmentsOnly && canEdit && !view.closed
-                        ? {
-                            actorId: actor.id,
-                            onRemove: (record) =>
-                              removeAdjustments(record, view.month),
-                          }
-                        : undefined
-                    }
-                    onOpen={openEmployee}
-                  />
-                </div>
+                <MonthlyTable
+                  records={view.records}
+                  period={view.period}
+                  adjustmentsOnly={adjustmentsOnly}
+                  adjustmentActions={
+                    adjustmentsOnly && canEdit && !view.closed
+                      ? {
+                          actorId: actor.id,
+                          onRemove: (record) =>
+                            removeAdjustments(record, view.month),
+                        }
+                      : undefined
+                  }
+                  onOpen={openEmployee}
+                />
               ) : (
-                <Empty className="rounded-xl border border-dashed py-12">
-                  <EmptyHeader>
-                    <EmptyTitle>
-                      {search.q
-                        ? 'შესაბამისი ჩანაწერი არ მოიძებნა'
-                        : adjustmentsOnly
-                          ? 'ამ თვეში დამატებითი ჩანაწერები ჯერ არ არის'
-                          : 'ამ თვის უწყისი ჯერ ცარიელია'}
-                    </EmptyTitle>
-                    {search.q ? (
-                      <EmptyContent>შეცვალეთ ძიების პირობა.</EmptyContent>
-                    ) : null}
-                  </EmptyHeader>
-                </Empty>
+                <div className="p-3.5 md:p-5">
+                  <Empty className="rounded-xl border border-dashed bg-muted/20 py-10">
+                    <EmptyHeader>
+                      <EmptyTitle>
+                        {search.q
+                          ? 'შესაბამისი ჩანაწერი არ მოიძებნა'
+                          : adjustmentsOnly
+                            ? 'ამ თვეში დამატებითი ჩანაწერები ჯერ არ არის'
+                            : 'ამ თვის უწყისი ჯერ ცარიელია'}
+                      </EmptyTitle>
+                      {search.q ? (
+                        <EmptyContent>შეცვალეთ ძიების პირობა.</EmptyContent>
+                      ) : null}
+                    </EmptyHeader>
+                  </Empty>
+                </div>
               )}
-              <DataPagination
-                page={search.page}
-                total={view.total}
-                pageSize={view.pageSize}
-                renderLink={(page) => (
-                  <Link
-                    to="/manage/payroll/monthly"
-                    search={{ ...search, page }}
-                    resetScroll={false}
-                  />
-                )}
-              />
-            </>
+              <div className="border-t px-3.5 py-3 md:px-5">
+                <DataPagination
+                  page={search.page}
+                  total={view.total}
+                  pageSize={view.pageSize}
+                  renderLink={(page) => (
+                    <Link
+                      to="/manage/payroll/monthly"
+                      search={{ ...search, page }}
+                      resetScroll={false}
+                    />
+                  )}
+                />
+              </div>
+            </div>
           )}
         </div>
       </div>

@@ -97,11 +97,11 @@ export function GpsMapView({
       device.enabled && hasGpsPosition(device),
   )
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="flex min-w-0 flex-col gap-group-gap">
+      <div className="grid min-w-0 gap-group-gap lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section
           aria-label="GPS მოწყობილობების მდებარეობები"
-          className="relative h-[32rem] min-w-0 overflow-hidden rounded-xl border lg:h-[min(72dvh,52rem)]"
+          className="relative h-[32rem] min-w-0 overflow-hidden rounded-2xl border shadow-card lg:h-[min(72dvh,52rem)]"
         >
           <Map label="GPS მოწყობილობების რუკა" showBuildings={false}>
             <FitDevices devices={located} />
@@ -115,10 +115,15 @@ export function GpsMapView({
         </section>
         <aside
           aria-busy={query.isPlaceholderData}
-          className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/25 lg:max-h-[min(72dvh,52rem)]"
+          className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-muted/25 shadow-card lg:max-h-[min(72dvh,52rem)]"
         >
-          <div className="flex items-center justify-between border-b bg-card px-4 py-3.5">
-            <h2 className="font-semibold">მოწყობილობები</h2>
+          <div className="flex items-center justify-between border-b border-border/60 bg-card px-4 py-3.5">
+            <h2 className="flex items-center gap-2.5 text-card-title">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/70 text-muted-foreground">
+                <IconGps className="size-3.5" aria-hidden="true" />
+              </span>
+              მოწყობილობები
+            </h2>
             <div className="flex items-center gap-2">
               {query.isPlaceholderData && <Spinner aria-hidden="true" />}
               {query.isSuccess && (

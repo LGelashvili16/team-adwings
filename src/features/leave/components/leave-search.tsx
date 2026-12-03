@@ -1,6 +1,10 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
+import {
+  IconAdjustmentsHorizontal,
+  IconSearch,
+  IconX,
+} from '@tabler/icons-react'
 import {
   FilterResetButton,
   PILL_FILTER_SELECT_CLASS,
@@ -22,6 +26,7 @@ import {
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
 } from '#/components/ui/input-group'
 import { useIsMobile } from '#/hooks/use-mobile'
@@ -154,6 +159,21 @@ export function LeaveSearch({
                 aria-invalid={!field.state.meta.isValid}
                 aria-describedby="leave-search-error"
               />
+              {field.state.value ? (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    className="rounded-full"
+                    aria-label="ძიების გასუფთავება"
+                    onClick={() => {
+                      field.handleChange('')
+                      commit({ ...form.state.values, q: '' }, false)
+                    }}
+                  >
+                    <IconX aria-hidden="true" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              ) : null}
             </InputGroup>
             <FieldError
               id="leave-search-error"
@@ -264,7 +284,7 @@ export function LeaveSearch({
       }}
     >
       {isMobile ? (
-        <div className="rounded-xl border bg-muted/25 px-3">
+        <div className="rounded-xl border bg-card px-3 shadow-card">
           <Accordion>
             <AccordionItem value="filters">
               <AccordionTrigger className="items-center py-2.5 text-sm hover:no-underline">

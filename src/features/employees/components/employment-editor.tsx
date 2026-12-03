@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -57,6 +57,7 @@ export function EmploymentEditor({
   onSaved: () => void
 }) {
   const [error, setError] = useState('')
+  const popupRef = useRef<HTMLDivElement>(null)
   const removing = draft.mode === 'void'
   const mutation = useMutation({
     mutationFn: async (value: { startDate: string; endDate: string }) => {
@@ -125,11 +126,20 @@ export function EmploymentEditor({
           }}
         >
           <SheetContent
+            ref={popupRef}
+            initialFocus={popupRef}
             className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
             showCloseButton={false}
           >
-            <SheetHeader className="shrink-0 border-b p-5 pr-16 sm:p-6 sm:pr-16">
-              <SheetTitle>
+            <SheetHeader className="shrink-0 border-b border-border/60 p-5 pr-16 sm:p-6 sm:pr-16">
+              <SheetTitle className="flex items-center gap-2.5 text-card-title">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+                  {removing ? (
+                    <IconTrash className="size-4" aria-hidden="true" />
+                  ) : (
+                    <IconCalendarUser className="size-4" aria-hidden="true" />
+                  )}
+                </span>
                 {removing
                   ? 'პერიოდის გაუქმება'
                   : draft.mode === 'create'
@@ -164,17 +174,15 @@ export function EmploymentEditor({
                 className="flex min-h-0 flex-1 flex-col"
               >
                 <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
-                  <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-4">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border bg-background">
+                  <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/25 p-4">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-background">
                       <IconCalendarUser
                         className="size-5 text-muted-foreground"
                         aria-hidden="true"
                       />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">
-                        თანამშრომელი
-                      </p>
+                      <p className="text-caption">თანამშრომელი</p>
                       <p className="mt-1 font-medium wrap-anywhere">{name}</p>
                     </div>
                   </div>
@@ -191,9 +199,11 @@ export function EmploymentEditor({
                     </Alert>
                   ) : null}
                   {!removing ? (
-                    <Card>
+                    <Card className="rounded-2xl shadow-card">
                       <CardHeader>
-                        <CardTitle>დადასტურებული თარიღები</CardTitle>
+                        <CardTitle className="text-card-title">
+                          დადასტურებული თარიღები
+                        </CardTitle>
                       </CardHeader>
                       <CardContent className="space-y-5">
                         <form.Field name="startDate">
@@ -281,9 +291,11 @@ export function EmploymentEditor({
                     </Alert>
                   ) : null}
                 </div>
-                <SheetFooter className="shrink-0 border-t p-5 sm:flex-row sm:justify-end sm:p-6">
+                <SheetFooter className="shrink-0 border-t border-border/60 p-5 sm:flex-row sm:justify-end sm:p-6">
                   <Button
                     variant="outline"
+                    depth="raised"
+                    className="w-full sm:w-auto"
                     disabled={pending}
                     onClick={onClose}
                   >
@@ -291,6 +303,8 @@ export function EmploymentEditor({
                   </Button>
                   <Button
                     type="submit"
+                    depth="raised"
+                    className="w-full sm:w-auto"
                     variant={removing ? 'destructive' : 'default'}
                     disabled={pending}
                     aria-busy={pending}

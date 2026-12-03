@@ -51,12 +51,12 @@ function EmployeeAttendanceWorkspace() {
     [result],
   )
   return (
-    <section className="flex min-w-0 flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4">
-          <Avatar className="size-14 rounded-xl">
+    <section className="flex min-w-0 flex-col gap-section-gap">
+      <header className="flex flex-wrap items-center justify-between gap-group-gap">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <Avatar className="size-12 rounded-xl ring-1 ring-border sm:size-14">
             <AvatarImage src={result?.subject.image ?? undefined} alt="" />
-            <AvatarFallback className="rounded-xl text-lg">
+            <AvatarFallback className="rounded-xl bg-primary/10 text-base font-semibold text-primary sm:text-lg">
               {(result?.subject.name ?? '')
                 .split(' ')
                 .filter(Boolean)
@@ -66,11 +66,11 @@ function EmployeeAttendanceWorkspace() {
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight">
+            <h1 className="text-page-title wrap-anywhere">
               {result?.subject.name ?? 'თანამშრომლის ჩანაწერები'}
             </h1>
             {result ? (
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <div className="text-caption mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                 <span>
                   {result.subject.jobTitle || 'თანამდებობა არ არის მითითებული'}
                 </span>
@@ -83,10 +83,11 @@ function EmployeeAttendanceWorkspace() {
         </div>
         <Button
           variant="ghost"
+          size="sm"
           nativeButton={false}
           render={<Link to="/manage/attendance" />}
         >
-          <IconArrowLeft aria-hidden="true" />
+          <IconArrowLeft data-icon="inline-start" aria-hidden="true" />
           ყველა თანამშრომელი
         </Button>
       </header>
@@ -138,7 +139,7 @@ function EmployeeAttendanceWorkspace() {
               )}
             />
           ) : (
-            <div className="flex min-w-0 flex-col gap-6">
+            <div className="flex min-w-0 flex-col gap-section-gap">
               <Tabs
                 value={period}
                 onValueChange={(value) => {
@@ -153,19 +154,12 @@ function EmployeeAttendanceWorkspace() {
                   })
                 }}
               >
-                <TabsList
-                  aria-label="დასწრების პერიოდი"
-                  className="w-max gap-1 rounded-xl border p-0.5 group-data-horizontal/tabs:h-auto"
-                >
-                  <TabsTrigger value="week" className="h-9 px-4">
-                    კვირა
-                  </TabsTrigger>
-                  <TabsTrigger value="month" className="h-9 px-4">
-                    თვე
-                  </TabsTrigger>
+                <TabsList size="page" aria-label="დასწრების პერიოდი">
+                  <TabsTrigger value="week">კვირა</TabsTrigger>
+                  <TabsTrigger value="month">თვე</TabsTrigger>
                 </TabsList>
               </Tabs>
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col gap-control-gap sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <AttendanceDayPicker
                   weekly={period === 'week'}
                   monthly={period === 'month'}
@@ -191,7 +185,7 @@ function EmployeeAttendanceWorkspace() {
               {query.isPlaceholderData ? (
                 <Skeleton
                   aria-hidden="true"
-                  className="h-72 w-full rounded-xl"
+                  className="h-72 w-full rounded-2xl"
                 />
               ) : (
                 <EmployeeAttendanceSummary
@@ -200,12 +194,12 @@ function EmployeeAttendanceWorkspace() {
                 />
               )}
               <div
-                className="min-w-0 overflow-hidden rounded-xl border bg-card"
+                className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card"
                 aria-busy={query.isFetching}
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-                  <h2 className="font-medium">დასწრების ისტორია</h2>
-                  <span className="text-sm text-muted-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3.5 md:px-5">
+                  <h2 className="text-card-title">დასწრების ისტორია</h2>
+                  <span className="text-caption tabular-nums">
                     {query.isPlaceholderData
                       ? 'იტვირთება'
                       : `${rows.length} ჩანაწერი`}
@@ -221,7 +215,7 @@ function EmployeeAttendanceWorkspace() {
                 ) : (
                   <p
                     role="status"
-                    className="px-6 py-12 text-center text-sm text-muted-foreground"
+                    className="text-caption px-6 py-12 text-center"
                   >
                     არჩეულ პერიოდში დასწრების ჩანაწერები არ არის.
                   </p>
@@ -231,7 +225,7 @@ function EmployeeAttendanceWorkspace() {
                     დასწრების ჩანაწერები ახლდება
                   </span>
                 ) : null}
-                <div className="flex flex-wrap justify-between gap-2 border-t px-4 py-3 text-xs leading-5 text-muted-foreground">
+                <div className="text-caption flex flex-wrap justify-between gap-2 border-t px-4 py-3 leading-5 md:px-5">
                   <span>
                     ღამის სესია ნაჩვენებია შესვლის სამუშაო დღეზე.
                     {!query.isPlaceholderData &&

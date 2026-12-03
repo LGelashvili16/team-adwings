@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -42,6 +42,7 @@ export function AccountActionDialog({
 }) {
   const client = useQueryClient()
   const [error, setError] = useState('')
+  const popupRef = useRef<HTMLDivElement>(null)
   const content = accountActionContent[action]
   const Icon = content.icon
   const ConfirmIcon = content.confirmIcon
@@ -86,7 +87,12 @@ export function AccountActionDialog({
         if (!open && !mutation.isPending) onClose()
       }}
     >
-      <DialogContent showCloseButton={false} className="gap-5 sm:max-w-md">
+      <DialogContent
+        ref={popupRef}
+        initialFocus={popupRef}
+        showCloseButton={false}
+        className="gap-5 rounded-2xl shadow-popover outline-none sm:max-w-md"
+      >
         <DialogHeader className="items-center gap-3 pt-2 text-center">
           <span
             aria-hidden="true"
@@ -99,12 +105,12 @@ export function AccountActionDialog({
           >
             <Icon className="size-6" />
           </span>
-          <DialogTitle className="text-lg">{content.label}</DialogTitle>
+          <DialogTitle className="text-card-title">{content.label}</DialogTitle>
           <DialogDescription className="text-balance">
             {content.description}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex items-center justify-between gap-3 rounded-xl border bg-muted/40 px-4 py-3">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/30 px-4 py-3">
           <span className="min-w-0 truncate text-sm font-medium">
             {target.name}
           </span>
@@ -159,12 +165,21 @@ export function AccountActionDialog({
                 {(pending) => (
                   <>
                     <DialogClose
-                      render={<Button variant="outline" disabled={pending} />}
+                      render={
+                        <Button
+                          variant="outline"
+                          depth="raised"
+                          className="w-full sm:w-auto"
+                          disabled={pending}
+                        />
+                      }
                     >
                       გაუქმება
                     </DialogClose>
                     <Button
                       type="submit"
+                      depth="raised"
+                      className="w-full sm:w-auto"
                       disabled={pending}
                       aria-busy={pending}
                       variant={content.destructive ? 'destructive' : 'default'}

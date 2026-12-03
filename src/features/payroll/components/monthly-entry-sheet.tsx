@@ -84,6 +84,7 @@ export function MonthlyEntrySheet({
       version: number
     } | null>(null)
   const body = useRef<HTMLDivElement>(null)
+  const popupRef = useRef<HTMLDivElement>(null)
   const paymentButton = useRef<HTMLButtonElement>(null)
   const salaryTab = useRef<HTMLButtonElement>(null)
   const [paymentDialog, setPaymentDialog] = useState<{
@@ -221,8 +222,8 @@ export function MonthlyEntrySheet({
       <div className="flex flex-col gap-3">
         {attendanceCard}
         {view?.payments.length ? (
-          <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-            <h3 className="text-sm font-medium">გაცემული თანხები</h3>
+          <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-card">
+            <h3 className="text-card-title">გაცემული თანხები</h3>
             <PaymentBreakdown
               payments={view.payments}
               twice={view.firstPaymentEnabled}
@@ -241,6 +242,7 @@ export function MonthlyEntrySheet({
       <Button
         type="button"
         variant="destructive"
+        depth="raised"
         disabled={pending}
         className="self-start"
         onClick={() => {
@@ -260,31 +262,35 @@ export function MonthlyEntrySheet({
       }}
     >
       <SheetContent
+        ref={popupRef}
+        initialFocus={popupRef}
         finalFocus={finalFocus}
         showCloseButton={false}
         className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
       >
-        <SheetHeader className="shrink-0 border-b p-5 pr-16 sm:p-6 sm:pr-16">
+        <SheetHeader className="shrink-0 border-b border-border/60 p-4 pr-14 sm:px-6 sm:py-4 sm:pr-16">
           <div className="flex min-w-0 items-center gap-3">
             <Avatar
               aria-hidden="true"
-              className="size-10 shrink-0 ring-1 ring-border"
+              className="size-9 shrink-0 ring-1 ring-border md:size-10"
             >
-              <AvatarFallback className="bg-accent font-semibold text-accent-foreground">
+              <AvatarFallback className="bg-primary/10 font-semibold text-primary">
                 {accountInitials(employeeName)}
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0">
-              <SheetTitle className="wrap-anywhere sm:text-lg">
+              <SheetTitle className="text-section-title wrap-anywhere">
                 {employeeName}
               </SheetTitle>
-              <SheetDescription>{formatGeorgianMonth(month)}</SheetDescription>
+              <SheetDescription className="text-caption">
+                {formatGeorgianMonth(month)}
+              </SheetDescription>
             </div>
           </div>
           <Button
             variant="ghost"
-            size="icon"
-            className="absolute top-4 right-4"
+            size="icon-sm"
+            className="absolute top-3.5 right-3.5 md:top-4 md:right-4"
             aria-label="დახურვა"
             disabled={pending}
             onClick={onClose}
@@ -304,10 +310,10 @@ export function MonthlyEntrySheet({
           }}
           className="min-h-0 flex-1 gap-0"
         >
-          <div className="shrink-0 overflow-x-auto border-b px-4 py-3 sm:px-6">
+          <div className="shrink-0 overflow-x-auto border-b border-border/60 px-4 py-3 sm:px-6">
             <TabsList
               aria-label="თვის ჩანაწერის განყოფილებები"
-              className="w-full min-w-max gap-0.5 group-data-horizontal/tabs:h-11 sm:group-data-horizontal/tabs:h-10"
+              className="w-full min-w-max gap-0.5 rounded-xl group-data-horizontal/tabs:h-control-md"
               activateOnFocus
             >
               {entryTabs.map(({ value, label, icon: Icon }) => (
@@ -315,9 +321,12 @@ export function MonthlyEntrySheet({
                   key={value}
                   value={value}
                   ref={value === 'salary' ? salaryTab : undefined}
-                  className="min-w-max px-1 text-xs sm:px-2 sm:text-sm"
+                  className="min-w-max px-2 text-xs sm:px-3 sm:text-sm"
                 >
-                  <Icon className="hidden size-4 sm:block" aria-hidden="true" />
+                  <Icon
+                    className="hidden size-icon-sm sm:block"
+                    aria-hidden="true"
+                  />
                   {label}
                 </TabsTrigger>
               ))}
@@ -325,7 +334,7 @@ export function MonthlyEntrySheet({
           </div>
           <div
             ref={body}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6"
+            className="app-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6"
           >
             {query.isPending ? (
               <div
@@ -377,6 +386,7 @@ export function MonthlyEntrySheet({
                                       ref={paymentButton}
                                       type="button"
                                       variant="outline"
+                                      depth="raised"
                                       className="max-sm:only:w-full"
                                       disabled={pending || hasUnsavedChanges}
                                       onClick={() =>
@@ -455,7 +465,7 @@ export function MonthlyEntrySheet({
                         </Alert>
                       ) : null}
                       {revision ? (
-                        <section className="flex flex-col items-start gap-3 rounded-xl border bg-card p-4">
+                        <section className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-4 shadow-card">
                           <Badge variant={view.closed ? 'green' : 'secondary'}>
                             {view.closed ? 'დასრულებული' : 'მონახაზი'}
                           </Badge>
@@ -524,7 +534,7 @@ export function MonthlyEntrySheet({
                     </TabsContent>
                     <TabsContent value="adjustments">
                       {revision?.adjustments.length ? (
-                        <dl className="flex flex-col divide-y rounded-xl border bg-card">
+                        <dl className="flex flex-col divide-y rounded-2xl border bg-card shadow-card">
                           {revision.adjustments.map((item, index) => (
                             <div
                               key={index}
@@ -570,7 +580,7 @@ export function MonthlyEntrySheet({
           </div>
         </Tabs>
         {editable ? (
-          <SheetFooter className="shrink-0 flex-row justify-end gap-2 border-t bg-card p-4 sm:px-6">
+          <SheetFooter className="shrink-0 flex-row justify-end gap-control-gap border-t border-border/60 bg-card p-4 sm:px-6">
             <Button
               type="button"
               variant="outline"
@@ -582,12 +592,13 @@ export function MonthlyEntrySheet({
             </Button>
             <Button
               type="submit"
+              depth="raised"
               form="monthly-entry-form"
               disabled={pending}
               aria-busy={pending}
             >
               {pending ? (
-                <Spinner />
+                <Spinner data-icon="inline-start" aria-hidden="true" />
               ) : (
                 <IconDeviceFloppy aria-hidden="true" data-icon="inline-start" />
               )}

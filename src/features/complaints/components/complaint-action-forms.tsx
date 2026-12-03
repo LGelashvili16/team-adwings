@@ -225,6 +225,7 @@ export function ComplaintReviewForm({
                     <AppSelect
                       id="complaint-status-change"
                       required
+                      triggerClassName="h-control-md w-full"
                       value={field.state.value}
                       disabled={pending}
                       onBlur={field.handleBlur}

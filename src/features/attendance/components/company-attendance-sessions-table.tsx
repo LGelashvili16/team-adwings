@@ -41,8 +41,8 @@ const columns = helper.columns([
   helper.accessor('startedAt', {
     header: 'შესვლა',
     cell: ({ row }) => (
-      <div className="flex flex-col gap-1">
-        <span>
+      <div className="flex min-w-44 flex-col gap-1">
+        <span className="whitespace-nowrap tabular-nums">
           {formatAttendanceDateTime(
             row.original.startedAt,
             row.original.timezone,
@@ -59,8 +59,8 @@ const columns = helper.columns([
   helper.accessor('endedAt', {
     header: 'გასვლა',
     cell: ({ row }) => (
-      <div className="flex flex-col gap-1">
-        <span>
+      <div className="flex min-w-44 flex-col gap-1">
+        <span className="whitespace-nowrap tabular-nums">
           {row.original.endedAt
             ? formatAttendanceDateTime(
                 row.original.endedAt,
@@ -129,7 +129,7 @@ const columns = helper.columns([
         item.serverNow,
       )
       return (
-        <div className="flex min-w-48 flex-col gap-2">
+        <div className="flex min-w-36 flex-col gap-1.5">
           {item.gpsVisitId ? (
             <Badge variant="secondary">ავტომატური GPS</Badge>
           ) : null}
@@ -245,7 +245,10 @@ export function CompanyAttendanceSessionsTable({
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
             {group.headers.map((header) => (
-              <TableHead key={header.id} className="h-12 px-4">
+              <TableHead
+                key={header.id}
+                className="h-10 px-2.5 text-xs whitespace-nowrap first:pl-4 last:pr-4 md:h-11 md:text-sm 2xl:px-4"
+              >
                 <table.FlexRender header={header} />
               </TableHead>
             ))}
@@ -256,7 +259,10 @@ export function CompanyAttendanceSessionsTable({
         {table.getRowModel().rows.map((row) => (
           <TableRow key={row.id}>
             {row.getAllCells().map((cell) => (
-              <TableCell key={cell.id} className="px-4 py-4">
+              <TableCell
+                key={cell.id}
+                className="px-2.5 py-2.5 text-xs whitespace-normal first:pl-4 last:pr-4 md:py-3.5 md:text-sm 2xl:px-4"
+              >
                 <table.FlexRender cell={cell} />
               </TableCell>
             ))}

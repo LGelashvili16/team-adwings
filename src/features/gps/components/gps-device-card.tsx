@@ -56,10 +56,10 @@ export function GpsDeviceCard({
           )}
         >
           <div className={cn('flex flex-col gap-0.5 pr-11', onEdit && 'pr-20')}>
-            <span className="font-semibold break-words text-foreground">
+            <span className="text-sm font-semibold break-words text-foreground">
               {device.name}
             </span>
-            <span className="text-xs tabular-nums text-muted-foreground">
+            <span className="text-caption tabular-nums">
               ID: {device.reportedId}
             </span>
           </div>

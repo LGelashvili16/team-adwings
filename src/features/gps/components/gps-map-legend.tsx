@@ -94,7 +94,7 @@ export function GpsMapLegend({
   canManage: boolean
 }) {
   return (
-    <Card size="sm">
+    <Card size="sm" className="rounded-2xl shadow-card">
       <CardContent
         role="group"
         aria-label="რუკის ნიშნების განმარტება"

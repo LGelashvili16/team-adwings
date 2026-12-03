@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
+import {
+  IconAdjustmentsHorizontal,
+  IconSearch,
+  IconX,
+} from '@tabler/icons-react'
 import {
   FilterResetButton,
   PILL_FILTER_SELECT_CLASS,
@@ -21,6 +25,7 @@ import {
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
 } from '#/components/ui/input-group'
 import {
@@ -125,6 +130,30 @@ export function AnnouncementFilters({
                   }, 300)
                 }}
               />
+              {field.state.value ? (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    className="rounded-full"
+                    aria-label="ძიების გასუფთავება"
+                    onClick={() => {
+                      if (timer.current) clearTimeout(timer.current)
+                      field.handleChange('')
+                      onChange(
+                        {
+                          ...search,
+                          q: '',
+                          page: 1,
+                          announcementId: undefined,
+                        },
+                        true,
+                      )
+                    }}
+                  >
+                    <IconX aria-hidden="true" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              ) : null}
             </InputGroup>
             <FieldError
               id="announcements-search-error"

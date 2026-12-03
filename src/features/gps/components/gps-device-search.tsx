@@ -62,17 +62,24 @@ function SearchInput({
     return () => clearTimeout(timer)
   }, [value, onCommit])
   return (
-    <Field className="max-w-sm" data-invalid={errors.length > 0}>
+    <Field
+      className="w-full min-w-0 md:w-72"
+      data-invalid={errors.length > 0}
+    >
       <FieldLabel htmlFor="gps-search" className="sr-only">
         მოწყობილობის ძიება
       </FieldLabel>
-      <InputGroup>
+      <InputGroup className="h-control-md rounded-full px-1">
         <InputGroupAddon>
-          <IconSearch aria-hidden="true" />
+          <IconSearch
+            className="size-icon-sm md:size-icon-md"
+            aria-hidden="true"
+          />
         </InputGroupAddon>
         <InputGroupInput
           id="gps-search"
           type="search"
+          className="h-full"
           placeholder="ძიება"
           value={value}
           onChange={(e) => onValue(e.target.value)}
@@ -84,6 +91,7 @@ function SearchInput({
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               size="icon-xs"
+              className="rounded-full"
               aria-label="ძიების გასუფთავება"
               onClick={() => {
                 onValue('')

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useServerFn } from '@tanstack/react-start'
 import { useQueryClient } from '@tanstack/react-query'
+import { IconCheck } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
 import { Textarea } from '#/components/ui/textarea'
@@ -88,15 +89,17 @@ export function LeaveReviewForm({
     >
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(pending) => (
-          <FieldGroup>
-            <p className="break-words text-sm font-medium">
-              {item.name} · {kindLabels[item.kind]}
-            </p>
-            {item.note ? (
-              <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
-                {item.note}
+          <FieldGroup className="gap-4">
+            <div className="flex flex-col gap-1 rounded-xl border border-border/60 bg-muted/25 px-3.5 py-2.5">
+              <p className="break-words text-sm font-medium text-foreground">
+                {item.name} · {kindLabels[item.kind]}
               </p>
-            ) : null}
+              {item.note ? (
+                <p className="whitespace-pre-wrap break-words text-caption">
+                  {item.note}
+                </p>
+              ) : null}
+            </div>
             <div
               className={
                 item.kind === 'day_off'
@@ -205,12 +208,15 @@ export function LeaveReviewForm({
             <Button
               type="submit"
               depth="raised"
+              className="w-full sm:w-auto sm:self-end"
               disabled={pending}
               aria-busy={pending}
             >
               {pending ? (
                 <Spinner data-icon="inline-start" aria-hidden="true" />
-              ) : null}
+              ) : (
+                <IconCheck data-icon="inline-start" aria-hidden="true" />
+              )}
               განხილვის შენახვა
             </Button>
           </FieldGroup>

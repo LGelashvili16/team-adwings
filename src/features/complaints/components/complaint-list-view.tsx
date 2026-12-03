@@ -58,80 +58,85 @@ export function ComplaintListView({
           </Button>
         ) : null}
       </div>
-      <Search search={search} onChange={onChange} />
-      <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
-        {query.isPending ? (
-          <ComplaintsLoading />
-        ) : query.isError ? (
-          <div className="flex flex-col gap-group-gap p-3.5 md:p-5">
-            <Alert variant="destructive">
-              <AlertDescription>
-                საჩივრები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
-              </AlertDescription>
-            </Alert>
-            <Button
-              variant="outline"
-              depth="raised"
-              className="w-full self-start sm:w-auto"
-              disabled={query.isFetching}
-              aria-busy={query.isFetching}
-              onClick={() => void retry()}
-            >
-              {query.isFetching ? (
-                <Spinner data-icon="inline-start" aria-hidden="true" />
-              ) : null}
-              ხელახლა ცდა
-            </Button>
-          </div>
-        ) : (
-          <>
-            {query.data.items.length ? (
-              <ComplaintTable
-                items={query.data.items}
-                review={review}
-                search={search}
-              />
-            ) : (
-              <div className="p-3.5 md:p-5">
-                <div
-                  role="status"
-                  className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-muted/20 px-4 py-10 text-center"
-                >
-                  <span className="flex size-10 items-center justify-center rounded-xl border border-border/70 bg-card text-muted-foreground shadow-xs">
-                    <IconMessageReport className="size-5" aria-hidden="true" />
-                  </span>
-                  <p className="text-caption max-w-sm">
-                    {search.q || (search.status && search.status !== 'all')
-                      ? 'შესაბამისი საჩივრები ვერ მოიძებნა.'
-                      : 'საჩივრები ჯერ არ არის.'}
-                  </p>
-                  {(search.page ?? 1) > 1 ? (
-                    <Button
-                      variant="outline"
-                      depth="raised"
-                      onClick={() => onChange({ ...search, page: 1 }, false)}
-                    >
-                      პირველ გვერდზე დაბრუნება
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            )}
-            <div className="border-t px-3.5 py-3 md:px-5">
-              <DataPagination
-                page={search.page ?? 1}
-                total={query.data.total}
-                pageSize={query.data.pageSize}
-                renderLink={(page) => (
-                  <Link
-                    to={review ? '/manage/complaints' : '/complaints'}
-                    search={{ ...search, page }}
-                  />
-                )}
-              />
+      <div className="flex min-w-0 flex-col gap-group-gap">
+        <Search search={search} onChange={onChange} />
+        <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
+          {query.isPending ? (
+            <ComplaintsLoading />
+          ) : query.isError ? (
+            <div className="flex flex-col gap-group-gap p-3.5 md:p-5">
+              <Alert variant="destructive">
+                <AlertDescription>
+                  საჩივრები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
+                </AlertDescription>
+              </Alert>
+              <Button
+                variant="outline"
+                depth="raised"
+                className="w-full self-start sm:w-auto"
+                disabled={query.isFetching}
+                aria-busy={query.isFetching}
+                onClick={() => void retry()}
+              >
+                {query.isFetching ? (
+                  <Spinner data-icon="inline-start" aria-hidden="true" />
+                ) : null}
+                ხელახლა ცდა
+              </Button>
             </div>
-          </>
-        )}
+          ) : (
+            <>
+              {query.data.items.length ? (
+                <ComplaintTable
+                  items={query.data.items}
+                  review={review}
+                  search={search}
+                />
+              ) : (
+                <div className="p-3.5 md:p-5">
+                  <div
+                    role="status"
+                    className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-muted/20 px-4 py-10 text-center"
+                  >
+                    <span className="flex size-10 items-center justify-center rounded-xl border border-border/70 bg-card text-muted-foreground shadow-xs">
+                      <IconMessageReport
+                        className="size-5"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <p className="text-caption max-w-sm">
+                      {search.q || (search.status && search.status !== 'all')
+                        ? 'შესაბამისი საჩივრები ვერ მოიძებნა.'
+                        : 'საჩივრები ჯერ არ არის.'}
+                    </p>
+                    {(search.page ?? 1) > 1 ? (
+                      <Button
+                        variant="outline"
+                        depth="raised"
+                        onClick={() => onChange({ ...search, page: 1 }, false)}
+                      >
+                        პირველ გვერდზე დაბრუნება
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+              <div className="border-t px-3.5 py-3 md:px-5 md:py-4">
+                <DataPagination
+                  page={search.page ?? 1}
+                  total={query.data.total}
+                  pageSize={query.data.pageSize}
+                  renderLink={(page) => (
+                    <Link
+                      to={review ? '/manage/complaints' : '/complaints'}
+                      search={{ ...search, page }}
+                    />
+                  )}
+                />
+              </div>
+            </>
+          )}
+        </div>
       </div>
       <Sheet
         open={creating}

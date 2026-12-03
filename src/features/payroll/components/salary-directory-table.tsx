@@ -121,11 +121,15 @@ export function SalaryDirectoryTable({
       <TableCaption className="sr-only">
         თანამშრომლების მოქმედი და დაგეგმილი ხელფასები
       </TableCaption>
-      <TableHeader className="bg-muted/30">
+      <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
             {group.headers.map((header) => (
-              <TableHead key={header.id} scope="col" className="px-4">
+              <TableHead
+                key={header.id}
+                scope="col"
+                className="h-10 px-3 text-xs whitespace-nowrap md:h-11 md:px-4 md:text-sm"
+              >
                 <table.FlexRender header={header} />
               </TableHead>
             ))}
@@ -134,9 +138,15 @@ export function SalaryDirectoryTable({
       </TableHeader>
       <TableBody>
         {table.getRowModel().rows.map((row) => (
-          <TableRow key={row.id} className="relative cursor-pointer">
+          <TableRow
+            key={row.id}
+            className="relative cursor-pointer transition-colors"
+          >
             {row.getAllCells().map((cell) => (
-              <TableCell key={cell.id} className="px-4 py-4">
+              <TableCell
+                key={cell.id}
+                className="px-3 py-2.5 text-xs md:px-4 md:py-3.5 md:text-sm"
+              >
                 <table.FlexRender cell={cell} />
               </TableCell>
             ))}

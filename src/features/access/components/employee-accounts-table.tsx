@@ -23,15 +23,21 @@ export function EmployeeAccountsTable({
 }) {
   return (
     <Table>
-      <TableHeader className="bg-muted/30">
+      <TableHeader className="bg-muted/40">
         <TableRow>
-          <TableHead className="pl-5">თანამშრომელი</TableHead>
-          <TableHead>თანამდებობა</TableHead>
-          <TableHead className="hidden md:table-cell">
+          <TableHead className="h-10 pl-4 text-xs md:h-11 md:pl-5 md:text-sm">
+            თანამშრომელი
+          </TableHead>
+          <TableHead className="h-10 text-xs md:h-11 md:text-sm">
+            თანამდებობა
+          </TableHead>
+          <TableHead className="hidden h-10 text-xs md:table-cell md:h-11 md:text-sm">
             სისტემაში წვდომა
           </TableHead>
-          <TableHead>სტატუსი</TableHead>
-          <TableHead className="w-12 pr-5">
+          <TableHead className="h-10 text-xs md:h-11 md:text-sm">
+            სტატუსი
+          </TableHead>
+          <TableHead className="h-10 w-10 pr-4 md:h-11 md:w-12 md:pr-5">
             <span className="sr-only">დეტალები</span>
           </TableHead>
         </TableRow>
@@ -40,11 +46,14 @@ export function EmployeeAccountsTable({
         {records.map((record) => {
           const status = accountStatus(record)
           return (
-            <TableRow key={record.userId} className="relative cursor-pointer">
-              <TableCell className="pl-5">
-                <div className="flex items-center gap-3">
-                  <Avatar aria-hidden="true">
-                    <AvatarFallback>
+            <TableRow
+              key={record.userId}
+              className="relative cursor-pointer transition-colors"
+            >
+              <TableCell className="py-2.5 pl-4 text-xs md:py-3.5 md:pl-5 md:text-sm">
+                <div className="flex items-center gap-2.5 md:gap-3">
+                  <Avatar aria-hidden="true" className="size-7 md:size-8">
+                    <AvatarFallback className="text-xs">
                       {accountInitials(record.name)}
                     </AvatarFallback>
                   </Avatar>
@@ -73,20 +82,20 @@ export function EmployeeAccountsTable({
                   </div>
                 </div>
               </TableCell>
-              <TableCell className="max-w-64 whitespace-normal wrap-anywhere text-muted-foreground">
+              <TableCell className="max-w-64 py-2.5 text-xs whitespace-normal wrap-anywhere text-muted-foreground md:py-3.5 md:text-sm">
                 {record.jobTitle || 'არ არის მითითებული'}
               </TableCell>
-              <TableCell className="hidden text-muted-foreground md:table-cell">
+              <TableCell className="hidden py-2.5 text-xs text-muted-foreground md:table-cell md:py-3.5 md:text-sm">
                 {parseRoles(record.roles)
                   .map((role) => roleLabels[role])
                   .join(', ')}
               </TableCell>
-              <TableCell>
+              <TableCell className="py-2.5 md:py-3.5">
                 <Badge variant={status.variant}>{status.label}</Badge>
               </TableCell>
-              <TableCell className="pr-5">
+              <TableCell className="py-2.5 pr-4 md:py-3.5 md:pr-5">
                 <IconChevronRight
-                  className="mx-auto size-4"
+                  className="mx-auto size-4 text-muted-foreground"
                   aria-hidden="true"
                 />
               </TableCell>

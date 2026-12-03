@@ -66,7 +66,7 @@ export function AttendancePayrollRulesPopover({
             depth="raised"
             className={
               className ??
-              'h-11 w-full rounded-full border-input bg-white px-3.5 font-normal dark:bg-input/30 md:ml-auto md:size-9 md:shrink-0 md:px-0'
+              'h-control-md w-full rounded-full border-input bg-white px-3.5 font-normal dark:bg-input/30 md:ml-auto md:size-9 md:shrink-0 md:px-0'
             }
           />
         }
@@ -77,7 +77,7 @@ export function AttendancePayrollRulesPopover({
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="max-h-[min(32rem,calc(var(--available-height,70dvh)-1rem))] w-[min(27rem,calc(100vw-2rem))] gap-3.5 overflow-y-auto overscroll-contain rounded-xl p-4"
+        className="max-h-[min(32rem,calc(var(--available-height,70dvh)-1rem))] w-[min(27rem,calc(100vw-2rem))] gap-3.5 overflow-y-auto overscroll-contain rounded-2xl p-4 shadow-popover"
       >
         <PopoverHeader>
           <PopoverTitle className="text-sm font-semibold">
