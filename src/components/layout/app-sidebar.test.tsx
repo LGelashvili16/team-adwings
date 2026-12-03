@@ -295,7 +295,6 @@ describe('workspace navigation', () => {
       'სამუშაო განრიგი',
       'განცხადებების მართვა',
       'საჩივრების მართვა',
-      'რეპორტები',
     ])
     expect(screen.getByText('ჩემი სივრცე')).toBeInTheDocument()
     expect(screen.getByText('მართვა')).toBeInTheDocument()
@@ -404,7 +403,6 @@ describe('workspace navigation', () => {
         'schedule',
         'announcements',
         'complaints',
-        'reports',
       ],
     },
     {
@@ -419,7 +417,6 @@ describe('workspace navigation', () => {
         'schedule',
         'announcements',
         'complaints',
-        'reports',
       ],
     },
     { roles: ['sales_manager'], paths: [] },
