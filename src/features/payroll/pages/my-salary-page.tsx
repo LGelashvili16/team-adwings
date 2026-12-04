@@ -23,15 +23,14 @@ export function MySalaryPage() {
   const [historyOpen, setHistoryOpen] = useState(false)
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-5 sm:gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-        ხელფასი
-      </h1>
+    <div className="flex w-full min-w-0 flex-col gap-section-gap">
+      <h1 className="text-page-title">ხელფასი</h1>
       {query.isPending ? (
         <div role="status" aria-busy="true" aria-label="ხელფასი იტვირთება">
-          <div aria-hidden="true" className="flex flex-col gap-6">
-            <Skeleton className="h-52 rounded-2xl md:h-36" />
+          <div aria-hidden="true" className="flex flex-col gap-section-gap">
+            <Skeleton className="h-48 rounded-2xl md:h-40" />
             <Skeleton className="h-60 rounded-2xl" />
+            <Skeleton className="h-16 rounded-2xl" />
           </div>
         </div>
       ) : !view ? (
@@ -51,7 +50,7 @@ export function MySalaryPage() {
             loading={query.isPlaceholderData}
             filtered={Boolean(search.month)}
             filter={
-              <div className="flex w-full items-center gap-2 sm:w-auto">
+              <div className="flex w-full items-center gap-control-gap sm:w-auto">
                 <div className="min-w-0 flex-1">
                   <PayrollMonthControl
                     id="salary-history-month"
@@ -67,9 +66,10 @@ export function MySalaryPage() {
                 </div>
                 {search.month ? (
                   <Button
-                    variant="outline"
+                    variant="destructive"
+                    depth="raised"
                     size="icon"
-                    className="size-11 shrink-0 rounded-full md:size-9"
+                    className="size-control-md shrink-0 rounded-full"
                     onClick={() => {
                       void navigate({
                         search: {
@@ -81,8 +81,9 @@ export function MySalaryPage() {
                       })
                     }}
                     aria-label="თვის ფილტრის გასუფთავება"
+                    title="თვის ფილტრის გასუფთავება"
                   >
-                    <IconX aria-hidden="true" />
+                    <IconX className="size-icon-sm md:size-icon-md" aria-hidden="true" />
                   </Button>
                 ) : null}
               </div>

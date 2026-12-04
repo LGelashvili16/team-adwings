@@ -36,11 +36,11 @@ export function JobActions({
             onClick={action}
             className={
               status === 'rejected'
-                ? 'text-destructive data-highlighted:text-destructive'
-                : undefined
+                ? 'min-h-control-md gap-2 px-2.5 text-xs text-destructive data-highlighted:text-destructive md:text-sm'
+                : 'min-h-control-md gap-2 px-2.5 text-xs md:text-sm'
             }
           >
-            <Icon aria-hidden="true" />
+            <Icon className="size-icon-sm md:size-icon-md" aria-hidden="true" />
             {jobStatuses[status].action}
           </ContextMenuItem>
         ) : (
@@ -54,7 +54,7 @@ export function JobActions({
                   : 'default'
             }
             depth="raised"
-            className="h-auto min-h-11 justify-start whitespace-normal"
+            className="h-auto min-h-control-md justify-start whitespace-normal"
             onClick={action}
           >
             <Icon data-icon="inline-start" aria-hidden="true" />
@@ -66,8 +66,14 @@ export function JobActions({
         contextMenu ? (
           <>
             {transitions.length ? <Separator className="my-1" /> : null}
-            <ContextMenuItem onClick={() => onAction({ type: 'edit', job })}>
-              <IconPencil aria-hidden="true" />
+            <ContextMenuItem
+              className="min-h-control-md gap-2 px-2.5 text-xs md:text-sm"
+              onClick={() => onAction({ type: 'edit', job })}
+            >
+              <IconPencil
+                className="size-icon-sm md:size-icon-md"
+                aria-hidden="true"
+              />
               რედაქტირება
             </ContextMenuItem>
           </>
@@ -75,7 +81,7 @@ export function JobActions({
           <Button
             variant="outline"
             depth="raised"
-            className="min-h-11 justify-start"
+            className="min-h-control-md justify-start"
             onClick={() => onAction({ type: 'edit', job })}
           >
             <IconPencil data-icon="inline-start" aria-hidden="true" />

@@ -283,22 +283,29 @@ export function MapMarker({
   }, [longitude, latitude])
   return loaded ? createPortal(children, element) : null
 }
-export function MapControls({ inline = false }: { inline?: boolean }) {
+export function MapControls({
+  inline = false,
+  className,
+}: {
+  inline?: boolean
+  className?: string
+}) {
   const { map } = useMap()
   return (
     <div
-      className={
+      className={cn(
         inline
           ? 'flex flex-col gap-2'
-          : 'absolute right-4 bottom-12 z-10 flex flex-col gap-2 rounded-xl border bg-background p-1.5 shadow-sm'
-      }
+          : 'absolute right-4 bottom-12 z-10 flex flex-col gap-2 rounded-xl border bg-background p-1.5 shadow-sm',
+        className,
+      )}
       role="group"
       aria-label="რუკის მასშტაბი"
     >
       <Button
         variant="outline-solid"
         depth="raised"
-        size="icon-lg"
+        size="icon"
         aria-label="რუკის გადიდება"
         title="გადიდება"
         onClick={() => map.zoomIn()}
@@ -308,7 +315,7 @@ export function MapControls({ inline = false }: { inline?: boolean }) {
       <Button
         variant="outline-solid"
         depth="raised"
-        size="icon-lg"
+        size="icon"
         aria-label="რუკის დაპატარავება"
         title="დაპატარავება"
         onClick={() => map.zoomOut()}

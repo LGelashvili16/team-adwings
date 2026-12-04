@@ -145,6 +145,7 @@ export function ProvisionAccountForm({
                   id={`provision-${name}`}
                   name={name}
                   autoComplete={autoComplete}
+                  className="h-control-md"
                   type={
                     name === 'contactEmail'
                       ? 'email'
@@ -237,7 +238,7 @@ export function ProvisionAccountForm({
           {(field) => (
             <Card
               size="sm"
-              className="border bg-transparent shadow-none ring-0"
+              className="rounded-xl border border-border/60 bg-muted/20 shadow-none ring-0"
             >
               <CardContent className="flex flex-col gap-4">
                 <Field orientation="horizontal">
@@ -279,6 +280,7 @@ export function ProvisionAccountForm({
                       type="number"
                       min={0}
                       max={366}
+                      className="h-control-md tabular-nums"
                       value={
                         Number.isNaN(field.state.value) ? '' : field.state.value
                       }
@@ -313,7 +315,8 @@ export function ProvisionAccountForm({
           {(pending) => (
             <Button
               type="submit"
-              className="h-10 w-full"
+              depth="raised"
+              className="h-control-md w-full"
               disabled={pending}
               aria-busy={pending}
             >
@@ -332,10 +335,10 @@ export function ProvisionAccountForm({
     </form>
   )
   return framed ? (
-    <Card className="rounded-2xl">
-      <CardHeader className="border-b pb-4">
-        <CardTitle className="flex items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+    <Card className="rounded-2xl shadow-card">
+      <CardHeader className="border-b border-border/60 pb-4">
+        <CardTitle className="flex items-center gap-3 text-card-title">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
             <IconUserPlus className="size-5" aria-hidden="true" />
           </span>
           ახალი მომხმარებელი

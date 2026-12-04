@@ -23,6 +23,7 @@ import {
   IconCalendarWeek,
   IconBell,
   IconCalendarClock,
+  IconDeviceFloppy,
 } from '@tabler/icons-react'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Badge } from '#/components/ui/badge'
@@ -108,21 +109,23 @@ export function ScheduleVersionForm({
         {(pending) => {
           const disabled = pending || saved
           return (
-            <FieldGroup className="gap-6">
-              <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+            <FieldGroup className="gap-section-gap">
+              <div className="grid items-start gap-group-gap xl:grid-cols-[minmax(0,1fr)_22rem]">
                 <form.Field name="days">
                   {(field) => (
-                    <Card>
-                      <CardHeader className="border-b">
+                    <Card className="rounded-2xl shadow-card">
+                      <CardHeader className="border-b border-border/60">
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <CardTitle className="flex items-center gap-2">
-                            <IconCalendarWeek
-                              className="size-5 text-muted-foreground"
-                              aria-hidden="true"
-                            />
+                          <CardTitle className="flex items-center gap-2.5 text-card-title">
+                            <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+                              <IconCalendarWeek
+                                className="size-4"
+                                aria-hidden="true"
+                              />
+                            </span>
                             სამუშაო კვირა
                           </CardTitle>
-                          <Badge variant="secondary">
+                          <Badge variant="secondary" className="tabular-nums">
                             {
                               field.state.value.filter(
                                 (day) => day.hours !== null,
@@ -143,14 +146,16 @@ export function ScheduleVersionForm({
                     </Card>
                   )}
                 </form.Field>
-                <FieldGroup className="gap-6">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <IconCalendarClock
-                          className="size-5 text-muted-foreground"
-                          aria-hidden="true"
-                        />
+                <FieldGroup className="gap-group-gap">
+                  <Card className="rounded-2xl shadow-card">
+                    <CardHeader className="border-b border-border/60">
+                      <CardTitle className="flex items-center gap-2.5 text-card-title">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+                          <IconCalendarClock
+                            className="size-4"
+                            aria-hidden="true"
+                          />
+                        </span>
                         მოქმედების პერიოდი
                       </CardTitle>
                     </CardHeader>
@@ -158,13 +163,12 @@ export function ScheduleVersionForm({
                       {renderFields(disabled, ['effectiveFrom', 'timezone'])}
                     </CardContent>
                   </Card>
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <IconBell
-                          className="size-5 text-muted-foreground"
-                          aria-hidden="true"
-                        />
+                  <Card className="rounded-2xl shadow-card">
+                    <CardHeader className="border-b border-border/60">
+                      <CardTitle className="flex items-center gap-2.5 text-card-title">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+                          <IconBell className="size-4" aria-hidden="true" />
+                        </span>
                         შეხსენებები
                       </CardTitle>
                     </CardHeader>
@@ -180,13 +184,19 @@ export function ScheduleVersionForm({
               <footer className="flex justify-end">
                 <Button
                   type="submit"
-                  className="relative min-h-10 px-10"
+                  depth="raised"
+                  className="h-control-md w-full sm:w-auto sm:px-8"
                   disabled={disabled}
                   aria-busy={pending}
                 >
                   {pending ? (
-                    <Spinner className="absolute left-4" aria-hidden="true" />
-                  ) : null}
+                    <Spinner data-icon="inline-start" aria-hidden="true" />
+                  ) : (
+                    <IconDeviceFloppy
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                    />
+                  )}
                   განრიგის შენახვა
                 </Button>
               </footer>
@@ -238,7 +248,7 @@ export function ScheduleVersionForm({
                     <Input
                       id={`schedule-${name}`}
                       type={type}
-                      className="h-10"
+                      className="h-control-md tabular-nums"
                       value={field.state.value ?? ''}
                       disabled={disabled}
                       min={0}

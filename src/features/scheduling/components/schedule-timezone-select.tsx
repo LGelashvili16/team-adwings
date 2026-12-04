@@ -46,7 +46,7 @@ export function ScheduleTimezoneSelect({
     >
       <SelectTrigger
         id="schedule-timezone"
-        className="h-10 w-full"
+        className="h-control-md w-full"
         onBlur={onBlur}
         aria-invalid={invalid}
         aria-describedby="schedule-timezone-error"

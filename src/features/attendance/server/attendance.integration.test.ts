@@ -1140,9 +1140,9 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     expect(company.items.map((row) => row.id)).toEqual(
       expect.arrayContaining([entry.id, own.id]),
     )
-    expect(
-      company.items.find((row) => row.id === entry.id)?.canReview,
-    ).toBe(true)
+    expect(company.items.find((row) => row.id === entry.id)?.canReview).toBe(
+      true,
+    )
     expect(company.items.find((row) => row.id === own.id)?.canReview).toBe(
       false,
     )
@@ -1361,25 +1361,34 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     )
     expect(leap?.endDate).toBe('2024-02-29')
   })
-  it('summarizes current attendance, overnight sessions and historical check-ins in the directory', async () => {
+  it('summarizes current attendance, overnight sessions and historical daily punches in the directory', async () => {
     const administrator: Actor = {
       ...actor,
       id: 'review-admin',
       roles: ['admin'],
     }
-    const read = async () =>
+    const read = async (date?: string) =>
       (
-        await companyAttendance.listCompanyAttendanceUsers(administrator, {})
+        await companyAttendance.listCompanyAttendanceUsers(
+          administrator,
+          date ? { date } : {},
+        )
       ).items.find((item) => item.userId === actor.id)
     expect(await read()).toMatchObject({
       attendanceStatus: 'not-recorded',
-      latestCheckIn: null,
+      dayCheckIn: null,
+      dayCheckOut: null,
+      dayWorkedSeconds: null,
+      daySessionCount: 0,
     })
     time('2026-11-04T06:30:00Z')
     const entry = await service.checkIn(actor, request())
     expect(await read()).toMatchObject({
       attendanceStatus: 'working',
-      latestCheckIn: '2026-11-04T06:30:00.000Z',
+      dayCheckIn: '2026-11-04T06:30:00.000Z',
+      dayCheckOut: null,
+      dayWorkedSeconds: 0,
+      daySessionCount: 1,
     })
     time('2026-11-04T07:30:00Z')
     await service.checkOut(actor, {
@@ -1388,21 +1397,60 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     })
     expect(await read()).toMatchObject({
       attendanceStatus: 'recorded',
-      latestCheckIn: '2026-11-04T06:30:00.000Z',
+      dayCheckIn: '2026-11-04T06:30:00.000Z',
+      dayCheckOut: '2026-11-04T07:30:00.000Z',
+      dayWorkedSeconds: 3600,
+      daySessionCount: 1,
     })
-    // UTC is still November 4, but the company-local date has changed.
+    // A second session on the same day keeps first check-in, latest check-out, and summed duration.
+    time('2026-11-04T09:00:00Z')
+    const secondEntry = await service.checkIn(actor, request(entry.id))
+    time('2026-11-04T11:30:00Z')
+    expect(await read()).toMatchObject({
+      attendanceStatus: 'working',
+      dayCheckIn: '2026-11-04T06:30:00.000Z',
+      dayCheckOut: null,
+      dayWorkedSeconds: 12600,
+      daySessionCount: 2,
+    })
+    await service.checkOut(actor, {
+      sessionId: secondEntry.id,
+      confirmEarly: true,
+    })
+    expect(await read()).toMatchObject({
+      attendanceStatus: 'recorded',
+      dayCheckIn: '2026-11-04T06:30:00.000Z',
+      dayCheckOut: '2026-11-04T11:30:00.000Z',
+      dayWorkedSeconds: 12600,
+      daySessionCount: 2,
+    })
+    // UTC is still November 4, but the company-local date has changed to November 5.
     time('2026-11-04T21:30:00Z')
     expect(await read()).toMatchObject({
       attendanceStatus: 'not-recorded',
-      latestCheckIn: '2026-11-04T06:30:00.000Z',
+      dayCheckIn: null,
+      dayCheckOut: null,
+      dayWorkedSeconds: null,
+      daySessionCount: 0,
+    })
+    // Filtering by the historical calendar day returns that day's first check-in, last check-out, and total duration.
+    expect(await read('2026-11-04')).toMatchObject({
+      attendanceStatus: 'recorded',
+      dayCheckIn: '2026-11-04T06:30:00.000Z',
+      dayCheckOut: '2026-11-04T11:30:00.000Z',
+      dayWorkedSeconds: 12600,
+      daySessionCount: 2,
     })
     await sql().query(
       'UPDATE attendance_session SET ended_at = null WHERE id = $1',
-      [entry.id],
+      [secondEntry.id],
     )
     expect(await read()).toMatchObject({
       attendanceStatus: 'working',
-      latestCheckIn: '2026-11-04T06:30:00.000Z',
+      dayCheckIn: '2026-11-04T09:00:00.000Z',
+      dayCheckOut: null,
+      dayWorkedSeconds: 45000,
+      daySessionCount: 1,
     })
   })
   it('reports remoteWorkday in the attendance directory for effective remote workdays only', async () => {
@@ -1536,12 +1584,22 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       expect(first.items[0].username).toBe('list-00')
       expect(first.items[0].jobTitle).toBeNull()
       expect(first.items[0].attendanceStatus).toBe('not-recorded')
-      expect(first.items[0].latestCheckIn).toBeNull()
+      expect(first.items[0].dayCheckIn).toBeNull()
+      expect(first.items[0].dayCheckOut).toBeNull()
+      expect(first.items[0].dayWorkedSeconds).toBeNull()
+      expect(first.items[0].daySessionCount).toBe(0)
       expect(Object.keys(first.items[0]).sort()).toEqual([
         'attendanceStatus',
+        'autoClosed',
+        'autoClosedPending',
+        'dayCheckIn',
+        'dayCheckOut',
+        'daySessionCount',
+        'dayWorkedSeconds',
         'jobTitle',
-        'latestCheckIn',
         'name',
+        'remoteWorkday',
+        'salaryKind',
         'state',
         'userId',
         'username',

@@ -185,19 +185,19 @@ export function GpsZoneVisitsPopover({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className="w-80 max-w-[calc(100vw-2rem)] gap-3 p-3.5 sm:w-96"
+        className="w-80 max-w-[calc(100vw-2rem)] gap-3 rounded-xl p-3.5 shadow-popover sm:w-96"
         onClick={(event) => event.stopPropagation()}
       >
         <PopoverHeader className="gap-1">
           <div className="flex items-start justify-between gap-2">
-            <PopoverTitle className="text-sm font-semibold">
+            <PopoverTitle className="text-card-title">
               GPS ზონაში გატარებული დრო
             </PopoverTitle>
             <span className="shrink-0 text-sm font-semibold tabular-nums">
               {formatDuration(totalSeconds)}
             </span>
           </div>
-          <PopoverDescription className="text-xs">
+          <PopoverDescription className="text-caption">
             {uniqueJobs} ობიექტი · {visits.length} ვიზიტი
             {hasOpen ? ' · მიმდინარე დრო წინასწარია' : ''}
           </PopoverDescription>
@@ -276,7 +276,7 @@ export function GpsZoneVisitsPopover({
                     </span>
                     {visit.payrollAmountMinor != null &&
                     visit.payrollReviewStatus !== 'voided' ? (
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-caption">
                         {formatLari(visit.payrollAmountMinor)}
                       </span>
                     ) : null}

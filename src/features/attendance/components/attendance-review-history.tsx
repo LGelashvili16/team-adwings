@@ -43,30 +43,39 @@ export function AttendanceReviewHistory({
     )
   return (
     <section
-      className={cn('flex flex-col gap-2', !embedded && 'border-t pt-4')}
+      className={cn(
+        'flex flex-col gap-2.5',
+        !embedded && 'border-t border-border/60 pt-4',
+      )}
     >
-      {!embedded ? <h3 className="font-medium">ცვლილებების ისტორია</h3> : null}
+      {!embedded ? (
+        <h3 className="text-card-title">ცვლილებების ისტორია</h3>
+      ) : null}
       {!result.value.items.length ? (
-        <p className="text-sm text-muted-foreground">ცვლილებები ჯერ არ არის.</p>
+        <p className="text-caption">ცვლილებები ჯერ არ არის.</p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="divide-y divide-border/50">
           {result.value.items.map((item) => (
-            <li key={item.id} className="flex flex-col gap-1 text-sm">
-              <span>
-                {actions[item.action] ?? 'დასწრების ცვლილება'}: {item.actorName}
-                , {formatAttendanceDateTime(item.createdAt, timezone)}
+            <li
+              key={item.id}
+              className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0 text-xs md:text-sm"
+            >
+              <span className="tabular-nums">
+                <strong className="font-medium">
+                  {actions[item.action] ?? 'დასწრების ცვლილება'}
+                </strong>
+                : {item.actorName},{' '}
+                {formatAttendanceDateTime(item.createdAt, timezone)}
               </span>
               {item.reason ? (
-                <span className="text-muted-foreground">{item.reason}</span>
+                <span className="text-caption">{item.reason}</span>
               ) : null}
             </li>
           ))}
         </ul>
       )}
       {result.value.hasMore ? (
-        <p className="text-sm text-muted-foreground">
-          ნაჩვენებია ბოლო 20 ცვლილება.
-        </p>
+        <p className="text-caption">ნაჩვენებია ბოლო 20 ცვლილება.</p>
       ) : null}
     </section>
   )

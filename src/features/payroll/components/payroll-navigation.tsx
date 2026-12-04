@@ -86,35 +86,34 @@ export function PayrollNavigation({
         aria-label="ხელფასების განყოფილებები"
         className="-m-1 overflow-x-auto p-1"
       >
-        <TabsList className="w-max gap-1 rounded-xl border p-0.5 group-data-horizontal/tabs:h-auto">
+        <TabsList size="page" className="w-max">
           {visibleTabs.map(({ value, to, label, icon: Icon }) => (
-              <TabsTrigger
-                key={value}
-                nativeButton={false}
-                value={value}
-                className="h-9 px-4"
-                render={
-                  <Link
-                    to={to}
-                    search={
-                      to === '/manage/payroll/monthly'
-                        ? {
-                            month,
-                            view:
-                              value === 'adjustments' ? 'bonuses' : undefined,
-                          }
-                        : to === '/manage/payroll/review'
-                          ? { month, page: 1, q: '', onlyFlagged: false }
-                          : undefined
-                    }
-                    aria-current={value === active ? 'page' : undefined}
-                  />
-                }
-              >
-                <Icon aria-hidden="true" />
-                {label}
-              </TabsTrigger>
-            ))}
+            <TabsTrigger
+              key={value}
+              nativeButton={false}
+              value={value}
+              render={
+                <Link
+                  to={to}
+                  search={
+                    to === '/manage/payroll/monthly'
+                      ? {
+                          month,
+                          view:
+                            value === 'adjustments' ? 'bonuses' : undefined,
+                        }
+                      : to === '/manage/payroll/review'
+                        ? { month, page: 1, q: '', onlyFlagged: false }
+                        : undefined
+                  }
+                  aria-current={value === active ? 'page' : undefined}
+                />
+              }
+            >
+              <Icon className="size-icon-sm md:size-icon-md" aria-hidden="true" />
+              {label}
+            </TabsTrigger>
+          ))}
         </TabsList>
       </nav>
     </Tabs>

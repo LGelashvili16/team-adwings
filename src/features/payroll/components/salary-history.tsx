@@ -38,11 +38,11 @@ const helper = createColumnHelper<typeof features, SalaryHistoryEntry>()
 
 function HistoryRate({ entry }: { entry: SalaryHistoryEntry }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="font-medium tabular-nums">
+    <div className="flex flex-col gap-0.5">
+      <span className="text-xs font-semibold tabular-nums md:text-sm">
         {formatSalary(entry)} {entry.kind === 'hourly' ? '/ საათში' : '/ თვეში'}
       </span>
-      <span className="text-xs text-muted-foreground">
+      <span className="text-caption">
         {salaryKindLabels[entry.kind]} · {salaryBasisLabels[entry.amountBasis]}
       </span>
     </div>
@@ -57,17 +57,19 @@ function HistoryAudit({
   timezone: string
 }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-0.5">
       <time
-        className="text-xs text-muted-foreground"
+        className="text-caption tabular-nums"
         dateTime={entry.recordedAt}
       >
         {formatGeorgianDateTime(entry.recordedAt, timezone)}
       </time>
       {entry.audit ? (
         <>
-          <span className="font-medium">{entry.audit.actorName}</span>
-          <p className="max-w-prose whitespace-pre-wrap text-muted-foreground">
+          <span className="text-xs font-medium md:text-sm">
+            {entry.audit.actorName}
+          </span>
+          <p className="text-caption max-w-prose whitespace-pre-wrap">
             {entry.audit.reason}
           </p>
         </>
@@ -129,8 +131,11 @@ export function SalaryHistory({
     getRowId: (row) => String(row.version),
   })
   const icon = (
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-      <IconHistory className="size-5" aria-hidden="true" />
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:size-9 md:rounded-xl">
+      <IconHistory
+        className="size-icon-md md:size-icon-lg"
+        aria-hidden="true"
+      />
     </span>
   )
   const content = (
@@ -141,11 +146,11 @@ export function SalaryHistory({
             {history.map((entry) => (
               <li
                 key={entry.version}
-                className="flex flex-col gap-3 px-4 py-4 wrap-anywhere"
+                className="flex flex-col gap-control-gap p-3.5 wrap-anywhere"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-control-gap">
                   <time
-                    className="text-xs text-muted-foreground tabular-nums"
+                    className="text-caption tabular-nums"
                     dateTime={entry.effectiveFrom}
                   >
                     {formatGeorgianDate(entry.effectiveFrom)} თარიღიდან
@@ -153,7 +158,7 @@ export function SalaryHistory({
                   <Badge variant="outline">ვერსია {entry.version}</Badge>
                 </div>
                 <HistoryRate entry={entry} />
-                <div className="rounded-lg bg-muted/40 p-3">
+                <div className="rounded-xl border border-border/60 bg-muted/25 p-3">
                   <HistoryAudit entry={entry} timezone={timezone} />
                 </div>
               </li>
@@ -172,14 +177,14 @@ export function SalaryHistory({
                 <col className="w-[32%]" />
                 <col className="w-[42%]" />
               </colgroup>
-              <TableHeader className="border-t bg-muted/30">
+              <TableHeader className="border-t bg-muted/40">
                 {table.getHeaderGroups().map((group) => (
                   <TableRow key={group.id}>
                     {group.headers.map((header) => (
                       <TableHead
                         key={header.id}
                         scope="col"
-                        className="px-3 whitespace-normal sm:px-5"
+                        className="h-10 px-3 text-xs whitespace-normal md:h-11 md:px-5 md:text-sm"
                       >
                         <table.FlexRender header={header} />
                       </TableHead>
@@ -193,7 +198,7 @@ export function SalaryHistory({
                     {row.getAllCells().map((cell) => (
                       <TableCell
                         key={cell.id}
-                        className="px-3 py-4 align-top wrap-anywhere whitespace-normal sm:px-5"
+                        className="px-3 py-2.5 align-top text-xs wrap-anywhere whitespace-normal md:px-5 md:py-3.5 md:text-sm"
                       >
                         <table.FlexRender cell={cell} />
                       </TableCell>
@@ -205,14 +210,18 @@ export function SalaryHistory({
           </div>
         </>
       ) : (
-        <Empty className="mx-4 mb-4 rounded-xl border border-dashed py-8 md:py-8">
-          <EmptyHeader>
-            <EmptyTitle>ჩანაწერები არ არის</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <div className="border-t p-3.5 md:p-5">
+          <Empty className="rounded-xl border border-dashed bg-muted/20 py-8 md:py-8">
+            <EmptyHeader>
+              <EmptyTitle className="text-card-title">
+                ჩანაწერები არ არის
+              </EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        </div>
       )}
       {pagination ? (
-        <div className="border-t p-4 sm:px-5">{pagination}</div>
+        <div className="border-t px-3.5 py-3 md:px-5">{pagination}</div>
       ) : null}
     </CardContent>
   )
@@ -220,8 +229,7 @@ export function SalaryHistory({
   return (
     <Card
       className={cn(
-        'gap-0 rounded-2xl pb-0 sm:[--card-spacing:--spacing(5)]',
-        disclosure && 'pt-0',
+        'gap-0 overflow-hidden rounded-2xl py-0 [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(5)]',
       )}
     >
       {disclosure ? (
@@ -232,10 +240,15 @@ export function SalaryHistory({
           }
         >
           <AccordionItem value="history">
-            <AccordionTrigger className="items-center rounded-2xl px-(--card-spacing) py-4 font-heading text-base hover:bg-muted/35 hover:no-underline focus-visible:ring-inset">
-              <span className="flex min-w-0 items-center gap-3 pr-3">
+            <AccordionTrigger className="text-card-title items-center rounded-2xl px-(--card-spacing) py-3.5 hover:bg-muted/35 hover:no-underline focus-visible:ring-inset md:py-4">
+              <span className="flex min-w-0 items-center gap-control-gap pr-3">
                 {icon}
                 {heading}
+                {history.length > 0 ? (
+                  <Badge variant="secondary" className="tabular-nums">
+                    {history.length}
+                  </Badge>
+                ) : null}
               </span>
             </AccordionTrigger>
             <AccordionContent className="pb-0 [&_a]:no-underline">
@@ -245,8 +258,8 @@ export function SalaryHistory({
         </Accordion>
       ) : (
         <>
-          <CardHeader className="pb-4">
-            <CardTitle className="flex items-center gap-3">
+          <CardHeader className="p-3.5 md:p-5">
+            <CardTitle className="text-card-title flex items-center gap-control-gap">
               {icon}
               <h2>{heading}</h2>
             </CardTitle>

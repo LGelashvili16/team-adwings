@@ -4,7 +4,6 @@ import { useForm } from '@tanstack/react-form'
 import { useServerFn } from '@tanstack/react-start'
 import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
-import { Card, CardContent, CardFooter } from '#/components/ui/card'
 import { Input } from '#/components/ui/input'
 import { Textarea } from '#/components/ui/textarea'
 import {
@@ -69,95 +68,96 @@ export function ComplaintCreateForm({
     >
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(pending) => (
-          <Card>
-            <CardContent>
-              <FieldGroup className="gap-5">
-                {(['title', 'description'] as const).map((name) => (
-                  <form.Field key={name} name={name}>
-                    {(field) => (
-                      <Field data-invalid={!field.state.meta.isValid}>
-                        <FieldLabel htmlFor={`complaint-${name}`}>
-                          {name === 'title' ? 'თემა' : 'აღწერა'}{' '}
-                          <span aria-hidden="true" className="text-destructive">
-                            *
-                          </span>
-                        </FieldLabel>
-                        {name === 'description' ? (
-                          <Textarea
-                            id={`complaint-${name}`}
-                            required
-                            rows={6}
-                            maxLength={5000}
-                            value={field.state.value}
-                            disabled={pending}
-                            onBlur={field.handleBlur}
-                            onChange={(event) =>
-                              field.handleChange(event.target.value)
-                            }
-                            aria-invalid={!field.state.meta.isValid}
-                            aria-describedby={`complaint-${name}-error`}
-                          />
-                        ) : (
-                          <Input
-                            id={`complaint-${name}`}
-                            required
-                            maxLength={160}
-                            value={field.state.value}
-                            disabled={pending}
-                            onBlur={field.handleBlur}
-                            onChange={(event) =>
-                              field.handleChange(event.target.value)
-                            }
-                            aria-invalid={!field.state.meta.isValid}
-                            aria-describedby={`complaint-${name}-error`}
-                          />
-                        )}
-                        <FieldError
-                          id={`complaint-${name}-error`}
-                          errors={field.state.meta.errors}
-                        />
-                      </Field>
-                    )}
-                  </form.Field>
-                ))}
-                <form.Field name="category">
+          <div className="flex flex-col gap-section-gap">
+            <FieldGroup className="gap-group-gap">
+              {(['title', 'description'] as const).map((name) => (
+                <form.Field key={name} name={name}>
                   {(field) => (
                     <Field data-invalid={!field.state.meta.isValid}>
-                      <FieldLabel htmlFor="complaint-category">
-                        კატეგორია{' '}
+                      <FieldLabel htmlFor={`complaint-${name}`}>
+                        {name === 'title' ? 'თემა' : 'აღწერა'}{' '}
                         <span aria-hidden="true" className="text-destructive">
                           *
                         </span>
                       </FieldLabel>
-                      <AppSelect
-                        id="complaint-category"
-                        value={field.state.value}
-                        required
-                        disabled={pending}
-                        invalid={!field.state.meta.isValid}
-                        onBlur={field.handleBlur}
-                        onChange={field.handleChange}
-                        items={Object.entries(complaintCategoryLabels).map(
-                          ([value, label]) => ({ value, label }),
-                        )}
-                      />
+                      {name === 'description' ? (
+                        <Textarea
+                          id={`complaint-${name}`}
+                          required
+                          rows={6}
+                          maxLength={5000}
+                          placeholder="დეტალურად აღწერეთ საკითხი"
+                          value={field.state.value}
+                          disabled={pending}
+                          onBlur={field.handleBlur}
+                          onChange={(event) =>
+                            field.handleChange(event.target.value)
+                          }
+                          aria-invalid={!field.state.meta.isValid}
+                          aria-describedby={`complaint-${name}-error`}
+                        />
+                      ) : (
+                        <Input
+                          id={`complaint-${name}`}
+                          required
+                          maxLength={160}
+                          placeholder="მოკლედ აღწერეთ თემა"
+                          value={field.state.value}
+                          disabled={pending}
+                          onBlur={field.handleBlur}
+                          onChange={(event) =>
+                            field.handleChange(event.target.value)
+                          }
+                          aria-invalid={!field.state.meta.isValid}
+                          aria-describedby={`complaint-${name}-error`}
+                        />
+                      )}
                       <FieldError
-                        id="complaint-category-error"
+                        id={`complaint-${name}-error`}
                         errors={field.state.meta.errors}
                       />
                     </Field>
                   )}
                 </form.Field>
-                {error ? (
-                  <Alert variant="destructive">
-                    <AlertDescription>{error}</AlertDescription>
-                  </Alert>
-                ) : null}
-              </FieldGroup>
-            </CardContent>
-            <CardFooter className="justify-end">
+              ))}
+              <form.Field name="category">
+                {(field) => (
+                  <Field data-invalid={!field.state.meta.isValid}>
+                    <FieldLabel htmlFor="complaint-category">
+                      კატეგორია{' '}
+                      <span aria-hidden="true" className="text-destructive">
+                        *
+                      </span>
+                    </FieldLabel>
+                    <AppSelect
+                      id="complaint-category"
+                      value={field.state.value}
+                      required
+                      disabled={pending}
+                      invalid={!field.state.meta.isValid}
+                      onBlur={field.handleBlur}
+                      onChange={field.handleChange}
+                      items={Object.entries(complaintCategoryLabels).map(
+                        ([value, label]) => ({ value, label }),
+                      )}
+                    />
+                    <FieldError
+                      id="complaint-category-error"
+                      errors={field.state.meta.errors}
+                    />
+                  </Field>
+                )}
+              </form.Field>
+              {error ? (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              ) : null}
+            </FieldGroup>
+            <div className="flex justify-end border-t pt-4">
               <Button
                 type="submit"
+                depth="raised"
                 className="w-full sm:w-auto"
                 disabled={pending}
                 aria-busy={pending}
@@ -169,8 +169,8 @@ export function ComplaintCreateForm({
                 )}
                 საჩივრის გაგზავნა
               </Button>
-            </CardFooter>
-          </Card>
+            </div>
+          </div>
         )}
       </form.Subscribe>
     </form>

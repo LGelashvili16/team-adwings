@@ -83,15 +83,15 @@ export function JobsWorkspace({
   )
   const sidebar = details ?? (
     <>
-      <div className="flex items-center justify-between border-b p-4">
-        <h2 className="font-medium">სამუშაოები</h2>
-        <span className="text-sm tabular-nums text-muted-foreground">
+      <div className="flex items-center justify-between border-b px-3.5 py-3 md:p-4">
+        <h2 className="text-card-title">სამუშაოები</h2>
+        <span className="text-caption tabular-nums">
           {records?.total ?? '...'}
         </span>
       </div>
       {cards}
       {records && records.total > records.items.length ? (
-        <div className="border-t p-4 text-sm text-muted-foreground">
+        <div className="border-t px-3.5 py-3 text-xs text-muted-foreground md:p-4 md:text-sm">
           ნაჩვენებია {records.items.length} / {records.total} სამუშაო.{' '}
           <Link
             to="/jobs"
@@ -118,16 +118,14 @@ export function JobsWorkspace({
     />
   ) : null
   return (
-    <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          სამუშაოების რუკა
-        </h1>
-        <div className="flex w-full gap-2 sm:w-auto">
+    <div className="flex min-w-0 flex-col gap-section-gap">
+      <header className="flex flex-wrap items-center justify-between gap-group-gap">
+        <h1 className="text-page-title">სამუშაოების რუკა</h1>
+        <div className="flex w-full gap-control-gap sm:w-auto">
           <Button
             variant="outline"
             depth="raised"
-            className="flex-1 sm:flex-none"
+            className="flex-1 text-xs sm:flex-none md:text-sm"
             disabled={query.isFetching}
             aria-busy={query.isFetching}
             onClick={async () => {
@@ -141,22 +139,34 @@ export function JobsWorkspace({
             }}
           >
             {query.isFetching ? (
-              <Spinner aria-hidden="true" />
+              <Spinner
+                className="size-icon-sm md:size-icon-md"
+                aria-hidden="true"
+              />
             ) : (
-              <IconRefresh aria-hidden="true" />
+              <IconRefresh
+                className="size-icon-sm md:size-icon-md"
+                aria-hidden="true"
+              />
             )}
             განახლება
           </Button>
           {manager ? (
-            <Button className="flex-1 sm:flex-none" onClick={openEditor}>
-              <IconPlus aria-hidden="true" />
+            <Button
+              className="flex-1 text-xs sm:flex-none md:text-sm"
+              onClick={openEditor}
+            >
+              <IconPlus
+                className="size-icon-sm md:size-icon-md"
+                aria-hidden="true"
+              />
               ახალი სამუშაო
             </Button>
           ) : null}
         </div>
       </header>
       <Tabs
-        className="min-w-0 gap-4 sm:gap-6"
+        className="min-w-0 gap-section-gap"
         value={search.view}
         onValueChange={(value) => {
           if (value === 'map' || value === 'list') {
@@ -165,14 +175,15 @@ export function JobsWorkspace({
         }}
       >
         <TabsList
-          className="w-full gap-1 rounded-xl border p-0.5 group-data-horizontal/tabs:h-auto sm:w-max"
+          size="page"
+          className="w-full sm:w-max"
           aria-label="სამუშაოების ხედი"
         >
-          <TabsTrigger value="map" className="h-9 flex-1 px-4 sm:flex-none">
+          <TabsTrigger value="map" className="flex-1! sm:flex-none!">
             <IconMap aria-hidden="true" />
             რუკა
           </TabsTrigger>
-          <TabsTrigger value="list" className="h-9 flex-1 px-4 sm:flex-none">
+          <TabsTrigger value="list" className="flex-1! sm:flex-none!">
             <IconList aria-hidden="true" />
             სია
           </TabsTrigger>
@@ -264,8 +275,8 @@ export function JobsWorkspace({
                   className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
                   aria-describedby={undefined}
                 >
-                  <SheetHeader className="shrink-0 border-b px-6 py-5">
-                    <SheetTitle>
+                  <SheetHeader className="shrink-0 border-b px-4 py-3.5 md:px-6 md:py-5">
+                    <SheetTitle className="text-card-title">
                       {selected.data?.title ?? 'სამუშაოს დეტალები'}
                     </SheetTitle>
                   </SheetHeader>

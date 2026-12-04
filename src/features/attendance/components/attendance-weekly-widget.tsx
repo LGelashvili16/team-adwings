@@ -48,16 +48,17 @@ export function AttendanceWeeklyWidget({
     <Card
       size={compact ? 'sm' : 'default'}
       className={cn(
-        '@container/weekly h-full rounded-2xl bg-gradient-to-br from-primary/5 via-card to-card shadow-sm',
+        '@container/weekly h-full rounded-2xl bg-gradient-to-br from-primary/5 via-card to-card',
         !compact && '[--card-spacing:--spacing(5)]',
       )}
     >
       <CardHeader>
-        <CardTitle
-          className={cn('flex items-center gap-2', compact && 'text-sm')}
-        >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <IconChartBar className="size-5" aria-hidden="true" />
+        <CardTitle className="text-card-title flex items-center gap-control-gap">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary md:size-9 md:rounded-xl">
+            <IconChartBar
+              className="size-icon-md md:size-icon-lg"
+              aria-hidden="true"
+            />
           </span>
           ამ კვირაში
         </CardTitle>
@@ -75,7 +76,7 @@ export function AttendanceWeeklyWidget({
             formatOptions={{ maximumFractionDigits: 1 }}
             suffix=" სთ"
             label="ნამუშევარი დრო"
-            valueClassName="text-4xl font-semibold tracking-tight"
+            valueClassName="text-metric"
           />
         </div>
         {daily ? (
@@ -137,34 +138,34 @@ export function AttendanceWeeklyWidget({
         ) : null}
         <dl
           className={cn(
-            'grid grid-cols-2 gap-3',
+            'grid grid-cols-1 gap-2 @min-[16rem]/weekly:grid-cols-2 @min-[16rem]/weekly:gap-3',
             compact ? '@min-[20rem]/weekly:col-span-2' : 'mt-auto',
           )}
         >
-          <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/60 bg-card/40 p-3">
-            <dt className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+          <div className="flex min-w-0 flex-row items-center justify-between gap-2 rounded-xl border border-border/60 bg-card/40 px-3 py-2 @min-[16rem]/weekly:flex-col @min-[16rem]/weekly:items-stretch @min-[16rem]/weekly:gap-1.5 @min-[16rem]/weekly:p-3">
+            <dt className="flex items-center gap-1.5 text-xs leading-snug text-muted-foreground">
               <IconCalendarCheck
-                className="size-4 shrink-0"
+                className="size-icon-sm shrink-0"
                 aria-hidden="true"
               />
               <span>სამუშაო დღეები</span>
             </dt>
-            <dd className="pl-6 text-xl font-semibold tabular-nums">
+            <dd className="text-base font-semibold whitespace-nowrap tabular-nums @min-[16rem]/weekly:pl-5 @min-[16rem]/weekly:text-lg md:@min-[16rem]/weekly:text-xl">
               {overview.week.days}
             </dd>
           </div>
           <div
             className={cn(
-              'flex min-w-0 flex-col gap-2 rounded-xl border p-3',
+              'flex min-w-0 flex-row items-center justify-between gap-2 rounded-xl border px-3 py-2 @min-[16rem]/weekly:flex-col @min-[16rem]/weekly:items-stretch @min-[16rem]/weekly:gap-1.5 @min-[16rem]/weekly:p-3',
               late
                 ? 'border-badge-orange-foreground/10 bg-badge-orange/20'
                 : 'border-badge-green-foreground/10 bg-badge-green/20',
             )}
           >
-            <dt className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+            <dt className="flex items-center gap-1.5 text-xs leading-snug text-muted-foreground">
               <IconClock
                 className={cn(
-                  'size-4 shrink-0',
+                  'size-icon-sm shrink-0',
                   late
                     ? 'text-badge-orange-foreground'
                     : 'text-badge-green-foreground',
@@ -175,7 +176,7 @@ export function AttendanceWeeklyWidget({
             </dt>
             <dd
               className={cn(
-                'pl-6 text-xl font-semibold tabular-nums',
+                'text-base font-semibold whitespace-nowrap tabular-nums @min-[16rem]/weekly:pl-5 @min-[16rem]/weekly:text-lg md:@min-[16rem]/weekly:text-xl',
                 late
                   ? 'text-badge-orange-foreground'
                   : 'text-badge-green-foreground',

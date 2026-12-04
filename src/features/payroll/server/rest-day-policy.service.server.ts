@@ -33,7 +33,10 @@ async function authorize(
   if (write) {
     assertPermission(current, 'payroll.attendance.review')
   } else if (
-    !hasAnyPermission(current, ['payroll.attendance.review', 'payroll.read.all'])
+    !hasAnyPermission(current, [
+      'payroll.attendance.review',
+      'payroll.read.all',
+    ])
   ) {
     throw new AuthorizationError()
   }
@@ -52,25 +55,32 @@ export async function readEmployeeRestDayPolicy(
       if (!target)
         throw new RestDayPolicyError('თანამშრომლის ჩანაწერი ვერ მოიძებნა.')
       const workday = await getCompanyWorkday(new Date(), tx)
-      const [
-        version,
-        current,
-        next,
-        rows,
-        total,
-        currentSalary,
-        nextSalary,
-      ] = await Promise.all([
-        repository.latestRestDayPolicyVersion(tx, target.id),
-        repository.readEmployeeRestDayPolicyOnDate(tx, target.id, workday.date),
-        repository.readNextRestDayPolicy(tx, target.id, workday.date),
-        repository.readRestDayPolicyHistory(tx, target.id, data.page),
-        repository.countRestDayPolicyHistory(tx, target.id),
-        salaries.applicable(tx, target.id, workday.date),
-        salaries.applicable(tx, target.id, workday.date, true),
-      ])
-      const salaryKind =
-        currentSalary?.kind ?? nextSalary?.kind ?? null
+      const version = await repository.latestRestDayPolicyVersion(tx, target.id)
+      const current = await repository.readEmployeeRestDayPolicyOnDate(
+        tx,
+        target.id,
+        workday.date,
+      )
+      const next = await repository.readNextRestDayPolicy(
+        tx,
+        target.id,
+        workday.date,
+      )
+      const rows = await repository.readRestDayPolicyHistory(
+        tx,
+        target.id,
+        data.page,
+      )
+      const total = await repository.countRestDayPolicyHistory(tx, target.id)
+      const currentSalary = await salaries.applicable(
+        tx,
+        target.id,
+        workday.date,
+      )
+      const nextSalary = currentSalary
+        ? null
+        : await salaries.applicable(tx, target.id, workday.date, true)
+      const salaryKind = currentSalary?.kind ?? nextSalary?.kind ?? null
       return {
         userId: target.userId,
         salaryKind,

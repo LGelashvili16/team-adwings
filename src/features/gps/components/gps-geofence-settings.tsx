@@ -156,7 +156,7 @@ function GeofenceForm({
               </FieldLabel>
               <Input
                 id="gps-geofence-diameter"
-                className="h-11 tabular-nums sm:h-9"
+                className="h-control-md tabular-nums"
                 inputMode="numeric"
                 value={field.state.value}
                 disabled={mutation.isPending}
@@ -174,7 +174,7 @@ function GeofenceForm({
                   <Button
                     type="submit"
                     depth="raised"
-                    className="h-11 sm:h-9"
+                    className="h-control-md"
                     disabled={
                       (Number(field.state.value) === diameter &&
                         autoVal === autoAttendanceEnabled) ||

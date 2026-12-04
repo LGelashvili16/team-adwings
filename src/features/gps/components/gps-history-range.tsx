@@ -48,14 +48,22 @@ export function GpsHistoryRange({
         setOpen(next)
       }}
     >
-      <PopoverTrigger render={<Button variant="outline" depth="raised" />}>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="outline"
+            depth="raised"
+            className="h-control-md w-full sm:w-auto"
+          />
+        }
+      >
         <IconCalendar aria-hidden="true" />
         {formatGeorgianDate(value.from)}
         {value.to !== value.from && ` - ${formatGeorgianDate(value.to)}`}
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-auto max-w-[calc(100vw-2rem)] p-3"
+        className="w-auto max-w-[calc(100vw-2rem)] rounded-2xl p-3 shadow-popover"
       >
         <PopoverHeader>
           <PopoverTitle>პერიოდი თბილისის დროით</PopoverTitle>
@@ -105,7 +113,7 @@ export function GpsHistoryRange({
                   )}
                 </form.Subscribe>
                 <FieldError errors={field.state.meta.errors} />
-                <Button type="submit" className="w-full">
+                <Button type="submit" depth="raised" className="w-full">
                   პერიოდის გამოყენება
                 </Button>
               </Field>

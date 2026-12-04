@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
+import { IconDeviceFloppy } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
 import {
@@ -84,12 +85,14 @@ export function AttendanceCorrectionForm({
         void form.handleSubmit()
       }}
     >
-      <Card>
-        <CardHeader>
-          <CardTitle>{session.employeeName}</CardTitle>
+      <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
+        <CardHeader className="border-b border-border/60 bg-muted/20 px-4 py-3 md:px-5">
+          <CardTitle className="text-card-title">
+            {session.employeeName}
+          </CardTitle>
         </CardHeader>
-        <CardContent>
-          <FieldGroup>
+        <CardContent className="p-4 md:p-5">
+          <FieldGroup className="gap-group-gap">
             {(['start', 'end'] as const).map((name) => (
               <form.Field key={name} name={name}>
                 {(field) => (
@@ -119,6 +122,7 @@ export function AttendanceCorrectionForm({
                   </FieldLabel>
                   <Textarea
                     id={`correction-reason-${session.id}`}
+                    placeholder="მიუთითეთ შესწორების მიზეზი"
                     disabled={mutation.isPending}
                     aria-describedby={`correction-reason-${session.id}-error`}
                     value={field.state.value ?? ''}
@@ -135,22 +139,35 @@ export function AttendanceCorrectionForm({
             </form.Field>
           </FieldGroup>
         </CardContent>
-        <CardFooter className="justify-end gap-2 border-t">
+        <CardFooter className="flex-col-reverse justify-end gap-control-gap border-t border-border/60 bg-muted/15 px-4 py-3.5 sm:flex-row md:px-5">
           <form.Subscribe selector={(state) => state.isSubmitting}>
             {(pending) => (
               <>
                 <Button
                   type="button"
                   variant="outline"
+                  depth="raised"
+                  className="w-full sm:w-auto"
                   onClick={close}
                   disabled={pending}
                 >
                   გაუქმება
                 </Button>
-                <Button type="submit" disabled={pending} aria-busy={pending}>
+                <Button
+                  type="submit"
+                  depth="raised"
+                  className="w-full sm:w-auto"
+                  disabled={pending}
+                  aria-busy={pending}
+                >
                   {pending ? (
-                    <Spinner className="absolute left-4" aria-hidden="true" />
-                  ) : null}
+                    <Spinner data-icon="inline-start" aria-hidden="true" />
+                  ) : (
+                    <IconDeviceFloppy
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                    />
+                  )}
                   შესწორების შენახვა
                 </Button>
               </>

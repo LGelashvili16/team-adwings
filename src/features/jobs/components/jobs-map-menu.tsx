@@ -94,13 +94,13 @@ export function JobsMapMenu({
       </ContextMenuTrigger>
       <ContextMenuContent
         aria-label="სამუშაოს დამატება რუკაზე"
-        className="w-64 max-w-[calc(100vw-2rem)]"
+        className="w-60 max-w-[calc(100vw-2rem)] rounded-xl shadow-popover md:w-64"
       >
         <ContextMenuGroup>
-          <ContextMenuLabel>
+          <ContextMenuLabel className="px-2.5 py-2 text-xs font-medium text-foreground">
             {valid ? 'სამუშაოს ადგილი' : 'მონიშნეთ ადგილი საქართველოში'}
             {position ? (
-              <span className="mt-1 block font-normal tabular-nums">
+              <span className="text-caption mt-1 block font-normal tabular-nums">
                 {position.latitude.toFixed(6)}, {position.longitude.toFixed(6)}
               </span>
             ) : null}
@@ -112,11 +112,15 @@ export function JobsMapMenu({
               <ContextMenuItem
                 key={kind}
                 disabled={!valid}
+                className="min-h-control-md gap-2 px-2.5 text-xs md:text-sm"
                 onClick={() => {
                   if (position) onCreate({ ...position, kind })
                 }}
               >
-                <Icon aria-hidden="true" />
+                <Icon
+                  className="size-icon-sm md:size-icon-md"
+                  aria-hidden="true"
+                />
                 {item.createLabel}
               </ContextMenuItem>
             )

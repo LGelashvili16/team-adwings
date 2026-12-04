@@ -143,7 +143,7 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
             id="main-content"
             data-scroll-restoration-id="app-content"
             tabIndex={-1}
-            className="app-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-y-contain p-4 md:p-8"
+            className="app-scrollbar flex min-h-0 flex-1 flex-col gap-group-gap overflow-y-auto overscroll-y-contain p-shell-gutter"
           >
             <Outlet />
           </div>

@@ -14,6 +14,8 @@ import { formatTimesheetMonth } from '../timesheets.rules'
 import { timesheetMonthSchema } from '../timesheets.schemas'
 import type { TimesheetResult, TimesheetSearch } from '../timesheets.types'
 
+const shortWeekdays = ['კვ', 'ორ', 'სა', 'ოთ', 'ხუ', 'პა', 'შა'] as const
+
 export function CompanyTimesheetPeriod({
   month,
   onChange,
@@ -35,18 +37,26 @@ export function CompanyTimesheetPeriod({
             type="button"
             variant="outline"
             depth="raised"
-            className="w-full justify-start sm:w-auto"
+            className="h-control-md w-full justify-start rounded-full px-3 text-xs font-normal md:w-auto md:text-sm"
           />
         }
       >
-        <IconCalendar aria-hidden="true" />
+        <IconCalendar
+          data-icon="inline-start"
+          className="size-icon-sm md:size-icon-md"
+          aria-hidden="true"
+        />
         {month ? formatTimesheetMonth(month) : 'თვე იტვირთება'}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-0">
+      <PopoverContent
+        align="start"
+        className="w-72 rounded-xl p-0 shadow-popover"
+      >
         <Calendar
           className="w-full"
           classNames={{ root: 'w-full' }}
           mode="single"
+          weekStartsOn={1}
           locale={ka}
           selected={selected}
           defaultMonth={selected}
@@ -58,13 +68,14 @@ export function CompanyTimesheetPeriod({
           ]}
           formatters={{
             formatCaption: (date) => format(date, 'LLLL yyyy', { locale: ka }),
-            formatWeekdayName: (date) => format(date, 'EEEEEE', { locale: ka }),
+            formatWeekdayName: (date) => shortWeekdays[date.getDay()] ?? '',
           }}
           labels={{
             labelNext: () => 'შემდეგი თვე',
             labelPrevious: () => 'წინა თვე',
             labelNav: () => 'თვეების ნავიგაცია',
             labelGrid: (date) => format(date, 'LLLL yyyy', { locale: ka }),
+            labelWeekday: (date) => format(date, 'EEEE', { locale: ka }),
             labelDayButton: (date) =>
               format(date, 'EEEE, d MMMM yyyy', { locale: ka }),
           }}
@@ -88,7 +99,7 @@ export function CompanyTimesheetSummary({
   totals: TimesheetResult['totals']
 }) {
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border xl:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border shadow-card xl:grid-cols-4">
       {[
         ['აღრიცხული დრო', formatWorkedTime(totals.seconds)],
         ['დღის ჩანაწერები', String(totals.days)],
@@ -98,9 +109,12 @@ export function CompanyTimesheetSummary({
         ],
         ['განხილვის მოლოდინში', String(totals.pending)],
       ].map(([label, value]) => (
-        <div key={label} className="flex flex-col gap-2 bg-card p-4">
-          <dt className="text-sm text-muted-foreground">{label}</dt>
-          <dd className="text-xl font-semibold tracking-tight tabular-nums">
+        <div
+          key={label}
+          className="flex flex-col justify-between gap-1.5 bg-card p-3.5 md:gap-2 md:p-5"
+        >
+          <dt className="text-caption md:text-sm">{label}</dt>
+          <dd className="text-lg font-semibold tracking-tight tabular-nums md:text-2xl">
             {value}
           </dd>
         </div>

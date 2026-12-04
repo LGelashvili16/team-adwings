@@ -6,6 +6,7 @@ import {
   eq,
   gt,
   gte,
+  inArray,
   isNull,
   lte,
   ne,
@@ -312,4 +313,88 @@ export async function eligibilityPeriods(
     .orderBy(employeeEmploymentPeriod.startDate)
     .limit(367)
   return { revision: person?.revision ?? 0, confirmed: total > 0, periods }
+}
+export async function eligibilityPeriodsBatch(
+  tx: EmploymentTransaction,
+  employeeIds: string[],
+  startDate: string,
+  endDate: string,
+) {
+  const result = new Map<
+    string,
+    {
+      revision: number
+      confirmed: boolean
+      periods: Array<{ startDate: string; endDate: string | null }>
+    }
+  >()
+  const uniqueIds = [...new Set(employeeIds)]
+  if (!uniqueIds.length) return result
+
+  const people = await tx
+    .select({ id: employee.id, revision: employee.employmentRevision })
+    .from(employee)
+    .where(inArray(employee.id, uniqueIds))
+  const revisionById = new Map(people.map((row) => [row.id, row.revision]))
+
+  const totals = await tx
+    .select({
+      employeeId: employeeEmploymentPeriod.employeeId,
+      total: count(),
+    })
+    .from(employeeEmploymentPeriod)
+    .where(
+      and(
+        inArray(employeeEmploymentPeriod.employeeId, uniqueIds),
+        isNull(employeeEmploymentPeriod.voidedAt),
+      ),
+    )
+    .groupBy(employeeEmploymentPeriod.employeeId)
+  const confirmedIds = new Set(
+    totals.filter((row) => row.total > 0).map((row) => row.employeeId),
+  )
+
+  const periodRows = await tx
+    .select({
+      employeeId: employeeEmploymentPeriod.employeeId,
+      startDate: employeeEmploymentPeriod.startDate,
+      endDate: employeeEmploymentPeriod.endDate,
+    })
+    .from(employeeEmploymentPeriod)
+    .where(
+      and(
+        inArray(employeeEmploymentPeriod.employeeId, uniqueIds),
+        isNull(employeeEmploymentPeriod.voidedAt),
+        lte(employeeEmploymentPeriod.startDate, endDate),
+        or(
+          isNull(employeeEmploymentPeriod.endDate),
+          gte(employeeEmploymentPeriod.endDate, startDate),
+        ),
+      ),
+    )
+    .orderBy(
+      employeeEmploymentPeriod.employeeId,
+      employeeEmploymentPeriod.startDate,
+    )
+
+  const periodsByEmployee = new Map<
+    string,
+    Array<{ startDate: string; endDate: string | null }>
+  >()
+  for (const row of periodRows) {
+    const bucket = periodsByEmployee.get(row.employeeId) ?? []
+    if (bucket.length < 367) {
+      bucket.push({ startDate: row.startDate, endDate: row.endDate })
+      periodsByEmployee.set(row.employeeId, bucket)
+    }
+  }
+
+  for (const id of uniqueIds) {
+    result.set(id, {
+      revision: revisionById.get(id) ?? 0,
+      confirmed: confirmedIds.has(id),
+      periods: periodsByEmployee.get(id) ?? [],
+    })
+  }
+  return result
 }

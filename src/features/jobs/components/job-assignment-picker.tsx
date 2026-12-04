@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import {
@@ -35,6 +35,7 @@ import {
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
+import { useDebouncedSearchDraft } from '#/hooks/use-debounced-search-draft'
 import { jobAssignmentCandidatesQueryOptions } from '../jobs.queries'
 import {
   jobAssignmentSearchSchema,
@@ -64,8 +65,14 @@ export function JobAssignmentPicker({
   onSelect: (person: JobAssignmentPerson) => void
 }) {
   const id = useId()
-  const [draft, setDraft] = useState('')
   const [q, setQ] = useState('')
+  const { draft, setDraft } = useDebouncedSearchDraft({
+    value: q,
+    onCommit: (next) => {
+      const parsed = jobAssignmentSearchSchema.shape.q.safeParse(next)
+      if (parsed.success) setQ(parsed.data)
+    },
+  })
   const [roles, setRoles] = useState<JobAssignmentSearch['roles']>([
     'production_specialist',
   ])
@@ -75,13 +82,6 @@ export function JobAssignmentPicker({
       onChange: jobAssignmentFilterSchema,
     },
   })
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const parsed = jobAssignmentSearchSchema.shape.q.safeParse(draft)
-      if (parsed.success) setQ(parsed.data)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [draft])
   const query = useInfiniteQuery(
     jobAssignmentCandidatesQueryOptions(actorId, { kind, q, roles }),
   )
@@ -98,7 +98,7 @@ export function JobAssignmentPicker({
       <div
         className={
           kind === 'employees'
-            ? 'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2'
+            ? 'flex flex-col gap-control-gap sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start'
             : undefined
         }
       >
@@ -110,13 +110,17 @@ export function JobAssignmentPicker({
               </FieldLabel>
               <InputGroup>
                 <InputGroupAddon>
-                  <IconSearch aria-hidden="true" />
+                  <IconSearch
+                    className="size-icon-sm md:size-icon-md"
+                    aria-hidden="true"
+                  />
                 </InputGroupAddon>
                 <InputGroupInput
                   id={id}
                   value={draft}
                   disabled={disabled}
                   maxLength={100}
+                  className="placeholder:text-xs"
                   placeholder={
                     kind === 'employees'
                       ? 'სახელის, მომხმარებლის ან თანამდებობის ძიება'
@@ -168,10 +172,12 @@ export function JobAssignmentPicker({
             <PopoverContent
               align="end"
               sideOffset={8}
-              className="w-72 max-w-[calc(100vw-2rem)] gap-3 p-3"
+              className="w-72 max-w-[calc(100vw-2rem)] gap-3 rounded-xl p-3 shadow-popover"
             >
               <PopoverHeader>
-                <PopoverTitle>როლებით გაფილტვრა</PopoverTitle>
+                <PopoverTitle className="text-card-title">
+                  როლებით გაფილტვრა
+                </PopoverTitle>
               </PopoverHeader>
               <form.Field name="roles">
                 {(field) => (
@@ -229,7 +235,7 @@ export function JobAssignmentPicker({
         ) : null}
       </div>
       {query.data ? (
-        <p className="text-sm text-muted-foreground" aria-live="polite">
+        <p className="text-caption tabular-nums" aria-live="polite">
           ნაჩვენებია {items.length} / {query.data.pages[0].total}
         </p>
       ) : null}
@@ -237,7 +243,7 @@ export function JobAssignmentPicker({
         role="region"
         aria-label={labels[kind]}
         aria-busy={query.isFetching}
-        className="max-h-64 overflow-y-auto overscroll-contain rounded-lg border"
+        className="max-h-64 overflow-y-auto overscroll-contain rounded-xl border"
         tabIndex={0}
       >
         {query.isPending ? (
@@ -253,7 +259,7 @@ export function JobAssignmentPicker({
               return (
                 <li
                   key={item.id}
-                  className="flex min-w-0 items-center gap-3 p-3"
+                  className="flex min-w-0 items-center gap-2.5 p-2.5 md:gap-3 md:p-3"
                 >
                   {kind === 'employees' ? (
                     <Avatar aria-hidden="true">
@@ -268,7 +274,7 @@ export function JobAssignmentPicker({
                     </Avatar>
                   ) : null}
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium break-words">
+                    <p className="text-xs font-medium break-words md:text-sm">
                       {item.name}
                     </p>
                     {kind === 'teams' && item.memberCount !== undefined ? (
@@ -277,7 +283,7 @@ export function JobAssignmentPicker({
                       </Badge>
                     ) : null}
                     {kind === 'devices' && item.reportedId ? (
-                      <div className="mt-1 flex flex-col gap-1 text-xs break-words text-muted-foreground tabular-nums">
+                      <div className="text-caption mt-1 flex flex-col gap-1 break-words tabular-nums">
                         {item.phone ? (
                           <p>
                             <span className="sr-only">ტელეფონი: </span>
@@ -288,7 +294,7 @@ export function JobAssignmentPicker({
                       </div>
                     ) : null}
                     {item.jobTitle ? (
-                      <p className="text-xs break-words text-muted-foreground">
+                      <p className="text-caption break-words">
                         {item.jobTitle}
                       </p>
                     ) : null}
@@ -321,7 +327,7 @@ export function JobAssignmentPicker({
           </ul>
         )}
         {query.isSuccess && !items.length ? (
-          <p className="p-4 text-sm text-muted-foreground">
+          <p className="text-caption p-3.5 md:p-4 md:text-sm">
             შედეგები ვერ მოიძებნა.
           </p>
         ) : null}

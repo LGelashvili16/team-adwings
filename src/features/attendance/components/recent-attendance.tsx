@@ -46,11 +46,14 @@ export function RecentAttendance({
     getRowId: (day) => day.date,
   })
   return (
-    <Card className="overflow-hidden pb-0">
+    <Card className="overflow-hidden rounded-2xl pb-0">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-            <TitleIcon className="size-5" aria-hidden="true" />
+        <CardTitle className="text-card-title flex items-center gap-control-gap">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:size-9 md:rounded-xl">
+            <TitleIcon
+              className="size-icon-md md:size-icon-lg"
+              aria-hidden="true"
+            />
           </span>
           {workLog ? <h2>ბოლო დასწრებები</h2> : 'ბოლო დასწრებები'}
         </CardTitle>
@@ -59,10 +62,10 @@ export function RecentAttendance({
         <CardContent className="pb-6">
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-4 py-10 text-center">
             <TitleIcon
-              className="size-7 text-muted-foreground"
+              className="size-icon-xl text-muted-foreground"
               aria-hidden="true"
             />
-            <p className="text-sm text-muted-foreground">
+            <p className="text-body text-muted-foreground">
               დასწრების ჩანაწერები ჯერ არ არის.
             </p>
           </div>
@@ -74,7 +77,10 @@ export function RecentAttendance({
               {table.getHeaderGroups().map((group) => (
                 <TableRow key={group.id}>
                   {group.headers.map((header) => (
-                    <TableHead key={header.id} className="h-12 px-4">
+                    <TableHead
+                      key={header.id}
+                      className="h-10 px-3 text-xs md:h-11 md:px-4 md:text-sm"
+                    >
                       <table.FlexRender header={header} />
                     </TableHead>
                   ))}
@@ -84,18 +90,18 @@ export function RecentAttendance({
             <TableBody>
               {table.getRowModel().rows.map(({ original: day }) => (
                 <TableRow key={day.date}>
-                  <TableCell className="px-4 py-3.5 font-medium whitespace-nowrap">
+                  <TableCell className="px-3 py-2.5 text-xs font-medium whitespace-nowrap md:px-4 md:py-3.5 md:text-sm">
                     {formatAttendanceDate(day.date, true)}
                   </TableCell>
-                  <TableCell className="px-4 py-3.5 tabular-nums">
+                  <TableCell className="px-3 py-2.5 text-xs tabular-nums md:px-4 md:py-3.5 md:text-sm">
                     {formatAttendanceTime(day.firstIn, day.timezone)}
                   </TableCell>
-                  <TableCell className="px-4 py-3.5 tabular-nums">
+                  <TableCell className="px-3 py-2.5 text-xs tabular-nums md:px-4 md:py-3.5 md:text-sm">
                     {day.lastOut
                       ? `${companyLocalDate(new Date(day.lastOut), day.timezone) !== day.date ? `${formatAttendanceDate(companyLocalDate(new Date(day.lastOut), day.timezone), true)} ` : ''}${formatAttendanceTime(day.lastOut, day.timezone)}`
                       : 'ჯერ არ დაფიქსირებულა'}
                   </TableCell>
-                  <TableCell className="px-4 py-3.5 tabular-nums">
+                  <TableCell className="px-3 py-2.5 text-xs tabular-nums md:px-4 md:py-3.5 md:text-sm">
                     <div className="flex flex-col gap-1.5">
                       <span>{formatWorkedTime(day.seconds)}</span>
                       {day.gpsVisits && day.gpsVisits.length > 0 ? (
@@ -112,7 +118,7 @@ export function RecentAttendance({
                       ) : null}
                     </div>
                   </TableCell>
-                  <TableCell className="px-4 py-3.5">
+                  <TableCell className="px-3 py-2.5 md:px-4 md:py-3.5">
                     <div className="flex flex-wrap gap-1">
                       {day.incomplete ? (
                         <Badge variant={day.requiresReview ? 'red' : 'green'}>

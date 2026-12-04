@@ -11,7 +11,7 @@ export function AttendancePage({
   onCorrectionsPageChange: (page: number) => void
 }) {
   return (
-    <section className="flex flex-col gap-6">
+    <section className="flex flex-col gap-section-gap">
       <AttendanceOverview key={`overview:${actorId}`} actorId={actorId} />
       <AttendanceCorrections
         key={`corrections:${actorId}`}

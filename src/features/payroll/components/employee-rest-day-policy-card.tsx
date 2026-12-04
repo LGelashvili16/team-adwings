@@ -62,11 +62,14 @@ export function EmployeeRestDayPolicyCard({
   const isHourly = view?.salaryKind === 'hourly'
 
   return (
-    <Card className="min-w-0 rounded-2xl sm:[--card-spacing:--spacing(5)]">
+    <Card className="min-w-0 rounded-2xl shadow-card [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(5)]">
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-        <CardTitle className="flex items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-            <IconCalendarEvent className="size-5" aria-hidden="true" />
+        <CardTitle className="text-card-title flex items-center gap-control-gap">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:size-9 md:rounded-xl">
+            <IconCalendarEvent
+              className="size-icon-md md:size-icon-lg"
+              aria-hidden="true"
+            />
           </span>
           <h2>დასვენების დღის წესები</h2>
         </CardTitle>
@@ -370,11 +373,12 @@ function RestDayPolicyForm({
                 <Button
                   type="submit"
                   size="sm"
+                  depth="raised"
                   disabled={!changed || mutation.isPending}
                   aria-busy={mutation.isPending}
                 >
                   {mutation.isPending ? (
-                    <Spinner />
+                    <Spinner data-icon="inline-start" aria-hidden="true" />
                   ) : (
                     <IconDeviceFloppy
                       data-icon="inline-start"

@@ -80,117 +80,124 @@ export function AttendanceDayPicker({
         event.preventDefault()
         void form.handleSubmit()
       }}
-      className="flex flex-wrap items-start gap-2"
+      className="flex w-full flex-col gap-control-gap sm:w-auto sm:flex-row sm:flex-wrap sm:items-center"
     >
-      <Button
-        type="button"
-        variant="outline"
-        depth="raised"
-        size="icon"
-        aria-label={monthly ? 'წინა თვე' : weekly ? 'წინა კვირა' : 'წინა დღე'}
-        disabled={anchor <= '2000-01-01'}
-        onClick={() => select(shift(-1))}
-      >
-        <IconChevronLeft aria-hidden="true" />
-      </Button>
-      <form.Field name="date">
-        {(field) => (
-          <Field
-            data-invalid={!field.state.meta.isValid}
-            className="w-auto min-w-0 max-w-full"
-          >
-            <FieldLabel htmlFor={id} className="sr-only">
-              სამუშაო დღე
-            </FieldLabel>
-            <Popover open={open} onOpenChange={setOpen}>
-              <PopoverTrigger
-                id={id}
-                aria-label={
-                  monthly
-                    ? 'სამუშაო თვის არჩევა'
-                    : weekly
-                      ? 'სამუშაო კვირის არჩევა'
-                      : 'სამუშაო დღის არჩევა'
-                }
-                aria-invalid={!field.state.meta.isValid}
-                aria-describedby={`${id}-error`}
-                render={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    depth="raised"
-                    className={
-                      weekly
-                        ? 'h-auto min-h-10 max-w-full whitespace-normal'
-                        : undefined
-                    }
+      <div className="flex w-full items-center gap-control-gap sm:w-auto">
+        <Button
+          type="button"
+          variant="outline"
+          depth="raised"
+          size="icon"
+          aria-label={monthly ? 'წინა თვე' : weekly ? 'წინა კვირა' : 'წინა დღე'}
+          disabled={anchor <= '2000-01-01'}
+          onClick={() => select(shift(-1))}
+        >
+          <IconChevronLeft aria-hidden="true" />
+        </Button>
+        <form.Field name="date">
+          {(field) => (
+            <Field
+              data-invalid={!field.state.meta.isValid}
+              className="min-w-0 flex-1 sm:w-auto sm:flex-none"
+            >
+              <FieldLabel htmlFor={id} className="sr-only">
+                სამუშაო დღე
+              </FieldLabel>
+              <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger
+                  id={id}
+                  aria-label={
+                    monthly
+                      ? 'სამუშაო თვის არჩევა'
+                      : weekly
+                        ? 'სამუშაო კვირის არჩევა'
+                        : 'სამუშაო დღის არჩევა'
+                  }
+                  aria-invalid={!field.state.meta.isValid}
+                  aria-describedby={`${id}-error`}
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      depth="raised"
+                      className="h-control-md w-full min-w-0 tabular-nums sm:w-auto"
+                    />
+                  }
+                >
+                  <IconCalendar data-icon="inline-start" aria-hidden="true" />
+                  <span className="truncate">
+                    {monthly
+                      ? format(civilDate(anchor), 'LLL yyyy', { locale: ka })
+                      : weekly
+                        ? `${format(civilDate(week.start), 'd MMM yyyy', { locale: ka })} - ${format(civilDate(week.end), 'd MMM yyyy', { locale: ka })}`
+                        : format(civilDate(date), 'd MMM yyyy', { locale: ka })}
+                  </span>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  className="w-72 rounded-2xl p-0 shadow-popover"
+                >
+                  <Calendar
+                    mode="single"
+                    weekStartsOn={1}
+                    locale={ka}
+                    className="w-full"
+                    selected={civilDate(date)}
+                    defaultMonth={civilDate(date)}
+                    today={civilDate(today)}
+                    startMonth={new Date(2000, 0, 1)}
+                    endMonth={civilDate(today)}
+                    disabled={[
+                      { before: new Date(2000, 0, 1) },
+                      { after: civilDate(today) },
+                    ]}
+                    formatters={{
+                      formatCaption: (day) =>
+                        format(day, 'LLLL yyyy', { locale: ka }),
+                      formatWeekdayName: (day) =>
+                        format(day, 'EEEEEE', { locale: ka }),
+                    }}
+                    labels={{
+                      labelNext: () => 'შემდეგი თვე',
+                      labelPrevious: () => 'წინა თვე',
+                      labelNav: () => 'თვეების ნავიგაცია',
+                      labelGrid: (day) =>
+                        format(day, 'LLLL yyyy', { locale: ka }),
+                      labelDayButton: (day) =>
+                        format(day, 'EEEE, d MMMM yyyy', { locale: ka }),
+                    }}
+                    onSelect={(day) => {
+                      if (day) select(format(day, 'yyyy-MM-dd'))
+                    }}
                   />
-                }
-              >
-                <IconCalendar data-icon="inline-start" aria-hidden="true" />
-                {monthly
-                  ? format(civilDate(anchor), 'LLL yyyy', { locale: ka })
-                  : weekly
-                    ? `${format(civilDate(week.start), 'd MMM yyyy', { locale: ka })} - ${format(civilDate(week.end), 'd MMM yyyy', { locale: ka })}`
-                    : format(civilDate(date), 'd MMM yyyy', { locale: ka })}
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-72 p-0">
-                <Calendar
-                  mode="single"
-                  weekStartsOn={1}
-                  locale={ka}
-                  className="w-full"
-                  selected={civilDate(date)}
-                  defaultMonth={civilDate(date)}
-                  today={civilDate(today)}
-                  startMonth={new Date(2000, 0, 1)}
-                  endMonth={civilDate(today)}
-                  disabled={[
-                    { before: new Date(2000, 0, 1) },
-                    { after: civilDate(today) },
-                  ]}
-                  formatters={{
-                    formatCaption: (day) =>
-                      format(day, 'LLLL yyyy', { locale: ka }),
-                    formatWeekdayName: (day) =>
-                      format(day, 'EEEEEE', { locale: ka }),
-                  }}
-                  labels={{
-                    labelNext: () => 'შემდეგი თვე',
-                    labelPrevious: () => 'წინა თვე',
-                    labelNav: () => 'თვეების ნავიგაცია',
-                    labelGrid: (day) =>
-                      format(day, 'LLLL yyyy', { locale: ka }),
-                    labelDayButton: (day) =>
-                      format(day, 'EEEE, d MMMM yyyy', { locale: ka }),
-                  }}
-                  onSelect={(day) => {
-                    if (day) select(format(day, 'yyyy-MM-dd'))
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
-            <FieldError id={`${id}-error`} errors={field.state.meta.errors} />
-          </Field>
-        )}
-      </form.Field>
+                </PopoverContent>
+              </Popover>
+              <FieldError
+                id={`${id}-error`}
+                errors={field.state.meta.errors}
+              />
+            </Field>
+          )}
+        </form.Field>
+        <Button
+          type="button"
+          variant="outline"
+          depth="raised"
+          size="icon"
+          aria-label={
+            monthly ? 'შემდეგი თვე' : weekly ? 'შემდეგი კვირა' : 'შემდეგი დღე'
+          }
+          disabled={anchor >= currentAnchor}
+          onClick={() => select(shift(1))}
+        >
+          <IconChevronRight aria-hidden="true" />
+        </Button>
+      </div>
       <Button
         type="button"
         variant="outline"
         depth="raised"
-        size="icon"
-        aria-label={
-          monthly ? 'შემდეგი თვე' : weekly ? 'შემდეგი კვირა' : 'შემდეგი დღე'
-        }
-        disabled={anchor >= currentAnchor}
-        onClick={() => select(shift(1))}
-      >
-        <IconChevronRight aria-hidden="true" />
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        depth="raised"
+        className="w-full sm:w-auto"
         disabled={anchor === currentAnchor}
         onClick={() => select(today)}
       >

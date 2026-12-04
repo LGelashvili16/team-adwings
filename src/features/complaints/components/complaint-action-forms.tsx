@@ -76,18 +76,22 @@ export function ComplaintReplyForm({
     >
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(pending) => (
-          <FieldGroup className="gap-4">
+          <FieldGroup className="gap-group-gap">
             <form.Field name="body">
               {(field) => (
                 <Field data-invalid={!field.state.meta.isValid}>
                   <FieldLabel htmlFor="complaint-reply">
-                    კომენტარი <span aria-hidden="true">*</span>
+                    კომენტარი{' '}
+                    <span aria-hidden="true" className="text-destructive">
+                      *
+                    </span>
                   </FieldLabel>
                   <Textarea
                     id="complaint-reply"
                     rows={4}
                     required
                     maxLength={5000}
+                    placeholder="დაწერეთ კომენტარი"
                     value={field.state.value}
                     onChange={(event) => field.handleChange(event.target.value)}
                     onBlur={field.handleBlur}
@@ -109,7 +113,8 @@ export function ComplaintReplyForm({
             ) : null}
             <Button
               type="submit"
-              className="self-end w-full sm:w-auto"
+              depth="raised"
+              className="w-full self-end sm:w-auto"
               disabled={pending}
               aria-busy={pending}
             >
@@ -208,8 +213,8 @@ export function ComplaintReviewForm({
     >
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(pending) => (
-          <FieldGroup className="gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <FieldGroup className="gap-group-gap">
+            <div className="flex flex-wrap items-center justify-between gap-control-gap">
               <FieldLabel htmlFor="complaint-status-change">სტატუსი</FieldLabel>
               <form.Field name="status">
                 {(field) => (
@@ -220,6 +225,7 @@ export function ComplaintReviewForm({
                     <AppSelect
                       id="complaint-status-change"
                       required
+                      triggerClassName="h-control-md w-full"
                       value={field.state.value}
                       disabled={pending}
                       onBlur={field.handleBlur}
@@ -250,6 +256,7 @@ export function ComplaintReviewForm({
                 <Button
                   type="button"
                   variant="outline"
+                  depth="raised"
                   onClick={() => {
                     setRevision(item.revision)
                     form.setFieldValue(
@@ -267,7 +274,10 @@ export function ComplaintReviewForm({
               {(field) => (
                 <Field data-invalid={!field.state.meta.isValid}>
                   <FieldLabel htmlFor="complaint-reason">
-                    კომენტარი <span aria-hidden="true">*</span>
+                    კომენტარი{' '}
+                    <span aria-hidden="true" className="text-destructive">
+                      *
+                    </span>
                   </FieldLabel>
                   <Textarea
                     id="complaint-reason"
@@ -297,6 +307,7 @@ export function ComplaintReviewForm({
             <div className="flex justify-end">
               <Button
                 type="submit"
+                depth="raised"
                 className="w-full sm:w-auto"
                 disabled={pending || revision !== item.revision}
                 aria-busy={pending}

@@ -741,8 +741,29 @@ export async function readGpsVisitsForPayroll(
   startDate: string,
   endDate: string,
 ): Promise<GpsJobVisitPayrollInput[]> {
+  const byEmployee = await readGpsVisitsForPayrollBatch(
+    tx,
+    [employeeId],
+    startDate,
+    endDate,
+  )
+  return byEmployee.get(employeeId) ?? []
+}
+
+/** Batched reader for automatic-mode GPS job visits across employees in a date range for hourly payroll evaluation. */
+export async function readGpsVisitsForPayrollBatch(
+  tx: PayrollTransaction,
+  employeeIds: string[],
+  startDate: string,
+  endDate: string,
+): Promise<Map<string, GpsJobVisitPayrollInput[]>> {
+  const result = new Map<string, GpsJobVisitPayrollInput[]>()
+  const uniqueIds = [...new Set(employeeIds)]
+  if (!uniqueIds.length) return result
+
   const rows = await tx
     .select({
+      employeeId: gpsJobVisitCrew.employeeId,
       visitId: gpsJobVisit.id,
       jobId: gpsJobVisit.jobId,
       jobTitle: job.title,
@@ -763,7 +784,7 @@ export async function readGpsVisitsForPayroll(
     .innerJoin(job, eq(job.id, gpsJobVisit.jobId))
     .where(
       and(
-        eq(gpsJobVisitCrew.employeeId, employeeId),
+        inArray(gpsJobVisitCrew.employeeId, uniqueIds),
         eq(gpsJobVisit.mode, 'automatic'),
         gte(gpsJobVisit.workDate, startDate),
         lte(gpsJobVisit.workDate, endDate),
@@ -771,34 +792,36 @@ export async function readGpsVisitsForPayroll(
     )
     .orderBy(asc(gpsJobVisit.confirmedEntryAt), asc(gpsJobVisit.id))
 
-  return rows
-    .filter((row) => row.crewOutcome !== 'ineligible')
-    .map((row) => {
-      const isConflict =
-        row.crewOutcome === 'conflict_open_session' ||
-        row.crewOutcome === 'conflict_overlap'
-      const status: GpsJobVisitPayrollInput['status'] = isConflict
-        ? 'conflict'
-        : row.visitStatus === 'uncertain'
-          ? 'uncertain'
-          : row.visitStatus === 'open'
-            ? 'open'
-            : 'completed'
-      return {
-        visitId: row.visitId,
-        jobId: row.jobId,
-        jobTitle: row.jobTitle,
-        workDate: row.workDate,
-        timezone: row.timezone,
-        confirmedEntryAt: row.confirmedEntryAt,
-        confirmedExitAt: row.confirmedExitAt,
-        onSiteSeconds: row.onSiteSeconds,
-        status,
-        mode: row.mode,
-        visitStatus: row.visitStatus,
-        crewOutcome: row.crewOutcome,
-        conflictReason: row.conflictReason || row.visitNote || null,
-        attendanceSessionId: row.attendanceSessionId,
-      }
+  for (const row of rows) {
+    if (row.crewOutcome === 'ineligible') continue
+    const isConflict =
+      row.crewOutcome === 'conflict_open_session' ||
+      row.crewOutcome === 'conflict_overlap'
+    const status: GpsJobVisitPayrollInput['status'] = isConflict
+      ? 'conflict'
+      : row.visitStatus === 'uncertain'
+        ? 'uncertain'
+        : row.visitStatus === 'open'
+          ? 'open'
+          : 'completed'
+    const bucket = result.get(row.employeeId) ?? []
+    bucket.push({
+      visitId: row.visitId,
+      jobId: row.jobId,
+      jobTitle: row.jobTitle,
+      workDate: row.workDate,
+      timezone: row.timezone,
+      confirmedEntryAt: row.confirmedEntryAt,
+      confirmedExitAt: row.confirmedExitAt,
+      onSiteSeconds: row.onSiteSeconds,
+      status,
+      mode: row.mode,
+      visitStatus: row.visitStatus,
+      crewOutcome: row.crewOutcome,
+      conflictReason: row.conflictReason || row.visitNote || null,
+      attendanceSessionId: row.attendanceSessionId,
     })
+    result.set(row.employeeId, bucket)
+  }
+  return result
 }

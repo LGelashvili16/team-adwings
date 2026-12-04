@@ -16,7 +16,7 @@ export function PayrollSettingsPage() {
   const query = useQuery(payrollSettingsQuery(actor.id))
   const latest = query.data?.latest
   return (
-    <div className="flex w-full min-w-0 flex-col gap-6">
+    <div className="flex w-full min-w-0 flex-col gap-section-gap">
       <PayrollPageHeader
         actor={actor}
         active="settings"
@@ -33,7 +33,11 @@ export function PayrollSettingsPage() {
           <IconAlertCircle aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             პარამეტრები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და განაახლეთ გვერდი.
-            <Button variant="outline" onClick={() => window.location.reload()}>
+            <Button
+              variant="outline"
+              depth="raised"
+              onClick={() => window.location.reload()}
+            >
               გვერდის განახლება
             </Button>
           </AlertDescription>

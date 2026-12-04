@@ -48,10 +48,10 @@ export function GpsDeviceDiagnostics({
     refetchInterval: 15_000,
   })
   return (
-    <Card>
+    <Card className="rounded-2xl shadow-card">
       <CardHeader>
         <CardTitle>
-          <h2>კავშირის დიაგნოსტიკა</h2>
+          <h2 className="text-card-title">კავშირის დიაგნოსტიკა</h2>
         </CardTitle>
       </CardHeader>
       <CardContent>

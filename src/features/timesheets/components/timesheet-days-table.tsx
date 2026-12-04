@@ -154,7 +154,7 @@ const makeColumns = (
       cell: ({ row }) => {
         const day = row.original
         return (
-          <div className="flex max-w-64 min-w-40 flex-wrap gap-1">
+          <div className="flex max-w-56 min-w-32 flex-wrap gap-1">
             {day.corrected ? (
               <Badge variant="secondary">შესწორებულია</Badge>
             ) : null}
@@ -179,6 +179,7 @@ const makeColumns = (
             cell: ({ row }) => (
               <Button
                 variant="outline"
+                depth="raised"
                 size="sm"
                 onClick={() => onOpenDay(row.original.date)}
                 aria-label={`${formatGeorgianDate(row.original.date)} სესიების ნახვა`}
@@ -216,7 +217,7 @@ export function TimesheetDaysTable({
     getRowId: (row) => `${row.employeeId}-${row.date}-${row.timezone}`,
   })
   return (
-    <Table className={hideEmployee ? 'min-w-[48rem]' : 'min-w-[64rem]'}>
+    <Table className={hideEmployee ? 'min-w-[44rem]' : 'min-w-[60rem]'}>
       <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
@@ -224,14 +225,14 @@ export function TimesheetDaysTable({
               <TableHead
                 key={header.id}
                 className={cn(
-                  'whitespace-normal',
+                  'h-10 px-2.5 text-xs whitespace-normal first:pl-4 last:pr-4 md:h-11 md:text-sm 2xl:px-3.5 2xl:first:pl-5 2xl:last:pr-5',
                   (header.column.id === 'firstIn' ||
                     header.column.id === 'lastOut') &&
-                    'min-w-28',
-                  header.column.id === 'seconds' ||
-                    header.column.id === 'approvedOutsideSeconds'
-                    ? 'h-12 px-4 text-right'
-                    : 'h-12 px-4',
+                    'min-w-20',
+                  (header.column.id === 'seconds' ||
+                    header.column.id === 'approvedOutsideSeconds' ||
+                    header.column.id === 'sessions') &&
+                    'text-right',
                 )}
                 aria-sort={
                   search &&
@@ -258,12 +259,13 @@ export function TimesheetDaysTable({
             {row.getAllCells().map((cell) => (
               <TableCell
                 key={cell.id}
-                className={
-                  cell.column.id === 'seconds' ||
-                  cell.column.id === 'approvedOutsideSeconds'
-                    ? 'px-4 py-4 text-right tabular-nums'
-                    : 'px-4 py-4 tabular-nums'
-                }
+                className={cn(
+                  'px-2.5 py-2.5 text-xs tabular-nums first:pl-4 last:pr-4 md:py-3.5 md:text-sm 2xl:px-3.5 2xl:first:pl-5 2xl:last:pr-5',
+                  (cell.column.id === 'seconds' ||
+                    cell.column.id === 'approvedOutsideSeconds' ||
+                    cell.column.id === 'sessions') &&
+                    'text-right',
+                )}
               >
                 <table.FlexRender cell={cell} />
               </TableCell>

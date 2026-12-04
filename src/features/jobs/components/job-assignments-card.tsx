@@ -27,9 +27,9 @@ export function JobAssignmentsCard({
     <>
       <Card size="sm" className="shrink-0">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-1">
-          <CardTitle className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+          <CardTitle className="text-card-title flex shrink-0 items-center gap-1.5 whitespace-nowrap">
             <IconUser
-              className="size-4 shrink-0 text-muted-foreground"
+              className="size-icon-md shrink-0 text-muted-foreground"
               aria-hidden="true"
             />
             შემსრულებლები<Badge variant="secondary">{employees.length}</Badge>
@@ -51,25 +51,25 @@ export function JobAssignmentsCard({
             </Button>
           ) : null}
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-3.5 md:gap-4">
           {employees.length ? (
             <ul
-              className="flex max-h-64 flex-col gap-3 overflow-y-auto"
+              className="flex max-h-64 flex-col gap-2.5 overflow-y-auto md:gap-3"
               aria-label="დამატებული თანამშრომლები"
             >
               {employees.map((person) => (
-                <li key={person.id} className="flex items-center gap-3">
+                <li key={person.id} className="flex items-center gap-2.5 md:gap-3">
                   <Avatar aria-hidden="true">
                     <AvatarFallback>
                       {person.name.trim().slice(0, 1)}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium break-words">
+                    <p className="text-xs font-medium break-words md:text-sm">
                       {person.name}
                     </p>
                     {person.jobTitle ? (
-                      <p className="text-xs break-words text-muted-foreground">
+                      <p className="text-caption break-words">
                         {person.jobTitle}
                       </p>
                     ) : null}
@@ -78,20 +78,18 @@ export function JobAssignmentsCard({
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-caption md:text-sm">
               თანამშრომლები ჯერ არ არიან დამატებული.
             </p>
           )}
-          <dl className="flex flex-col gap-3 border-t pt-3 text-sm">
+          <dl className="flex flex-col gap-3 border-t pt-3 text-xs md:text-sm">
             <div className="flex items-start gap-2">
               <IconGps
-                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                className="mt-0.5 size-icon-sm shrink-0 text-muted-foreground"
                 aria-hidden="true"
               />
               <div className="min-w-0">
-                <dt className="text-xs text-muted-foreground">
-                  GPS მოწყობილობა
-                </dt>
+                <dt className="text-caption">GPS მოწყობილობა</dt>
                 <dd className="break-words">
                   {gpsDevice?.name ?? 'არ არის მითითებული'}
                 </dd>

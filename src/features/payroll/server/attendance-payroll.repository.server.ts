@@ -1,5 +1,18 @@
 import '@tanstack/react-start/server-only'
-import { and, asc, desc, eq, gte, ilike, isNull, lte, max, or, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  max,
+  or,
+  sql,
+} from 'drizzle-orm'
 import { db } from '#/db'
 import {
   attendanceSession,
@@ -13,90 +26,139 @@ import type { PayrollTransaction } from './payroll-settings.repository.server'
 export const transactAttendancePayroll = db.transaction.bind(db)
 export const reviewPageSize = 20
 
-/** Reads all attendance sessions overlapping a padded date window around the earning month (covers overnight sessions crossing month boundaries). */
-export function readMonthAttendanceSessions(
+/** Reads all attendance sessions overlapping a padded date window around the earning month across employees (covers overnight sessions crossing month boundaries). */
+export async function readMonthAttendanceSessionsBatch(
   tx: PayrollTransaction,
-  employeeId: string,
+  employeeIds: string[],
   prevDay: string,
   nextDay: string,
 ) {
-  return tx
-    .select({
-      id: attendanceSession.id,
-      workDate: attendanceSession.workDate,
-      timezone: attendanceSession.timezone,
-      startedAt: attendanceSession.startedAt,
-      endedAt: attendanceSession.endedAt,
-      autoClosedAt: attendanceSession.autoClosedAt,
-      reviewState: attendanceSession.reviewState,
-      gpsVisitId: attendanceSession.gpsVisitId,
-    })
-    .from(attendanceSession)
-    .where(
-      and(
-        eq(attendanceSession.employeeId, employeeId),
-        gte(attendanceSession.workDate, prevDay),
-        lte(attendanceSession.workDate, nextDay),
-      ),
-    )
-    .orderBy(asc(attendanceSession.startedAt), asc(attendanceSession.id))
+  const uniqueIds = [...new Set(employeeIds)]
+  const rows = uniqueIds.length
+    ? await tx
+        .select({
+          employeeId: attendanceSession.employeeId,
+          id: attendanceSession.id,
+          workDate: attendanceSession.workDate,
+          timezone: attendanceSession.timezone,
+          startedAt: attendanceSession.startedAt,
+          endedAt: attendanceSession.endedAt,
+          autoClosedAt: attendanceSession.autoClosedAt,
+          reviewState: attendanceSession.reviewState,
+          gpsVisitId: attendanceSession.gpsVisitId,
+        })
+        .from(attendanceSession)
+        .where(
+          and(
+            inArray(attendanceSession.employeeId, uniqueIds),
+            gte(attendanceSession.workDate, prevDay),
+            lte(attendanceSession.workDate, nextDay),
+          ),
+        )
+        .orderBy(asc(attendanceSession.startedAt), asc(attendanceSession.id))
+    : []
+
+  const result = new Map<
+    string,
+    Array<Omit<(typeof rows)[number], 'employeeId'>>
+  >()
+  for (const { employeeId, ...row } of rows) {
+    const bucket = result.get(employeeId) ?? []
+    bucket.push(row)
+    result.set(employeeId, bucket)
+  }
+  return result
 }
 
-export function readApprovedLeavesInMonth(
+export async function readApprovedLeavesInMonthBatch(
   tx: PayrollTransaction,
-  userId: string,
+  userIds: string[],
   startDate: string,
   endDate: string,
 ) {
-  return tx
-    .select({
-      kind: leaveRequest.kind,
-      startDate: leaveRequest.startDate,
-      endDate: leaveRequest.endDate,
-    })
-    .from(leaveRequest)
-    .where(
-      and(
-        eq(leaveRequest.requesterId, userId),
-        eq(leaveRequest.status, 'approved'),
-        lte(leaveRequest.startDate, endDate),
-        or(isNull(leaveRequest.endDate), gte(leaveRequest.endDate, startDate)),
-      ),
-    )
+  const uniqueIds = [...new Set(userIds)]
+  const rows = uniqueIds.length
+    ? await tx
+        .select({
+          requesterId: leaveRequest.requesterId,
+          kind: leaveRequest.kind,
+          startDate: leaveRequest.startDate,
+          endDate: leaveRequest.endDate,
+        })
+        .from(leaveRequest)
+        .where(
+          and(
+            inArray(leaveRequest.requesterId, uniqueIds),
+            eq(leaveRequest.status, 'approved'),
+            lte(leaveRequest.startDate, endDate),
+            or(
+              isNull(leaveRequest.endDate),
+              gte(leaveRequest.endDate, startDate),
+            ),
+          ),
+        )
+    : []
+
+  const result = new Map<
+    string,
+    Array<Omit<(typeof rows)[number], 'requesterId'>>
+  >()
+  for (const { requesterId, ...row } of rows) {
+    const bucket = result.get(requesterId) ?? []
+    bucket.push(row)
+    result.set(requesterId, bucket)
+  }
+  return result
 }
 
-export function readEmployeeMonthDecisions(
+export async function readEmployeesMonthDecisions(
   tx: PayrollTransaction,
-  employeeId: string,
+  employeeIds: string[],
   month: string,
 ) {
-  return tx
-    .select({
-      itemKey: payrollAttendanceDecision.itemKey,
-      version: payrollAttendanceDecision.version,
-      action: payrollAttendanceDecision.action,
-      sourceHash: payrollAttendanceDecision.sourceHash,
-      calculatedSeconds: payrollAttendanceDecision.calculatedSeconds,
-      overrideSeconds: payrollAttendanceDecision.overrideSeconds,
-      calculatedAmountMinor: payrollAttendanceDecision.calculatedAmountMinor,
-      overrideAmountMinor: payrollAttendanceDecision.overrideAmountMinor,
-      note: payrollAttendanceDecision.note,
-      reason: payrollAttendanceDecision.reason,
-      createdAt: payrollAttendanceDecision.createdAt,
-      actorName: user.name,
-    })
-    .from(payrollAttendanceDecision)
-    .innerJoin(user, eq(user.id, payrollAttendanceDecision.actorId))
-    .where(
-      and(
-        eq(payrollAttendanceDecision.employeeId, employeeId),
-        eq(payrollAttendanceDecision.month, `${month}-01`),
-      ),
-    )
-    .orderBy(
-      asc(payrollAttendanceDecision.itemKey),
-      desc(payrollAttendanceDecision.version),
-    )
+  const uniqueIds = [...new Set(employeeIds)]
+  const rows = uniqueIds.length
+    ? await tx
+        .select({
+          employeeId: payrollAttendanceDecision.employeeId,
+          itemKey: payrollAttendanceDecision.itemKey,
+          version: payrollAttendanceDecision.version,
+          action: payrollAttendanceDecision.action,
+          sourceHash: payrollAttendanceDecision.sourceHash,
+          calculatedSeconds: payrollAttendanceDecision.calculatedSeconds,
+          overrideSeconds: payrollAttendanceDecision.overrideSeconds,
+          calculatedAmountMinor:
+            payrollAttendanceDecision.calculatedAmountMinor,
+          overrideAmountMinor: payrollAttendanceDecision.overrideAmountMinor,
+          note: payrollAttendanceDecision.note,
+          reason: payrollAttendanceDecision.reason,
+          createdAt: payrollAttendanceDecision.createdAt,
+          actorName: user.name,
+        })
+        .from(payrollAttendanceDecision)
+        .innerJoin(user, eq(user.id, payrollAttendanceDecision.actorId))
+        .where(
+          and(
+            inArray(payrollAttendanceDecision.employeeId, uniqueIds),
+            eq(payrollAttendanceDecision.month, `${month}-01`),
+          ),
+        )
+        .orderBy(
+          asc(payrollAttendanceDecision.itemKey),
+          desc(payrollAttendanceDecision.version),
+        )
+    : []
+
+  const result = new Map<
+    string,
+    Array<Omit<(typeof rows)[number], 'employeeId'>>
+  >()
+  for (const { employeeId, ...row } of rows) {
+    const bucket = result.get(employeeId) ?? []
+    bucket.push(row)
+    result.set(employeeId, bucket)
+  }
+  return result
 }
 
 export async function latestDecisionVersion(
@@ -161,7 +223,10 @@ export function listReviewEmployees(
     .from(employee)
     .where(
       pattern
-        ? or(ilike(employee.fullName, pattern), ilike(employee.username, pattern))
+        ? or(
+            ilike(employee.fullName, pattern),
+            ilike(employee.username, pattern),
+          )
         : undefined,
     )
     .orderBy(asc(employee.fullName), asc(employee.id))

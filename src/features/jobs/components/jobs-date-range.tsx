@@ -66,20 +66,24 @@ export function JobsDateRange({
             type="button"
             variant="outline"
             depth="raised"
-            className="h-11 w-full justify-start rounded-full px-3 md:h-9 md:w-auto"
+            className="h-control-md w-full justify-start rounded-full px-3 text-xs md:w-auto md:text-sm"
             aria-label={`სამუშაოების შექმნის პერიოდი: ${formatJobsRange(value)}`}
           />
         }
       >
-        <IconCalendar aria-hidden="true" data-icon="inline-start" />
+        <IconCalendar
+          className="size-icon-sm md:size-icon-md"
+          aria-hidden="true"
+          data-icon="inline-start"
+        />
         {formatJobsRange(value)}
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="max-h-[min(85dvh,var(--available-height))] w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto p-3 md:w-[32rem]"
+        className="max-h-[min(85dvh,var(--available-height))] w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto rounded-xl p-3 shadow-popover md:w-[32rem]"
       >
-        <PopoverHeader className="flex-row flex-wrap items-center justify-between gap-2">
-          <PopoverTitle>თარიღი</PopoverTitle>
+        <PopoverHeader className="flex-row flex-wrap items-center justify-between gap-control-gap">
+          <PopoverTitle className="text-card-title">თარიღი</PopoverTitle>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -169,26 +173,26 @@ export function JobsDateRange({
                       </Button>
                       <p
                         role="status"
-                        className="text-xs text-muted-foreground"
+                        className="text-caption tabular-nums"
                       >
                         {range.from && range.to
                           ? formatJobsRange(range)
                           : 'აირჩიეთ პერიოდის დასაწყისი და დასასრული.'}
                       </p>
                     </div>
-                    <div className="flex justify-end gap-2 border-t pt-2">
+                    <div className="flex justify-end gap-control-gap border-t pt-2">
                       <Button
                         type="button"
                         variant="outline"
                         depth="raised"
-                        className="h-11 md:h-9"
+                        size="md"
                         onClick={() => setOpen(false)}
                       >
                         გაუქმება
                       </Button>
                       <Button
                         type="submit"
-                        className="h-11 md:h-9"
+                        size="md"
                         disabled={!jobDateRangeSchema.safeParse(range).success}
                       >
                         პერიოდის არჩევა

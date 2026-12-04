@@ -1,5 +1,4 @@
-import { useEffect } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
 import { IconSearch, IconX } from '@tabler/icons-react'
 import { z } from 'zod'
 import { Field, FieldError, FieldLabel } from '#/components/ui/field'
@@ -9,6 +8,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '#/components/ui/input-group'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { gpsSearchText } from '../gps.schemas'
 import type { GpsSearch } from '../gps.schemas'
 
@@ -25,9 +25,23 @@ export function GpsDeviceSearch({
     defaultValues: { q: search.q },
     validators: { onChange: searchFormSchema },
   })
-  useEffect(() => {
-    form.reset({ q: search.q })
-  }, [form, search.q])
+  const draftQuery = useStore(form.store, (state) => state.values.q)
+  const parsedDraft = gpsSearchText.safeParse(draftQuery)
+  const { claimNavigation } = useUrlFilterForm({
+    form,
+    appliedKey: search.q,
+    urlValues: { q: search.q },
+    draft: draftQuery,
+    // Invalid text keeps its inline error and is never committed.
+    isDraftApplied: !parsedDraft.success || parsedDraft.data === search.q,
+    onDebouncedCommit: commit,
+  })
+  function commit(value: string) {
+    const parsed = gpsSearchText.safeParse(value)
+    if (parsed.success && claimNavigation(parsed.data)) {
+      onSearch({ q: parsed.data }, true)
+    }
+  }
   return (
     <form.Field name="q">
       {(field) => (
@@ -35,9 +49,7 @@ export function GpsDeviceSearch({
           value={field.state.value}
           onValue={field.handleChange}
           errors={field.state.meta.errors}
-          onCommit={(q) => {
-            if (q !== search.q) onSearch({ q }, true)
-          }}
+          onCommit={commit}
         />
       )}
     </form.Field>
@@ -55,24 +67,22 @@ function SearchInput({
   onCommit: (value: string) => void
   errors: Array<{ message: string } | undefined>
 }) {
-  useEffect(() => {
-    const parsed = gpsSearchText.safeParse(value)
-    if (!parsed.success) return
-    const timer = setTimeout(() => onCommit(parsed.data), 300)
-    return () => clearTimeout(timer)
-  }, [value, onCommit])
   return (
-    <Field className="max-w-sm" data-invalid={errors.length > 0}>
+    <Field className="w-full min-w-0 md:w-72" data-invalid={errors.length > 0}>
       <FieldLabel htmlFor="gps-search" className="sr-only">
         მოწყობილობის ძიება
       </FieldLabel>
-      <InputGroup>
+      <InputGroup className="h-control-md rounded-full px-1">
         <InputGroupAddon>
-          <IconSearch aria-hidden="true" />
+          <IconSearch
+            className="size-icon-sm md:size-icon-md"
+            aria-hidden="true"
+          />
         </InputGroupAddon>
         <InputGroupInput
           id="gps-search"
           type="search"
+          className="h-full"
           placeholder="ძიება"
           value={value}
           onChange={(e) => onValue(e.target.value)}
@@ -84,6 +94,7 @@ function SearchInput({
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               size="icon-xs"
+              className="rounded-full"
               aria-label="ძიების გასუფთავება"
               onClick={() => {
                 onValue('')

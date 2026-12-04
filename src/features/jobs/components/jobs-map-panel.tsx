@@ -101,15 +101,15 @@ export function JobsMapPanel({
   const content = (
     <div
       className={cn(
-        'grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]',
+        'grid min-w-0 gap-group-gap lg:grid-cols-[minmax(0,1fr)_22rem]',
         expanded &&
-          'min-h-0 flex-1 grid-rows-[minmax(24rem,1fr)_auto] overflow-y-auto lg:grid-rows-1',
+          'min-h-0 flex-1 grid-rows-[minmax(22rem,1fr)_auto] overflow-y-auto lg:grid-rows-1',
       )}
     >
       <div
         className={cn(
-          'relative h-[32rem] min-w-0 overflow-hidden rounded-xl border lg:h-[min(72dvh,52rem)]',
-          expanded && 'h-full min-h-96 lg:min-h-0 lg:h-full',
+          'relative h-[24rem] min-w-0 overflow-hidden rounded-2xl border sm:h-[32rem] lg:h-[min(72dvh,52rem)]',
+          expanded && 'h-full min-h-88 lg:h-full lg:min-h-0',
         )}
       >
         <ClientOnly fallback={<MapSkeleton />}>
@@ -124,7 +124,7 @@ export function JobsMapPanel({
                     type="button"
                     variant={showGps ? 'default' : 'outline-solid'}
                     depth="raised"
-                    size="icon-lg"
+                    size="icon"
                     aria-label="GPS მოწყობილობების ჩვენება"
                     aria-pressed={showGps}
                     title={
@@ -162,7 +162,7 @@ export function JobsMapPanel({
               expanded={expanded}
               onExpand={toggleExpanded}
             >
-              <div className="absolute top-4 right-32 left-4 z-20 max-w-sm">
+              <div className="absolute top-3 right-14 left-3 z-20 max-w-sm md:top-4 md:right-32 md:left-4">
                 <JobMapSearch
                   model={model}
                   onLocation={(result) => {
@@ -196,7 +196,7 @@ export function JobsMapPanel({
       </div>
       <aside
         className={cn(
-          'min-w-0 overflow-hidden rounded-xl border bg-card lg:max-h-[min(72dvh,52rem)] lg:overflow-y-auto',
+          'min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card lg:max-h-[min(72dvh,52rem)] lg:overflow-y-auto',
           expanded && 'max-h-[40dvh] overflow-y-auto lg:max-h-none',
         )}
       >
@@ -216,10 +216,10 @@ export function JobsMapPanel({
         <div
           ref={inline}
           tabIndex={-1}
-          className="flex min-w-0 flex-col gap-4 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-0 flex-col gap-group-gap rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {expanded ? (
-            <div className="h-[32rem] rounded-xl border bg-muted lg:h-[min(72dvh,52rem)]" />
+            <div className="h-[24rem] rounded-2xl border bg-muted sm:h-[32rem] lg:h-[min(72dvh,52rem)]" />
           ) : (
             content
           )}
@@ -227,7 +227,7 @@ export function JobsMapPanel({
         </div>
         {expanded ? (
           <DialogContent
-            className="flex h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col gap-3 p-3 sm:max-w-none"
+            className="flex h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col gap-3 rounded-2xl p-3 sm:max-w-none"
             finalFocus={() =>
               inline.current?.querySelector<HTMLButtonElement>(
                 '[aria-controls="jobs-map-controls"]',
@@ -237,7 +237,9 @@ export function JobsMapPanel({
             }
           >
             <DialogHeader className="pr-10">
-              <DialogTitle>სამუშაოების რუკა</DialogTitle>
+              <DialogTitle className="text-card-title">
+                სამუშაოების რუკა
+              </DialogTitle>
               <DialogDescription className="sr-only">
                 გაშლილი რუკა, მისამართების ძიება და სამუშაოების მართვა.
               </DialogDescription>

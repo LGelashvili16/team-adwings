@@ -7,6 +7,7 @@ import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.servi
 import type { Actor } from '#/lib/authorization/actor'
 import type { EmploymentPeriodFacts, EmploymentView } from '../employment.types'
 import {
+  employmentBatchRangeSchema,
   employmentRangeSchema,
   employmentReadSchema,
   employmentVoidSchema,
@@ -284,4 +285,38 @@ export async function readEmploymentEligibility(
     revision: result.revision,
     periods: result.periods,
   }
+}
+
+/** Batched private payroll interface. Caller authorizes the target employees and owns the consistent read transaction. */
+export async function readEmploymentEligibilityBatch(
+  tx: repository.EmploymentTransaction,
+  input: unknown,
+) {
+  const data = employmentBatchRangeSchema.parse(input)
+  const rawByEmployee = await repository.eligibilityPeriodsBatch(
+    tx,
+    data.employeeIds,
+    data.startDate,
+    data.endDate,
+  )
+  const result = new Map<
+    string,
+    Awaited<ReturnType<typeof readEmploymentEligibility>>
+  >()
+  for (const [employeeId, entry] of rawByEmployee) {
+    if (!entry.confirmed) {
+      result.set(employeeId, {
+        status: 'unknown' as const,
+        revision: entry.revision,
+        periods: [],
+      })
+    } else {
+      result.set(employeeId, {
+        status: 'confirmed' as const,
+        revision: entry.revision,
+        periods: entry.periods,
+      })
+    }
+  }
+  return result
 }

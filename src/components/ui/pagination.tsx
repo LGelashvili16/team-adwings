@@ -53,7 +53,7 @@ function PaginationLink({
             variant: variant ?? (isActive ? 'outline' : 'ghost'),
             size: 'icon',
           }),
-          'h-10 min-w-10 w-auto px-2',
+          'h-9 min-w-9 w-auto px-2',
           isActive &&
             'border-primary/40 bg-accent text-accent-foreground dark:border-primary/45 dark:bg-accent',
           'aria-disabled:pointer-events-none aria-disabled:border-border/60 aria-disabled:bg-muted/40 aria-disabled:text-muted-foreground/60 aria-disabled:shadow-none dark:aria-disabled:border-input/50 dark:aria-disabled:bg-muted/25',
@@ -106,7 +106,7 @@ function PaginationEllipsis({ className, ...props }: ComponentProps<'span'>) {
     <span
       aria-hidden="true"
       data-slot="pagination-ellipsis"
-      className={cn('flex size-10 items-center justify-center', className)}
+      className={cn('flex size-9 items-center justify-center', className)}
       {...props}
     >
       <IconDots className="size-4" />

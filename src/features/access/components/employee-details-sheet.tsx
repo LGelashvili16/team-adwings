@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { IconDeviceFloppy } from '@tabler/icons-react'
+import { IconDeviceFloppy, IconPencil } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { ownScheduleOptions } from '#/features/scheduling/scheduling.queries'
 import { Button } from '#/components/ui/button'
@@ -69,6 +69,7 @@ export function EmployeeDetailsSheet({
 }) {
   const client = useQueryClient()
   const [error, setError] = useState('')
+  const popupRef = useRef<HTMLDivElement>(null)
   const mutation = useMutation({
     mutationFn: (data: z.input<typeof employeeDetailsSchema>) =>
       updateEmployeeDetails({ data }),
@@ -174,182 +175,205 @@ export function EmployeeDetailsSheet({
       }}
     >
       <SheetContent
+        ref={popupRef}
+        initialFocus={popupRef}
         side="right"
         showCloseButton={!mutation.isPending}
-        className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
       >
-        <SheetHeader className="border-b">
-          <SheetTitle>მონაცემების რედაქტირება</SheetTitle>
+        <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-14 sm:px-6 sm:pr-14">
+          <SheetTitle className="flex items-center gap-2.5 text-card-title">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+              <IconPencil className="size-4" aria-hidden="true" />
+            </span>
+            მონაცემების რედაქტირება
+          </SheetTitle>
         </SheetHeader>
         <form
           noValidate
-          className="min-h-0 flex-1 overflow-y-auto p-4"
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault()
             void form.handleSubmit()
           }}
         >
-          <FieldGroup className="gap-4">
-            <SheetDescription>
-              მომხმარებლის სახელის ან შესვლის ელფოსტის შეცვლა მაშინვე აისახება
-              ანგარიშზე.
-              {editingSelf
-                ? null
-                : ' სისტემაში წვდომის შეცვლისას მიმდინარე სესიები გაუქმდება.'}
-            </SheetDescription>
-            {detailFields.map(({ name, label, autoComplete }) => (
-              <form.Field key={name} name={name}>
-                {(field) => {
-                  const required =
-                    name === 'name' || (name === 'code' && Boolean(target.code))
-                  return (
-                    <Field data-invalid={!field.state.meta.isValid}>
-                      <FieldLabel htmlFor={`details-${name}`}>
-                        {label}
-                        {required ? (
-                          <span aria-hidden="true" className="text-destructive">
-                            *
-                          </span>
-                        ) : null}
-                      </FieldLabel>
-                      <Input
-                        id={`details-${name}`}
-                        name={name}
-                        type={name === 'contactEmail' ? 'email' : 'text'}
-                        autoComplete={autoComplete}
-                        autoCapitalize={name === 'code' ? 'none' : undefined}
-                        spellCheck={name === 'code' ? false : undefined}
-                        required={required}
-                        disabled={mutation.isPending}
-                        value={field.state.value ?? ''}
-                        onBlur={field.handleBlur}
-                        onChange={(event) =>
-                          field.handleChange(event.target.value)
-                        }
-                        aria-invalid={!field.state.meta.isValid}
-                        aria-describedby={`details-${name}-error`}
-                      />
-                      <FieldError
-                        id={`details-${name}-error`}
-                        errors={field.state.meta.errors}
-                      />
-                    </Field>
-                  )
-                }}
-              </form.Field>
-            ))}
-            {editableRoles ? (
-              <form.Field name="roles">
-                {(field) => (
-                  <AccountRoleFields
-                    collapsible
-                    options={availableRoles}
-                    value={field.state.value ?? editableRoles}
-                    onChange={field.handleChange}
-                    disabled={mutation.isPending}
-                    invalid={!field.state.meta.isValid}
-                    errors={field.state.meta.errors}
-                  />
-                )}
-              </form.Field>
-            ) : editingSelf ? null : (
-              <p className="rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
-                ამ ანგარიშის სისტემაში წვდომა წვდომის მართვის გვერდიდან
-                იმართება.
-                {targetRoles.length > 0 ? (
-                  <>
-                    {' '}
-                    {targetRoles.map((role) => roleLabels[role]).join(', ')}.
-                  </>
-                ) : null}
-              </p>
-            )}
-            {canConfigureSchedule ? (
-              <form.Field name="workingWeek">
-                {(field) => (
-                  <Field data-invalid={!field.state.meta.isValid}>
-                    <EmployeeScheduleField
-                      idPrefix="details"
-                      value={field.state.value ?? null}
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+            <FieldGroup className="gap-4">
+              <SheetDescription>
+                მომხმარებლის სახელის ან შესვლის ელფოსტის შეცვლა მაშინვე აისახება
+                ანგარიშზე.
+                {editingSelf
+                  ? null
+                  : ' სისტემაში წვდომის შეცვლისას მიმდინარე სესიები გაუქმდება.'}
+              </SheetDescription>
+              {detailFields.map(({ name, label, autoComplete }) => (
+                <form.Field key={name} name={name}>
+                  {(field) => {
+                    const required =
+                      name === 'name' ||
+                      (name === 'code' && Boolean(target.code))
+                    return (
+                      <Field data-invalid={!field.state.meta.isValid}>
+                        <FieldLabel htmlFor={`details-${name}`}>
+                          {label}
+                          {required ? (
+                            <span
+                              aria-hidden="true"
+                              className="text-destructive"
+                            >
+                              *
+                            </span>
+                          ) : null}
+                        </FieldLabel>
+                        <Input
+                          id={`details-${name}`}
+                          name={name}
+                          type={name === 'contactEmail' ? 'email' : 'text'}
+                          className="h-control-md"
+                          autoComplete={autoComplete}
+                          autoCapitalize={name === 'code' ? 'none' : undefined}
+                          spellCheck={name === 'code' ? false : undefined}
+                          required={required}
+                          disabled={mutation.isPending}
+                          value={field.state.value ?? ''}
+                          onBlur={field.handleBlur}
+                          onChange={(event) =>
+                            field.handleChange(event.target.value)
+                          }
+                          aria-invalid={!field.state.meta.isValid}
+                          aria-describedby={`details-${name}-error`}
+                        />
+                        <FieldError
+                          id={`details-${name}-error`}
+                          errors={field.state.meta.errors}
+                        />
+                      </Field>
+                    )
+                  }}
+                </form.Field>
+              ))}
+              {editableRoles ? (
+                <form.Field name="roles">
+                  {(field) => (
+                    <AccountRoleFields
+                      collapsible
+                      options={availableRoles}
+                      value={field.state.value ?? editableRoles}
                       onChange={field.handleChange}
-                      disabled={mutation.isPending}
-                      renderWorkLocations={(week) => (
-                        <form.Field name="remoteWeekdays">
-                          {(locations) => (
-                            <>
-                              <RecurringWorkLocationFields
-                                idPrefix="details"
-                                week={week}
-                                value={locations.state.value ?? []}
-                                onChange={locations.handleChange}
-                                disabled={mutation.isPending}
-                              />
-                              <FieldError
-                                errors={locations.state.meta.errors}
-                              />
-                            </>
-                          )}
-                        </form.Field>
-                      )}
-                    />
-                    <FieldError errors={field.state.meta.errors} />
-                  </Field>
-                )}
-              </form.Field>
-            ) : null}
-            {canConfigureSchedule && workLocations ? (
-              <form.Field name="workLocationOverride">
-                {(field) => (
-                  <>
-                    <DatedWorkLocationField
-                      plan={workLocations}
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      onBlur={field.handleBlur}
                       disabled={mutation.isPending}
                       invalid={!field.state.meta.isValid}
-                    />
-                    <FieldError
-                      id="work-location-date-error"
                       errors={field.state.meta.errors}
                     />
-                  </>
-                )}
-              </form.Field>
-            ) : null}
-            {error ? (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
-            <SheetFooter className="px-0 pb-0 sm:flex-row sm:justify-end">
-              <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(pending) => (
-                  <>
-                    <SheetClose
-                      render={<Button variant="outline" disabled={pending} />}
-                    >
-                      გაუქმება
-                    </SheetClose>
-                    <Button
-                      type="submit"
-                      disabled={pending}
-                      aria-busy={pending}
-                    >
-                      <span className="flex size-4 items-center justify-center">
-                        {pending ? (
-                          <Spinner aria-hidden="true" />
-                        ) : (
-                          <IconDeviceFloppy aria-hidden="true" />
+                  )}
+                </form.Field>
+              ) : editingSelf ? null : (
+                <p className="rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+                  ამ ანგარიშის სისტემაში წვდომა წვდომის მართვის გვერდიდან
+                  იმართება.
+                  {targetRoles.length > 0 ? (
+                    <>
+                      {' '}
+                      {targetRoles.map((role) => roleLabels[role]).join(', ')}.
+                    </>
+                  ) : null}
+                </p>
+              )}
+              {canConfigureSchedule ? (
+                <form.Field name="workingWeek">
+                  {(field) => (
+                    <Field data-invalid={!field.state.meta.isValid}>
+                      <EmployeeScheduleField
+                        idPrefix="details"
+                        value={field.state.value ?? null}
+                        onChange={field.handleChange}
+                        disabled={mutation.isPending}
+                        renderWorkLocations={(week) => (
+                          <form.Field name="remoteWeekdays">
+                            {(locations) => (
+                              <>
+                                <RecurringWorkLocationFields
+                                  idPrefix="details"
+                                  week={week}
+                                  value={locations.state.value ?? []}
+                                  onChange={locations.handleChange}
+                                  disabled={mutation.isPending}
+                                />
+                                <FieldError
+                                  errors={locations.state.meta.errors}
+                                />
+                              </>
+                            )}
+                          </form.Field>
                         )}
-                      </span>
-                      შენახვა
-                    </Button>
-                  </>
-                )}
-              </form.Subscribe>
-            </SheetFooter>
-          </FieldGroup>
+                      />
+                      <FieldError errors={field.state.meta.errors} />
+                    </Field>
+                  )}
+                </form.Field>
+              ) : null}
+              {canConfigureSchedule && workLocations ? (
+                <form.Field name="workLocationOverride">
+                  {(field) => (
+                    <>
+                      <DatedWorkLocationField
+                        plan={workLocations}
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        onBlur={field.handleBlur}
+                        disabled={mutation.isPending}
+                        invalid={!field.state.meta.isValid}
+                      />
+                      <FieldError
+                        id="work-location-date-error"
+                        errors={field.state.meta.errors}
+                      />
+                    </>
+                  )}
+                </form.Field>
+              ) : null}
+              {error ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              ) : null}
+            </FieldGroup>
+          </div>
+          <SheetFooter className="shrink-0 border-t border-border/60 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+            <form.Subscribe selector={(state) => state.isSubmitting}>
+              {(pending) => (
+                <>
+                  <SheetClose
+                    render={
+                      <Button
+                        variant="outline"
+                        depth="raised"
+                        className="w-full sm:w-auto"
+                        disabled={pending}
+                      />
+                    }
+                  >
+                    გაუქმება
+                  </SheetClose>
+                  <Button
+                    type="submit"
+                    depth="raised"
+                    className="w-full sm:w-auto"
+                    disabled={pending}
+                    aria-busy={pending}
+                  >
+                    <span className="flex size-4 items-center justify-center">
+                      {pending ? (
+                        <Spinner aria-hidden="true" />
+                      ) : (
+                        <IconDeviceFloppy aria-hidden="true" />
+                      )}
+                    </span>
+                    შენახვა
+                  </Button>
+                </>
+              )}
+            </form.Subscribe>
+          </SheetFooter>
         </form>
       </SheetContent>
     </Sheet>

@@ -17,6 +17,7 @@ import {
 } from '#/components/ui/table'
 import { formatAnnouncementDate } from '../announcements.format'
 import type { AnnouncementListItem } from '../announcements.types'
+import { cn } from '#/lib/utils'
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, AnnouncementListItem>()
@@ -49,7 +50,7 @@ export function AnnouncementsTable({
           cell: ({ row }) => (
             <Button
               variant="link"
-              className="h-auto max-w-full justify-start px-0 py-1 text-start whitespace-normal wrap-anywhere"
+              className="h-auto max-w-full justify-start px-0 py-0.5 text-start text-xs font-medium whitespace-normal wrap-anywhere md:text-sm"
               onMouseEnter={() => onPrefetch?.(row.original.id)}
               onFocus={() => onPrefetch?.(row.original.id)}
               onClick={() => onOpen(row.original.id)}
@@ -63,7 +64,7 @@ export function AnnouncementsTable({
               helper.accessor('body', {
                 header: 'შინაარსი',
                 cell: ({ row }) => (
-                  <span className="block w-64 truncate text-muted-foreground lg:w-96">
+                  <span className="block w-56 truncate text-muted-foreground lg:w-96">
                     {row.original.body}
                   </span>
                 ),
@@ -86,14 +87,23 @@ export function AnnouncementsTable({
           header: () => (
             <Button
               variant="link"
-              className="h-auto px-0 text-foreground hover:text-foreground"
+              size="sm"
+              className="h-auto gap-1 px-0 text-xs font-medium text-foreground hover:text-foreground md:text-sm"
               onClick={onSort}
             >
               გამოქვეყნდა
-              <IconArrowsSort aria-hidden="true" />
+              <IconArrowsSort
+                data-icon="inline-end"
+                className="size-icon-sm text-muted-foreground"
+                aria-hidden="true"
+              />
             </Button>
           ),
-          cell: ({ row }) => formatAnnouncementDate(row.original.publishedAt),
+          cell: ({ row }) => (
+            <span className="whitespace-nowrap tabular-nums">
+              {formatAnnouncementDate(row.original.publishedAt)}
+            </span>
+          ),
         }),
         ...(showDelivery
           ? [
@@ -114,7 +124,7 @@ export function AnnouncementsTable({
               helper.accessor('readAt', {
                 header: 'სტატუსი',
                 cell: ({ row }) => (
-                  <Badge variant={row.original.readAt ? 'secondary' : 'purple'}>
+                  <Badge variant={row.original.readAt ? 'secondary' : 'green'}>
                     {row.original.readAt ? 'წაკითხული' : 'წაუკითხავი'}
                   </Badge>
                 ),
@@ -140,13 +150,16 @@ export function AnnouncementsTable({
   })
   return (
     <Table>
-      <TableHeader>
+      <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
             {group.headers.map((header) => (
               <TableHead
                 key={header.id}
-                className="px-5"
+                className={cn(
+                  'h-10 px-3 text-xs md:h-11 md:px-4 md:text-sm',
+                  header.column.id === 'readAt' && 'text-right',
+                )}
                 aria-sort={
                   header.column.id === 'publishedAt'
                     ? sort === 'newest'
@@ -184,7 +197,13 @@ export function AnnouncementsTable({
             }}
           >
             {row.getAllCells().map((cell) => (
-              <TableCell key={cell.id} className="px-5 py-4">
+              <TableCell
+                key={cell.id}
+                className={cn(
+                  'px-3 py-2.5 text-xs md:px-4 md:py-3.5 md:text-sm',
+                  cell.column.id === 'readAt' && 'text-right',
+                )}
+              >
                 <table.FlexRender cell={cell} />
               </TableCell>
             ))}

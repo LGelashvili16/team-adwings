@@ -1,7 +1,17 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { IconSearch, IconX } from '@tabler/icons-react'
+import {
+  IconAdjustmentsHorizontal,
+  IconSearch,
+  IconX,
+} from '@tabler/icons-react'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '#/components/ui/accordion'
+import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import {
   InputGroup,
@@ -22,6 +32,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
+import { cn } from '#/lib/utils'
 import {
   timesheetFiltersSchema,
   timesheetSearchSchema,
@@ -56,11 +69,10 @@ export function CompanyTimesheetFilters({
   period?: ReactNode
   hideSearch?: boolean
 }) {
-  const pending = useRef(new Set<string>())
-  const applied = signature(search)
-  const previous = useRef(applied)
+  const isMobile = useIsMobile()
+  const urlValues = { q: search.q ?? '', status: search.status ?? 'all' }
   const form = useForm({
-    defaultValues: { q: search.q ?? '', status: search.status ?? 'all' },
+    defaultValues: urlValues,
     validators: {
       onChange: timesheetFiltersSchema,
       onSubmit: timesheetFiltersSchema,
@@ -68,6 +80,15 @@ export function CompanyTimesheetFilters({
     onSubmit: ({ value }) => commit(value.q, value.status, false),
   })
   const draft = useStore(form.store, (state) => state.values)
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues,
+    draft,
+    isDraftApplied:
+      draft.q.trim() === urlValues.q && draft.status === urlValues.status,
+    onDebouncedCommit: (value) => commit(value.q, value.status, true),
+  })
   function commit(q: string, status: string, replace: boolean) {
     const parsed = timesheetFiltersSchema.safeParse({ q, status })
     if (!parsed.success) return
@@ -78,32 +99,132 @@ export function CompanyTimesheetFilters({
       status: parsed.data.status === 'all' ? undefined : parsed.data.status,
       page: 0,
     }
-    const nextKey = signature(next)
-    if (nextKey === applied || pending.current.has(nextKey)) return
-    pending.current.add(nextKey)
-    onChange(next, replace)
+    if (claimNavigation(signature(next))) onChange(next, replace)
   }
-  const applyDebounced = useEffectEvent(() =>
-    commit(draft.q, draft.status, true),
+  const activeCount =
+    (!hideSearch && search.q?.trim() ? 1 : 0) +
+    (search.status && search.status !== 'all' ? 1 : 0)
+
+  const fields = (
+    <FieldGroup
+      className={cn(
+        isMobile
+          ? 'flex flex-col gap-control-gap'
+          : 'flex flex-row flex-wrap items-start gap-control-gap',
+      )}
+    >
+      {!hideSearch ? (
+        <form.Field name="q">
+          {(field) => (
+            <Field
+              className={cn(isMobile ? 'w-full' : 'min-w-0 flex-1 sm:max-w-md')}
+              data-invalid={!field.state.meta.isValid}
+            >
+              <FieldLabel htmlFor="timesheet-user-search" className="sr-only">
+                თანამშრომლის ძიება
+              </FieldLabel>
+              <InputGroup className="h-control-md rounded-full px-1">
+                <InputGroupAddon>
+                  <IconSearch
+                    className="size-icon-sm md:size-icon-md"
+                    aria-hidden="true"
+                  />
+                </InputGroupAddon>
+                <InputGroupInput
+                  id="timesheet-user-search"
+                  name="q"
+                  className="h-full"
+                  placeholder="მომხმარებლის სახელი"
+                  value={field.state.value}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.nativeEvent.isComposing)
+                      return
+                    event.preventDefault()
+                    void form.handleSubmit()
+                  }}
+                  aria-invalid={!field.state.meta.isValid}
+                  aria-describedby="timesheet-user-search-error"
+                />
+              </InputGroup>
+              <FieldError
+                id="timesheet-user-search-error"
+                errors={field.state.meta.errors}
+              />
+            </Field>
+          )}
+        </form.Field>
+      ) : null}
+      <form.Field name="status">
+        {(field) => (
+          <Field
+            className={cn(isMobile ? 'w-full' : 'w-auto')}
+            data-invalid={!field.state.meta.isValid}
+          >
+            <FieldLabel htmlFor="timesheet-status" className="sr-only">
+              დღის სტატუსი
+            </FieldLabel>
+            <Select
+              value={field.state.value}
+              items={statuses}
+              onValueChange={(value) => {
+                const parsed =
+                  timesheetSearchSchema.shape.status.safeParse(value)
+                if (!parsed.success || !parsed.data) return
+                field.handleChange(parsed.data)
+                commit(form.getFieldValue('q'), parsed.data, false)
+              }}
+            >
+              <SelectTrigger
+                id="timesheet-status"
+                className="w-full rounded-full px-3 text-xs md:text-sm dark:shadow-control-raised dark:active:shadow-control-pressed data-[size=default]:h-control-md"
+                aria-label="დღის სტატუსი"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="w-max min-w-(--anchor-width) max-w-[calc(100vw-2rem)]">
+                <SelectGroup>
+                  {statuses.map((status) => (
+                    <SelectItem key={status.value} value={status.value}>
+                      {status.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <FieldError errors={field.state.meta.errors} />
+          </Field>
+        )}
+      </form.Field>
+      {period ? (
+        <div className={cn(isMobile ? 'w-full' : 'w-auto')}>{period}</div>
+      ) : null}
+      {search.q || (search.status && search.status !== 'all') ? (
+        <Button
+          type="button"
+          variant="destructive"
+          depth="raised"
+          className={cn(
+            'h-control-md rounded-full px-3 text-xs md:size-control-md md:p-0 md:text-sm',
+            isMobile && 'w-full',
+          )}
+          aria-label="ფილტრების გასუფთავება"
+          title="ფილტრების გასუფთავება"
+          onClick={() => {
+            resetDraft({ q: '', status: 'all' })
+            onChange(
+              { ...search, q: undefined, status: undefined, page: 0 },
+              false,
+            )
+          }}
+        >
+          <IconX className="size-icon-sm md:size-icon-md" aria-hidden="true" />
+          <span className={cn(!isMobile && 'md:sr-only')}>გასუფთავება</span>
+        </Button>
+      ) : null}
+    </FieldGroup>
   )
-  useEffect(() => {
-    if (previous.current === applied) return
-    previous.current = applied
-    // Own URL commits keep a newer draft intact; Back/Forward or other navigation restores URL state.
-    if (pending.current.delete(applied)) return
-    pending.current.clear()
-    form.reset({ q: search.q ?? '', status: search.status ?? 'all' })
-  }, [applied, form, search.q, search.status])
-  useEffect(() => {
-    // Debounce URL navigation while keeping the focused form mounted.
-    if (
-      draft.q.trim() === (search.q ?? '') &&
-      draft.status === (search.status ?? 'all')
-    )
-      return
-    const timer = setTimeout(applyDebounced, 300)
-    return () => clearTimeout(timer)
-  }, [draft.q, draft.status, applied, search.q, search.status])
 
   return (
     <form
@@ -114,110 +235,33 @@ export function CompanyTimesheetFilters({
       }}
       className="min-w-0 flex-1"
     >
-      <FieldGroup className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
-        {!hideSearch ? (
-          <form.Field name="q">
-            {(field) => (
-              <Field
-                className="min-w-0 flex-1 sm:max-w-md"
-                data-invalid={!field.state.meta.isValid}
-              >
-                <FieldLabel htmlFor="timesheet-user-search" className="sr-only">
-                  თანამშრომლის ძიება
-                </FieldLabel>
-                <InputGroup>
-                  <InputGroupAddon>
-                    <IconSearch aria-hidden="true" />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    id="timesheet-user-search"
-                    name="q"
-                    placeholder="მომხმარებლის სახელი"
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (
-                        event.key !== 'Enter' ||
-                        event.nativeEvent.isComposing
-                      )
-                        return
-                      event.preventDefault()
-                      void form.handleSubmit()
-                    }}
-                    aria-invalid={!field.state.meta.isValid}
-                    aria-describedby="timesheet-user-search-error"
+      {isMobile ? (
+        <div className="rounded-xl border bg-muted/25 px-3">
+          <Accordion>
+            <AccordionItem value="filters">
+              <AccordionTrigger className="items-center py-2.5 text-sm hover:no-underline">
+                <span className="flex items-center gap-control-gap font-medium">
+                  <IconAdjustmentsHorizontal
+                    className="size-icon-md text-muted-foreground"
+                    aria-hidden="true"
                   />
-                </InputGroup>
-                <FieldError
-                  id="timesheet-user-search-error"
-                  errors={field.state.meta.errors}
-                />
-              </Field>
-            )}
-          </form.Field>
-        ) : null}
-        <form.Field name="status">
-          {(field) => (
-            <Field
-              className="w-full sm:w-48"
-              data-invalid={!field.state.meta.isValid}
-            >
-              <FieldLabel htmlFor="timesheet-status" className="sr-only">
-                დღის სტატუსი
-              </FieldLabel>
-              <Select
-                value={field.state.value}
-                items={statuses}
-                onValueChange={(value) => {
-                  const parsed =
-                    timesheetSearchSchema.shape.status.safeParse(value)
-                  if (!parsed.success || !parsed.data) return
-                  field.handleChange(parsed.data)
-                  commit(form.getFieldValue('q'), parsed.data, false)
-                }}
-              >
-                <SelectTrigger
-                  id="timesheet-status"
-                  className="w-full dark:shadow-control-raised dark:active:shadow-control-pressed"
-                  aria-label="დღის სტატუსი"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {statuses.map((status) => (
-                      <SelectItem key={status.value} value={status.value}>
-                        {status.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <FieldError errors={field.state.meta.errors} />
-            </Field>
-          )}
-        </form.Field>
-        {period}
-        {search.q || (search.status && search.status !== 'all') ? (
-          <Button
-            type="button"
-            variant="outline"
-            depth="raised"
-            onClick={() => {
-              pending.current.clear()
-              form.reset({ q: '', status: 'all' })
-              onChange(
-                { ...search, q: undefined, status: undefined, page: 0 },
-                false,
-              )
-            }}
-          >
-            <IconX data-icon="inline-start" aria-hidden="true" />
-            გასუფთავება
-          </Button>
-        ) : null}
-      </FieldGroup>
+                  ფილტრები
+                  {activeCount > 0 ? (
+                    <Badge variant="secondary" className="tabular-nums">
+                      {activeCount}
+                    </Badge>
+                  ) : null}
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="pt-1 pb-3">
+                {fields}
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </div>
+      ) : (
+        fields
+      )}
       <form.Subscribe selector={(state) => state.errors}>
         {(errors) =>
           errors.length ? (

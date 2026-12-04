@@ -22,14 +22,19 @@ export function AttendanceOverviewSkeleton({
       aria-label={announce ? 'დასწრება იტვირთება' : undefined}
     >
       {heading ? (
-        <div className="mb-6">{heading}</div>
+        <div className="mb-4 md:mb-6">{heading}</div>
       ) : dashboardLayout ? (
-        <div aria-hidden="true" className="mb-6 flex justify-center">
-          <Skeleton className="h-8 w-72 max-w-full sm:h-9" />
+        <div aria-hidden="true" className="mb-4 flex justify-center md:mb-6">
+          <Skeleton className="h-7 w-64 max-w-full md:h-9 md:w-72" />
         </div>
       ) : null}
-      <div aria-hidden="true" className="flex flex-col gap-4">
-        <div className={cn('grid gap-4', dashboardLayout ? dashboardGrid : '')}>
+      <div aria-hidden="true" className="flex flex-col gap-group-gap">
+        <div
+          className={cn(
+            'grid gap-group-gap',
+            dashboardLayout ? dashboardGrid : '',
+          )}
+        >
           <Skeleton
             className={cn(
               dashboardLayout

@@ -115,7 +115,7 @@ export function UserDetail({
     'roles.manage',
   ])
   return (
-    <div className="flex w-full flex-col gap-4">
+    <div className="flex w-full flex-col gap-group-gap">
       <BackLink former={!employed} />
       <UserProfileHeader
         record={record}
@@ -124,8 +124,8 @@ export function UserDetail({
         actions={actions}
         onAction={setAction}
       />
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <div className="flex min-w-0 flex-col gap-4">
+      <div className="grid items-start gap-group-gap xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <div className="flex min-w-0 flex-col gap-group-gap">
           <UserProfileCard record={record} />
           <EmployeeEmploymentCard
             actor={actor}
@@ -154,7 +154,7 @@ export function UserDetail({
             userId={record.userId}
           />
         </div>
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-group-gap">
           {hasPermission(actor, 'employees.manage') ? (
             <EmployeeDayOffBalanceCard
               actorId={actor.id}

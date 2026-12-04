@@ -43,23 +43,26 @@ function exactTime(value: string | null, timezone: string) {
 function Correction({ item }: { item: AttendanceCorrection }) {
   return (
     <li className="min-w-0">
-      <Card size="sm" className="@container">
-        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2">
+      <Card size="sm" className="@container rounded-xl">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-control-gap">
+          <CardTitle className="text-card-title flex items-center gap-control-gap">
             <IconCalendarEvent
-              className="size-4 shrink-0 text-muted-foreground"
+              className="size-icon-md shrink-0 text-muted-foreground"
               aria-hidden="true"
             />
             <time dateTime={item.workDate}>
               {formatGeorgianDate(item.workDate)}
             </time>
           </CardTitle>
-          <span className="flex items-center gap-2 wrap-anywhere text-muted-foreground">
-            <IconUser className="size-4 shrink-0" aria-hidden="true" />
+          <span className="text-caption flex items-center gap-1.5 wrap-anywhere md:text-sm">
+            <IconUser
+              className="size-icon-sm shrink-0 md:size-icon-md"
+              aria-hidden="true"
+            />
             {item.actorName}
           </span>
         </CardHeader>
-        <CardContent className="grid gap-3 @3xl:grid-cols-2">
+        <CardContent className="grid gap-group-gap @3xl:grid-cols-2">
           {(
             [
               { field: 'startedAt', label: 'შესვლა', icon: IconLogin2 },
@@ -71,29 +74,25 @@ function Correction({ item }: { item: AttendanceCorrection }) {
             return (
               <div
                 key={field}
-                className="min-w-0 rounded-lg border bg-muted/35 p-3"
+                className="min-w-0 rounded-xl border bg-muted/30 p-3"
               >
-                <h4 className="mb-2 flex items-center gap-2 font-medium">
+                <h4 className="text-label mb-2 flex items-center gap-control-gap">
                   <Icon
-                    className="size-4 text-muted-foreground"
+                    className="size-icon-md text-muted-foreground"
                     aria-hidden="true"
                   />
                   {label}
                 </h4>
-                <dl className="grid grid-cols-2 gap-2">
+                <dl className="grid grid-cols-1 gap-control-gap sm:grid-cols-2">
                   <div className="min-w-0 p-2">
-                    <dt className="text-xs text-muted-foreground">
-                      ცვლილებამდე
-                    </dt>
-                    <dd className="mt-1 wrap-anywhere tabular-nums">
+                    <dt className="text-caption">ცვლილებამდე</dt>
+                    <dd className="mt-1 text-xs wrap-anywhere tabular-nums md:text-sm">
                       {exactTime(previous, item.timezone)}
                     </dd>
                   </div>
-                  <div className="min-w-0 rounded-md bg-background p-2 ring-1 ring-border">
-                    <dt className="text-xs text-muted-foreground">
-                      ცვლილების შემდეგ
-                    </dt>
-                    <dd className="mt-1 font-semibold wrap-anywhere tabular-nums">
+                  <div className="min-w-0 rounded-lg bg-background p-2 ring-1 ring-border">
+                    <dt className="text-caption">ცვლილების შემდეგ</dt>
+                    <dd className="mt-1 text-xs font-semibold wrap-anywhere tabular-nums md:text-sm">
                       {exactTime(corrected, item.timezone)}
                     </dd>
                   </div>
@@ -102,12 +101,12 @@ function Correction({ item }: { item: AttendanceCorrection }) {
             )
           })}
         </CardContent>
-        <CardFooter className="flex-wrap justify-between gap-x-4 gap-y-2">
+        <CardFooter className="flex-wrap justify-between gap-x-4 gap-y-2 text-xs md:text-sm">
           {item.reason.trim() ? (
             <p className="wrap-anywhere">მიზეზი: {item.reason}</p>
           ) : null}
-          <p className="ml-auto flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
-            <IconClock className="size-3.5 shrink-0" aria-hidden="true" />
+          <p className="text-caption ml-auto flex items-center gap-1.5 tabular-nums">
+            <IconClock className="size-icon-sm shrink-0" aria-hidden="true" />
             <time dateTime={item.createdAt}>
               შეცვლილია: {exactTime(item.createdAt, item.timezone)}
             </time>
@@ -134,25 +133,28 @@ export function AttendanceCorrections({
   })
   const result = query.data
   return (
-    <Card className="py-0">
+    <Card className="rounded-2xl py-0">
       <Accordion>
         <AccordionItem value="corrections">
-          <AccordionTrigger className="items-center px-(--card-spacing) py-4 font-heading text-base hover:bg-muted/35 hover:no-underline focus-visible:ring-inset">
-            <span className="flex min-w-0 items-center gap-2 pr-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <IconHistory className="size-5" aria-hidden="true" />
+          <AccordionTrigger className="text-card-title items-center px-(--card-spacing) py-3.5 hover:bg-muted/35 hover:no-underline focus-visible:ring-inset md:py-4">
+            <span className="flex min-w-0 items-center gap-control-gap pr-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:size-9 md:rounded-xl">
+                <IconHistory
+                  className="size-icon-md md:size-icon-lg"
+                  aria-hidden="true"
+                />
               </span>
               დროის შესწორებების ისტორია
             </span>
           </AccordionTrigger>
-          <AccordionContent className="flex flex-col gap-4 border-t px-(--card-spacing) py-4 [&_p:not(:last-child)]:mb-0">
+          <AccordionContent className="flex flex-col gap-group-gap border-t px-(--card-spacing) py-3.5 md:py-4 [&_p:not(:last-child)]:mb-0">
             {query.isPending ? (
               <div
                 role="status"
                 aria-busy="true"
                 aria-label="შესწორებები იტვირთება"
               >
-                <Skeleton className="h-40" aria-hidden="true" />
+                <Skeleton className="h-40 rounded-xl" aria-hidden="true" />
               </div>
             ) : query.isError || !result?.ok ? (
               <Alert variant="destructive">
@@ -161,11 +163,11 @@ export function AttendanceCorrections({
                 </AlertDescription>
               </Alert>
             ) : !result.value.items.length ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-caption md:text-sm">
                 დროის შესწორებები არ არის.
               </p>
             ) : (
-              <ul className="flex flex-col gap-4">
+              <ul className="flex flex-col gap-group-gap">
                 {result.value.items.map((item) => (
                   <Correction key={item.id} item={item} />
                 ))}
@@ -179,6 +181,7 @@ export function AttendanceCorrections({
                       render={
                         <Button
                           variant="outline"
+                          depth="raised"
                           disabled={page === 0 || query.isFetching}
                           onClick={() => onPageChange(page - 1)}
                         />
@@ -186,13 +189,16 @@ export function AttendanceCorrections({
                     />
                   </PaginationItem>
                   <PaginationItem>
-                    <span className="px-3 text-sm">გვერდი {page + 1}</span>
+                    <span className="text-caption px-3 tabular-nums md:text-sm">
+                      გვერდი {page + 1}
+                    </span>
                   </PaginationItem>
                   <PaginationItem>
                     <PaginationNext
                       render={
                         <Button
                           variant="outline"
+                          depth="raised"
                           disabled={
                             page >= 10000 ||
                             query.isFetching ||

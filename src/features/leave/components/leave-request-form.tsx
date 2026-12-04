@@ -202,9 +202,16 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
                 ) : null
               }
             </form.Subscribe>
-            <Button type="submit" disabled={pending} aria-busy={pending}>
-              {pending ? <Spinner aria-hidden="true" /> : null}მოთხოვნის
-              გაგზავნა
+            <Button
+              type="submit"
+              depth="raised"
+              disabled={pending}
+              aria-busy={pending}
+            >
+              {pending ? (
+                <Spinner data-icon="inline-start" aria-hidden="true" />
+              ) : null}
+              მოთხოვნის გაგზავნა
             </Button>
           </FieldGroup>
         )}

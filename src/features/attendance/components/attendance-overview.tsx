@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 import { MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
+import { IconRefresh } from '@tabler/icons-react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Spinner } from '#/components/ui/spinner'
@@ -116,13 +117,17 @@ function OverviewContent({
         </Alert>
         <Button
           variant="outline"
+          size="sm"
+          depth="raised"
           disabled={query.isFetching}
           aria-busy={query.isFetching}
           onClick={() => void refresh()}
         >
-          <span className="flex size-4 items-center justify-center">
-            {query.isFetching ? <Spinner aria-hidden="true" /> : null}
-          </span>
+          {query.isFetching ? (
+            <Spinner data-icon="inline-start" aria-hidden="true" />
+          ) : (
+            <IconRefresh data-icon="inline-start" aria-hidden="true" />
+          )}
           ხელახლა ცდა
         </Button>
       </div>
@@ -133,13 +138,21 @@ function OverviewContent({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: reducedMotion ? 0 : 0.2 }}
-        className={cn('flex flex-col', dashboardLayout ? 'gap-4' : 'gap-6')}
+        className={cn(
+          'flex flex-col',
+          dashboardLayout ? 'gap-group-gap' : 'gap-section-gap',
+        )}
       >
-        {heading ? <div className="mb-2">{heading}</div> : null}
+        {heading ? <div className="mb-1 md:mb-2">{heading}</div> : null}
         {result.value.approvedLeave ? (
           <ApprovedLeaveNotice leave={result.value.approvedLeave} />
         ) : null}
-        <div className={cn('grid gap-4', dashboardLayout ? dashboardGrid : '')}>
+        <div
+          className={cn(
+            'grid gap-group-gap',
+            dashboardLayout ? dashboardGrid : '',
+          )}
+        >
           <div className={cn('min-w-0', dashboardLayout ? dashboardClock : '')}>
             <AttendanceClock
               overview={result.value}

@@ -46,7 +46,6 @@ import { Route as AuthenticatedManageComplaintsRouteImport } from './routes/_aut
 import { Route as AuthenticatedManageDevicesRouteImport } from './routes/_authenticated/manage/devices'
 import { Route as AuthenticatedManageGpsRouteImport } from './routes/_authenticated/manage/gps'
 import { Route as AuthenticatedManageLeaveRouteImport } from './routes/_authenticated/manage/leave'
-import { Route as AuthenticatedManageReportsRouteImport } from './routes/_authenticated/manage/reports'
 import { Route as AuthenticatedManageScheduleRouteImport } from './routes/_authenticated/manage/schedule'
 import { Route as AuthenticatedManageTeamsRouteImport } from './routes/_authenticated/manage/teams'
 import { Route as AuthenticatedManageVacationsRouteImport } from './routes/_authenticated/manage/vacations'
@@ -277,12 +276,6 @@ const AuthenticatedManageLeaveRoute =
     path: '/leave',
     getParentRoute: () => AuthenticatedManageRouteRoute,
   } as any)
-const AuthenticatedManageReportsRoute =
-  AuthenticatedManageReportsRouteImport.update({
-    id: '/reports',
-    path: '/reports',
-    getParentRoute: () => AuthenticatedManageRouteRoute,
-  } as any)
 const AuthenticatedManageScheduleRoute =
   AuthenticatedManageScheduleRouteImport.update({
     id: '/schedule',
@@ -483,7 +476,6 @@ export interface FileRoutesByFullPath {
   '/manage/devices': typeof AuthenticatedManageDevicesRoute
   '/manage/gps': typeof AuthenticatedManageGpsRoute
   '/manage/leave': typeof AuthenticatedManageLeaveRoute
-  '/manage/reports': typeof AuthenticatedManageReportsRoute
   '/manage/schedule': typeof AuthenticatedManageScheduleRoute
   '/manage/teams': typeof AuthenticatedManageTeamsRoute
   '/manage/vacations': typeof AuthenticatedManageVacationsRoute
@@ -548,7 +540,6 @@ export interface FileRoutesByTo {
   '/manage/devices': typeof AuthenticatedManageDevicesRoute
   '/manage/gps': typeof AuthenticatedManageGpsRoute
   '/manage/leave': typeof AuthenticatedManageLeaveRoute
-  '/manage/reports': typeof AuthenticatedManageReportsRoute
   '/manage/schedule': typeof AuthenticatedManageScheduleRoute
   '/manage/teams': typeof AuthenticatedManageTeamsRoute
   '/manage/vacations': typeof AuthenticatedManageVacationsRoute
@@ -617,7 +608,6 @@ export interface FileRoutesById {
   '/_authenticated/manage/devices': typeof AuthenticatedManageDevicesRoute
   '/_authenticated/manage/gps': typeof AuthenticatedManageGpsRoute
   '/_authenticated/manage/leave': typeof AuthenticatedManageLeaveRoute
-  '/_authenticated/manage/reports': typeof AuthenticatedManageReportsRoute
   '/_authenticated/manage/schedule': typeof AuthenticatedManageScheduleRoute
   '/_authenticated/manage/teams': typeof AuthenticatedManageTeamsRoute
   '/_authenticated/manage/vacations': typeof AuthenticatedManageVacationsRoute
@@ -686,7 +676,6 @@ export interface FileRouteTypes {
     | '/manage/devices'
     | '/manage/gps'
     | '/manage/leave'
-    | '/manage/reports'
     | '/manage/schedule'
     | '/manage/teams'
     | '/manage/vacations'
@@ -751,7 +740,6 @@ export interface FileRouteTypes {
     | '/manage/devices'
     | '/manage/gps'
     | '/manage/leave'
-    | '/manage/reports'
     | '/manage/schedule'
     | '/manage/teams'
     | '/manage/vacations'
@@ -819,7 +807,6 @@ export interface FileRouteTypes {
     | '/_authenticated/manage/devices'
     | '/_authenticated/manage/gps'
     | '/_authenticated/manage/leave'
-    | '/_authenticated/manage/reports'
     | '/_authenticated/manage/schedule'
     | '/_authenticated/manage/teams'
     | '/_authenticated/manage/vacations'
@@ -1125,13 +1112,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedManageLeaveRouteImport
       parentRoute: typeof AuthenticatedManageRouteRoute
     }
-    '/_authenticated/manage/reports': {
-      id: '/_authenticated/manage/reports'
-      path: '/reports'
-      fullPath: '/manage/reports'
-      preLoaderRoute: typeof AuthenticatedManageReportsRouteImport
-      parentRoute: typeof AuthenticatedManageRouteRoute
-    }
     '/_authenticated/manage/schedule': {
       id: '/_authenticated/manage/schedule'
       path: '/schedule'
@@ -1414,7 +1394,6 @@ interface AuthenticatedManageRouteRouteChildren {
   AuthenticatedManageDevicesRoute: typeof AuthenticatedManageDevicesRoute
   AuthenticatedManageGpsRoute: typeof AuthenticatedManageGpsRoute
   AuthenticatedManageLeaveRoute: typeof AuthenticatedManageLeaveRoute
-  AuthenticatedManageReportsRoute: typeof AuthenticatedManageReportsRoute
   AuthenticatedManageScheduleRoute: typeof AuthenticatedManageScheduleRoute
   AuthenticatedManageTeamsRoute: typeof AuthenticatedManageTeamsRoute
   AuthenticatedManageVacationsRoute: typeof AuthenticatedManageVacationsRoute
@@ -1440,7 +1419,6 @@ const AuthenticatedManageRouteRouteChildren: AuthenticatedManageRouteRouteChildr
     AuthenticatedManageDevicesRoute: AuthenticatedManageDevicesRoute,
     AuthenticatedManageGpsRoute: AuthenticatedManageGpsRoute,
     AuthenticatedManageLeaveRoute: AuthenticatedManageLeaveRoute,
-    AuthenticatedManageReportsRoute: AuthenticatedManageReportsRoute,
     AuthenticatedManageScheduleRoute: AuthenticatedManageScheduleRoute,
     AuthenticatedManageTeamsRoute: AuthenticatedManageTeamsRoute,
     AuthenticatedManageVacationsRoute: AuthenticatedManageVacationsRoute,

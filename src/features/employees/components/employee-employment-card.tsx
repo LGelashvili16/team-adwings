@@ -113,21 +113,23 @@ export function EmployeeEmploymentCard({
   return (
     <Card
       id="employment-periods"
-      className="scroll-mt-4 rounded-2xl py-4 sm:py-5"
+      className="scroll-mt-4 rounded-2xl py-4 shadow-card sm:py-5"
     >
       <CardHeader className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5">
         <CardTitle className="flex items-center gap-3">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
             <IconCalendarUser className="size-4" aria-hidden="true" />
           </span>
-          <h2>დასაქმების პერიოდები</h2>
+          <h2 className="text-card-title">დასაქმების პერიოდები</h2>
         </CardTitle>
         {canEdit && view ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             {canEditPeriods ? (
               <Button
                 size="sm"
                 variant="outline"
+                depth="raised"
+                className="w-full sm:w-auto"
                 onClick={() => edit(null, 'create')}
               >
                 <IconPlus data-icon="inline-start" aria-hidden="true" />
@@ -138,6 +140,8 @@ export function EmployeeEmploymentCard({
               <Button
                 size="sm"
                 variant="outline"
+                depth="raised"
+                className="w-full sm:w-auto"
                 onClick={() =>
                   setDeparture({
                     key: (departure?.key ?? 0) + 1,
@@ -175,6 +179,7 @@ export function EmployeeEmploymentCard({
                 : 'დასაქმების პერიოდები ვერ ჩაიტვირთა. სცადეთ ხელახლა.'}
               <Button
                 variant="outline"
+                depth="raised"
                 size="sm"
                 className="mt-3 w-fit"
                 disabled={query.isFetching}
@@ -329,7 +334,7 @@ export function EmployeeEmploymentCard({
       {/* Retain the editor while closed so the shared Sheet can finish its exit transition. */}
       {draft && view ? (
         <EmploymentEditor
-          key={draft.key}
+          key={`employment-editor-${draft.key}`}
           open={open}
           draft={draft}
           userId={userId}
@@ -345,7 +350,7 @@ export function EmployeeEmploymentCard({
       ) : null}
       {departure ? (
         <EndEmploymentSheet
-          key={departure.key}
+          key={`end-employment-${departure.key}`}
           open={departure.open}
           userId={userId}
           name={name}

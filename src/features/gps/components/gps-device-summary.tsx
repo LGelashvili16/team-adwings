@@ -91,10 +91,10 @@ export function GpsDeviceSummary({
   ]
 
   return (
-    <Card>
+    <Card className="rounded-2xl shadow-card">
       <CardHeader>
         <CardTitle>
-          <h2>ტელემეტრია</h2>
+          <h2 className="text-card-title">ტელემეტრია</h2>
         </CardTitle>
         {fixAge && (
           <CardAction>
@@ -110,7 +110,7 @@ export function GpsDeviceSummary({
               <GpsBatteryLevel percent={battery?.percent ?? null} />
               {battery && (
                 <time
-                  className="text-xs tabular-nums text-muted-foreground"
+                  className="text-caption tabular-nums"
                   dateTime={battery.fixAt.toISOString()}
                 >
                   {formatTime(battery.fixAt)}
@@ -124,7 +124,7 @@ export function GpsDeviceSummary({
               <IconClock className="size-4 shrink-0" aria-hidden="true" />
               ბოლო კავშირი
             </dt>
-            <dd className="text-right font-medium tabular-nums">
+            <dd className="text-right text-sm font-medium tabular-nums">
               {formatTime(device.lastContactAt)}
             </dd>
           </div>
@@ -135,13 +135,13 @@ export function GpsDeviceSummary({
                 <IconMapPin className="size-4 shrink-0" aria-hidden="true" />
                 ბოლო მდებარეობა
               </dt>
-              <dd className="text-right font-medium tabular-nums">
+              <dd className="text-right text-sm font-medium tabular-nums">
                 {formatTime(latestFix?.fixAt ?? null)}
               </dd>
             </div>
             {latestFix && (
-              <dd className="flex items-center justify-between gap-2 rounded-lg border bg-muted/30 px-2.5 py-1.5">
-                <span className="truncate text-xs tabular-nums text-muted-foreground">
+              <dd className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-1.5">
+                <span className="truncate text-caption tabular-nums">
                   {formatCoordinates(latestFix)}
                 </span>
                 <Button
@@ -171,7 +171,7 @@ export function GpsDeviceSummary({
           {telemetry.map(({ label, value, unit, icon: Icon }) => (
             <div
               key={label}
-              className="flex flex-col gap-1 rounded-lg border bg-muted/25 p-2.5"
+              className="flex flex-col gap-1 rounded-xl border border-border/60 bg-muted/25 p-2.5"
             >
               <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Icon className="size-3.5 shrink-0" aria-hidden="true" />

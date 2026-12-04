@@ -6,6 +6,14 @@ export const kindLabels = {
   vacation: 'შვებულება',
   sick_leave: 'ბიულეტენი',
 } as const
+export const kindAccentClasses = {
+  day_off:
+    'bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:bg-sky-400/12 dark:text-sky-400 dark:ring-sky-400/20',
+  vacation:
+    'bg-amber-500/12 text-amber-600 ring-amber-500/20 dark:bg-amber-400/12 dark:text-amber-400 dark:ring-amber-400/20',
+  sick_leave:
+    'bg-violet-500/12 text-violet-600 ring-violet-500/20 dark:bg-violet-400/12 dark:text-violet-400 dark:ring-violet-400/20',
+} as const
 export const statusLabels = {
   pending: 'მოლოდინში',
   approved: 'დამტკიცებული',

@@ -7,11 +7,11 @@ import {
   hasAnyPermission,
   hasPermission,
 } from '#/lib/authorization/permissions'
-import { readEmploymentEligibility } from '#/features/employees/server/employment.service.server'
-import { readGpsVisitsForPayroll } from '#/features/gps/server/gps-geofence-presence.service.server'
+import { readEmploymentEligibilityBatch } from '#/features/employees/server/employment.service.server'
+import { readGpsVisitsForPayrollBatch } from '#/features/gps/server/gps-geofence-presence.service.server'
 import {
   getCompanyWorkday,
-  getHistoricalEmployeeSchedule,
+  getHistoricalEmployeesSchedule,
 } from '#/features/scheduling/server/scheduling.service.server'
 import { monthlyBounds } from '../monthly.rules'
 import {
@@ -92,6 +92,188 @@ export function registerGpsVisitsPayrollReader(reader: GpsVisitsReader) {
   registeredGpsVisitsReader = reader
 }
 
+export type AttendancePayrollEvaluationResult = {
+  evaluation: EmployeeAttendancePayrollEvaluation
+  history: Record<string, AttendancePayrollDecisionRecord[]>
+}
+
+/** Batched evaluation shared by HR/admin review screens and monthly payroll calculations. Caller owns transaction and authorization. */
+export async function evaluateEmployeesAttendancePayroll(
+  tx: PayrollTransaction,
+  params: {
+    employees: Array<{
+      employeeId: string
+      userId: string
+      employeeName: string
+    }>
+    month: string
+    today: string
+    timezone: string
+  },
+): Promise<Map<string, AttendancePayrollEvaluationResult>> {
+  const results = new Map<string, AttendancePayrollEvaluationResult>()
+  if (!params.employees.length) return results
+
+  const { start, end } = monthlyBounds(params.month)
+  const prevDay = shiftDate(start, -1)
+  const nextDay = shiftDate(end, 1)
+  const employeeIds = params.employees.map((item) => item.employeeId)
+  const userIds = params.employees.map((item) => item.userId)
+
+  // Execute batched reads sequentially on tx so a single pg.Client never receives overlapping queries.
+  const eligibilityByEmployee = await readEmploymentEligibilityBatch(tx, {
+    employeeIds,
+    startDate: start,
+    endDate: end,
+  })
+  const salaryRowsByEmployee = await monthlyRepository.salarySourcesBatch(
+    tx,
+    employeeIds,
+    start,
+    end,
+  )
+  const scheduleDaysByEmployee = await getHistoricalEmployeesSchedule(tx, {
+    employeeIds,
+    startDate: start,
+    endDate: end,
+  })
+  const approvedLeavesByUser = await repository.readApprovedLeavesInMonthBatch(
+    tx,
+    userIds,
+    start,
+    end,
+  )
+  const restDayTimelineByEmployee =
+    await policyRepository.readEmployeesRestDayPolicyTimeline(
+      tx,
+      employeeIds,
+      end,
+    )
+  const sessionsByEmployee = await repository.readMonthAttendanceSessionsBatch(
+    tx,
+    employeeIds,
+    prevDay,
+    nextDay,
+  )
+  const decisionRowsByEmployee = await repository.readEmployeesMonthDecisions(
+    tx,
+    employeeIds,
+    params.month,
+  )
+  const gpsVisitsByEmployee = new Map<string, GpsJobVisitPayrollInput[]>()
+  if (registeredGpsVisitsReader) {
+    for (const employeeId of new Set(employeeIds)) {
+      gpsVisitsByEmployee.set(
+        employeeId,
+        await registeredGpsVisitsReader(tx, employeeId, start, end),
+      )
+    }
+  } else {
+    const batchedVisits = await readGpsVisitsForPayrollBatch(
+      tx,
+      employeeIds,
+      start,
+      end,
+    )
+    for (const [employeeId, visits] of batchedVisits) {
+      gpsVisitsByEmployee.set(employeeId, visits)
+    }
+  }
+
+  const effectiveToday = params.today < end ? params.today : end
+
+  for (const person of params.employees) {
+    const eligibility = eligibilityByEmployee.get(person.employeeId) ?? {
+      status: 'unknown' as const,
+      revision: 0,
+      periods: [],
+    }
+    const salaryRows = salaryRowsByEmployee.get(person.employeeId) ?? []
+    const scheduleDays = scheduleDaysByEmployee.get(person.employeeId) ?? []
+    const approvedLeaves = approvedLeavesByUser.get(person.userId) ?? []
+    const restDayTimeline =
+      restDayTimelineByEmployee.get(person.employeeId) ?? []
+    const sessions = sessionsByEmployee.get(person.employeeId) ?? []
+    const decisionRows = decisionRowsByEmployee.get(person.employeeId) ?? []
+    const gpsVisits = gpsVisitsByEmployee.get(person.employeeId) ?? []
+
+    const salaryTerms = salaryRows.map((row) => ({
+      version: row.version,
+      effectiveFrom: row.effectiveFrom,
+      kind: row.kind,
+      amountBasis: row.amountBasis,
+      amountMinor: row.amountMinor,
+      currency: row.currency,
+    }))
+
+    const latestDecisionByKey = new Map<
+      string,
+      AttendancePayrollDecisionRecord
+    >()
+    const history: Record<string, AttendancePayrollDecisionRecord[]> = {}
+    for (const row of decisionRows) {
+      const record: AttendancePayrollDecisionRecord = {
+        version: row.version,
+        action: row.action,
+        sourceHash: row.sourceHash,
+        calculatedSeconds: row.calculatedSeconds,
+        overrideSeconds: row.overrideSeconds,
+        calculatedAmountMinor: row.calculatedAmountMinor,
+        overrideAmountMinor: row.overrideAmountMinor,
+        note: row.note,
+        reason: row.reason,
+        actorName: row.actorName,
+        recordedAt: row.createdAt.toISOString(),
+      }
+      if (!latestDecisionByKey.has(row.itemKey)) {
+        latestDecisionByKey.set(row.itemKey, record)
+      }
+      const bucket = history[row.itemKey] ?? []
+      bucket.push(record)
+      history[row.itemKey] = bucket
+    }
+
+    const currentPolicy = resolveRestDayPolicy(restDayTimeline, effectiveToday)
+    const latestSalary = resolveSalaryTermOnDate(salaryTerms, end)
+
+    const computed = evaluateAttendancePayrollMonth({
+      month: params.month,
+      today: params.today,
+      timezone: params.timezone,
+      employmentPeriods: eligibility.periods,
+      employmentConfirmed: eligibility.status === 'confirmed',
+      salaryTerms,
+      scheduleDays,
+      approvedLeaves: approvedLeaves.map((leave) => ({
+        kind: leave.kind,
+        startDate: leave.startDate,
+        endDate: leave.endDate,
+      })),
+      restDayPolicyTimeline: restDayTimeline,
+      sessions,
+      gpsVisits,
+      decisionsByKey: latestDecisionByKey,
+    })
+
+    results.set(person.employeeId, {
+      evaluation: {
+        userId: person.userId,
+        employeeId: person.employeeId,
+        employeeName: person.employeeName,
+        month: params.month,
+        timezone: params.timezone,
+        salary: latestSalary,
+        restDayClockInAllowed: currentPolicy.restDayClockInAllowed,
+        autoRestDayBonusEnabled: currentPolicy.autoRestDayBonusEnabled,
+        ...computed,
+      },
+      history,
+    })
+  }
+
+  return results
+}
+
 /** Internal evaluation shared by HR/admin review screens and monthly payroll calculations. Caller owns transaction and authorization. */
 export async function evaluateEmployeeAttendancePayroll(
   tx: PayrollTransaction,
@@ -103,123 +285,20 @@ export async function evaluateEmployeeAttendancePayroll(
     today: string
     timezone: string
   },
-): Promise<{
-  evaluation: EmployeeAttendancePayrollEvaluation
-  history: Record<string, AttendancePayrollDecisionRecord[]>
-}> {
-  const { start, end } = monthlyBounds(params.month)
-  const prevDay = shiftDate(start, -1)
-  const nextDay = shiftDate(end, 1)
-
-  const [
-    eligibility,
-    salaryRows,
-    scheduleDays,
-    approvedLeaves,
-    restDayTimeline,
-    sessions,
-    decisionRows,
-    gpsVisits,
-  ] = await Promise.all([
-    readEmploymentEligibility(tx, {
-      employeeId: params.employeeId,
-      startDate: start,
-      endDate: end,
-    }),
-    monthlyRepository.salarySources(tx, params.employeeId, start, end),
-    getHistoricalEmployeeSchedule(tx, {
-      employeeId: params.employeeId,
-      startDate: start,
-      endDate: end,
-    }),
-    repository.readApprovedLeavesInMonth(tx, params.userId, start, end),
-    policyRepository.readEmployeeRestDayPolicyTimeline(
-      tx,
-      params.employeeId,
-      end,
-    ),
-    repository.readMonthAttendanceSessions(
-      tx,
-      params.employeeId,
-      prevDay,
-      nextDay,
-    ),
-    repository.readEmployeeMonthDecisions(tx, params.employeeId, params.month),
-    registeredGpsVisitsReader
-      ? registeredGpsVisitsReader(tx, params.employeeId, start, end)
-      : readGpsVisitsForPayroll(tx, params.employeeId, start, end),
-  ])
-
-  const salaryTerms = salaryRows.map((row) => ({
-    version: row.version,
-    effectiveFrom: row.effectiveFrom,
-    kind: row.kind,
-    amountBasis: row.amountBasis,
-    amountMinor: row.amountMinor,
-    currency: row.currency,
-  }))
-
-  const latestDecisionByKey = new Map<string, AttendancePayrollDecisionRecord>()
-  const history: Record<string, AttendancePayrollDecisionRecord[]> = {}
-  for (const row of decisionRows) {
-    const record: AttendancePayrollDecisionRecord = {
-      version: row.version,
-      action: row.action,
-      sourceHash: row.sourceHash,
-      calculatedSeconds: row.calculatedSeconds,
-      overrideSeconds: row.overrideSeconds,
-      calculatedAmountMinor: row.calculatedAmountMinor,
-      overrideAmountMinor: row.overrideAmountMinor,
-      note: row.note,
-      reason: row.reason,
-      actorName: row.actorName,
-      recordedAt: row.createdAt.toISOString(),
-    }
-    if (!latestDecisionByKey.has(row.itemKey)) {
-      latestDecisionByKey.set(row.itemKey, record)
-    }
-    const bucket = history[row.itemKey] ?? []
-    bucket.push(record)
-    history[row.itemKey] = bucket
-  }
-
-  const effectiveToday = params.today < end ? params.today : end
-  const currentPolicy = resolveRestDayPolicy(restDayTimeline, effectiveToday)
-  const latestSalary = resolveSalaryTermOnDate(salaryTerms, end)
-
-  const computed = evaluateAttendancePayrollMonth({
+): Promise<AttendancePayrollEvaluationResult> {
+  const results = await evaluateEmployeesAttendancePayroll(tx, {
+    employees: [
+      {
+        employeeId: params.employeeId,
+        userId: params.userId,
+        employeeName: params.employeeName,
+      },
+    ],
     month: params.month,
     today: params.today,
     timezone: params.timezone,
-    employmentPeriods: eligibility.periods,
-    employmentConfirmed: eligibility.status === 'confirmed',
-    salaryTerms,
-    scheduleDays,
-    approvedLeaves: approvedLeaves.map((leave) => ({
-      kind: leave.kind,
-      startDate: leave.startDate,
-      endDate: leave.endDate,
-    })),
-    restDayPolicyTimeline: restDayTimeline,
-    sessions,
-    gpsVisits,
-    decisionsByKey: latestDecisionByKey,
   })
-
-  return {
-    evaluation: {
-      userId: params.userId,
-      employeeId: params.employeeId,
-      employeeName: params.employeeName,
-      month: params.month,
-      timezone: params.timezone,
-      salary: latestSalary,
-      restDayClockInAllowed: currentPolicy.restDayClockInAllowed,
-      autoRestDayBonusEnabled: currentPolicy.autoRestDayBonusEnabled,
-      ...computed,
-    },
-    history,
-  }
+  return results.get(params.employeeId)!
 }
 
 export async function readAttendancePayrollReview(
@@ -235,53 +314,53 @@ export async function readAttendancePayrollReview(
       const range = resolveReviewDateRange(month, data.period, data.week)
       const people = await repository.listReviewEmployees(tx, data.q)
 
-      const evaluated = await Promise.all(
-        people.map(async (person) => {
-          const { evaluation } = await evaluateEmployeeAttendancePayroll(tx, {
-            employeeId: person.employeeId,
-            userId: person.userId,
-            employeeName: person.fullName,
+      const evaluatedByEmployee = await evaluateEmployeesAttendancePayroll(tx, {
+        employees: people.map((person) => ({
+          employeeId: person.employeeId,
+          userId: person.userId,
+          employeeName: person.fullName,
+        })),
+        month,
+        today: workday.date,
+        timezone: workday.timezone,
+      })
+      const evaluated = people.map((person) => {
+        const { evaluation } = evaluatedByEmployee.get(person.employeeId)!
+        const salaryKind = evaluation.salary?.kind ?? null
+        const sliced = sliceAttendancePayrollSummary(
+          {
             month,
-            today: workday.date,
-            timezone: workday.timezone,
-          })
-          const salaryKind = evaluation.salary?.kind ?? null
-          const sliced = sliceAttendancePayrollSummary(
-            {
-              month,
-              salaryKind,
-              hasMixedSalaryKinds: evaluation.hasMixedSalaryKinds,
-              fixedProrationComplete: evaluation.fixedProrationComplete,
-              proratedFixedMinor: evaluation.proratedFixedMinor,
-              firstHalfProratedFixedMinor:
-                evaluation.firstHalfProratedFixedMinor,
-              breakdown: evaluation.breakdown,
-              dailySummaries: evaluation.dailySummaries,
-              gpsVisits: evaluation.gpsVisits,
-              items: evaluation.items,
-            },
-            range.activePeriod,
-            range.activeWeek?.weekNumber ?? null,
-          )
-          return {
-            userId: evaluation.userId,
-            employeeName: evaluation.employeeName,
-            salaryKind: sliced.salaryKind,
-            hasMixedSalaryKinds: sliced.hasMixedSalaryKinds,
+            salaryKind,
+            hasMixedSalaryKinds: evaluation.hasMixedSalaryKinds,
+            fixedProrationComplete: evaluation.fixedProrationComplete,
             proratedFixedMinor: evaluation.proratedFixedMinor,
-            autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
-            restDayClockInAllowed: evaluation.restDayClockInAllowed,
-            autoBonusMinor: sliced.autoBonusMinor,
-            hourlyCalculatedMinor: sliced.hourlyCalculatedMinor,
-            hourlyPayableSeconds: sliced.hourlyPayableSeconds,
-            breakdown: sliced.breakdown,
-            ...(range.activeWeek ? { days: sliced.days } : {}),
-            gpsVisits: sliced.gpsVisits,
-            needsReviewCount: sliced.needsReviewCount,
-            totalItems: sliced.totalItems,
-          }
-        }),
-      )
+            firstHalfProratedFixedMinor: evaluation.firstHalfProratedFixedMinor,
+            breakdown: evaluation.breakdown,
+            dailySummaries: evaluation.dailySummaries,
+            gpsVisits: evaluation.gpsVisits,
+            items: evaluation.items,
+          },
+          range.activePeriod,
+          range.activeWeek?.weekNumber ?? null,
+        )
+        return {
+          userId: evaluation.userId,
+          employeeName: evaluation.employeeName,
+          salaryKind: sliced.salaryKind,
+          hasMixedSalaryKinds: sliced.hasMixedSalaryKinds,
+          proratedFixedMinor: evaluation.proratedFixedMinor,
+          autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
+          restDayClockInAllowed: evaluation.restDayClockInAllowed,
+          autoBonusMinor: sliced.autoBonusMinor,
+          hourlyCalculatedMinor: sliced.hourlyCalculatedMinor,
+          hourlyPayableSeconds: sliced.hourlyPayableSeconds,
+          breakdown: sliced.breakdown,
+          ...(range.activeWeek ? { days: sliced.days } : {}),
+          gpsVisits: sliced.gpsVisits,
+          needsReviewCount: sliced.needsReviewCount,
+          totalItems: sliced.totalItems,
+        }
+      })
 
       const filtered = data.onlyFlagged
         ? evaluated.filter((row) => row.needsReviewCount > 0)
