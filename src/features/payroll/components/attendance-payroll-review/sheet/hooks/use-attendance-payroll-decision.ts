@@ -1,0 +1,112 @@
+import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { decideAttendancePayrollItem } from '#/features/payroll/attendance-payroll.functions'
+import { attendancePayrollKey } from '#/features/payroll/attendance-payroll.queries'
+import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
+import { monthlyKey } from '#/features/payroll/monthly.queries'
+import { attendancePayrollDecisionFormSchema } from '#/features/payroll/attendance-payroll.schemas'
+import { salaryToMinor } from '#/features/payroll/salary.schemas'
+import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payroll-attendance.schema'
+
+/** Identifies whose month is being reviewed and which actor-scoped caches to refresh. */
+export type ReviewDecisionTarget = {
+  actorId: string
+  month: string
+  userId: string
+}
+
+export type DecisionFormValues = {
+  action: PayrollAttendanceDecisionAction
+  overrideAmount: string
+  overrideHours: string
+  note: string
+  reason: string
+}
+
+const SAVE_FAILED_MESSAGE = 'გადაწყვეტილების შენახვა ვერ მოხერხდა.'
+
+/** Hours are entered as a decimal with up to two places; minor units ×36 converts hundredths of an hour to seconds. */
+function hoursToSeconds(hours: string): number {
+  return salaryToMinor(hours) * 36
+}
+
+/**
+ * Saves one HR decision for an attendance payroll item. The request ID is
+ * fixed for the form's lifetime so a retried submit stays idempotent, and the
+ * expected version and source hash make the server reject stale decisions.
+ */
+export function useAttendancePayrollDecision({
+  target,
+  item,
+  onSaved,
+  onPendingChange,
+}: {
+  target: ReviewDecisionTarget
+  item: AttendancePayrollItem
+  onSaved: () => void
+  onPendingChange: (pending: boolean) => void
+}) {
+  const client = useQueryClient()
+  const [requestId] = useState(() => crypto.randomUUID())
+  const [error, setError] = useState('')
+
+  const mutation = useMutation({
+    mutationFn: (values: DecisionFormValues) => {
+      const isOverride = values.action === 'overridden'
+      return decideAttendancePayrollItem({
+        data: {
+          month: target.month,
+          userId: target.userId,
+          itemKey: item.itemKey,
+          itemKind: item.itemKind,
+          expectedVersion: item.decision?.version ?? 0,
+          sourceHash: item.sourceHash,
+          action: values.action,
+          overrideAmountMinor:
+            isOverride && values.overrideAmount
+              ? salaryToMinor(values.overrideAmount)
+              : null,
+          overrideSeconds:
+            isOverride && values.overrideHours
+              ? hoursToSeconds(values.overrideHours)
+              : null,
+          note: values.note,
+          reason: values.reason,
+          requestId,
+        },
+      })
+    },
+    retry: false,
+  })
+
+  /** Accepts raw form values; parsing applies the schema's normalization (such as trimming) before sending. */
+  const saveDecision = async (values: DecisionFormValues) => {
+    setError('')
+    onPendingChange(true)
+    try {
+      const parsed = attendancePayrollDecisionFormSchema.parse(values)
+      const result = await mutation.mutateAsync(parsed)
+      if (!result.ok) {
+        setError(result.message)
+        toast.error(result.message)
+        return
+      }
+      toast.success('გადაწყვეტილება შენახულია.')
+      await Promise.all([
+        client.invalidateQueries({
+          queryKey: attendancePayrollKey(target.actorId),
+        }),
+        client.invalidateQueries({ queryKey: monthlyKey(target.actorId) }),
+      ])
+      onSaved()
+    } catch {
+      setError(SAVE_FAILED_MESSAGE)
+      toast.error(SAVE_FAILED_MESSAGE)
+    } finally {
+      onPendingChange(false)
+    }
+  }
+
+  return { saveDecision, error, isSaving: mutation.isPending }
+}
