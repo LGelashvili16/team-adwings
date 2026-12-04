@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef } from 'react'
+import { useId } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import { z } from 'zod'
@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
 import { EmploymentDirectoryFilter } from '#/features/employees/components/employment-directory-filter'
 import { accountListSchema, employeeAccountSortSchema } from '../access.schemas'
@@ -71,11 +72,9 @@ export function EmployeeAccountsFilters({
 }) {
   const isMobile = useIsMobile()
   const id = useId()
-  const pending = useRef(new Set<string>())
-  const applied = signature(search)
-  const previous = useRef(applied)
+  const urlValues = { q: search.q ?? '' }
   const form = useForm({
-    defaultValues: { q: search.q ?? '' },
+    defaultValues: urlValues,
     validators: {
       onChange: queryFormSchema,
       onSubmit: queryFormSchema,
@@ -83,6 +82,14 @@ export function EmployeeAccountsFilters({
     onSubmit: ({ value }) => commit({ q: value.q }, false),
   })
   const draftQuery = useStore(form.store, (state) => state.values.q)
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues,
+    draft: draftQuery,
+    isDraftApplied: draftQuery.trim() === urlValues.q,
+    onDebouncedCommit: (q) => commit({ q }, true),
+  })
 
   function commit(
     patch: {
@@ -104,27 +111,8 @@ export function EmployeeAccountsFilters({
       sort: nextSort === 'name-asc' ? undefined : nextSort,
       page: 1,
     }
-    const nextKey = signature(next)
-    if (nextKey === applied || pending.current.has(nextKey)) return
-    pending.current.add(nextKey)
-    onChange(next, replace)
+    if (claimNavigation(signature(next))) onChange(next, replace)
   }
-
-  const applyDebounced = useEffectEvent(() => commit({ q: draftQuery }, true))
-
-  useEffect(() => {
-    if (previous.current === applied) return
-    previous.current = applied
-    if (pending.current.delete(applied)) return
-    pending.current.clear()
-    form.reset({ q: search.q ?? '' })
-  }, [applied, form, search.q])
-
-  useEffect(() => {
-    if (draftQuery.trim() === (search.q ?? '')) return
-    const timer = setTimeout(applyDebounced, 300)
-    return () => clearTimeout(timer)
-  }, [draftQuery, applied, search.q])
 
   const activeSort = search.sort ?? 'name-asc'
   const activeCount =
@@ -230,8 +218,7 @@ export function EmployeeAccountsFilters({
       {hasFilters ? (
         <FilterResetButton
           onClick={() => {
-            pending.current.clear()
-            form.reset({ q: '' })
+            resetDraft({ q: '' })
             onChange(
               {
                 ...search,

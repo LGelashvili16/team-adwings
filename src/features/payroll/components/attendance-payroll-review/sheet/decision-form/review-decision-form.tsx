@@ -32,7 +32,7 @@ import type {
   ReviewDecisionTarget,
 } from '../hooks/use-attendance-payroll-decision'
 import { decisionActionLabels } from '../item-card/review-item.presentation'
-import { DecimalInputField } from './decimal-input-field'
+import { DecimalInputField } from '#/features/payroll/components/shared/decimal-input-field'
 
 /** Missing scheduled days carry no money, so they can only be resolved. */
 function allowedDecisionActions(

@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
 import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import { PILL_FILTER_SELECT_CLASS } from '#/components/common/filter-reset-button'
 import {
@@ -29,6 +28,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
 import {
   salaryDirectorySchema,
@@ -50,6 +50,15 @@ const options = {
   },
   sort: { name: 'სახელით: ა-ჰ', name_desc: 'სახელით: ჰ-ა' },
 }
+const signature = (search: SalaryDirectorySearch) =>
+  JSON.stringify([
+    search.page,
+    search.q,
+    search.kind,
+    search.status,
+    search.sort,
+  ])
+
 export function SalaryDirectoryFilters({
   search,
   onChange,
@@ -58,24 +67,33 @@ export function SalaryDirectoryFilters({
   onChange: (value: SalaryDirectorySearch) => void
 }) {
   const isMobile = useIsMobile()
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current)
-    },
-    [],
-  )
   const form = useForm({
     defaultValues: search,
     validators: {
       onSubmit: salaryFilterFormSchema,
       onChange: salaryFilterFormSchema,
     },
-    onSubmit: ({ value }) => {
-      if (timer.current) clearTimeout(timer.current)
-      onChange(salaryDirectorySchema.parse({ ...value, page: 1 }))
-    },
+    onSubmit: ({ value }) => commit(value),
   })
+  const draft = useStore(form.store, (state) => state.values)
+  const { claimNavigation } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues: search,
+    draft,
+    isDraftApplied:
+      draft.q.trim() === search.q &&
+      draft.kind === search.kind &&
+      draft.status === search.status &&
+      draft.sort === search.sort,
+    onDebouncedCommit: commit,
+  })
+  function commit(value: SalaryDirectorySearch) {
+    const parsed = salaryDirectorySchema.safeParse({ ...value, page: 1 })
+    if (parsed.success && claimNavigation(signature(parsed.data))) {
+      onChange(parsed.data)
+    }
+  }
   const activeCount =
     (search.q.trim() ? 1 : 0) +
     (search.kind !== 'all' ? 1 : 0) +
@@ -115,13 +133,7 @@ export function SalaryDirectoryFilters({
                 aria-invalid={!field.state.meta.isValid}
                 aria-describedby="salary-search-error"
                 onBlur={field.handleBlur}
-                onChange={(event) => {
-                  field.handleChange(event.target.value)
-                  if (timer.current) clearTimeout(timer.current)
-                  timer.current = setTimeout(() => {
-                    void form.handleSubmit()
-                  }, 300)
-                }}
+                onChange={(event) => field.handleChange(event.target.value)}
               />
             </InputGroup>
             <FieldError
@@ -135,10 +147,7 @@ export function SalaryDirectoryFilters({
         <form.Field key={name} name={name}>
           {(field) => (
             <Field className={cn(isMobile ? 'w-full' : 'w-full md:w-auto')}>
-              <FieldLabel
-                className="sr-only"
-                htmlFor={`salary-filter-${name}`}
-              >
+              <FieldLabel className="sr-only" htmlFor={`salary-filter-${name}`}>
                 {name === 'kind'
                   ? 'ხელფასის ტიპი'
                   : name === 'status'

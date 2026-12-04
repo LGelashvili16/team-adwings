@@ -1,6 +1,5 @@
-import { useEffect, useRef } from 'react'
 import { z } from 'zod'
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
 import {
   IconAdjustmentsHorizontal,
   IconCalendarMonth,
@@ -37,6 +36,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { Spinner } from '#/components/ui/spinner'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { formatGeorgianMonth } from '#/lib/date-format'
 import { monthlyPeriodSchema, monthlySearchSchema } from '../monthly.schemas'
 import { PayrollMonthControl } from './payroll-month-control'
@@ -54,6 +54,16 @@ const periods = {
   salary: 'მეორე ნაწილი',
 } as const
 const compactPeriods = { all: 'თვე', first: '1/2', salary: '2/2' } as const
+const signature = (search: MonthlySearch) =>
+  JSON.stringify([
+    search.q,
+    search.sort,
+    search.period,
+    search.page,
+    search.month,
+    search.view,
+  ])
+
 export function MonthlyFilters({
   search,
   onChange,
@@ -74,42 +84,33 @@ export function MonthlyFilters({
   periodPanelId?: string
 }) {
   const isMobile = useIsMobile()
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current)
-    },
-    [],
-  )
-  const defaultValues: z.input<typeof schema> = {
-    q: search.q,
-    sort: search.sort,
-    period: search.period,
-  }
+  const { q, sort, period } = search
+  const urlValues: z.input<typeof schema> = { q, sort, period }
   const form = useForm({
-    defaultValues,
+    defaultValues: urlValues,
     validators: { onChange: schema, onSubmit: schema },
     onSubmit: ({ value }) => {
-      if (timer.current) clearTimeout(timer.current)
-      onChange({
+      const next = {
         ...search,
         ...value,
         period: periodPanelId ? value.period : undefined,
         page: 1,
-      })
+      }
+      if (claimNavigation(signature(next))) onChange(next)
     },
   })
-  const { q, sort, page, month, view, period } = search
-  useEffect(() => {
-    if (timer.current) clearTimeout(timer.current)
-    if (
-      form.state.values.q.trim() !== q ||
-      form.state.values.sort !== sort ||
-      form.state.values.period !== period
-    ) {
-      form.reset({ q, sort, period })
-    }
-  }, [form, q, sort, page, month, view, period])
+  const draft = useStore(form.store, (state) => state.values)
+  const { claimNavigation } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues,
+    draft,
+    isDraftApplied:
+      draft.q.trim() === q &&
+      draft.sort === sort &&
+      (!periodPanelId || draft.period === period),
+    onDebouncedCommit: () => void form.handleSubmit(),
+  })
   const activeCount =
     (q.trim() ? 1 : 0) +
     (sort !== 'name' ? 1 : 0) +
@@ -165,9 +166,7 @@ export function MonthlyFilters({
                   ) : (
                     <IconCircleHalf2
                       className={
-                        value === 'first'
-                          ? 'size-3.5 -scale-x-100'
-                          : 'size-3.5'
+                        value === 'first' ? 'size-3.5 -scale-x-100' : 'size-3.5'
                       }
                       aria-hidden="true"
                     />
@@ -207,14 +206,7 @@ export function MonthlyFilters({
                 maxLength={100}
                 value={field.state.value}
                 onBlur={field.handleBlur}
-                onChange={(e) => {
-                  field.handleChange(e.target.value)
-                  if (timer.current) clearTimeout(timer.current)
-                  timer.current = setTimeout(
-                    () => void form.handleSubmit(),
-                    300,
-                  )
-                }}
+                onChange={(e) => field.handleChange(e.target.value)}
                 aria-invalid={!field.state.meta.isValid}
                 aria-describedby={
                   !field.state.meta.isValid ? 'monthly-search-error' : undefined

@@ -1,4 +1,3 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import {
   IconAdjustmentsHorizontal,
@@ -33,6 +32,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
 import {
   jobFilterSchema,
@@ -131,66 +131,37 @@ export function JobsFilters({
   showSearch?: boolean
 }) {
   const isMobile = useIsMobile()
-  const applied = signature(search)
-  const previous = useRef(applied)
-  const pending = useRef(new Set<string>())
+  const urlValues: Filters = {
+    from: search.from,
+    to: search.to,
+    q: search.q,
+    status: search.status,
+    kind: search.kind,
+    scope: search.scope,
+    deadlineState: search.deadlineState,
+    sort: search.sort,
+  }
   const form = useForm({
-    defaultValues: {
-      from: search.from,
-      to: search.to,
-      q: search.q,
-      status: search.status,
-      kind: search.kind,
-      scope: search.scope,
-      deadlineState: search.deadlineState,
-      sort: search.sort,
-    },
+    defaultValues: urlValues,
     validators: { onChange: jobFilterSchema, onSubmit: jobFilterSchema },
     onSubmit: ({ value }) => commit(value, false),
   })
   const draft = useStore(form.store, (state) => state.values)
+  // Only the free-text query is debounced; selects and dates commit directly.
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues,
+    draft,
+    isDraftApplied: draft.q.trim() === search.q,
+    onDebouncedCommit: (value) => commit(value, true),
+  })
   function commit(value: Filters, replace: boolean) {
     const parsed = jobFilterSchema.safeParse(value)
     if (!parsed.success) return
     const next = { ...search, ...parsed.data, page: 1, pin: undefined }
-    const key = signature(next)
-    if (key === applied || pending.current.has(key)) return
-    pending.current.add(key)
-    onChange(next, replace)
+    if (claimNavigation(signature(next))) onChange(next, replace)
   }
-  const debounce = useEffectEvent(() => commit(draft, true))
-  useEffect(() => {
-    if (previous.current === applied) return
-    previous.current = applied
-    if (pending.current.delete(applied)) return
-    pending.current.clear()
-    form.reset({
-      from: search.from,
-      to: search.to,
-      q: search.q,
-      status: search.status,
-      kind: search.kind,
-      scope: search.scope,
-      deadlineState: search.deadlineState,
-      sort: search.sort,
-    })
-  }, [
-    applied,
-    form,
-    search.q,
-    search.status,
-    search.kind,
-    search.scope,
-    search.deadlineState,
-    search.sort,
-    search.from,
-    search.to,
-  ])
-  useEffect(() => {
-    if (draft.q.trim() === search.q) return
-    const timer = setTimeout(debounce, 300)
-    return () => clearTimeout(timer)
-  }, [draft.q, applied, search.q])
 
   const activeCount = countActiveFilters(search)
 
@@ -326,8 +297,7 @@ export function JobsFilters({
             deadlineState: 'all',
             sort: 'newest',
           }
-          pending.current.clear()
-          form.reset(defaults)
+          resetDraft(defaults)
           onChange({ ...search, ...defaults, page: 1, pin: undefined })
         }}
       >

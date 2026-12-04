@@ -44,7 +44,7 @@ import type { MonthlyDirectoryRow } from '../monthly.types'
 import { PayrollPageHeader } from '../components/payroll-page-header'
 import { MonthlyFilters } from '../components/monthly-filters'
 import { MonthlyTable } from '../components/monthly-table'
-import { MonthlyEntrySheet } from '../components/monthly-entry-sheet'
+import { MonthlyEntrySheet } from '../components/monthly-entry/sheet/monthly-entry-sheet'
 import { MonthlyAdjustmentsSheet } from '../components/monthly-adjustments-sheet'
 import { MonthlyPaymentDialog } from '../components/monthly-payment-dialog'
 

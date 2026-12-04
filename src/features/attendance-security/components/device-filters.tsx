@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
 import {
   IconAdjustmentsHorizontal,
   IconSearch,
@@ -42,7 +41,19 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
+
+type DeviceListSearch = z.infer<typeof securityListSchema>
+
+const signature = (search: DeviceListSearch) =>
+  JSON.stringify([
+    search.q,
+    search.state,
+    search.sort,
+    search.userId,
+    search.page,
+  ])
 
 export function DeviceFilters({
   search,
@@ -54,28 +65,35 @@ export function DeviceFilters({
   showState?: boolean
 }) {
   const isMobile = useIsMobile()
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const form = useForm({
     defaultValues: search,
     validators: {
       onSubmit: securityListFormSchema,
       onChange: securityListFormSchema,
     },
-    onSubmit: ({ value }) => {
-      if (timer.current) clearTimeout(timer.current)
-      onChange({ ...securityListSchema.parse(value), page: 1 })
-    },
+    onSubmit: () => commit({}),
   })
-  useEffect(() => {
-    if (timer.current) clearTimeout(timer.current)
-    form.setFieldValue('q', search.q)
-    form.setFieldValue('state', search.state)
-    form.setFieldValue('sort', search.sort)
-    form.setFieldValue('userId', search.userId)
-    return () => {
-      if (timer.current) clearTimeout(timer.current)
+  const draftQuery = useStore(form.store, (state) => state.values.q)
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues: search,
+    draft: draftQuery,
+    isDraftApplied: draftQuery.trim() === search.q,
+    onDebouncedCommit: () => commit({}),
+  })
+  /** URL state stays the base; only the search text comes from the draft. */
+  function commit(change: Partial<DeviceListSearch>) {
+    const next = securityListSchema.safeParse({
+      ...search,
+      q: form.state.values.q,
+      ...change,
+      page: 1,
+    })
+    if (next.success && claimNavigation(signature(next.data))) {
+      onChange(next.data)
     }
-  }, [search.q, search.page, search.state, search.sort, search.userId, form])
+  }
   const stateLabels = {
     all: 'ყველა',
     pending: 'დასადასტურებელი',
@@ -118,19 +136,7 @@ export function DeviceFilters({
                 className="h-full"
                 placeholder="თანამშრომელი ან მოწყობილობა"
                 value={field.state.value}
-                onChange={(event) => {
-                  const q = event.target.value
-                  field.handleChange(q)
-                  if (timer.current) clearTimeout(timer.current)
-                  timer.current = setTimeout(() => {
-                    const parsed = securityListSchema.safeParse({
-                      ...search,
-                      q,
-                      page: 1,
-                    })
-                    if (parsed.success) onChange(parsed.data)
-                  }, 300)
-                }}
+                onChange={(event) => field.handleChange(event.target.value)}
                 aria-describedby="device-search-error"
                 onBlur={field.handleBlur}
                 aria-invalid={!field.state.meta.isValid}
@@ -142,15 +148,8 @@ export function DeviceFilters({
                     className="rounded-full"
                     aria-label="ძიების გასუფთავება"
                     onClick={() => {
-                      if (timer.current) clearTimeout(timer.current)
                       field.handleChange('')
-                      onChange(
-                        securityListSchema.parse({
-                          ...search,
-                          q: '',
-                          page: 1,
-                        }),
-                      )
+                      commit({ q: '' })
                     }}
                   >
                     <IconX aria-hidden="true" />
@@ -173,13 +172,8 @@ export function DeviceFilters({
           <Select
             value={search.state}
             onValueChange={(state) => {
-              if (timer.current) clearTimeout(timer.current)
-              const next = securityListSchema.safeParse({
-                ...form.state.values,
-                state,
-                page: 1,
-              })
-              if (next.success) onChange(next.data)
+              const parsed = securityListSchema.shape.state.safeParse(state)
+              if (parsed.success) commit({ state: parsed.data })
             }}
           >
             <SelectTrigger
@@ -208,13 +202,8 @@ export function DeviceFilters({
         <Select
           value={search.sort}
           onValueChange={(sort) => {
-            if (timer.current) clearTimeout(timer.current)
-            const next = securityListSchema.safeParse({
-              ...form.state.values,
-              sort,
-              page: 1,
-            })
-            if (next.success) onChange(next.data)
+            const parsed = securityListSchema.shape.sort.safeParse(sort)
+            if (parsed.success) commit({ sort: parsed.data })
           }}
         >
           <SelectTrigger
@@ -237,16 +226,12 @@ export function DeviceFilters({
       {hasFilters ? (
         <FilterResetButton
           onClick={() => {
-            if (timer.current) clearTimeout(timer.current)
-            onChange(
-              securityListSchema.parse({
-                ...search,
-                q: '',
-                state: showState ? 'all' : search.state,
-                sort: 'newest',
-                page: 1,
-              }),
-            )
+            resetDraft({ ...search, q: '' })
+            commit({
+              q: '',
+              state: showState ? 'all' : search.state,
+              sort: 'newest',
+            })
           }}
         />
       ) : null}

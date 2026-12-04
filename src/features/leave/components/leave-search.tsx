@@ -1,4 +1,3 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import {
   IconAdjustmentsHorizontal,
@@ -30,6 +29,7 @@ import {
   InputGroupInput,
 } from '#/components/ui/input-group'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
 import { leaveSearchSchema, leaveFilterSchema } from '../leave.schemas'
 import type { LeaveSearch as Search } from '../leave.schemas'
@@ -64,15 +64,13 @@ export function LeaveSearch({
   onChange: (next: Search, replace: boolean) => void
 }) {
   const isMobile = useIsMobile()
-  const applied = signature(search)
-  const previous = useRef(applied)
-  const pending = useRef(new Set<string>())
+  const urlValues = {
+    q: search.q ?? '',
+    status: search.status ?? 'all',
+    sort: search.sort ?? 'newest',
+  }
   const form = useForm({
-    defaultValues: {
-      q: search.q ?? '',
-      status: search.status ?? 'all',
-      sort: search.sort ?? 'newest',
-    },
+    defaultValues: urlValues,
     validators: {
       onChange: leaveFilterSchema,
       onSubmit: leaveFilterSchema,
@@ -80,45 +78,23 @@ export function LeaveSearch({
     onSubmit: ({ value }) => commit(value, false),
   })
   const draft = useStore(form.store, (state) => state.values)
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues,
+    draft,
+    isDraftApplied:
+      draft.q.trim() === urlValues.q &&
+      draft.status === urlValues.status &&
+      draft.sort === urlValues.sort,
+    onDebouncedCommit: (value) => commit(value, true),
+  })
   function commit(value: Search, replace: boolean) {
     const result = leaveSearchSchema.safeParse(value)
     if (!result.success) return
     const next = { ...search, ...result.data, page: 1 }
-    const key = signature(next)
-    if (key === applied || pending.current.has(key)) return
-    pending.current.add(key)
-    onChange(next, replace)
+    if (claimNavigation(signature(next))) onChange(next, replace)
   }
-  const debounce = useEffectEvent(() => commit(draft, true))
-  useEffect(() => {
-    if (previous.current === applied) return
-    previous.current = applied
-    if (pending.current.delete(applied)) return
-    pending.current.clear()
-    form.reset({
-      q: search.q ?? '',
-      status: search.status ?? 'all',
-      sort: search.sort ?? 'newest',
-    })
-  }, [applied, form, search.q, search.status, search.sort])
-  useEffect(() => {
-    if (
-      draft.q.trim() === (search.q ?? '') &&
-      draft.status === (search.status ?? 'all') &&
-      draft.sort === (search.sort ?? 'newest')
-    )
-      return
-    const timer = setTimeout(debounce, 300)
-    return () => clearTimeout(timer)
-  }, [
-    draft.q,
-    draft.status,
-    draft.sort,
-    applied,
-    search.q,
-    search.status,
-    search.sort,
-  ])
   const activeCount =
     (search.q?.trim() ? 1 : 0) +
     (search.status && search.status !== 'all' ? 1 : 0) +
@@ -236,8 +212,7 @@ export function LeaveSearch({
             isMobile && 'w-full',
           )}
           onClick={() => {
-            pending.current.clear()
-            form.reset({
+            resetDraft({
               q: search.q ?? '',
               status: search.status ?? 'all',
               sort: search.sort ?? 'newest',
@@ -253,8 +228,7 @@ export function LeaveSearch({
       (search.sort && search.sort !== 'newest') ? (
         <FilterResetButton
           onClick={() => {
-            pending.current.clear()
-            form.reset({
+            resetDraft({
               q: '',
               status: 'all',
               sort: 'newest',

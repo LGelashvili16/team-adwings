@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useMemo, useRef, useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -46,6 +46,7 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { DataPagination } from '#/components/common/data-pagination'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { TeamEditor } from '../components/team-editor'
 import {
   teamSearchFormSchema,
@@ -83,9 +84,8 @@ export function TeamsPage({
     enabled: Boolean(search.team),
   })
   const [creating, setCreating] = useState(false)
-  useEffect(() => {
-    if (search.team) setCreating(false)
-  }, [search.team])
+  // Opening a team from the URL replaces an unsaved create draft.
+  if (creating && search.team) setCreating(false)
   const [saving, setSaving] = useState(false)
   const sheetRef = useRef<HTMLDivElement>(null)
   const selected = detail.data?.selected
@@ -93,23 +93,20 @@ export function TeamsPage({
     defaultValues: { q: search.q },
     validators: { onChange: teamSearchFormSchema },
   })
-  const [draft, setDraft] = useState(search.q)
-  useEffect(() => {
-    setDraft(search.q)
-    searchForm.setFieldValue('q', search.q)
-  }, [search.q])
-  useEffect(() => {
-    if (draft === search.q) return
-    const timer = setTimeout(() => {
-      const parsed = teamSearchSchema.safeParse({
-        ...search,
-        q: draft,
-        page: 1,
-      })
-      if (parsed.success) onSearch(parsed.data, true)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [draft, search, onSearch])
+  const draft = useStore(searchForm.store, (state) => state.values.q)
+  const { claimNavigation } = useUrlFilterForm({
+    form: searchForm,
+    appliedKey: search.q,
+    urlValues: { q: search.q },
+    draft,
+    isDraftApplied: draft.trim() === search.q,
+    onDebouncedCommit: (q) => {
+      const parsed = teamSearchSchema.safeParse({ ...search, q, page: 1 })
+      if (parsed.success && claimNavigation(parsed.data.q)) {
+        onSearch(parsed.data, true)
+      }
+    },
+  })
   const columns = useMemo(
     () =>
       helper.columns([
@@ -274,10 +271,7 @@ export function TeamsPage({
                   placeholder="გუნდის სახელი"
                   value={draft}
                   maxLength={100}
-                  onChange={(e) => {
-                    setDraft(e.target.value)
-                    field.handleChange(e.target.value)
-                  }}
+                  onChange={(e) => field.handleChange(e.target.value)}
                   aria-invalid={!field.state.meta.isValid}
                 />
                 {draft ? (
@@ -286,10 +280,7 @@ export function TeamsPage({
                       size="icon-xs"
                       className="rounded-full"
                       aria-label="ძიების გასუფთავება"
-                      onClick={() => {
-                        setDraft('')
-                        field.handleChange('')
-                      }}
+                      onClick={() => field.handleChange('')}
                     >
                       <IconX aria-hidden="true" />
                     </InputGroupButton>

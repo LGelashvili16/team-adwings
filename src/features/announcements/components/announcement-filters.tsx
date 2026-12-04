@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
 import {
   IconAdjustmentsHorizontal,
   IconSearch,
@@ -37,6 +36,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
 import {
   announcementFilterSchema,
@@ -49,6 +49,15 @@ const statuses = {
   unread: 'წაუკითხავი',
   read: 'წაკითხული',
 }
+const signature = (search: AnnouncementSearch) =>
+  JSON.stringify([
+    search.q,
+    search.status,
+    search.sort,
+    search.page,
+    search.announcementId,
+  ])
+
 export function AnnouncementFilters({
   search,
   onChange,
@@ -57,33 +66,32 @@ export function AnnouncementFilters({
   onChange: (next: AnnouncementSearch, replace?: boolean) => void
 }) {
   const isMobile = useIsMobile()
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // The debounce timer is an external resource and must be cancelled when URL navigation remounts this form.
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current)
-    },
-    [],
-  )
   const form = useForm({
     defaultValues: { q: search.q },
     validators: {
       onChange: announcementFilterSchema,
       onSubmit: announcementFilterSchema,
     },
-    onSubmit: ({ value }) => {
-      if (timer.current) clearTimeout(timer.current)
-      onChange(
-        { ...search, q: value.q.trim(), page: 1, announcementId: undefined },
-        true,
-      )
-    },
+    onSubmit: ({ value }) => commitQuery(value.q),
   })
-  // Router search is external state: restore the field on Back/Forward and cancel superseded timers.
-  useEffect(() => {
-    if (timer.current) clearTimeout(timer.current)
-    if (form.state.values.q.trim() !== search.q) form.reset({ q: search.q })
-  }, [form, search.q, search.status, search.sort, search.page])
+  const draftQuery = useStore(form.store, (state) => state.values.q)
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues: { q: search.q },
+    draft: draftQuery,
+    isDraftApplied: draftQuery.trim() === search.q,
+    onDebouncedCommit: () => void form.handleSubmit(),
+  })
+  /** Search text replaces the history entry; other filter changes push a new one. */
+  function commit(next: AnnouncementSearch, replace?: true) {
+    if (!claimNavigation(signature(next))) return
+    if (replace) onChange(next, replace)
+    else onChange(next)
+  }
+  function commitQuery(q: string) {
+    commit({ ...search, q: q.trim(), page: 1, announcementId: undefined }, true)
+  }
   const activeCount =
     (search.q.trim() ? 1 : 0) +
     (search.status !== 'all' ? 1 : 0) +
@@ -122,13 +130,7 @@ export function AnnouncementFilters({
                 onBlur={field.handleBlur}
                 aria-invalid={!field.state.meta.isValid}
                 aria-describedby="announcements-search-error"
-                onChange={(event) => {
-                  field.handleChange(event.target.value)
-                  if (timer.current) clearTimeout(timer.current)
-                  timer.current = setTimeout(() => {
-                    void form.handleSubmit()
-                  }, 300)
-                }}
+                onChange={(event) => field.handleChange(event.target.value)}
               />
               {field.state.value ? (
                 <InputGroupAddon align="inline-end">
@@ -137,17 +139,8 @@ export function AnnouncementFilters({
                     className="rounded-full"
                     aria-label="ძიების გასუფთავება"
                     onClick={() => {
-                      if (timer.current) clearTimeout(timer.current)
                       field.handleChange('')
-                      onChange(
-                        {
-                          ...search,
-                          q: '',
-                          page: 1,
-                          announcementId: undefined,
-                        },
-                        true,
-                      )
+                      commitQuery('')
                     }}
                   >
                     <IconX aria-hidden="true" />
@@ -176,7 +169,7 @@ export function AnnouncementFilters({
               page: 1,
               announcementId: undefined,
             })
-            if (parsed.success) onChange(parsed.data)
+            if (parsed.success) commit(parsed.data)
           }}
         >
           <SelectTrigger
@@ -199,9 +192,8 @@ export function AnnouncementFilters({
       {hasFilters ? (
         <FilterResetButton
           onClick={() => {
-            if (timer.current) clearTimeout(timer.current)
-            form.reset({ q: '' })
-            onChange({
+            resetDraft({ q: '' })
+            commit({
               ...search,
               q: '',
               status: 'all',

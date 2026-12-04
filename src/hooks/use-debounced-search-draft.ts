@@ -12,6 +12,9 @@ export const SEARCH_DEBOUNCE_MS = 300
  *   reset or a link), the draft follows it. That adjustment happens during
  *   render, which React supports for state derived from a changed prop, so no
  *   synchronization effect is needed.
+ * - Surrounding whitespace is not meaningful in a search: a draft that equals
+ *   the committed value once trimmed counts as applied, so a schema that trims
+ *   the URL value does not remove the space a person is still typing.
  * - `commitNow` skips the delay, for example on form submit.
  */
 export function useDebouncedSearchDraft({
@@ -27,9 +30,11 @@ export function useDebouncedSearchDraft({
   const [draft, setDraft] = useState(value)
   const [committedValue, setCommittedValue] = useState(value)
 
+  const isApplied = draft.trim() === value
+
   if (value !== committedValue) {
     setCommittedValue(value)
-    setDraft(value)
+    if (draft.trim() !== value) setDraft(value)
   }
 
   const commit = useEffectEvent((next: string) => onCommit(next))
@@ -38,16 +43,16 @@ export function useDebouncedSearchDraft({
   // commit and cancels it when the draft changes again, the committed value
   // changes, or the component unmounts.
   useEffect(() => {
-    if (draft === value) return
+    if (isApplied) return
     const timer = setTimeout(() => commit(draft), delayMs)
     return () => clearTimeout(timer)
-  }, [draft, value, delayMs])
+  }, [draft, value, isApplied, delayMs])
 
   return {
     draft,
     setDraft,
     commitNow: () => {
-      if (draft !== value) onCommit(draft)
+      if (!isApplied) onCommit(draft)
     },
   }
 }

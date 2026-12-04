@@ -54,6 +54,19 @@ describe('useDebouncedSearchDraft', () => {
     expect(onCommit).not.toHaveBeenCalled()
   })
 
+  it('keeps a trailing space when the committed value comes back trimmed', () => {
+    const { result, rerender, onCommit } = renderDraft('')
+
+    act(() => result.current.setDraft('john '))
+    act(() => vi.advanceTimersByTime(300))
+    expect(onCommit).toHaveBeenCalledWith('john ')
+
+    rerender({ value: 'john' })
+    expect(result.current.draft).toBe('john ')
+    act(() => vi.advanceTimersByTime(1000))
+    expect(onCommit).toHaveBeenCalledTimes(1)
+  })
+
   it('commits immediately on demand and does not commit again after the delay', () => {
     const { result, rerender, onCommit } = renderDraft('')
 

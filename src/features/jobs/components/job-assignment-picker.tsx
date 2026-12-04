@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import {
@@ -35,6 +35,7 @@ import {
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
+import { useDebouncedSearchDraft } from '#/hooks/use-debounced-search-draft'
 import { jobAssignmentCandidatesQueryOptions } from '../jobs.queries'
 import {
   jobAssignmentSearchSchema,
@@ -64,8 +65,14 @@ export function JobAssignmentPicker({
   onSelect: (person: JobAssignmentPerson) => void
 }) {
   const id = useId()
-  const [draft, setDraft] = useState('')
   const [q, setQ] = useState('')
+  const { draft, setDraft } = useDebouncedSearchDraft({
+    value: q,
+    onCommit: (next) => {
+      const parsed = jobAssignmentSearchSchema.shape.q.safeParse(next)
+      if (parsed.success) setQ(parsed.data)
+    },
+  })
   const [roles, setRoles] = useState<JobAssignmentSearch['roles']>([
     'production_specialist',
   ])
@@ -75,13 +82,6 @@ export function JobAssignmentPicker({
       onChange: jobAssignmentFilterSchema,
     },
   })
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const parsed = jobAssignmentSearchSchema.shape.q.safeParse(draft)
-      if (parsed.success) setQ(parsed.data)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [draft])
   const query = useInfiniteQuery(
     jobAssignmentCandidatesQueryOptions(actorId, { kind, q, roles }),
   )
@@ -294,7 +294,9 @@ export function JobAssignmentPicker({
                       </div>
                     ) : null}
                     {item.jobTitle ? (
-                      <p className="text-caption break-words">{item.jobTitle}</p>
+                      <p className="text-caption break-words">
+                        {item.jobTitle}
+                      </p>
                     ) : null}
                   </div>
                   <Button

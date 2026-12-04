@@ -8,19 +8,19 @@ import {
   getMonthlyPaymentPreview,
   setMonthlyEmployee,
   setMonthlyPayments,
-} from '../monthly.functions'
-import type { MonthlyDetail } from '../monthly.types'
+} from '#/features/payroll/monthly.functions'
+import type { MonthlyDetail } from '#/features/payroll/monthly.types'
 import { MonthlyEntrySheet } from './monthly-entry-sheet'
-import { MonthlyRemoveDialog } from './monthly-remove-dialog'
+import { MonthlyRemoveDialog } from '#/features/payroll/components/monthly-remove-dialog'
 
-vi.mock('../monthly.functions', () => ({
+vi.mock('#/features/payroll/monthly.functions', () => ({
   deleteMonthlyEmployee: vi.fn(),
   getMonthlyEmployee: vi.fn(),
   getMonthlyPaymentPreview: vi.fn(),
   setMonthlyEmployee: vi.fn(),
   setMonthlyPayments: vi.fn(),
 }))
-vi.mock('../salary.functions', () => ({
+vi.mock('#/features/payroll/salary.functions', () => ({
   getMySalary: vi.fn(),
   getEmployeeSalary: vi.fn(),
   getSalaryDirectory: vi.fn(),

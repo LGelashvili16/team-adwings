@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import {
   IconChevronDown,
@@ -20,6 +20,7 @@ import {
   PopoverTrigger,
 } from '#/components/ui/popover'
 import { Skeleton } from '#/components/ui/skeleton'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
 import { payrollSearchFormSchema } from '../payroll-search.schemas'
 import { payrollEmployeesQuery } from '../payroll-employee.queries'
@@ -44,13 +45,6 @@ export function PayrollEmployeePicker({
   const [open, setOpen] = useState(false),
     [q, setQ] = useState(''),
     [page, setPage] = useState(1)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current)
-    },
-    [],
-  )
   const form = useForm({
     defaultValues: { q: '' },
     validators: {
@@ -58,10 +52,21 @@ export function PayrollEmployeePicker({
       onSubmit: payrollSearchFormSchema,
     },
     onSubmit: ({ value: input }) => {
-      if (timer.current) clearTimeout(timer.current)
-      setQ(input.q.trim())
+      const next = input.q.trim()
+      // Marks the change as this form's own, so the draft is not reset to it.
+      claimNavigation(next)
+      setQ(next)
       setPage(1)
     },
+  })
+  const draftQuery = useStore(form.store, (state) => state.values.q)
+  const { claimNavigation } = useUrlFilterForm({
+    form,
+    appliedKey: q,
+    urlValues: { q },
+    draft: draftQuery,
+    isDraftApplied: draftQuery.trim() === q,
+    onDebouncedCommit: () => void form.handleSubmit(),
   })
   const query = useQuery({
     ...payrollEmployeesQuery(actorId, { q, page }),
@@ -126,13 +131,7 @@ export function PayrollEmployeePicker({
                         ? `${id}-search-error`
                         : undefined
                     }
-                    onChange={(e) => {
-                      field.handleChange(e.target.value)
-                      if (timer.current) clearTimeout(timer.current)
-                      timer.current = setTimeout(() => {
-                        void form.handleSubmit()
-                      }, 300)
-                    }}
+                    onChange={(e) => field.handleChange(e.target.value)}
                   />
                 </InputGroup>
                 <FieldError

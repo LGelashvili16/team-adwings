@@ -25,7 +25,7 @@ import { formatGeorgianMonth } from '#/lib/date-format'
 import { monthlyEmployeeQuery } from '../monthly.queries'
 import { monthlyAdjustmentLabels } from '../monthly.rules'
 import { formatSalary } from '../salary.presentation'
-import { MonthlyEntryForm } from './monthly-entry-form'
+import { MonthlyEntryForm } from './monthly-entry/form/monthly-entry-form'
 import { PayrollEmployeePicker } from './payroll-employee-picker'
 
 export function MonthlyAdjustmentsSheet({

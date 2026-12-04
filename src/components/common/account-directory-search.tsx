@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useEffect, useEffectEvent, useId, useRef } from 'react'
+import { useId } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import { FilterResetButton } from '#/components/common/filter-reset-button'
@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
 import {
   accountDirectoryQuerySchema,
@@ -76,11 +77,9 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
 }) {
   const isMobile = useIsMobile()
   const id = useId()
-  const pending = useRef(new Set<string>())
-  const applied = signature(search)
-  const previous = useRef(applied)
+  const urlValues = { q: search.q ?? '', state: search.state ?? 'all' }
   const form = useForm({
-    defaultValues: { q: search.q ?? '', state: search.state ?? 'all' },
+    defaultValues: urlValues,
     validators: {
       onChange: accountDirectoryQuerySchema,
       onSubmit: accountDirectoryQuerySchema,
@@ -88,6 +87,15 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
     onSubmit: ({ value }) => commit(value.q, value.state, false),
   })
   const draft = useStore(form.store, (state) => state.values)
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues,
+    draft,
+    isDraftApplied:
+      draft.q.trim() === urlValues.q && draft.state === urlValues.state,
+    onDebouncedCommit: (value) => commit(value.q, value.state, true),
+  })
   function commit(q: string, state: string, replace: boolean) {
     const parsed = accountDirectoryQuerySchema.safeParse({ q, state })
     if (!parsed.success) return
@@ -98,32 +106,8 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
       state: parsed.data.state === 'all' ? undefined : parsed.data.state,
       page: 1,
     }
-    const nextKey = signature(next)
-    if (nextKey === applied || pending.current.has(nextKey)) return
-    pending.current.add(nextKey)
-    onChange(next, replace)
+    if (claimNavigation(signature(next))) onChange(next, replace)
   }
-  const applyDebounced = useEffectEvent(() =>
-    commit(draft.q, draft.state, true),
-  )
-  useEffect(() => {
-    if (previous.current === applied) return
-    previous.current = applied
-    // Own URL commits keep a newer draft intact; Back/Forward or other navigation restores URL state.
-    if (pending.current.delete(applied)) return
-    pending.current.clear()
-    form.reset({ q: search.q ?? '', state: search.state ?? 'all' })
-  }, [applied, form, search.q, search.state])
-  useEffect(() => {
-    if (
-      draft.q.trim() === (search.q ?? '') &&
-      draft.state === (search.state ?? 'all')
-    )
-      return
-    const timer = setTimeout(applyDebounced, 300)
-    return () => clearTimeout(timer)
-  }, [draft.q, draft.state, applied, search.q, search.state])
-
   const activeCount =
     (search.q?.trim() ? 1 : 0) +
     (showAccountState && search.state && search.state !== 'all' ? 1 : 0) +
@@ -242,8 +226,7 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
       hasExtraFilters ? (
         <FilterResetButton
           onClick={() => {
-            pending.current.clear()
-            form.reset({ q: '', state: 'all' })
+            resetDraft({ q: '', state: 'all' })
             if (onReset) onReset()
             else
               onChange(

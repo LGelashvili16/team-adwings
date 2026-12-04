@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { IconSearch, IconFilter, IconUserPlus, IconX } from '@tabler/icons-react'
+import {
+  IconSearch,
+  IconFilter,
+  IconUserPlus,
+  IconX,
+} from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Card, CardHeader, CardTitle, CardContent } from '#/components/ui/card'
 import { Button } from '#/components/ui/button'
@@ -32,6 +37,7 @@ import {
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { readCandidates } from '../teams.functions'
 import { teamCandidateFiltersSchema, teamsPageSize } from '../teams.schemas'
 import { teamsKey } from '../teams.queries'
@@ -58,7 +64,6 @@ export function TeamMemberPicker({
       roles: ['production_specialist'],
     }),
   )
-  const [draft, setDraft] = useState(filters)
   const root = useRef<HTMLDivElement>(null)
   const sentinel = useRef<HTMLDivElement>(null)
   const fieldId = useId()
@@ -66,16 +71,25 @@ export function TeamMemberPicker({
     defaultValues: filters,
     validators: { onChange: teamCandidateFiltersSchema },
   })
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const parsed = teamCandidateFiltersSchema.safeParse(draft)
-      if (parsed.success) {
-        setFilters(parsed.data)
-        if (root.current) root.current.scrollTop = 0
-      }
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [draft])
+  const draft = useStore(form.store, (state) => state.values)
+  const parsedDraft = teamCandidateFiltersSchema.safeParse(draft)
+  const filtersKey = JSON.stringify(filters)
+  // The candidate search is local to the picker, so the shared hook follows
+  // component state instead of the URL. An invalid draft waits for a fix.
+  const { claimNavigation } = useUrlFilterForm({
+    form,
+    appliedKey: filtersKey,
+    urlValues: filters,
+    draft,
+    isDraftApplied:
+      !parsedDraft.success || JSON.stringify(parsedDraft.data) === filtersKey,
+    onDebouncedCommit: () => {
+      if (!parsedDraft.success) return
+      if (!claimNavigation(JSON.stringify(parsedDraft.data))) return
+      setFilters(parsedDraft.data)
+      if (root.current) root.current.scrollTop = 0
+    },
+  })
   const query = useInfiniteQuery({
     queryKey: [...teamsKey(actorId), 'candidates', 'infinite', filters],
     initialPageParam: 1,
@@ -184,13 +198,9 @@ export function TeamMemberPicker({
                       value={draft.q}
                       maxLength={100}
                       placeholder="სახელის, მომხმარებლის ან თანამდებობის ძიება"
-                      onChange={(event) => {
-                        setDraft((current) => ({
-                          ...current,
-                          q: event.target.value,
-                        }))
+                      onChange={(event) =>
                         field.handleChange(event.target.value)
-                      }}
+                      }
                       aria-invalid={!field.state.meta.isValid}
                     />
                     {draft.q && (
@@ -200,10 +210,7 @@ export function TeamMemberPicker({
                           className="rounded-full"
                           aria-label="ძიების გასუფთავება"
                           disabled={disabled}
-                          onClick={() => {
-                            setDraft((current) => ({ ...current, q: '' }))
-                            field.handleChange('')
-                          }}
+                          onClick={() => field.handleChange('')}
                         >
                           <IconX aria-hidden="true" />
                         </InputGroupButton>
@@ -261,7 +268,6 @@ export function TeamMemberPicker({
                                   : draft.roles.includes(value),
                               )
                               field.handleChange(roles)
-                              setDraft((current) => ({ ...current, roles }))
                             }}
                           />
                           <FieldLabel
@@ -279,13 +285,9 @@ export function TeamMemberPicker({
                           size="sm"
                           variant="ghost"
                           disabled={disabled}
-                          onClick={() => {
+                          onClick={() =>
                             field.handleChange(['production_specialist'])
-                            setDraft((current) => ({
-                              ...current,
-                              roles: ['production_specialist'],
-                            }))
-                          }}
+                          }
                         >
                           ნაგულისხმევი
                         </Button>

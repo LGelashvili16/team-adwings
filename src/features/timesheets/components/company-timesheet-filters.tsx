@@ -1,4 +1,3 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import {
@@ -34,6 +33,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
 import {
   timesheetFiltersSchema,
@@ -70,11 +70,9 @@ export function CompanyTimesheetFilters({
   hideSearch?: boolean
 }) {
   const isMobile = useIsMobile()
-  const pending = useRef(new Set<string>())
-  const applied = signature(search)
-  const previous = useRef(applied)
+  const urlValues = { q: search.q ?? '', status: search.status ?? 'all' }
   const form = useForm({
-    defaultValues: { q: search.q ?? '', status: search.status ?? 'all' },
+    defaultValues: urlValues,
     validators: {
       onChange: timesheetFiltersSchema,
       onSubmit: timesheetFiltersSchema,
@@ -82,6 +80,15 @@ export function CompanyTimesheetFilters({
     onSubmit: ({ value }) => commit(value.q, value.status, false),
   })
   const draft = useStore(form.store, (state) => state.values)
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues,
+    draft,
+    isDraftApplied:
+      draft.q.trim() === urlValues.q && draft.status === urlValues.status,
+    onDebouncedCommit: (value) => commit(value.q, value.status, true),
+  })
   function commit(q: string, status: string, replace: boolean) {
     const parsed = timesheetFiltersSchema.safeParse({ q, status })
     if (!parsed.success) return
@@ -92,33 +99,8 @@ export function CompanyTimesheetFilters({
       status: parsed.data.status === 'all' ? undefined : parsed.data.status,
       page: 0,
     }
-    const nextKey = signature(next)
-    if (nextKey === applied || pending.current.has(nextKey)) return
-    pending.current.add(nextKey)
-    onChange(next, replace)
+    if (claimNavigation(signature(next))) onChange(next, replace)
   }
-  const applyDebounced = useEffectEvent(() =>
-    commit(draft.q, draft.status, true),
-  )
-  useEffect(() => {
-    if (previous.current === applied) return
-    previous.current = applied
-    // Own URL commits keep a newer draft intact; Back/Forward or other navigation restores URL state.
-    if (pending.current.delete(applied)) return
-    pending.current.clear()
-    form.reset({ q: search.q ?? '', status: search.status ?? 'all' })
-  }, [applied, form, search.q, search.status])
-  useEffect(() => {
-    // Debounce URL navigation while keeping the focused form mounted.
-    if (
-      draft.q.trim() === (search.q ?? '') &&
-      draft.status === (search.status ?? 'all')
-    )
-      return
-    const timer = setTimeout(applyDebounced, 300)
-    return () => clearTimeout(timer)
-  }, [draft.q, draft.status, applied, search.q, search.status])
-
   const activeCount =
     (!hideSearch && search.q?.trim() ? 1 : 0) +
     (search.status && search.status !== 'all' ? 1 : 0)
@@ -157,10 +139,7 @@ export function CompanyTimesheetFilters({
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
                   onKeyDown={(event) => {
-                    if (
-                      event.key !== 'Enter' ||
-                      event.nativeEvent.isComposing
-                    )
+                    if (event.key !== 'Enter' || event.nativeEvent.isComposing)
                       return
                     event.preventDefault()
                     void form.handleSubmit()
@@ -233,8 +212,7 @@ export function CompanyTimesheetFilters({
           aria-label="ფილტრების გასუფთავება"
           title="ფილტრების გასუფთავება"
           onClick={() => {
-            pending.current.clear()
-            form.reset({ q: '', status: 'all' })
+            resetDraft({ q: '', status: 'all' })
             onChange(
               { ...search, q: undefined, status: undefined, page: 0 },
               false,
