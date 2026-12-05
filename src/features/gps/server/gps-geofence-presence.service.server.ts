@@ -17,7 +17,6 @@ import {
 import { db } from '#/db'
 import {
   attendanceSession,
-  attendanceSetting,
   employee,
   gpsDevice,
   gpsJobPresence,
@@ -29,7 +28,7 @@ import {
   jobGeofenceSetting,
   user,
 } from '#/db/schema'
-import { DEFAULT_AUTO_CLOSE_HOURS } from '#/features/attendance/attendance.rules'
+import { sessionSettingSnapshot } from '#/features/attendance/server/attendance-session-settings.server'
 import { defaultJobGeofenceDiameter } from '#/features/jobs/jobs.schemas'
 import {
   getCompanyWorkday,
@@ -162,13 +161,7 @@ async function handleVisitEntry(
     .where(eq(jobEmployee.jobId, params.jobId))
     .orderBy(asc(employee.id))
 
-  const maxOpenHours =
-    (
-      await tx
-        .select({ hours: attendanceSetting.maxOpenHours })
-        .from(attendanceSetting)
-        .limit(1)
-    ).at(0)?.hours ?? DEFAULT_AUTO_CLOSE_HOURS
+  const sessionSettings = await sessionSettingSnapshot(tx)
 
   let clockedIn = 0
   let conflicts = 0
@@ -316,7 +309,7 @@ async function handleVisitEntry(
             : new Date(workday.endsAt!),
           startedAt: params.entryAt,
           originalStartedAt: params.entryAt,
-          maxOpenHours,
+          ...sessionSettings,
           gpsVisitId: inserted.id,
         })
         .returning({ id: attendanceSession.id })

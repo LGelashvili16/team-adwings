@@ -64,6 +64,14 @@ export const attendanceSession = pgTable(
       .default(0),
     /** Warning threshold captured at check-in; exceeding it never fabricates checkout. */
     maxOpenHours: integer('max_open_hours').notNull().default(14),
+    /** Late-start grace in whole minutes, copied from the attendance setting at check-in. Arrivals within it are not labelled late. Rows created before the setting existed use the 15 minute default. */
+    lateStartGraceMinutes: integer('late_start_grace_minutes')
+      .notNull()
+      .default(15),
+    /** Early-start grace in whole minutes, copied from the attendance setting at check-in. Arrivals within it are neither early starts nor outside-schedule time. Rows created before the setting existed use the 5 minute default. */
+    earlyStartGraceMinutes: integer('early_start_grace_minutes')
+      .notNull()
+      .default(5),
     /** Optional GPS job visit identifier when this attendance session was created automatically from a confirmed geofence entry; null for manual sessions. */
     gpsVisitId: uuid('gps_visit_id'),
     /** Database-generated UTC insert time, distinct from actual worked times. */
@@ -76,7 +84,7 @@ export const attendanceSession = pgTable(
     ),
     check(
       'attendance_review_values_valid',
-      sql`${table.revision} >= 0 and ${table.approvedOutsideSeconds} >= 0 and (${table.reviewState} = 'approved' or ${table.approvedOutsideSeconds} = 0) and ${table.maxOpenHours} between 8 and 72`,
+      sql`${table.revision} >= 0 and ${table.approvedOutsideSeconds} >= 0 and (${table.reviewState} = 'approved' or ${table.approvedOutsideSeconds} = 0) and ${table.maxOpenHours} between 8 and 72 and ${table.lateStartGraceMinutes} between 0 and 60 and ${table.earlyStartGraceMinutes} between 0 and 60`,
     ),
     // Also protects concurrent requests independently of application-level employee row locks.
     uniqueIndex('attendance_one_open_session')

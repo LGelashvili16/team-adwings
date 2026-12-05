@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { needsSessionReview, sessionMetrics } from './attendance.rules'
+import {
+  DEFAULT_EARLY_START_GRACE_MINUTES,
+  DEFAULT_LATE_START_GRACE_MINUTES,
+  needsSessionReview,
+  sessionMetrics,
+  startDeviationBeyondGrace,
+} from './attendance.rules'
+import type { StartGrace } from './attendance.rules'
 import {
   attendanceCorrectionSchema,
   attendanceLimitSchema,
@@ -8,6 +15,10 @@ import {
 
 const start = '2026-11-04T06:00:00Z'
 const end = '2026-11-04T15:00:00Z'
+const grace: StartGrace = {
+  lateStartGraceMinutes: DEFAULT_LATE_START_GRACE_MINUTES,
+  earlyStartGraceMinutes: DEFAULT_EARLY_START_GRACE_MINUTES,
+}
 describe('actual attendance and schedule deviations', () => {
   it.each([
     [
@@ -49,7 +60,7 @@ describe('actual attendance and schedule deviations', () => {
       earlySeconds,
       outsideSeconds,
     ) => {
-      expect(sessionMetrics(from, to, start, end, to)).toMatchObject({
+      expect(sessionMetrics(from, to, start, end, to, grace)).toMatchObject({
         seconds,
         earlyStartSeconds,
         lateSeconds,
@@ -66,12 +77,168 @@ describe('actual attendance and schedule deviations', () => {
         start,
         end,
         end,
+        grace,
       ),
     ).toMatchObject({ earlyStartSeconds: 2 * 3600, outsideSeconds: 3600 })
     expect(
-      sessionMetrics(start, null, start, end, '2026-11-04T16:00:00Z'),
+      sessionMetrics(start, null, start, end, '2026-11-04T16:00:00Z', grace),
     ).toMatchObject({ earlySeconds: 0, afterScheduleSeconds: 3600 })
   })
+  it('uses whole elapsed seconds and keeps exactly the threshold within grace', () => {
+    expect(DEFAULT_LATE_START_GRACE_MINUTES).toBe(15)
+    expect(DEFAULT_EARLY_START_GRACE_MINUTES).toBe(5)
+    expect(startDeviationBeyondGrace(900, 900)).toBe(0)
+    expect(startDeviationBeyondGrace(900.9, 900)).toBe(0)
+    expect(startDeviationBeyondGrace(901, 900)).toBe(901)
+    expect(startDeviationBeyondGrace(0, 900)).toBe(0)
+  })
+})
+
+/** Offsets a UTC instant by whole seconds for boundary cases. */
+function shift(instant: string, offsetSeconds: number) {
+  return new Date(Date.parse(instant) + offsetSeconds * 1000).toISOString()
+}
+
+describe('start grace periods', () => {
+  it.each([
+    ['1 second before the threshold', 899, 0],
+    ['exactly at the threshold', 900, 0],
+    ['1 second after the threshold', 901, 901],
+  ])(
+    'treats a clock-in %s of the 15 minute late grace by the full delay',
+    (_, offset, lateSeconds) => {
+      expect(
+        sessionMetrics(shift(start, offset), end, start, end, end, grace),
+      ).toMatchObject({ lateSeconds, earlyStartSeconds: 0, outsideSeconds: 0 })
+    },
+  )
+  it('does not mark 10:00:01 as late for a 10:00 Tbilisi start', () => {
+    expect(
+      sessionMetrics('2026-11-04T06:00:01Z', end, start, end, end, grace)
+        .lateSeconds,
+    ).toBe(0)
+  })
+  it.each([
+    ['1 second before the threshold', 299, 0, 0],
+    ['exactly at the threshold', 300, 0, 0],
+    ['1 second after the threshold', 301, 301, 301],
+  ])(
+    'counts early clock-in time %s of the 5 minute grace as outside the schedule',
+    (_, offset, earlyStartSeconds, outsideSeconds) => {
+      const metrics = sessionMetrics(
+        shift(start, -offset),
+        end,
+        start,
+        end,
+        end,
+        grace,
+      )
+      expect(metrics).toMatchObject({
+        earlyStartSeconds,
+        outsideSeconds,
+        lateSeconds: 0,
+      })
+      // Recorded attendance is never reduced by the grace period.
+      expect(metrics.seconds).toBe(9 * 3600 + offset)
+    },
+  )
+  it('keeps time after the schedule as outside time when the early start is within grace', () => {
+    expect(
+      sessionMetrics(
+        shift(start, -240),
+        '2026-11-04T16:00:00Z',
+        start,
+        end,
+        '2026-11-04T16:00:00Z',
+        grace,
+      ),
+    ).toMatchObject({ earlyStartSeconds: 0, outsideSeconds: 3600 })
+  })
+  it('applies both thresholds to an overnight shift crossing local midnight', () => {
+    // 22:00 to 07:00 in Asia/Tbilisi (UTC+4).
+    const nightStart = '2026-11-04T18:00:00Z'
+    const nightEnd = '2026-11-05T03:00:00Z'
+    expect(
+      sessionMetrics(
+        shift(nightStart, 900),
+        nightEnd,
+        nightStart,
+        nightEnd,
+        nightEnd,
+        grace,
+      ),
+    ).toMatchObject({ lateSeconds: 0 })
+    expect(
+      sessionMetrics(
+        shift(nightStart, 901),
+        nightEnd,
+        nightStart,
+        nightEnd,
+        nightEnd,
+        grace,
+      ),
+    ).toMatchObject({ lateSeconds: 901 })
+    expect(
+      sessionMetrics(
+        shift(nightStart, -300),
+        nightEnd,
+        nightStart,
+        nightEnd,
+        nightEnd,
+        grace,
+      ),
+    ).toMatchObject({ earlyStartSeconds: 0, outsideSeconds: 0 })
+    expect(
+      sessionMetrics(
+        shift(nightStart, -301),
+        nightEnd,
+        nightStart,
+        nightEnd,
+        nightEnd,
+        grace,
+      ),
+    ).toMatchObject({ earlyStartSeconds: 301, outsideSeconds: 301 })
+  })
+  it('uses the grace minutes retained on the session, including a disabled grace', () => {
+    const custom = { lateStartGraceMinutes: 30, earlyStartGraceMinutes: 10 }
+    expect(
+      sessionMetrics(shift(start, 1800), end, start, end, end, custom),
+    ).toMatchObject({ lateSeconds: 0 })
+    expect(
+      sessionMetrics(shift(start, 1801), end, start, end, end, custom),
+    ).toMatchObject({ lateSeconds: 1801 })
+    expect(
+      sessionMetrics(shift(start, -600), end, start, end, end, custom),
+    ).toMatchObject({ earlyStartSeconds: 0, outsideSeconds: 0 })
+    const disabled = { lateStartGraceMinutes: 0, earlyStartGraceMinutes: 0 }
+    expect(
+      sessionMetrics(shift(start, 1), end, start, end, end, disabled),
+    ).toMatchObject({ lateSeconds: 1 })
+    expect(
+      sessionMetrics(shift(start, -1), end, start, end, end, disabled),
+    ).toMatchObject({ earlyStartSeconds: 1, outsideSeconds: 1 })
+  })
+  it('applies no grace on a day off, where all recorded time is outside the schedule', () => {
+    const dayOff = '2026-11-08T06:00:00Z'
+    expect(
+      sessionMetrics(
+        '2026-11-08T06:03:00Z',
+        '2026-11-08T07:03:00Z',
+        dayOff,
+        dayOff,
+        '2026-11-08T07:03:00Z',
+        grace,
+      ),
+    ).toMatchObject({
+      seconds: 3600,
+      lateSeconds: 0,
+      earlyStartSeconds: 0,
+      outsideSeconds: 3600,
+    })
+  })
+})
+
+describe('session review warning', () => {
   it('uses elapsed session length rather than midnight for the warning', () => {
     expect(
       needsSessionReview('2026-11-04T18:58:00Z', '2026-11-04T20:15:00Z', 16),

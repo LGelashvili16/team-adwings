@@ -95,6 +95,7 @@ const columns = helper.columns([
               row.original.expectedStartAt,
               row.original.expectedEndAt,
               row.original.serverNow,
+              row.original,
             ).seconds,
           )}
         </span>
@@ -127,6 +128,7 @@ const columns = helper.columns([
         item.expectedStartAt,
         item.expectedEndAt,
         item.serverNow,
+        item,
       )
       return (
         <div className="flex min-w-36 flex-col gap-1.5">
@@ -136,14 +138,14 @@ const columns = helper.columns([
           {item.manuallyRecorded ? (
             <Badge variant="secondary">ხელით აღრიცხული</Badge>
           ) : null}
-          {item.autoClosedAt ? (
-            (() => {
-              const autoClosed = autoClosedSessionBadge(item.reviewState)
-              return (
-                <Badge variant={autoClosed.variant}>{autoClosed.label}</Badge>
-              )
-            })()
-          ) : null}
+          {item.autoClosedAt
+            ? (() => {
+                const autoClosed = autoClosedSessionBadge(item.reviewState)
+                return (
+                  <Badge variant={autoClosed.variant}>{autoClosed.label}</Badge>
+                )
+              })()
+            : null}
           {item.reviewState === 'approved' ||
           item.reviewState === 'rejected' ? (
             <Badge variant={item.reviewState === 'approved' ? 'green' : 'red'}>

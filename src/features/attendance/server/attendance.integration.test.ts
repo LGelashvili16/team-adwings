@@ -499,7 +499,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     expect(overview.openSession?.startedAt).toBe('2026-11-04T06:05:00.000Z')
     expect(overview.workday.startsAt).toBe('2026-11-04T06:00:00.000Z')
     expect(overview.today?.seconds).toBe(3600)
-    expect(overview.today?.lateSeconds).toBe(300)
+    expect(overview.today?.lateSeconds).toBe(0)
     expect(overview.week.days).toBe(1)
     expect(overview.week.daily).toEqual([{ date: '2026-11-04', seconds: 3600 }])
     const types = await sql().query(
@@ -508,6 +508,45 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     expect(
       types.rows.every((row) => row.data_type === 'timestamp with time zone'),
     ).toBe(true)
+  })
+  it.each([
+    ['2026-11-04T05:55:00Z', 0, 0, 0],
+    ['2026-11-04T05:54:59Z', 301, 0, 301],
+    ['2026-11-04T06:15:00Z', 0, 0, 0],
+    ['2026-11-04T06:15:01Z', 0, 901, 0],
+  ])(
+    'applies the start grace thresholds to the day summary for a check-in at %s',
+    async (checkIn, earlyStartSeconds, lateSeconds, outsideSeconds) => {
+      time(checkIn)
+      const session = await service.checkIn(actor, request())
+      time('2026-11-04T15:00:00Z')
+      await service.checkOut(actor, {
+        sessionId: session.id,
+        confirmEarly: false,
+      })
+      expect((await service.getAttendanceOverview(actor)).today).toMatchObject({
+        earlyStartSeconds,
+        lateSeconds,
+        outsideSeconds,
+      })
+    },
+  )
+  it('copies the configured grace at check-in so later changes keep past labels', async () => {
+    await sql().query(
+      'insert into attendance_setting (id, late_start_grace_minutes, early_start_grace_minutes) values (1, 2, 5)',
+    )
+    time('2026-11-04T06:03:00Z')
+    const session = await service.checkIn(actor, request())
+    await sql().query(
+      'update attendance_setting set late_start_grace_minutes = 30 where id = 1',
+    )
+    time('2026-11-04T15:00:00Z')
+    await service.checkOut(actor, {
+      sessionId: session.id,
+      confirmEarly: false,
+    })
+    const overview = await service.getAttendanceOverview(actor)
+    expect(overview.today?.lateSeconds).toBe(180)
   })
   it('accepts an idempotent check-in retry only once', async () => {
     const input = request()
@@ -556,7 +595,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     const overview = await service.getAttendanceOverview(actor)
     expect(overview.today?.seconds).toBe(10500)
     expect(overview.today?.earlySeconds).toBe(21600)
-    expect(overview.today?.lateSeconds).toBe(300)
+    expect(overview.today?.lateSeconds).toBe(0)
     expect(overview.openSession).toBeNull()
   })
   it('prevents a duplicate checkout and stale check-in after the original interval closes', async () => {
@@ -578,7 +617,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     await service.checkOut(actor, { sessionId: next.id, confirmEarly: false })
     const overview = await service.getAttendanceOverview(actor)
     expect(overview.today?.seconds).toBe(28500)
-    expect(overview.today?.lateSeconds).toBe(300)
+    expect(overview.today?.lateSeconds).toBe(0)
     expect(overview.today?.earlySeconds).toBe(0)
     expect(overview.recent).toHaveLength(1)
   })
@@ -1086,6 +1125,41 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         reason: 'დასწრების ავტომატური გათიშვის ზღვრის ცვლილება',
         before: { maxOpenHours: 14 },
         after: { maxOpenHours: 12 },
+      })
+      await expect(
+        review.saveAttendanceStartGrace(hr, {
+          lateStartGraceMinutes: 30,
+          earlyStartGraceMinutes: 0,
+          revision: 0,
+        }),
+      ).rejects.toThrow('პარამეტრები შეიცვალა')
+      await expect(
+        review.saveAttendanceStartGrace(actor, {
+          lateStartGraceMinutes: 30,
+          earlyStartGraceMinutes: 0,
+          revision: 1,
+        }),
+      ).rejects.toThrow()
+      await review.saveAttendanceStartGrace(hr, {
+        lateStartGraceMinutes: 30,
+        earlyStartGraceMinutes: 0,
+        revision: 1,
+      })
+      expect(
+        (await review.readAttendanceConfiguration(hr)).setting,
+      ).toMatchObject({
+        maxOpenHours: 12,
+        lateStartGraceMinutes: 30,
+        earlyStartGraceMinutes: 0,
+        revision: 2,
+      })
+      const graceAudit = await sql().query(
+        "select reason, before, after from attendance_audit where target_id='attendance-setting' and action='attendance.start_grace_changed' order by created_at desc limit 1",
+      )
+      expect(graceAudit.rows[0]).toMatchObject({
+        reason: 'დაგვიანებისა და ადრე მოსვლის ზღვრის ცვლილება',
+        before: { lateStartGraceMinutes: 15, earlyStartGraceMinutes: 5 },
+        after: { lateStartGraceMinutes: 30, earlyStartGraceMinutes: 0 },
       })
       for (const denied of [null, actor]) {
         await expect(

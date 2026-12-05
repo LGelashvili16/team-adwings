@@ -1,12 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { formatGeorgianDate } from '#/lib/date-format'
 import { and, eq, sql } from 'drizzle-orm'
-import {
-  attendanceSession,
-  attendanceSetting,
-  employee,
-  user,
-} from '#/db/schema'
+import { attendanceSession, employee, user } from '#/db/schema'
 import { assertPermission } from '#/lib/authorization/access'
 import { hasPermission } from '#/lib/authorization/permissions'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
@@ -19,9 +14,9 @@ import {
 import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import { manualAttendanceSchema } from '../attendance.schemas'
-import { DEFAULT_AUTO_CLOSE_HOURS } from '../attendance.rules'
 import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
 import { transactAttendance } from './attendance.repository.server'
+import { sessionSettingSnapshot } from './attendance-session-settings.server'
 import {
   localAttendanceInstant,
   recordAttendanceAudit,
@@ -118,13 +113,8 @@ export async function createManualAttendance(
     ).at(0)
     if (overlap)
       throw new AttendanceWorkflowError('დროის შუალედი სხვა ჩანაწერს ემთხვევა.')
-    const hours =
-      (
-        await tx
-          .select({ hours: attendanceSetting.maxOpenHours })
-          .from(attendanceSetting)
-          .limit(1)
-      ).at(0)?.hours ?? DEFAULT_AUTO_CLOSE_HOURS
+    const snapshot = await sessionSettingSnapshot(tx)
+    const hours = snapshot.maxOpenHours
     if (((end ?? now).getTime() - start.getTime()) / 1000 > hours * 3600)
       throw new AttendanceWorkflowError(
         `ერთი სამუშაო სესიის უწყვეტი ხანგრძლივობა ვერ გადააჭარბებს ${hours} საათს.`,
@@ -143,7 +133,7 @@ export async function createManualAttendance(
         endedAt: end,
         originalStartedAt: start,
         originalEndedAt: end,
-        maxOpenHours: hours,
+        ...snapshot,
       })
       .returning({ id: attendanceSession.id })
     const created = createdRows.at(0)

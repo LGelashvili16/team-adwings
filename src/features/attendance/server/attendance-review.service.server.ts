@@ -86,6 +86,8 @@ export async function listAttendanceForReview(
           revision: session.revision,
           approvedOutsideSeconds: session.approvedOutsideSeconds,
           maxOpenHours: session.maxOpenHours,
+          lateStartGraceMinutes: session.lateStartGraceMinutes,
+          earlyStartGraceMinutes: session.earlyStartGraceMinutes,
           canReview:
             subjectUserId !== current.id &&
             hasPermission(current, 'attendance.review.team'),
@@ -211,6 +213,7 @@ export async function reviewAttendance(actor: Actor | null, input: unknown) {
       record.expectedStartAt.toISOString(),
       record.expectedEndAt.toISOString(),
       new Date().toISOString(),
+      record,
     )
     const reviewState = data.decision === 'approve' ? 'approved' : 'rejected'
     const approvedOutsideSeconds =
@@ -440,4 +443,5 @@ export async function correctAttendance(actor: Actor | null, input: unknown) {
 export {
   readAttendanceConfiguration,
   saveAttendanceLimit,
+  saveAttendanceStartGrace,
 } from './attendance-configuration.service.server'

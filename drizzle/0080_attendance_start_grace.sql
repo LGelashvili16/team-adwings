@@ -1,0 +1,9 @@
+-- Configurable start grace periods. Existing sessions and the setting row take the previous fixed values (15 minutes late, 5 minutes early) through the column defaults, so no labels change.
+ALTER TABLE "attendance_session" DROP CONSTRAINT "attendance_review_values_valid";--> statement-breakpoint
+ALTER TABLE "attendance_setting" DROP CONSTRAINT "attendance_setting_valid";--> statement-breakpoint
+ALTER TABLE "attendance_session" ADD COLUMN "late_start_grace_minutes" integer DEFAULT 15 NOT NULL;--> statement-breakpoint
+ALTER TABLE "attendance_session" ADD COLUMN "early_start_grace_minutes" integer DEFAULT 5 NOT NULL;--> statement-breakpoint
+ALTER TABLE "attendance_setting" ADD COLUMN "late_start_grace_minutes" integer DEFAULT 15 NOT NULL;--> statement-breakpoint
+ALTER TABLE "attendance_setting" ADD COLUMN "early_start_grace_minutes" integer DEFAULT 5 NOT NULL;--> statement-breakpoint
+ALTER TABLE "attendance_session" ADD CONSTRAINT "attendance_review_values_valid" CHECK ("attendance_session"."revision" >= 0 and "attendance_session"."approved_outside_seconds" >= 0 and ("attendance_session"."review_state" = 'approved' or "attendance_session"."approved_outside_seconds" = 0) and "attendance_session"."max_open_hours" between 8 and 72 and "attendance_session"."late_start_grace_minutes" between 0 and 60 and "attendance_session"."early_start_grace_minutes" between 0 and 60);--> statement-breakpoint
+ALTER TABLE "attendance_setting" ADD CONSTRAINT "attendance_setting_valid" CHECK ("attendance_setting"."id" = 1 and "attendance_setting"."max_open_hours" between 8 and 72 and "attendance_setting"."late_start_grace_minutes" between 0 and 60 and "attendance_setting"."early_start_grace_minutes" between 0 and 60 and "attendance_setting"."revision" >= 0);

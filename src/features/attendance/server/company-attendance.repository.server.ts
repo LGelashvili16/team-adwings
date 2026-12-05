@@ -252,6 +252,8 @@ export async function companyAttendanceUser(
       employeeId: attendanceSession.employeeId,
       revision: attendanceSession.revision,
       maxOpenHours: attendanceSession.maxOpenHours,
+      lateStartGraceMinutes: attendanceSession.lateStartGraceMinutes,
+      earlyStartGraceMinutes: attendanceSession.earlyStartGraceMinutes,
       originalStartedAt: attendanceSession.originalStartedAt,
       originalEndedAt: attendanceSession.originalEndedAt,
       autoClosedAt: attendanceSession.autoClosedAt,

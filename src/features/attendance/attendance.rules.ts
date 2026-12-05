@@ -54,6 +54,34 @@ export const DAILY_OVERTIME_NOTICE_SECONDS =
   DAILY_ATTENDANCE_TARGET_SECONDS + 3600
 export const DEFAULT_AUTO_CLOSE_HOURS = 14
 
+/**
+ * Start grace periods for schedule deviation labels. They are thresholds, not deductions:
+ * - A first clock-in within the late-start grace after the scheduled start is not a late start.
+ *   Beyond it, the full delay from the scheduled start is reported, because that is the real delay.
+ * - A clock-in within the early-start grace before the scheduled start is neither an early start
+ *   nor outside-schedule time. Earlier clock-ins count in full from the actual clock-in.
+ * The company configures both in the attendance setting; each session copies them at check-in.
+ * Recorded attendance seconds are never changed by these thresholds. The attendanceDays SQL
+ * aggregate applies the same rule using the session's copied values.
+ */
+export const DEFAULT_LATE_START_GRACE_MINUTES = 15
+export const DEFAULT_EARLY_START_GRACE_MINUTES = 5
+export const MAX_START_GRACE_MINUTES = 60
+
+/** Start grace minutes retained on a session. */
+export type StartGrace = {
+  lateStartGraceMinutes: number
+  earlyStartGraceMinutes: number
+}
+
+/** Keep a start deviation only when its whole elapsed seconds exceed the grace period; exactly at the threshold is still within grace. */
+export function startDeviationBeyondGrace(
+  deviationSeconds: number,
+  graceSeconds: number,
+) {
+  return Math.floor(deviationSeconds) > graceSeconds ? deviationSeconds : 0
+}
+
 /** Compare only actual recorded portions of an interval to its retained schedule. No break deduction or approval is inferred. */
 export function sessionMetrics(
   startedAt: string,
@@ -61,6 +89,7 @@ export function sessionMetrics(
   expectedStartAt: string,
   expectedEndAt: string,
   now: string,
+  grace: StartGrace,
 ) {
   const start = Date.parse(startedAt)
   const end = Date.parse(endedAt ?? now)
@@ -68,6 +97,7 @@ export function sessionMetrics(
   const expectedEnd = Date.parse(expectedEndAt)
   const seconds = (milliseconds: number) =>
     Math.max(0, Math.floor(milliseconds / 1000))
+  // A day off or rest-day session has no schedule, so all of it is outside the schedule and no grace applies.
   if (expectedStart === expectedEnd)
     return {
       seconds: seconds(end - start),
@@ -77,12 +107,20 @@ export function sessionMetrics(
       afterScheduleSeconds: 0,
       outsideSeconds: seconds(end - start),
     }
-  const before = seconds(Math.min(end, expectedStart) - start)
+  const earlyStartSeconds = startDeviationBeyondGrace(
+    seconds(expectedStart - start),
+    grace.earlyStartGraceMinutes * 60,
+  )
+  const before =
+    earlyStartSeconds > 0 ? seconds(Math.min(end, expectedStart) - start) : 0
   const after = seconds(end - Math.max(start, expectedEnd))
   return {
     seconds: seconds(end - start),
-    earlyStartSeconds: seconds(expectedStart - start),
-    lateSeconds: seconds(start - expectedStart),
+    earlyStartSeconds,
+    lateSeconds: startDeviationBeyondGrace(
+      seconds(start - expectedStart),
+      grace.lateStartGraceMinutes * 60,
+    ),
     earlySeconds: endedAt ? seconds(expectedEnd - end) : 0,
     afterScheduleSeconds: after,
     outsideSeconds: before + after,

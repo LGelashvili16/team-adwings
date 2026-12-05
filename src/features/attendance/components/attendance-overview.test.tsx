@@ -148,6 +148,8 @@ function working(): Overview {
       expectedEndAt: '2026-11-04T15:00:00.000Z',
       expectedStartAt: '2026-11-04T06:00:00.000Z',
       maxOpenHours: 14,
+      lateStartGraceMinutes: 15,
+      earlyStartGraceMinutes: 5,
     },
     lastSessionId: sessionId,
     today: day,

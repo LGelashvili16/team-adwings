@@ -62,6 +62,7 @@ export function EmployeeAttendanceSummary({
             session.expectedStartAt,
             session.expectedEndAt,
             result.serverNow,
+            session,
           ).seconds,
         0,
       ),
@@ -72,6 +73,7 @@ export function EmployeeAttendanceSummary({
             first.expectedStartAt,
             first.expectedEndAt,
             result.serverNow,
+            first,
           ).lateSeconds > 0
         : false,
     }
@@ -101,9 +103,7 @@ export function EmployeeAttendanceSummary({
             <CardContent className="flex items-start justify-between gap-4">
               <div>
                 <dt className="text-caption">{stat.label}</dt>
-                <dd className="text-metric mt-2 tabular-nums">
-                  {stat.value}
-                </dd>
+                <dd className="text-metric mt-2 tabular-nums">{stat.value}</dd>
               </div>
               <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-muted-foreground">
                 <stat.icon className="size-icon-lg" aria-hidden="true" />

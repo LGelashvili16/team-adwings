@@ -30,6 +30,7 @@ import {
   attendanceHistorySchema,
   attendanceLimitSchema,
   attendanceReviewSchema,
+  attendanceStartGraceSchema,
 } from './attendance.schemas'
 import {
   attendanceReviewHistory,
@@ -37,6 +38,7 @@ import {
   readAttendanceConfiguration,
   reviewAttendance,
   saveAttendanceLimit,
+  saveAttendanceStartGrace,
 } from './server/attendance-review.service.server'
 import {
   companyAttendanceListSchema,
@@ -149,6 +151,12 @@ export const updateAttendanceLimit = createServerFn({ method: 'POST' })
   .validator(attendanceLimitSchema)
   .handler(({ context, data }) =>
     safely(() => saveAttendanceLimit(context.actor, data)),
+  )
+export const updateAttendanceStartGrace = createServerFn({ method: 'POST' })
+  .middleware([authenticatedMiddleware])
+  .validator(attendanceStartGraceSchema)
+  .handler(({ context, data }) =>
+    safely(() => saveAttendanceStartGrace(context.actor, data)),
   )
 export const readAttendanceReviewHistory = createServerFn({ method: 'GET' })
   .middleware([authenticatedMiddleware])
