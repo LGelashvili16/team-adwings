@@ -1,8 +1,15 @@
 import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import '@tanstack/react-start/server-only'
+import { formatGeorgianDate } from '#/lib/date-format'
 import { and, or, eq, sql } from 'drizzle-orm'
-import { attendanceAudit, attendanceSession, employee, gpsJobVisitCrew, user } from '#/db/schema'
+import {
+  attendanceAudit,
+  attendanceSession,
+  employee,
+  gpsJobVisitCrew,
+  user,
+} from '#/db/schema'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { hasPermission } from '#/lib/authorization/permissions'
 import { assertPermission } from '#/lib/authorization/access'
@@ -240,7 +247,20 @@ export async function reviewAttendance(actor: Actor | null, input: unknown) {
         recipientIds: [recipientId],
         actorId: current.id,
         title: 'დასწრების ჩანაწერი განხილულია',
-        body: `${reviewState === 'approved' ? 'ჩანაწერი დამტკიცდა.' : 'ჩანაწერი უარყოფილია.'} ${data.decision === 'approve' && metrics.outsideSeconds > 0 ? (data.approveOutside ? 'არასამუშაო საათები დამტკიცდა.' : 'არასამუშაო საათები არ დამტკიცდა.') : ''} ${data.reason}`,
+        body: [
+          `სამუშაო დღე: ${formatGeorgianDate(record.workDate)}.`,
+          reviewState === 'approved'
+            ? 'ჩანაწერი დამტკიცდა.'
+            : 'ჩანაწერი უარყოფილია.',
+          data.decision === 'approve' && metrics.outsideSeconds > 0
+            ? data.approveOutside
+              ? 'არასამუშაო საათები დამტკიცდა.'
+              : 'არასამუშაო საათები არ დამტკიცდა.'
+            : '',
+          data.reason,
+        ]
+          .filter(Boolean)
+          .join(' '),
         destination: {
           kind: 'attendance',
           userId: recipientId,

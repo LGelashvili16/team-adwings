@@ -4,6 +4,7 @@ import { attendanceSession } from '#/db/schema/attendance/attendance.schema'
 import type { DeliverNotificationsInput } from '#/features/notifications/notifications.schemas'
 import { deliverNotificationBatch } from '#/features/notifications/server/notifications.service.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
+import { formatGeorgianDate } from '#/lib/date-format'
 import {
   sessionAutomaticCutoffSql,
   transactAttendance,
@@ -65,19 +66,22 @@ export function runAttendanceReminders(now = new Date()) {
         row: { subject: string; recipient: string; date: string; key: string },
         title: string,
         body: string,
-        liveToast = true,
+        { liveToast = true, clockReminder = false } = {},
       ) {
+        const self = row.subject === row.recipient
         messages.push({
           eventKey: row.key,
           recipientIds: [row.recipient],
           title,
           body,
           liveToast,
-          destination: {
-            kind: 'attendance',
-            userId: row.subject,
-            workDate: row.date,
-          },
+          // Clock reminders ask the employee to act now, so their own copy opens the clock page.
+          // Reviewers always open the employee's attendance for that work date.
+          destination:
+            self && clockReminder
+              ? { kind: 'attendance_clock', workDate: row.date }
+              : { kind: 'attendance', userId: row.subject, workDate: row.date },
+          subjectUserId: row.subject,
         })
       }
       const autoClosed = await autoCloseSessions(tx, instant)
@@ -85,7 +89,7 @@ export function runAttendanceReminders(now = new Date()) {
         notify(
           row,
           'სამუშაო სესია ავტომატურად დასრულდა',
-          `სამუშაო სესია უწყვეტად ${row.limitHours} საათს გაგრძელდა და ავტომატურად დასრულდა. გასვლის დრო სავარაუდოა და საჭიროებს გადამოწმებას.`,
+          `სამუშაო დღე: ${formatGeorgianDate(row.date)}. სესია უწყვეტად ${row.limitHours} საათს გაგრძელდა და ავტომატურად დასრულდა. გასვლის დრო სავარაუდოა და საჭიროებს გადამოწმებას.`,
         )
       if (autoClosed.length) await signalRealtime(tx, { topic: 'attendance' })
       for (const row of await autoCloseWarnings(tx, instant))
@@ -93,24 +97,28 @@ export function runAttendanceReminders(now = new Date()) {
           row,
           'სამუშაო სესია მალე დასრულდება',
           `სამუშაო სესია უწყვეტად ${row.limitHours - 1} საათია გრძელდება. ${row.limitHours} საათზე სესია ავტომატურად დასრულდება. საჭიროების შემთხვევაში დააფიქსირეთ გასვლა.`,
+          { clockReminder: true },
         )
       for (const row of await checkinCandidates(tx, instant))
         notify(
           row,
           'სამუშაოს დაწყების შეხსენება',
           'გადაამოწმეთ დღევანდელი განრიგი და დააფიქსირეთ სამუშაოს დაწყება.',
+          { clockReminder: true },
         )
       for (const row of await openCandidates(tx, instant, false))
         notify(
           row,
           'სამუშაოს დასრულების შეხსენება',
           'სამუშაოს დასრულებისას დააფიქსირეთ გასვლა.',
+          { clockReminder: true },
         )
       for (const row of await openCandidates(tx, instant, true))
         notify(
           row,
           'გახანგრძლივებული სამუშაო სესია',
           'სამუშაო სესია კვლავ ღიაა. გადაამოწმეთ დასწრების ჩანაწერი.',
+          { clockReminder: true },
         )
       const candidates = await digestCandidates(tx, instant)
       const groups = new Map<string, typeof candidates>()
@@ -124,8 +132,8 @@ export function runAttendanceReminders(now = new Date()) {
         notify(
           rows[0],
           'დასწრების ჩანაწერები განსახილველია',
-          'გადაამოწმეთ თანამშრომლის დასწრების ჩანაწერები.',
-          false,
+          `სამუშაო დღე: ${formatGeorgianDate(rows[0].date)}. განხილვას ელოდება ${rows.length} ჩანაწერი.`,
+          { liveToast: false },
         )
       }
       const inserted = await deliverNotificationBatch(tx, messages)

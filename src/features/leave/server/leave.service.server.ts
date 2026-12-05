@@ -346,6 +346,8 @@ async function notifyLeave(
     title,
     body: `${formatGeorgianDate(saved.startDate)}${saved.endDate ? ` - ${formatGeorgianDate(saved.endDate)}` : ''}.${reason ? ` ${reason}` : ''}`,
     destination: { kind: 'leave' as const, requestId: saved.id, review },
+    // Reviewers see whose request it is; the requester's own copy carries no subject.
+    subjectUserId: saved.requesterId,
   }
   if (review) {
     for await (const recipientIds of repository.notificationReviewerPages(tx))

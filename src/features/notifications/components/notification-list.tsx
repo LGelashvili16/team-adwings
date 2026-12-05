@@ -6,6 +6,7 @@ import {
   IconDots,
   IconMail,
   IconTrash,
+  IconUser,
 } from '@tabler/icons-react'
 import { cn } from 'cn'
 import { Link } from '@tanstack/react-router'
@@ -21,7 +22,6 @@ import {
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
 import type { NotificationItem } from '../notifications.types'
-import { resolveNotificationLink } from '../notification-destination'
 import { useIsMobile } from '#/hooks/use-mobile'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 
@@ -32,8 +32,7 @@ export function NotificationList({
   onMarkSeen,
   onMarkUnseen,
   onDelete,
-  onNavigate,
-  actorId = '',
+  onOpen,
   variant = 'popover',
 }: {
   items: Array<NotificationItem>
@@ -42,8 +41,8 @@ export function NotificationList({
   onMarkSeen: (ids: Array<string>) => void
   onMarkUnseen: (ids: Array<string>) => void
   onDelete?: (item: NotificationItem) => void
-  onNavigate?: () => void
-  actorId?: string
+  /** Called when the reader follows a notification's link, before navigation. */
+  onOpen?: (item: NotificationItem) => void
   variant?: 'popover' | 'page'
 }) {
   const isMobile = useIsMobile()
@@ -66,7 +65,7 @@ export function NotificationList({
           : 'წაუკითხავად მონიშვნა'
         const ReadActionIcon = unseen ? IconCheck : IconMail
         const toggleRead = () => (unseen ? onMarkSeen : onMarkUnseen)([item.id])
-        const linkTarget = resolveNotificationLink(item, actorId)
+        const linkTarget = item.link
         const timestamp = (
           <time
             dateTime={item.createdAt}
@@ -87,6 +86,7 @@ export function NotificationList({
               variant === 'page'
                 ? 'grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-start px-4 py-3.5 hover:bg-accent/55 focus-within:bg-accent/55 sm:gap-x-3.5 sm:px-5 sm:py-4'
                 : 'flex items-start rounded-xl px-3 py-2.5 hover:bg-accent/70 focus-within:bg-accent/70',
+              linkTarget && 'cursor-pointer',
               unseen && (variant === 'page' ? 'bg-muted/20' : 'bg-muted/35'),
             )}
           >
@@ -95,7 +95,8 @@ export function NotificationList({
               data-slot="notification-item-icon"
               className={cn(
                 'relative flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/60 text-muted-foreground',
-                unseen && 'border-border bg-background text-foreground shadow-xs',
+                unseen &&
+                  'border-border bg-background text-foreground shadow-xs',
               )}
             >
               {unseen ? (
@@ -133,10 +134,11 @@ export function NotificationList({
                   )}
                 >
                   {linkTarget ? (
+                    // The stretched link makes the whole card one target while the action buttons stay above it.
                     <Link
                       {...linkTarget}
-                      onClick={onNavigate}
-                      className="rounded-sm underline-offset-4 after:absolute after:inset-0 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      onClick={() => onOpen?.(item)}
+                      className="rounded-sm underline-offset-4 after:absolute after:inset-0 after:rounded-[inherit] group-hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       {item.title}
                     </Link>
@@ -151,6 +153,19 @@ export function NotificationList({
                   </span>
                 ) : null}
               </div>
+              {item.subjectName ? (
+                <p
+                  data-slot="notification-item-subject"
+                  className="flex min-w-0 items-center gap-1.5 text-xs leading-5 font-medium text-foreground"
+                >
+                  <IconUser
+                    className="size-icon-xs shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">თანამშრომელი: </span>
+                  <span className="truncate">{item.subjectName}</span>
+                </p>
+              ) : null}
               <p
                 className={cn(
                   'whitespace-pre-line wrap-anywhere text-muted-foreground',
@@ -253,7 +268,9 @@ export function NotificationList({
                     size="icon-sm"
                     className={cn(
                       'rounded-lg text-muted-foreground hover:bg-destructive/12 hover:text-destructive',
-                      variant === 'page' ? 'size-control-md' : 'size-control-sm',
+                      variant === 'page'
+                        ? 'size-control-md'
+                        : 'size-control-sm',
                     )}
                     disabled={rowBusy}
                     aria-busy={deleting}

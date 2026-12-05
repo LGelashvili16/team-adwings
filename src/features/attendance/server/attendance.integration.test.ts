@@ -2433,7 +2433,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ).toEqual([
       {
         recipient_id: actor.id,
-        body: 'ჩანაწერი უარყოფილია.  შესასწორებელია',
+        body: 'სამუშაო დღე: 4 ნოემბერი, 2026. ჩანაწერი უარყოფილია. შესასწორებელია',
         destination: {
           kind: 'attendance',
           userId: actor.id,

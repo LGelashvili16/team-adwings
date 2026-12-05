@@ -180,8 +180,9 @@ async function notifyReviewers(
       recipientIds: recipients,
       actorId,
       title: 'მოწყობილობის დადასტურება',
-      body: 'თანამშრომლის დასწრების მოწყობილობა დასადასტურებელია.',
+      body: 'თანამშრომელმა დასწრების ახალი მოწყობილობის დადასტურება მოითხოვა.',
       destination: { kind: 'devices' },
+      subjectUserId: actorId,
     })
 }
 async function enforceDeviceCapacity(
@@ -721,6 +722,7 @@ export async function recordPunch(
           ? 'სამუშაოს დაწყება HR-მ აღრიცხა'
           : 'სამუშაოს დასრულება HR-მ აღრიცხა',
       body: value.reason ?? 'დასწრების ჩანაწერი განახლდა.',
+      destination: { kind: 'attendance_clock' },
     })
 }
 /** Bound repeated denials so a broken browser cannot flood the security journal. */

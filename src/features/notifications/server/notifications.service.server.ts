@@ -15,6 +15,8 @@ import {
 import * as repository from './notifications.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { NotificationList } from '../notifications.types'
+import { presentNotification } from '../notification-destination'
+import type { NotificationViewer } from '../notification-destination'
 
 /** Caller owns recipient authorization and transaction; signals arrive after commit. */
 export function deliverNotifications(
@@ -126,25 +128,38 @@ export async function listOwnNotifications(
     scope,
     unreadOnly,
   })
+  const viewer = notificationViewer(actor)
   return {
     unseenCount: result.unseenCount,
     totalCount: result.totalCount,
     hasMore: result.items.length > limit,
     items: result.items.slice(0, limit).map((item) => ({
-      ...item,
-      ...(item.complaintId
-        ? {
-            complaintReview:
-              hasPermission(actor, 'manage.access') &&
-              hasAnyPermission(actor, [
-                'complaints.review.all',
-                'complaints.review.assigned',
-              ]),
-          }
-        : {}),
+      id: item.id,
+      title: item.title,
+      body: item.body,
+      ...presentNotification(item, viewer),
       createdAt: item.createdAt.toISOString(),
       seenAt: item.seenAt?.toISOString() ?? null,
     })),
+  }
+}
+
+/** Reader capabilities used to gate notification links and subject names. */
+export function notificationViewer(actor: Actor): NotificationViewer {
+  return {
+    id: actor.id,
+    manage: hasPermission(actor, 'manage.access'),
+    attendanceCompany: hasPermission(actor, 'attendance.read.all'),
+    attendanceTeam: hasAnyPermission(actor, [
+      'attendance.read.team',
+      'timesheets.review.team',
+    ]),
+    devices: hasPermission(actor, 'attendance.devices.manage'),
+    leaveReview: hasPermission(actor, 'leave.review'),
+    complaintReview: hasAnyPermission(actor, [
+      'complaints.review.all',
+      'complaints.review.assigned',
+    ]),
   }
 }
 

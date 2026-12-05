@@ -1,5 +1,5 @@
 import { notificationDestinationSchema } from './notifications.schemas'
-import type { NotificationItem } from './notifications.types'
+import type { NotificationDestination } from './notifications.schemas'
 
 /** Only known application routes can be composed from persisted destination data. */
 export function notificationDestination(input: unknown, actorId: string) {
@@ -43,39 +43,129 @@ export function notificationDestination(input: unknown, actorId: string) {
   }
 }
 
-/** Resolves a safe internal route for any notification, including legacy rows created before typed destinations. */
-export function resolveNotificationLink(
-  item: NotificationItem,
-  actorId: string,
+/** Current reader capabilities, derived on the server from the authenticated actor. */
+export type NotificationViewer = {
+  id: string
+  /** Management area access, required by every `/manage` page. */
+  manage: boolean
+  /** Company-wide attendance reading. */
+  attendanceCompany: boolean
+  /** Attendance or timesheet reading limited to directly assigned employees. */
+  attendanceTeam: boolean
+  devices: boolean
+  leaveReview: boolean
+  complaintReview: boolean
+}
+
+/** Persisted inbox row fields needed to present one notification. */
+export type NotificationRow = {
+  title: string
+  destination: unknown
+  announcementId: string | null
+  complaintId: string | null
+  subjectUserId: string | null
+  subjectName: string | null
+  /** The reader is currently a direct attendance reviewer of the subject. */
+  subjectAssigned: boolean
+}
+
+export type NotificationLink =
+  | NonNullable<ReturnType<typeof notificationDestination>>
+  | {
+      to: '/announcements'
+      search: { announcementId: string }
+    }
+  | {
+      to: '/manage/complaints' | '/complaints'
+      search: { complaintId: string }
+    }
+
+/**
+ * Whether the reader may currently open another person's records for this destination.
+ * Delivery chose authorized recipients, but grants and reviewer assignments can change later,
+ * so names and management links are rechecked on every read. Target pages still authorize independently.
+ */
+function canOpenOtherPerson(
+  destination: NotificationDestination,
+  viewer: NotificationViewer,
+  subjectAssigned: boolean,
 ) {
-  const typed = notificationDestination(item.destination, actorId)
-  if (typed) return typed
-  if (item.announcementId) {
-    return {
-      to: '/announcements',
-      search: { announcementId: item.announcementId },
-    } as const
+  if (!viewer.manage) return false
+  switch (destination.kind) {
+    case 'attendance':
+      return (
+        viewer.attendanceCompany || (viewer.attendanceTeam && subjectAssigned)
+      )
+    case 'devices':
+      return viewer.devices
+    case 'leave':
+      return destination.review && viewer.leaveReview
+    default:
+      return false
   }
-  if (item.complaintId) {
-    return {
-      to: item.complaintReview ? '/manage/complaints' : '/complaints',
-      search: { complaintId: item.complaintId },
-    } as const
-  }
-  if (item.title === 'მოწყობილობის დადასტურება') {
-    return { to: '/manage/devices' } as const
-  }
-  if (item.title.includes('მოწყობილობ')) {
+}
+
+/** Legacy rows predate typed destinations; their titles are fixed workflow copy, never user input. */
+function legacyLink(row: NotificationRow, viewer: NotificationViewer) {
+  if (row.title === 'მოწყობილობის დადასტურება')
+    return viewer.manage && viewer.devices
+      ? ({ to: '/manage/devices' } as const)
+      : null
+  if (row.title.includes('მოწყობილობ'))
     return { to: '/settings/security' } as const
-  }
-  if (
-    item.title.includes('სამუშაოს დაწყებ') ||
-    item.title.includes('დასწრებ')
-  ) {
+  if (row.title.includes('სამუშაოს დაწყებ') || row.title.includes('დასწრებ'))
     return { to: '/attendance' } as const
-  }
-  if (item.title.includes('განრიგ')) {
-    return { to: '/schedule' } as const
-  }
+  if (row.title.includes('განრიგ')) return { to: '/schedule' } as const
   return null
+}
+
+/**
+ * Server-side presentation: the only place an inbox row becomes a link and a visible subject name.
+ * Returns no link when the reader cannot open the related page, and no name for the reader themself.
+ */
+export function presentNotification(
+  row: NotificationRow,
+  viewer: NotificationViewer,
+): { link: NotificationLink | null; subjectName: string | null } {
+  const parsed = notificationDestinationSchema.safeParse(row.destination)
+  if (parsed.success) {
+    const destination = parsed.data
+    const aboutOther =
+      (destination.kind === 'attendance' && destination.userId !== viewer.id) ||
+      destination.kind === 'devices' ||
+      (destination.kind === 'leave' && destination.review)
+    const allowed =
+      !aboutOther ||
+      canOpenOtherPerson(destination, viewer, row.subjectAssigned)
+    const showSubject =
+      allowed &&
+      aboutOther &&
+      row.subjectUserId !== null &&
+      row.subjectUserId !== viewer.id
+    return {
+      link: allowed ? notificationDestination(destination, viewer.id) : null,
+      subjectName: showSubject ? row.subjectName?.trim() || null : null,
+    }
+  }
+  if (row.announcementId)
+    return {
+      link: {
+        to: '/announcements',
+        search: { announcementId: row.announcementId },
+      },
+      subjectName: null,
+    }
+  // Complaint notifications never carry a subject: complaints may be anonymous.
+  if (row.complaintId)
+    return {
+      link: {
+        to:
+          viewer.manage && viewer.complaintReview
+            ? '/manage/complaints'
+            : '/complaints',
+        search: { complaintId: row.complaintId },
+      },
+      subjectName: null,
+    }
+  return { link: legacyLink(row, viewer), subjectName: null }
 }

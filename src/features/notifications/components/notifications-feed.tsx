@@ -7,6 +7,7 @@ import type { NotificationItem } from '../notifications.types'
 import {
   useMarkNotificationsSeen,
   useMarkNotificationsUnseen,
+  useOpenNotification,
 } from '../hooks/use-mark-notifications-seen'
 import {
   NotificationList,
@@ -40,6 +41,7 @@ export function NotificationsFeed({
   )
   const markSeen = useMarkNotificationsSeen(actorId)
   const markUnseen = useMarkNotificationsUnseen(actorId)
+  const open = useOpenNotification(actorId)
   if (query.isPending) return <NotificationsLoading variant={variant} />
   if (query.isError)
     return (
@@ -72,9 +74,11 @@ export function NotificationsFeed({
   if (query.data.items.length === 0) return <NotificationsEmpty />
   return (
     <NotificationList
-      actorId={actorId}
       variant={variant}
-      onNavigate={onNavigate}
+      onOpen={(item) => {
+        if (item.seenAt === null) open.mutate(item.id)
+        onNavigate?.()
+      }}
       items={query.data.items}
       pendingIds={markSeen.pendingIds}
       deletingIds={deletingIds}

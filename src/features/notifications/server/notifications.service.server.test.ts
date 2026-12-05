@@ -4,6 +4,7 @@ import {
   deleteAllOwnNotifications,
   deleteOwnNotification,
   listOwnNotifications,
+  markOwnNotificationsSeen,
 } from './notifications.service.server'
 import type { Actor } from '#/lib/authorization/actor'
 
@@ -22,8 +23,17 @@ vi.mock('./notifications.repository.server', () => ({
       totalCount: 1,
       items: [
         {
+          id: '019aac01-0000-7000-8000-000000000009',
+          title: 'საჩივრის განახლება',
+          body: 'საჩივართან დაკავშირებული ახალი ინფორმაცია ხელმისაწვდომია.',
+          destination: null,
+          announcementId: null,
           complaintId: '019aac01-0000-7000-8000-000000000001',
+          subjectUserId: null,
+          subjectName: null,
+          subjectAssigned: false,
           createdAt: new Date('2026-11-11T00:00:00Z'),
+          seenAt: null,
         },
       ],
     }),
@@ -31,7 +41,32 @@ vi.mock('./notifications.repository.server', () => ({
     deleteForRecipient(recipientId, id),
   deleteAllForRecipient: (recipientId: string) =>
     deleteAllForRecipient(recipientId),
+  markSeenForRecipient: (recipientId: string, ids: Array<string>) =>
+    markSeenForRecipient(recipientId, ids),
 }))
+const markSeenForRecipient = vi.fn((_recipientId: string, ids: Array<string>) =>
+  Promise.resolve({ updatedCount: ids.length }),
+)
+
+it('marks only the authenticated reader inbox and rejects unauthenticated or malformed requests', async () => {
+  const actor: Actor = {
+    id: 'worker',
+    name: 'ტესტი',
+    email: null,
+    emailVerified: false,
+    roles: ['employee'],
+  }
+  const id = '019aac01-0000-7000-8000-000000000001'
+  await expect(markOwnNotificationsSeen(null, { ids: [id] })).rejects.toThrow()
+  await expect(
+    markOwnNotificationsSeen(actor, { ids: ['not-a-uuid'] }),
+  ).rejects.toThrow()
+  await expect(
+    markOwnNotificationsSeen(actor, { ids: [id], recipientId: 'other' }),
+  ).resolves.toEqual({ updatedCount: 1 })
+  // The recipient always comes from the session, never from client input.
+  expect(markSeenForRecipient).toHaveBeenCalledWith('worker', [id])
+})
 it.each([false, true])(
   'uses a reachable complaint destination for partial grants: manage=%s',
   async (manage) => {
@@ -47,7 +82,18 @@ it.each([false, true])(
       },
     }
     const result = await listOwnNotifications(actor, { limit: 5, offset: 0 })
-    expect(result.items[0].complaintReview).toBe(manage)
+    expect(result.items[0]).toEqual({
+      id: '019aac01-0000-7000-8000-000000000009',
+      title: 'საჩივრის განახლება',
+      body: 'საჩივართან დაკავშირებული ახალი ინფორმაცია ხელმისაწვდომია.',
+      link: {
+        to: manage ? '/manage/complaints' : '/complaints',
+        search: { complaintId: '019aac01-0000-7000-8000-000000000001' },
+      },
+      subjectName: null,
+      createdAt: '2026-11-11T00:00:00.000Z',
+      seenAt: null,
+    })
   },
 )
 

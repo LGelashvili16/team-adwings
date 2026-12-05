@@ -226,7 +226,10 @@ describe.runIf(process.env.RUN_COMPLAINTS_DB_TESTS === '1')(
       const inbox =
         await import('#/features/notifications/server/notifications.service.server')
       const own = await inbox.listOwnNotifications(hr, { limit: 5, offset: 0 })
-      expect(own.items[0].complaintId).toBe(id)
+      expect(own.items[0].link).toEqual({
+        to: '/manage/complaints',
+        search: { complaintId: id },
+      })
       await inbox.markOwnNotificationsSeen(hr, { ids: [own.items[0].id] })
       expect(await service.complaintRealtimeState(hr)).toEqual({
         changed: false,

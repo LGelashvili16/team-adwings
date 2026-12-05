@@ -142,3 +142,23 @@ function useNotificationSeenState(actorId: string, seen: boolean, all = false) {
   })
   return { ...mutation, pendingIds }
 }
+
+/**
+ * Opening a notification is the acknowledgement: the navigation itself confirms the action,
+ * so only a failure is announced. The unread count and every list refresh after the write.
+ */
+export function useOpenNotification(actorId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: [...notificationKeys.own(actorId), 'open'],
+    mutationFn: async (id: string) => {
+      const result = await markOwnNotifications({ data: { ids: [id] } })
+      if (!result.ok) throw new Error(result.message)
+      return result.value
+    },
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: notificationKeys.own(actorId) }),
+    onError: () =>
+      toast.error('შეტყობინება ნანახად ვერ მოინიშნა. სცადეთ ხელახლა.'),
+  })
+}

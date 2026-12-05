@@ -6,6 +6,7 @@ import type { AnchorHTMLAttributes } from 'react'
 import type { NotificationItem } from '../notifications.types'
 import { NotificationsPopover } from './notifications-popover'
 import { NotificationsProvider } from './notifications-provider'
+import { toast } from 'sonner'
 
 const api = vi.hoisted(() => ({
   read: vi.fn(),
@@ -26,20 +27,20 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({
     to,
     search,
+    params,
     ...props
   }: AnchorHTMLAttributes<HTMLAnchorElement> & {
     to: string
-    search?: { announcementId?: string }
-  }) => (
-    <a
-      href={
-        search?.announcementId
-          ? `${to}?announcementId=${search.announcementId}`
-          : to
-      }
-      {...props}
-    />
-  ),
+    search?: Record<string, string>
+    params?: Record<string, string>
+  }) => {
+    const path = Object.entries(params ?? {}).reduce(
+      (value, [key, param]) => value.replace(`$${key}`, param),
+      to,
+    )
+    const query = new URLSearchParams(search).toString()
+    return <a href={query ? `${path}?${query}` : path} {...props} />
+  },
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
@@ -64,12 +65,13 @@ beforeEach(() => {
       body: 'თქვენი სამუშაო განრიგი შეიცვალა.',
       createdAt: '2026-11-05T08:00:00Z',
       seenAt: null,
+      link: null,
+      subjectName: null,
     },
   ]
   api.read.mockImplementation(
     async ({ data }: { data?: { scope?: 'all' | 'popup' } } = {}) => {
-      const visible =
-        data?.scope === 'popup' && popupCleared ? [] : [...items]
+      const visible = data?.scope === 'popup' && popupCleared ? [] : [...items]
       return {
         ok: true,
         value: {
@@ -176,7 +178,10 @@ describe('notifications popover', () => {
     items = [
       {
         ...items[0],
-        announcementId: '019aac01-0000-7000-8000-000000000002',
+        link: {
+          to: '/announcements',
+          search: { announcementId: '019aac01-0000-7000-8000-000000000002' },
+        },
         title: 'ახალი განცხადება',
       },
     ]
@@ -194,6 +199,71 @@ describe('notifications popover', () => {
       ).not.toBeInTheDocument(),
     )
   })
+  it('shows the subject, opens the related page and marks only that notification read', async () => {
+    items = [
+      {
+        ...items[0],
+        title: 'დასწრების ჩანაწერები განსახილველია',
+        body: 'სამუშაო დღე: 5 ნოემბერი, 2026. განხილვას ელოდება 1 ჩანაწერი.',
+        subjectName: 'ნინო ბერიძე',
+        link: {
+          to: '/manage/attendance/$userId',
+          params: { userId: 'employee-b' },
+          search: { date: '2026-11-05' },
+        },
+      },
+      {
+        ...items[0],
+        id: '019aac01-0000-7000-8000-000000000009',
+        title: 'განრიგი განახლდა',
+      },
+    ]
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: /შეტყობინებები/ }))
+    expect(await screen.findByText('ნინო ბერიძე')).toBeVisible()
+    expect(screen.getByText('თანამშრომელი:')).toHaveClass('sr-only')
+    const link = screen.getByRole('link', {
+      name: 'დასწრების ჩანაწერები განსახილველია',
+    })
+    expect(link).toHaveAttribute(
+      'href',
+      '/manage/attendance/employee-b?date=2026-11-05',
+    )
+    await user.click(link)
+    await waitFor(() =>
+      expect(api.mark).toHaveBeenCalledWith({
+        data: { ids: ['019aac01-0000-7000-8000-000000000001'] },
+      }),
+    )
+    expect(items[0].seenAt).not.toBeNull()
+    expect(items[1].seenAt).toBeNull()
+    expect(toast.success).not.toHaveBeenCalled()
+    await waitFor(() => expect(link).not.toBeInTheDocument())
+  })
+
+  it('opens a seen notification without another read request', async () => {
+    items = [
+      {
+        ...items[0],
+        seenAt: '2026-11-05T09:00:00Z',
+        link: { to: '/schedule' },
+      },
+    ]
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: 'შეტყობინებები' }))
+    await user.click(
+      await screen.findByRole('link', { name: 'განრიგი განახლდა' }),
+    )
+    expect(api.mark).not.toHaveBeenCalled()
+  })
+
+  it('keeps notifications without a page as plain text', async () => {
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: /შეტყობინებები/ }))
+    expect(await screen.findByText('განრიგი განახლდა')).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'განრიგი განახლდა' })).toBeNull()
+  })
+
   it('restores the row and bell dots when a seen notification is marked unseen', async () => {
     items = items.map((item) => ({ ...item, seenAt: '2026-11-05T09:00:00Z' }))
     const user = setup()
@@ -350,9 +420,7 @@ describe('notifications popover', () => {
         name: 'ნანახად მონიშვნა: განრიგი განახლდა',
       }),
     ).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: 'შეტყობინებები, ახალი შეტყობინება' }),
-    ).toBeVisible()
+    expect(screen.getByRole('button', { name: /შეტყობინებები/ })).toBeVisible()
     expect(screen.queryByText('ნანახია')).not.toBeInTheDocument()
   })
 })

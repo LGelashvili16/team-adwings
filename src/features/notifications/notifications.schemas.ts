@@ -28,7 +28,13 @@ export const notificationDestinationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('jobs') }).strict(),
   z.object({ kind: z.literal('devices') }).strict(),
   z.object({ kind: z.literal('security') }).strict(),
-  z.object({ kind: z.literal('attendance_clock') }).strict(),
+  z
+    .object({
+      kind: z.literal('attendance_clock'),
+      /** Company work date the reminder concerns; the clock page always shows the current day. */
+      workDate: z.iso.date().optional(),
+    })
+    .strict(),
   z.strictObject({ kind: z.literal('payroll'), month: payrollMonthSchema }),
 ])
 export const deliverNotificationsSchema = z
@@ -39,6 +45,8 @@ export const deliverNotificationsSchema = z
     title: z.string().trim().min(1).max(160),
     body: z.string().trim().min(1).max(2000),
     destination: notificationDestinationSchema.optional(),
+    /** Person the notification is about; the inbox resolves the name at read time within the reader's current access. */
+    subjectUserId: accountId.optional(),
     liveToast: z.boolean().default(true),
   })
   .strict()

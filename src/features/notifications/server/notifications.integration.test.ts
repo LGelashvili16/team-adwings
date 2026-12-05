@@ -119,14 +119,85 @@ describe.runIf(enabled)('notification inbox against PostgreSQL', () => {
           id: ownId,
           title: 'განახლება',
           body: 'პირველი შეტყობინება',
-          announcementId: null,
-          complaintId: null,
-          destination: null,
+          link: null,
+          subjectName: null,
           createdAt: expect.any(String),
           seenAt: null,
         },
       ],
     })
+  })
+  it('resolves the subject name and link only within the reader current access', async () => {
+    await sql().query(
+      `INSERT INTO "user" (id, name, email, roles) VALUES ('subject-x', 'subject-x', 'x@inbox.invalid', 'employee'), ('reviewer-r', 'რევიუერი', 'r@inbox.invalid', 'hr_manager'), ('reviewer-t', 'ჯგუფი', 't@inbox.invalid', 'employee')`,
+    )
+    await sql().query(
+      `INSERT INTO employee (user_id, username, full_name) VALUES ('subject-x', 'subject-x', 'ნინო ბერიძე'), ('reviewer-t', 'reviewer-t', 'ჯგუფი')`,
+    )
+    await sql().query(
+      `INSERT INTO attendance_reviewer (reviewer_id, employee_id) SELECT 'reviewer-t', id FROM employee WHERE user_id = 'subject-x'`,
+    )
+    const destination = {
+      kind: 'attendance' as const,
+      userId: 'subject-x',
+      workDate: '2026-11-05',
+    }
+    await database!.transaction((tx) =>
+      service.deliverNotifications(tx, {
+        eventKey: 'subject-test',
+        recipientIds: ['reviewer-r', 'reviewer-t', 'subject-x'],
+        title: 'დასწრების ჩანაწერები განსახილველია',
+        body: 'სამუშაო დღე: 5 ნოემბერი, 2026. განხილვას ელოდება 1 ჩანაწერი.',
+        destination,
+        subjectUserId: 'subject-x',
+        liveToast: false,
+      }),
+    )
+    const stored = await sql().query(
+      `SELECT recipient_id, subject_user_id FROM notification WHERE event_key = 'subject-test' ORDER BY recipient_id`,
+    )
+    // The subject's own copy never stores a subject reference.
+    expect(stored.rows).toEqual([
+      { recipient_id: 'reviewer-r', subject_user_id: 'subject-x' },
+      { recipient_id: 'reviewer-t', subject_user_id: 'subject-x' },
+      { recipient_id: 'subject-x', subject_user_id: null },
+    ])
+    const reader = (id: string, roles: Actor['roles']): Actor => ({
+      ...actor,
+      id,
+      roles,
+    })
+    const first = async (who: Actor) =>
+      (await service.listOwnNotifications(who, { limit: 1, offset: 0 }))
+        .items[0]
+    expect(await first(reader('reviewer-r', ['hr_manager']))).toMatchObject({
+      subjectName: 'ნინო ბერიძე',
+      link: {
+        to: '/manage/attendance/$userId',
+        params: { userId: 'subject-x' },
+        search: { date: '2026-11-05' },
+      },
+    })
+    // A reader whose grants no longer cover the subject sees neither the name nor the management link.
+    expect(await first(reader('reviewer-t', ['employee']))).toMatchObject({
+      subjectName: null,
+      link: null,
+    })
+    expect(await first(reader('subject-x', ['employee']))).toMatchObject({
+      subjectName: null,
+      link: { to: '/timesheets', search: { month: '2026-11' } },
+    })
+    const repository = await import('./notifications.repository.server')
+    const rows = await repository.listForRecipient('reviewer-t', 1, 0)
+    expect(rows.items[0]).toMatchObject({
+      subjectName: 'ნინო ბერიძე',
+      subjectAssigned: true,
+    })
+    const unassigned = await repository.listForRecipient('reviewer-r', 1, 0)
+    expect(unassigned.items[0].subjectAssigned).toBe(false)
+    await sql().query(
+      `DELETE FROM notification WHERE event_key = 'subject-test'`,
+    )
   })
   it('ignores foreign IDs and preserves the first acknowledgement across concurrent requests', async () => {
     const results = await Promise.all([

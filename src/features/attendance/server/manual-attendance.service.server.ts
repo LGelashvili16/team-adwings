@@ -1,4 +1,5 @@
 import '@tanstack/react-start/server-only'
+import { formatGeorgianDate } from '#/lib/date-format'
 import { and, eq, sql } from 'drizzle-orm'
 import {
   attendanceSession,
@@ -162,7 +163,7 @@ export async function createManualAttendance(
       recipientIds: [data.userId],
       actorId: access.actor.id,
       title: 'დასწრება ხელით აღირიცხა',
-      body: 'თქვენს დასწრების ისტორიას ახალი ჩანაწერი დაემატა.',
+      body: `თქვენს დასწრების ისტორიას ${formatGeorgianDate(workday.date)} სამუშაო დღის ჩანაწერი დაემატა.`,
       destination: {
         kind: 'attendance',
         userId: data.userId,
