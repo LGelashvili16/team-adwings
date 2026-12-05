@@ -43,6 +43,9 @@ export function AttendanceWeeklyWidget({
     }
   })
   const maximum = Math.max(1, ...days.map((day) => day.seconds))
+  // The busiest day fills the bar; any recorded time keeps a visible sliver.
+  const barHeight = (daySeconds: number) =>
+    daySeconds > 0 ? Math.max(8, (daySeconds / maximum) * 100) : 0
   const late = overview.week.lateSeconds > 0
   return (
     <Card
@@ -102,19 +105,20 @@ export function AttendanceWeeklyWidget({
                     <div
                       aria-hidden="true"
                       className={cn(
-                        'relative flex h-10 w-full max-w-8 items-end overflow-hidden rounded-md',
-                        today ? 'bg-badge-green/40' : 'bg-muted/50',
+                        'relative flex w-full max-w-9 items-end overflow-hidden rounded-lg',
+                        compact ? 'h-20' : 'h-28',
+                        today ? 'bg-badge-green/40' : 'bg-muted/60',
                         future && 'opacity-40',
                       )}
                     >
                       <span
                         className={cn(
-                          'w-full rounded-md',
+                          'w-full rounded-lg transition-[height] duration-500 ease-out motion-reduce:transition-none',
                           today
-                            ? 'bg-badge-green-foreground/70'
-                            : 'bg-primary/35',
+                            ? 'bg-badge-green-foreground/80'
+                            : 'bg-primary/70',
                         )}
-                        style={{ height: `${(day.seconds / maximum) * 100}%` }}
+                        style={{ height: `${barHeight(day.seconds)}%` }}
                       />
                       {day.seconds === 0 ? (
                         <span className="absolute inset-x-0 bottom-0 h-px bg-border" />
