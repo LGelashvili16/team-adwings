@@ -17,9 +17,8 @@ describe('account code dialog', () => {
     render(<AccountCodeDialog value={issued} onClose={vi.fn()} />)
     expect(screen.getByText('ABC-234')).toBeInTheDocument()
     expect(screen.getByText('ვადა: 24 საათი')).toBeInTheDocument()
-    expect(
-      screen.getByText(/გაუქმდება: \d+ ნოემბერი, \d{2}:\d{2}/),
-    ).toBeVisible()
+    // 10:00 UTC is 14:00 in Tbilisi, whatever time zone the test machine uses.
+    expect(screen.getByText('გაუქმდება: 6 ნოემბერი, 2026, 14:00')).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'კოდის კოპირება' }))
     expect(
       await screen.findByRole('button', { name: 'დაკოპირდა' }),

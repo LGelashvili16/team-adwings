@@ -403,6 +403,7 @@ export function TeamEditor({
                                   {new Intl.DateTimeFormat('ka-GE', {
                                     dateStyle: 'short',
                                     timeStyle: 'short',
+                                    hourCycle: 'h23',
                                     timeZone: 'Asia/Tbilisi',
                                   }).format(new Date(event.createdAt))}
                                 </time>

@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { format } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import { IconCalendar } from '@tabler/icons-react'
+import { TimeInput } from '#/components/common/time-input'
 import { Button } from '#/components/ui/button'
 import { Calendar } from '#/components/ui/calendar'
 import { Field, FieldError, FieldLabel } from '#/components/ui/field'
-import { Input } from '#/components/ui/input'
 import {
   Popover,
   PopoverContent,
@@ -115,17 +115,14 @@ export function AttendanceDateTimeField({
             />
           </PopoverContent>
         </Popover>
-        <Input
+        <TimeInput
           id={id}
-          type="time"
-          lang="ka"
-          step={60}
           value={value.slice(11)}
           required
           disabled={disabled}
           aria-invalid={invalid}
           aria-describedby={`${id}-error`}
-          onChange={(event) => onChange(`${date}T${event.target.value}`)}
+          onChange={(time) => onChange(`${date}T${time}`)}
           onBlur={onBlur}
           className="min-w-0 tabular-nums"
         />

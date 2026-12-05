@@ -1,6 +1,4 @@
 import { useRef, useState } from 'react'
-import { format } from 'date-fns'
-import { ka } from 'date-fns/locale'
 import {
   IconCheck,
   IconClockHour4,
@@ -9,6 +7,7 @@ import {
   IconShieldLock,
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
+import { formatGeorgianDateTime } from '#/lib/date-format'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Separator } from '#/components/ui/separator'
@@ -35,8 +34,9 @@ function formatLifetime(minutes: number) {
   return minutes >= 60 ? `${minutes / 60} საათი` : `${minutes} წუთი`
 }
 
+// Shown in company time like the rest of the app, not the browser's own time zone.
 function formatExpiry(expiresAt: string) {
-  return format(new Date(expiresAt), 'd MMMM, HH:mm', { locale: ka })
+  return formatGeorgianDateTime(expiresAt, 'Asia/Tbilisi')
 }
 
 export function AccountCodeDialog({
