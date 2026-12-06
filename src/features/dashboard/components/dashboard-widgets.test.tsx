@@ -55,6 +55,7 @@ describe('DashboardLeaveWidget', () => {
         remainingDays: 2,
         vacationAnnualDays: 24,
         vacationRemainingDays: 18,
+        includedDayOffDays: 4,
         revision: 1,
         year: 2026,
         resetYearly: true,
@@ -85,6 +86,36 @@ describe('DashboardLeaveWidget', () => {
     ).toHaveAttribute('href', '/leave')
   })
 
+  it('shows one used day off as consumed from the combined vacation total', async () => {
+    mocks.balance.mockResolvedValue({
+      ok: true,
+      value: {
+        annualDays: 3,
+        remainingDays: 2,
+        vacationAnnualDays: 24,
+        vacationRemainingDays: 23,
+        includedDayOffDays: 3,
+        revision: 1,
+        year: 2026,
+        resetYearly: true,
+      },
+    })
+
+    renderWidget(<DashboardLeaveWidget actorId="emp-1" />)
+
+    const dayOffMeter = await screen.findByRole('meter', {
+      name: 'Day off დღეები',
+    })
+    expect(dayOffMeter).toHaveAttribute('aria-valuenow', '2')
+    expect(dayOffMeter).toHaveAttribute('aria-valuemax', '3')
+    expect(
+      screen.getByRole('meter', { name: 'შვებულების დღეები' }),
+    ).toHaveAttribute('aria-valuenow', '23')
+    expect(screen.getAllByText('გამოყენებულია 1 დღე')).toHaveLength(2)
+    expect(screen.getByText('(3 Day off)')).toBeVisible()
+    expect(screen.getByText('მოიცავს 3 Day off-ს')).toHaveClass('sr-only')
+  })
+
   it('shows an honest error alert and retries on click', async () => {
     const user = userEvent.setup()
     mocks.balance
@@ -96,6 +127,7 @@ describe('DashboardLeaveWidget', () => {
           remainingDays: 4,
           vacationAnnualDays: 24,
           vacationRemainingDays: 24,
+          includedDayOffDays: 4,
           revision: 0,
           year: 2026,
           resetYearly: true,

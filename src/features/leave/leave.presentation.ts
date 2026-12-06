@@ -39,3 +39,12 @@ export const todayLeaveMessages = {
 export function formatLeaveEndDate(value: string | null) {
   return value ? formatLeaveDate(value) : 'მიმდინარე'
 }
+
+/** Compact note that the vacation total already contains the day offs (24 = 21 + 3), with a fuller screen-reader text. */
+export function includedDayOffNote(balance: { includedDayOffDays: number }) {
+  if (balance.includedDayOffDays < 1) return null
+  return {
+    text: `(${balance.includedDayOffDays} Day off)`,
+    description: `მოიცავს ${balance.includedDayOffDays} Day off-ს`,
+  }
+}

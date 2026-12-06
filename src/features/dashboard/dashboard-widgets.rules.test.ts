@@ -51,6 +51,7 @@ describe('buildAllowanceMeter', () => {
       remainingDays: 2,
       vacationAnnualDays: 24,
       vacationRemainingDays: 18,
+      includedDayOffDays: 4,
       revision: 1,
       year: 2026,
       resetYearly: true,

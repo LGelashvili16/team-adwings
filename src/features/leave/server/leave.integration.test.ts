@@ -527,7 +527,12 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
         ).toBe('pending')
       }
     }
-    expect((await allowance.readOwnDayOffBalance(actor)).remainingDays).toBe(0)
+    // Day offs are part of the 24-day vacation total, so each approval debits it too.
+    expect(await allowance.readOwnDayOffBalance(actor)).toMatchObject({
+      remainingDays: 0,
+      vacationRemainingDays: 21,
+      includedDayOffDays: 3,
+    })
     expect(
       (
         await sql().query(
@@ -1168,7 +1173,9 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
         byReviewer ? [actor.id] : ['vacation-admin', 'vacation-hr'],
       )
       expect(
-        notices.every((row) => row.body === '9 ნოემბერი, 2026 - 11 ნოემბერი, 2026.'),
+        notices.every(
+          (row) => row.body === '9 ნოემბერი, 2026 - 11 ნოემბერი, 2026.',
+        ),
       ).toBe(true)
       expect(
         notices.every((row) => row.destination.review === !byReviewer),

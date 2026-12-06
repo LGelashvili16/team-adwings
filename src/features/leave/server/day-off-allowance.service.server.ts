@@ -2,6 +2,12 @@ import {
   availableVacationDays,
   chargeableVacationDays,
 } from '../vacation-allowance.rules'
+import {
+  combinedLeaveBalance,
+  debitDayOff,
+  debitVacation,
+} from '../leave-balance.rules'
+import type { StoredLeaveBalance } from '../leave-balance.rules'
 import '@tanstack/react-start/server-only'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import {
@@ -44,8 +50,7 @@ async function authorize(tx: Tx, actor: Actor | null, permission?: Permission) {
 /** Acquire the company policy before requester locks in every writer; settings changes take its exclusive lock. */
 export async function prepareDayOffAllowance(tx: Tx, write = true) {
   const policy = await repository.settings(tx, write ? 'share' : false)
-  if (!policy)
-    throw new DayOffAllowanceError('Day off წესი ვერ მოიძებნა.')
+  if (!policy) throw new DayOffAllowanceError('Day off წესი ვერ მოიძებნა.')
   const workday = await getCompanyWorkday(new Date(), tx)
   return {
     policy,
@@ -77,6 +82,16 @@ async function snapshot(
     context.timezone,
     context.policy.resetYearly,
   )
+  // The combined vacation pool also pays for this year's approved day offs.
+  const dayOffsThisYear = context.policy.resetYearly
+    ? used
+    : await repository.approvedCount(
+        tx,
+        userId,
+        context.year,
+        context.timezone,
+        true,
+      )
   return {
     userId,
     annualDays: context.policy.defaultDays,
@@ -86,6 +101,7 @@ async function snapshot(
     vacationRemainingDays: Math.max(
       0,
       context.policy.defaultVacationDays -
+        dayOffsThisYear -
         (await repository.approvedVacationDays(
           tx,
           userId,
@@ -97,19 +113,59 @@ async function snapshot(
     revision: 0,
   }
 }
-function view(
-  row: Awaited<ReturnType<typeof snapshot>>,
-  context: Context,
-): DayOffBalanceView {
+type BalanceRow = Awaited<ReturnType<typeof snapshot>>
+/** Effective stored balances after due resets and credits, before the combined cap. */
+function stored(row: BalanceRow, context: Context): StoredLeaveBalance {
+  return {
+    dayOffAnnualDays: row.annualDays,
+    dayOffRemainingDays: effective(row, context),
+    vacationAnnualDays: row.vacationAnnualDays,
+    vacationRemainingDays: availableVacationDays(row, context.year),
+  }
+}
+/** Every reader (dashboard, /leave, employee profiles, audits) gets the same combined projection. */
+function view(row: BalanceRow, context: Context): DayOffBalanceView {
+  const combined = combinedLeaveBalance(stored(row, context))
   return {
     annualDays: row.annualDays,
-    remainingDays: effective(row, context),
+    remainingDays: combined.dayOffRemainingDays,
     revision: row.revision,
     year: context.year,
     resetYearly: context.policy.resetYearly,
     vacationAnnualDays: row.vacationAnnualDays,
-    vacationRemainingDays: availableVacationDays(row, context.year),
+    vacationRemainingDays: combined.vacationRemainingDays,
+    includedDayOffDays: combined.includedDayOffDays,
   }
+}
+const dayOffAllowanceMessage =
+  'Day off-ის წლიური ლიმიტი შვებულების წლიურ ლიმიტს ვერ აღემატება, რადგან შვებულების დღეები Day off-ებსაც მოიცავს.'
+async function auditDueCredits(
+  tx: Tx,
+  row: BalanceRow,
+  context: Context,
+  after: DayOffBalanceView,
+) {
+  if (context.policy.resetYearly && row.periodYear < context.year)
+    await repository.audit(tx, {
+      actorId: null,
+      targetUserId: row.userId,
+      action: 'reset',
+      reason: 'ბალანსის წლიური განახლება',
+      before: { remainingDays: row.remainingDays, year: row.periodYear },
+      after,
+    })
+  if (row.vacationPeriodYear < context.year)
+    await repository.audit(tx, {
+      actorId: null,
+      targetUserId: row.userId,
+      action: 'vacation_credited',
+      reason: 'შვებულების წლიური ლიმიტის დამატება',
+      before: {
+        vacationRemainingDays: row.vacationRemainingDays,
+        year: row.vacationPeriodYear,
+      },
+      after,
+    })
 }
 /** Provisioning already authorizes the account transaction, including operator-only bootstrap. */
 export async function initializeEmployeeDayOffBalance(
@@ -153,23 +209,22 @@ export async function consumeDayOff(
   if (!row)
     row = await repository.initialize(tx, await snapshot(tx, userId, context))
   const before = view(row, context)
-  if (before.remainingDays < 1)
+  const debit = debitDayOff(stored(row, context))
+  if (!debit.ok)
     throw new DayOffAllowanceError(
-      'თანამშრომლის Day off ბალანსი ამოწურულია.',
+      debit.reason === 'day_off_exhausted'
+        ? 'თანამშრომლის Day off ბალანსი ამოწურულია.'
+        : 'Day off-ის დამტკიცება შეუძლებელია: შვებულების საერთო ბალანსი, რომელიც Day off-ებსაც მოიცავს, ამოწურულია.',
     )
-  if (context.policy.resetYearly && row.periodYear < context.year)
-    await repository.audit(tx, {
-      actorId: null,
-      targetUserId: userId,
-      action: 'reset',
-      reason: 'ბალანსის წლიური განახლება',
-      before: { remainingDays: row.remainingDays, year: row.periodYear },
-      after: before,
-    })
+  await auditDueCredits(tx, row, context, before)
+  // Both balances change in one revisioned write so the combined pool cannot drift.
   const saved = await repository.saveBalance(tx, userId, row.revision, {
     annualDays: row.annualDays,
-    remainingDays: before.remainingDays - 1,
+    remainingDays: debit.dayOffRemainingDays,
     periodYear: context.year,
+    vacationAnnualDays: row.vacationAnnualDays,
+    vacationRemainingDays: debit.vacationRemainingDays,
+    vacationPeriodYear: context.year,
   })
   if (!saved)
     throw new DayOffAllowanceError('ბალანსი შეიცვალა. განაახლეთ მონაცემები.')
@@ -238,11 +293,15 @@ export async function adjustEmployeeDayOffBalance(
     if (row.revision !== data.revision || data.year !== context.year)
       throw new DayOffAllowanceError('ბალანსი შეიცვალა. განაახლეთ მონაცემები.')
     const before = view(row, context)
+    const vacationAnnualDays = data.vacationAnnualDays ?? row.vacationAnnualDays
+    if (data.annualDays > vacationAnnualDays)
+      throw new DayOffAllowanceError(dayOffAllowanceMessage)
+    // HR sets both stored balances explicitly; reads still cap day offs by the combined pool.
     const saved = await repository.saveBalance(tx, data.userId, data.revision, {
       annualDays: data.annualDays,
       remainingDays: data.remainingDays,
       periodYear: context.year,
-      vacationAnnualDays: data.vacationAnnualDays ?? row.vacationAnnualDays,
+      vacationAnnualDays,
       vacationRemainingDays:
         data.vacationRemainingDays ?? availableVacationDays(row, context.year),
       vacationPeriodYear: context.year,
@@ -267,6 +326,11 @@ export async function saveDayOffSettings(actor: Actor | null, input: unknown) {
     const policy = await repository.settings(tx, 'update')
     if (!policy || policy.revision !== data.revision)
       throw new DayOffAllowanceError('წესი შეიცვალა. განაახლეთ მონაცემები.')
+    if (
+      data.defaultDays >
+      (data.defaultVacationDays ?? policy.defaultVacationDays)
+    )
+      throw new DayOffAllowanceError(dayOffAllowanceMessage)
     const workday = await getCompanyWorkday(new Date(), tx)
     const year = Number(workday.date.slice(0, 4))
     if (policy.resetYearly !== data.resetYearly) {
@@ -315,24 +379,17 @@ export async function consumePaidVacation(
   if (!row)
     row = await repository.initialize(tx, await snapshot(tx, userId, context))
   const before = view(row, context)
-  if (before.vacationRemainingDays < days)
+  const debit = debitVacation(stored(row, context), days)
+  if (!debit.ok)
     throw new DayOffAllowanceError(
-      'შვებულების ბალანსი არასაკმარისია მოთხოვნილი კალენდარული დღეებისთვის.',
+      'შვებულების ბალანსი არასაკმარისია მოთხოვნილი კალენდარული დღეებისთვის. ბალანსი Day off-ებსაც მოიცავს.',
     )
-  if (row.vacationPeriodYear < context.year)
-    await repository.audit(tx, {
-      actorId: null,
-      targetUserId: userId,
-      action: 'vacation_credited',
-      reason: 'შვებულების წლიური ლიმიტის დამატება',
-      before: {
-        vacationRemainingDays: row.vacationRemainingDays,
-        year: row.vacationPeriodYear,
-      },
-      after: before,
-    })
+  await auditDueCredits(tx, row, context, before)
   const saved = await repository.saveBalance(tx, userId, row.revision, {
-    vacationRemainingDays: before.vacationRemainingDays - days,
+    annualDays: row.annualDays,
+    remainingDays: debit.dayOffRemainingDays,
+    periodYear: context.year,
+    vacationRemainingDays: debit.vacationRemainingDays,
     vacationAnnualDays: row.vacationAnnualDays,
     vacationPeriodYear: context.year,
   })

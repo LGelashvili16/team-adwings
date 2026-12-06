@@ -14,6 +14,7 @@ import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
 import { ChartStatFlow } from '#/components/charts/chart-stat-flow'
 import { ownDayOffBalanceQuery } from '#/features/leave/day-off-allowance.queries'
+import { includedDayOffNote } from '#/features/leave/leave.presentation'
 import { cn } from '#/lib/utils'
 import { buildLeaveMeters } from '../dashboard-widgets.rules'
 import type { AllowanceMeter } from '../dashboard-widgets.rules'
@@ -28,6 +29,7 @@ function AllowanceBarRow({
   meter,
   tone,
   delay,
+  note,
 }: {
   label: string
   meterLabel: string
@@ -35,6 +37,7 @@ function AllowanceBarRow({
   meter: AllowanceMeter
   tone: 'emerald' | 'amber'
   delay: number
+  note?: { text: string; description: string } | null
 }) {
   const reducedMotion = useReducedMotion()
   const emerald = tone === 'emerald'
@@ -68,6 +71,12 @@ function AllowanceBarRow({
           {label}
         </span>
         <div className="flex shrink-0 items-baseline gap-1 whitespace-nowrap tabular-nums">
+          {note ? (
+            <span className="text-caption mr-1 whitespace-nowrap">
+              <span aria-hidden="true">{note.text}</span>
+              <span className="sr-only">{note.description}</span>
+            </span>
+          ) : null}
           <ChartStatFlow
             value={meter.remaining}
             label={`${label} დარჩენილი`}
@@ -238,6 +247,7 @@ export function DashboardLeaveWidget({ actorId }: { actorId: string }) {
                   meter={meters.vacation}
                   tone="amber"
                   delay={0.06}
+                  note={includedDayOffNote(query.data)}
                 />
               </>
             )

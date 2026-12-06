@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import {
   DayOffSettingsCard,
   EmployeeDayOffBalanceCard,
+  OwnDayOffBalance,
 } from './day-off-allowance-card'
 
 const { settings, balance, saveSettings, saveBalance, success, error } =
@@ -19,6 +20,7 @@ const { settings, balance, saveSettings, saveBalance, success, error } =
 vi.mock('../day-off-allowance.functions', () => ({
   getDayOffSettings: settings,
   getEmployeeDayOffBalance: balance,
+  getOwnDayOffBalance: balance,
   updateDayOffSettings: saveSettings,
   updateEmployeeDayOffBalance: saveBalance,
 }))
@@ -34,7 +36,8 @@ beforeEach(() => {
     value: {
       annualDays: 3,
       vacationAnnualDays: 24,
-      vacationRemainingDays: 24,
+      vacationRemainingDays: 23,
+      includedDayOffDays: 3,
       remainingDays: 2,
       revision: 0,
       year: 2026,
@@ -43,6 +46,39 @@ beforeEach(() => {
   })
   saveSettings.mockResolvedValue({ ok: true, value: {} })
   saveBalance.mockResolvedValue({ ok: true, value: {} })
+})
+it('shows the combined balance chips with the included day offs', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <OwnDayOffBalance actorId="employee" />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('(3 Day off)')).toBeVisible()
+  expect(screen.getByText('მოიცავს 3 Day off-ს')).toHaveClass('sr-only')
+  expect(screen.getByText('2')).toBeVisible()
+  expect(screen.getByText('23')).toBeVisible()
+})
+it('rejects a day-off limit above the vacation limit that includes it', async () => {
+  const user = userEvent.setup()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <EmployeeDayOffBalanceCard actorId="hr" userId="employee" canEdit />
+    </QueryClientProvider>,
+  )
+  expect(
+    await screen.findByText('წლიური ლიმიტი: 24, მოიცავს 3 Day off-ს'),
+  ).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'რედაქტირება' }))
+  const annual = screen.getByRole('spinbutton', { name: 'წლიური ლიმიტი' })
+  await user.clear(annual)
+  await user.type(annual, '25')
+  await user.click(screen.getByRole('button', { name: 'შენახვა' }))
+  expect(
+    await screen.findByText(
+      'Day off-ის ლიმიტი შვებულების ლიმიტს ვერ აღემატება.',
+    ),
+  ).toBeVisible()
+  expect(saveBalance).not.toHaveBeenCalled()
 })
 it('validates policy changes, submits the reset toggle and confirms success', async () => {
   const user = userEvent.setup()

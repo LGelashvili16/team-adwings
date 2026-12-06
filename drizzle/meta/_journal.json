@@ -568,6 +568,13 @@
       "when": 1796512028564,
       "tag": "0080_attendance_start_grace",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796583408497,
+      "tag": "0081_day_off_within_vacation",
+      "breakpoints": true
     }
   ]
 }
