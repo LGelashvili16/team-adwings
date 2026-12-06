@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react'
-import { IconCalendarClock, IconWallet } from '@tabler/icons-react'
+import {
+  IconCalendarClock,
+  IconCalendarEvent,
+  IconCoins,
+  IconWallet,
+} from '@tabler/icons-react'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Card, CardHeader, CardTitle, CardContent } from '#/components/ui/card'
 import { Badge } from '#/components/ui/badge'
@@ -24,23 +29,23 @@ function SalaryTermSummary({
   return (
     <div
       className={cn(
-        'flex w-full min-w-0 flex-col gap-3',
+        'flex w-full min-w-0 flex-col gap-group-gap',
         personal &&
-          'gap-5 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-end',
+          'md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-6',
       )}
     >
-      <div className="flex min-w-0 flex-col items-start gap-3">
+      <div className="flex min-w-0 flex-col items-start gap-2.5">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <p
             className={cn(
-              'min-w-0 wrap-anywhere font-semibold tracking-tight tabular-nums',
-              scheduled ? 'text-2xl' : 'text-3xl sm:text-4xl',
-              personal && 'text-4xl leading-none sm:text-5xl',
+              'min-w-0 font-semibold tracking-tight wrap-anywhere tabular-nums',
+              scheduled ? 'text-2xl' : 'text-metric',
+              personal && 'text-3xl leading-none sm:text-4xl lg:text-5xl',
             )}
           >
             {formatSalary(term)}
           </p>
-          <span className="text-sm text-muted-foreground">
+          <span className="text-caption font-medium md:text-sm">
             {term.kind === 'monthly' ? 'თვეში' : 'საათში'}
           </span>
         </div>
@@ -55,25 +60,51 @@ function SalaryTermSummary({
       </div>
       <dl
         className={cn(
-          'grid gap-3',
+          'grid',
           personal
-            ? 'grid-cols-2 gap-x-4 rounded-xl border bg-muted/35 p-3 sm:gap-x-6 sm:px-4'
-            : 'border-t border-border/70 pt-4 sm:grid-cols-2',
+            ? 'grid-cols-1 gap-control-gap sm:grid-cols-2'
+            : 'gap-group-gap border-t border-border/70 pt-3.5 sm:grid-cols-2',
         )}
       >
-        <div className="min-w-0">
-          <dt className="text-xs text-muted-foreground">თანხის ტიპი</dt>
-          <dd className="mt-1 wrap-anywhere font-medium">
-            {salaryBasisLabels[term.amountBasis]}
-          </dd>
+        <div
+          className={cn(
+            'min-w-0',
+            personal &&
+              'flex items-start gap-2.5 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-3',
+          )}
+        >
+          {personal ? (
+            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground ring-1 ring-border/70">
+              <IconCoins className="size-icon-sm" aria-hidden="true" />
+            </span>
+          ) : null}
+          <div className="min-w-0">
+            <dt className="text-caption">თანხის ტიპი</dt>
+            <dd className="mt-0.5 text-xs font-semibold wrap-anywhere md:text-sm">
+              {salaryBasisLabels[term.amountBasis]}
+            </dd>
+          </div>
         </div>
-        <div className="min-w-0">
-          <dt className="text-xs text-muted-foreground">ამოქმედების თარიღი</dt>
-          <dd className="mt-1 font-medium tabular-nums">
-            <time dateTime={term.effectiveFrom}>
-              {formatGeorgianDate(term.effectiveFrom)}
-            </time>
-          </dd>
+        <div
+          className={cn(
+            'min-w-0',
+            personal &&
+              'flex items-start gap-2.5 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-3',
+          )}
+        >
+          {personal ? (
+            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground ring-1 ring-border/70">
+              <IconCalendarEvent className="size-icon-sm" aria-hidden="true" />
+            </span>
+          ) : null}
+          <div className="min-w-0">
+            <dt className="text-caption">ამოქმედების თარიღი</dt>
+            <dd className="mt-0.5 text-xs font-semibold tabular-nums md:text-sm">
+              <time dateTime={term.effectiveFrom}>
+                {formatGeorgianDate(term.effectiveFrom)}
+              </time>
+            </dd>
+          </div>
         </div>
       </dl>
     </div>
@@ -93,7 +124,7 @@ export function SalarySummary({
   return (
     <div
       className={cn(
-        'grid min-w-0 gap-4',
+        'grid min-w-0 gap-group-gap',
         !personal &&
           (extra
             ? 'lg:grid-cols-3'
@@ -102,19 +133,36 @@ export function SalarySummary({
     >
       <Card
         className={cn(
-          'min-w-0 rounded-2xl sm:[--card-spacing:--spacing(5)]',
-          personal && 'gap-4 sm:[--card-spacing:--spacing(6)]',
+          'relative min-w-0 overflow-hidden rounded-2xl [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(5)]',
+          personal && 'gap-group-gap md:[--card-spacing:--spacing(6)]',
         )}
       >
-        <CardHeader>
-          <CardTitle className="flex items-center gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-              <IconWallet className="size-5" aria-hidden="true" />
+        {personal ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -left-16 size-64 rounded-full bg-primary/8 blur-3xl dark:bg-primary/10"
+          />
+        ) : null}
+        <CardHeader className="relative flex flex-wrap items-center justify-between gap-control-gap">
+          <CardTitle className="text-card-title flex items-center gap-control-gap">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary ring-1 ring-inset ring-primary/20 md:size-9 md:rounded-xl">
+              <IconWallet
+                className="size-icon-md md:size-icon-lg"
+                aria-hidden="true"
+              />
             </span>
             <h2>მოქმედი ხელფასი</h2>
           </CardTitle>
+          {personal && employee.current ? (
+            <Badge
+              variant="green"
+              className="h-auto max-w-full whitespace-normal"
+            >
+              {salaryKindLabels[employee.current.kind]}
+            </Badge>
+          ) : null}
         </CardHeader>
-        <CardContent className="flex flex-col items-start gap-3 [&>dl]:w-full">
+        <CardContent className="relative flex flex-col items-start gap-group-gap [&>dl]:w-full">
           {employee.current ? (
             <SalaryTermSummary term={employee.current} personal={personal} />
           ) : (
@@ -125,7 +173,7 @@ export function SalarySummary({
               >
                 ხელფასი არ არის განსაზღვრული
               </Badge>
-              <p className="text-sm leading-6 text-muted-foreground">
+              <p className="text-body text-muted-foreground">
                 ამ თარიღისთვის ხელფასი მითითებული არ არის. დასაზუსტებლად
                 მიმართეთ ბუღალტერს ან ადმინისტრატორს.
               </p>
@@ -135,13 +183,17 @@ export function SalarySummary({
       </Card>
       {personal ? (
         next && (
-          <Alert role="status" className="rounded-xl px-4 py-3 sm:px-5">
+          <Alert
+            variant="info"
+            role="status"
+            className="rounded-2xl px-4 py-3.5 sm:px-5"
+          >
             <IconCalendarClock aria-hidden="true" />
             <AlertTitle>დაგეგმილი ცვლილება</AlertTitle>
             <AlertDescription className="flex flex-wrap gap-x-4 gap-y-1">
               <span>
                 ამოქმედების თარიღი{' '}
-                <time dateTime={next.effectiveFrom}>
+                <time dateTime={next.effectiveFrom} className="tabular-nums">
                   {formatGeorgianDate(next.effectiveFrom)}
                 </time>
               </span>
@@ -154,20 +206,23 @@ export function SalarySummary({
           </Alert>
         )
       ) : (
-        <Card className="min-w-0 rounded-2xl sm:[--card-spacing:--spacing(5)]">
+        <Card className="min-w-0 rounded-2xl [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(5)]">
           <CardHeader>
-            <CardTitle className="flex items-center gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <IconCalendarClock className="size-5" aria-hidden="true" />
+            <CardTitle className="text-card-title flex items-center gap-control-gap">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:size-9 md:rounded-xl">
+                <IconCalendarClock
+                  className="size-icon-md md:size-icon-lg"
+                  aria-hidden="true"
+                />
               </span>
               <h2>დაგეგმილი ცვლილება</h2>
             </CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-col items-start gap-3 [&>dl]:w-full">
+          <CardContent className="flex flex-col items-start gap-group-gap [&>dl]:w-full">
             {next ? (
               <SalaryTermSummary term={next} scheduled />
             ) : (
-              <p className="w-full rounded-xl border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+              <p className="text-caption w-full rounded-xl border border-dashed border-border bg-muted/20 px-4 py-3 md:text-sm">
                 მომდევნო ცვლილება არ არის დაგეგმილი.
               </p>
             )}

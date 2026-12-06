@@ -1,11 +1,18 @@
-import { useEffect, useEffectEvent, useId, useRef } from 'react'
+import { useId } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { IconSearch } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import { z } from 'zod'
 import {
   FilterResetButton,
   PILL_FILTER_SELECT_CLASS,
 } from '#/components/common/filter-reset-button'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '#/components/ui/accordion'
+import { Badge } from '#/components/ui/badge'
 import {
   Field,
   FieldError,
@@ -25,6 +32,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
+import { cn } from '#/lib/utils'
 import { EmploymentDirectoryFilter } from '#/features/employees/components/employment-directory-filter'
 import { accountListSchema, employeeAccountSortSchema } from '../access.schemas'
 import type {
@@ -60,12 +70,11 @@ export function EmployeeAccountsFilters({
   search: EmployeeAccountSearch
   onChange: (next: EmployeeAccountSearch, replace: boolean) => void
 }) {
+  const isMobile = useIsMobile()
   const id = useId()
-  const pending = useRef(new Set<string>())
-  const applied = signature(search)
-  const previous = useRef(applied)
+  const urlValues = { q: search.q ?? '' }
   const form = useForm({
-    defaultValues: { q: search.q ?? '' },
+    defaultValues: urlValues,
     validators: {
       onChange: queryFormSchema,
       onSubmit: queryFormSchema,
@@ -73,6 +82,14 @@ export function EmployeeAccountsFilters({
     onSubmit: ({ value }) => commit({ q: value.q }, false),
   })
   const draftQuery = useStore(form.store, (state) => state.values.q)
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues,
+    draft: draftQuery,
+    isDraftApplied: draftQuery.trim() === urlValues.q,
+    onDebouncedCommit: (q) => commit({ q }, true),
+  })
 
   function commit(
     patch: {
@@ -94,37 +111,133 @@ export function EmployeeAccountsFilters({
       sort: nextSort === 'name-asc' ? undefined : nextSort,
       page: 1,
     }
-    const nextKey = signature(next)
-    if (nextKey === applied || pending.current.has(nextKey)) return
-    pending.current.add(nextKey)
-    onChange(next, replace)
+    if (claimNavigation(signature(next))) onChange(next, replace)
   }
 
-  const applyDebounced = useEffectEvent(() => commit({ q: draftQuery }, true))
-
-  useEffect(() => {
-    if (previous.current === applied) return
-    previous.current = applied
-    if (pending.current.delete(applied)) return
-    pending.current.clear()
-    form.reset({ q: search.q ?? '' })
-  }, [applied, form, search.q])
-
-  useEffect(() => {
-    if (draftQuery.trim() === (search.q ?? '')) return
-    const timer = setTimeout(applyDebounced, 300)
-    return () => clearTimeout(timer)
-  }, [draftQuery, applied, search.q])
-
   const activeSort = search.sort ?? 'name-asc'
-  const hasFilters = Boolean(
-    search.q ||
-    search.employment === 'former' ||
-    (search.sort && search.sort !== 'name-asc'),
+  const activeCount =
+    (search.q?.trim() ? 1 : 0) +
+    (search.employment === 'former' ? 1 : 0) +
+    (search.sort && search.sort !== 'name-asc' ? 1 : 0)
+  const hasFilters = activeCount > 0
+
+  const fields = (
+    <FieldGroup
+      className={cn(
+        isMobile
+          ? 'flex flex-col gap-control-gap'
+          : 'flex flex-row flex-wrap items-start gap-control-gap',
+      )}
+    >
+      <form.Field name="q">
+        {(field) => (
+          <Field
+            className={cn(isMobile ? 'w-full' : 'min-w-0 md:w-72')}
+            data-invalid={!field.state.meta.isValid}
+          >
+            <FieldLabel htmlFor={`${id}-query`} className="sr-only">
+              თანამშრომლის ძიება
+            </FieldLabel>
+            <InputGroup className="h-control-md rounded-full px-1">
+              <InputGroupAddon>
+                <IconSearch
+                  className="size-icon-sm md:size-icon-md"
+                  aria-hidden="true"
+                />
+              </InputGroupAddon>
+              <InputGroupInput
+                id={`${id}-query`}
+                name="q"
+                className="h-full"
+                placeholder="მომხმარებლის სახელი"
+                maxLength={100}
+                value={field.state.value}
+                onBlur={field.handleBlur}
+                onChange={(event) => field.handleChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing)
+                    return
+                  event.preventDefault()
+                  void form.handleSubmit()
+                }}
+                aria-invalid={!field.state.meta.isValid}
+                aria-describedby={`${id}-query-error`}
+              />
+            </InputGroup>
+            <FieldError
+              id={`${id}-query-error`}
+              errors={field.state.meta.errors}
+            />
+          </Field>
+        )}
+      </form.Field>
+
+      <Field className={cn(isMobile ? 'w-full' : 'w-full md:w-auto')}>
+        <FieldLabel htmlFor={`${id}-employment`} className="sr-only">
+          დასაქმების სტატუსი
+        </FieldLabel>
+        <EmploymentDirectoryFilter
+          id={`${id}-employment`}
+          value={search.employment}
+          triggerClassName={PILL_FILTER_SELECT_CLASS}
+          onChange={(employment) => commit({ employment }, false)}
+        />
+      </Field>
+
+      <Field className={cn(isMobile ? 'w-full' : 'w-full md:w-auto')}>
+        <FieldLabel htmlFor={`${id}-sort`} className="sr-only">
+          დალაგება
+        </FieldLabel>
+        <Select
+          items={sortOptions}
+          value={activeSort}
+          onValueChange={(value) => {
+            const parsed = employeeAccountSortSchema.safeParse(value)
+            if (parsed.success) commit({ sort: parsed.data }, false)
+          }}
+        >
+          <SelectTrigger
+            id={`${id}-sort`}
+            aria-label="დალაგება"
+            className={PILL_FILTER_SELECT_CLASS}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {sortOptions.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </Field>
+
+      {hasFilters ? (
+        <FilterResetButton
+          onClick={() => {
+            resetDraft({ q: '' })
+            onChange(
+              {
+                ...search,
+                q: undefined,
+                employment: undefined,
+                sort: undefined,
+                page: 1,
+              },
+              false,
+            )
+          }}
+        />
+      ) : null}
+    </FieldGroup>
   )
 
   return (
     <form
+      className="w-full"
       noValidate
       aria-label="თანამშრომლების ფილტრები"
       onSubmit={(event) => {
@@ -132,109 +245,33 @@ export function EmployeeAccountsFilters({
         void form.handleSubmit()
       }}
     >
-      <FieldGroup className="flex flex-wrap items-start gap-2 md:flex-row">
-        <form.Field name="q">
-          {(field) => (
-            <Field
-              className="min-w-0 md:w-72"
-              data-invalid={!field.state.meta.isValid}
-            >
-              <FieldLabel htmlFor={`${id}-query`} className="sr-only">
-                თანამშრომლის ძიება
-              </FieldLabel>
-              <InputGroup className="h-11 rounded-full px-1 md:h-9">
-                <InputGroupAddon>
-                  <IconSearch aria-hidden="true" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id={`${id}-query`}
-                  name="q"
-                  className="h-full"
-                  placeholder="მომხმარებლის სახელი"
-                  maxLength={100}
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing)
-                      return
-                    event.preventDefault()
-                    void form.handleSubmit()
-                  }}
-                  aria-invalid={!field.state.meta.isValid}
-                  aria-describedby={`${id}-query-error`}
-                />
-              </InputGroup>
-              <FieldError
-                id={`${id}-query-error`}
-                errors={field.state.meta.errors}
-              />
-            </Field>
-          )}
-        </form.Field>
-
-        <Field className="md:w-auto">
-          <FieldLabel htmlFor={`${id}-employment`} className="sr-only">
-            დასაქმების სტატუსი
-          </FieldLabel>
-          <EmploymentDirectoryFilter
-            id={`${id}-employment`}
-            value={search.employment}
-            triggerClassName={PILL_FILTER_SELECT_CLASS}
-            onChange={(employment) => commit({ employment }, false)}
-          />
-        </Field>
-
-        <Field className="md:w-auto">
-          <FieldLabel htmlFor={`${id}-sort`} className="sr-only">
-            დალაგება
-          </FieldLabel>
-          <Select
-            items={sortOptions}
-            value={activeSort}
-            onValueChange={(value) => {
-              const parsed = employeeAccountSortSchema.safeParse(value)
-              if (parsed.success) commit({ sort: parsed.data }, false)
-            }}
-          >
-            <SelectTrigger
-              id={`${id}-sort`}
-              aria-label="დალაგება"
-              className={PILL_FILTER_SELECT_CLASS}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {sortOptions.map(({ value, label }) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-
-        {hasFilters ? (
-          <FilterResetButton
-            onClick={() => {
-              pending.current.clear()
-              form.reset({ q: '' })
-              onChange(
-                {
-                  ...search,
-                  q: undefined,
-                  employment: undefined,
-                  sort: undefined,
-                  page: 1,
-                },
-                false,
-              )
-            }}
-          />
-        ) : null}
-      </FieldGroup>
+      {isMobile ? (
+        <div className="rounded-xl border bg-card px-3 shadow-card">
+          <Accordion>
+            <AccordionItem value="filters">
+              <AccordionTrigger className="items-center py-2.5 text-sm hover:no-underline">
+                <span className="flex items-center gap-control-gap font-medium">
+                  <IconAdjustmentsHorizontal
+                    className="size-icon-md text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  ფილტრები
+                  {activeCount > 0 ? (
+                    <Badge variant="secondary" className="tabular-nums">
+                      {activeCount}
+                    </Badge>
+                  ) : null}
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="pt-1 pb-3">
+                {fields}
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </div>
+      ) : (
+        fields
+      )}
     </form>
   )
 }

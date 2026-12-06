@@ -11,7 +11,12 @@ import {
 } from '#/db/schema'
 import type { AttendanceDay } from '../attendance.types'
 import type { SQL } from 'drizzle-orm'
-import { DEFAULT_AUTO_CLOSE_HOURS } from '../attendance.rules'
+import {
+  DEFAULT_AUTO_CLOSE_HOURS,
+  DEFAULT_EARLY_START_GRACE_MINUTES,
+  DEFAULT_LATE_START_GRACE_MINUTES,
+  startDeviationBeyondGrace,
+} from '../attendance.rules'
 
 export type AttendanceTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -151,6 +156,8 @@ const sessionProjection = {
   expectedEndAt: attendanceSession.expectedEndAt,
   expectedStartAt: attendanceSession.expectedStartAt,
   maxOpenHours: attendanceSession.maxOpenHours,
+  lateStartGraceMinutes: attendanceSession.lateStartGraceMinutes,
+  earlyStartGraceMinutes: attendanceSession.earlyStartGraceMinutes,
 }
 export async function latestSession(
   tx: AttendanceTransaction,
@@ -250,7 +257,9 @@ export async function attendanceDays(
 ): Promise<Array<AttendanceDay>> {
   const actualEnd = sql`coalesce(${attendanceSession.endedAt}, ${now}::timestamptz)`
   const scheduled = sql`${attendanceSession.expectedEndAt} > ${attendanceSession.expectedStartAt}`
-  const beforeSchedule = sql`greatest(0, extract(epoch from (least(${actualEnd}, ${attendanceSession.expectedStartAt}) - ${attendanceSession.startedAt})))`
+  // Mirrors sessionMetrics: time before the schedule counts only when the clock-in was more than the session's early-start grace before it.
+  const beyondEarlyStartGrace = sql`floor(extract(epoch from (${attendanceSession.expectedStartAt} - ${attendanceSession.startedAt}))) > ${attendanceSession.earlyStartGraceMinutes} * 60`
+  const beforeSchedule = sql`case when ${beyondEarlyStartGrace} then greatest(0, extract(epoch from (least(${actualEnd}, ${attendanceSession.expectedStartAt}) - ${attendanceSession.startedAt}))) else 0 end`
   const afterSchedule = sql`greatest(0, extract(epoch from (${actualEnd} - greatest(${attendanceSession.startedAt}, ${attendanceSession.expectedEndAt}))))`
   const rows = await tx
     .select({
@@ -281,6 +290,19 @@ export async function attendanceDays(
         ),
       outsideSeconds:
         sql<number>`sum(${beforeSchedule} + ${afterSchedule})`.mapWith(Number),
+      // Arrival grace comes from the day's first scheduled session, the one whose start is labelled; null on days without a schedule.
+      lateStartGraceMinutes: sql<
+        number | null
+      >`(array_agg(${attendanceSession.lateStartGraceMinutes} order by ${attendanceSession.startedAt}) filter (where ${scheduled}))[1]`.mapWith(
+        (value: string | number | null) =>
+          value === null ? null : Number(value),
+      ),
+      earlyStartGraceMinutes: sql<
+        number | null
+      >`(array_agg(${attendanceSession.earlyStartGraceMinutes} order by ${attendanceSession.startedAt}) filter (where ${scheduled}))[1]`.mapWith(
+        (value: string | number | null) =>
+          value === null ? null : Number(value),
+      ),
       approvedOutsideSeconds:
         sql<number>`sum(${attendanceSession.approvedOutsideSeconds})`.mapWith(
           Number,
@@ -306,14 +328,27 @@ export async function attendanceDays(
     .groupBy(attendanceSession.workDate)
     .orderBy(desc(attendanceSession.workDate))
     .limit(since ? 8 : 5)
-  return rows.map((row) => ({
-    ...row,
-    firstIn: row.firstIn.toISOString(),
-    lastOut: row.incomplete || !row.lastOut ? null : row.lastOut.toISOString(),
-    seconds: Math.floor(row.seconds),
-    lateSeconds: Math.ceil(row.lateSeconds),
-    earlySeconds: Math.ceil(row.earlySeconds),
-    earlyStartSeconds: Math.ceil(row.earlyStartSeconds),
-    outsideSeconds: Math.floor(row.outsideSeconds),
-  }))
+  return rows.map(
+    ({ lateStartGraceMinutes, earlyStartGraceMinutes, ...row }) => ({
+      ...row,
+      firstIn: row.firstIn.toISOString(),
+      lastOut:
+        row.incomplete || !row.lastOut ? null : row.lastOut.toISOString(),
+      seconds: Math.floor(row.seconds),
+      lateSeconds: Math.ceil(
+        startDeviationBeyondGrace(
+          row.lateSeconds,
+          (lateStartGraceMinutes ?? DEFAULT_LATE_START_GRACE_MINUTES) * 60,
+        ),
+      ),
+      earlySeconds: Math.ceil(row.earlySeconds),
+      earlyStartSeconds: Math.ceil(
+        startDeviationBeyondGrace(
+          row.earlyStartSeconds,
+          (earlyStartGraceMinutes ?? DEFAULT_EARLY_START_GRACE_MINUTES) * 60,
+        ),
+      ),
+      outsideSeconds: Math.floor(row.outsideSeconds),
+    }),
+  )
 }

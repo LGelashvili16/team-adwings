@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useServerFn } from '@tanstack/react-start'
 import { useQueryClient } from '@tanstack/react-query'
+import { IconDeviceFloppy, IconGps } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent } from '#/components/ui/card'
@@ -52,6 +53,7 @@ export function GpsDeviceEditor({
   const client = useQueryClient()
   const save = useServerFn(updateGpsDevice)
   const [error, setError] = useState('')
+  const popupRef = useRef<HTMLDivElement>(null)
   const defaultValues: z.input<typeof gpsDeviceSchema> = {
     name: device?.name ?? '',
     reportedId: device?.reportedId ?? '',
@@ -97,11 +99,16 @@ export function GpsDeviceEditor({
     <form.Subscribe selector={(state) => state.isSubmitting}>
       {(pending) => (
         <SheetContent
-          className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-sm"
+          ref={popupRef}
+          initialFocus={popupRef}
+          className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
           showCloseButton={!pending}
         >
-          <SheetHeader className="shrink-0 border-b px-5 py-4 pr-12">
-            <SheetTitle>
+          <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-14 sm:px-6">
+            <SheetTitle className="flex items-center gap-2.5 text-card-title">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+                <IconGps className="size-4" aria-hidden="true" />
+              </span>
               {device ? 'მოწყობილობის რედაქტირება' : 'მოწყობილობის დამატება'}
             </SheetTitle>
             <SheetDescription>პროტოკოლი: JT808</SheetDescription>
@@ -115,9 +122,9 @@ export function GpsDeviceEditor({
             }}
             noValidate
           >
-            <div className="min-h-0 flex-1 overflow-y-auto p-5">
-              <Card>
-                <CardContent>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+              <Card className="rounded-2xl shadow-card">
+                <CardContent className="p-4 sm:p-5">
                   <FieldGroup className="gap-4">
                     <form.Field name="name">
                       {(field) => (
@@ -133,6 +140,7 @@ export function GpsDeviceEditor({
                           </FieldLabel>
                           <Input
                             id="gps-name"
+                            className="h-control-md"
                             value={field.state.value}
                             onChange={(event) =>
                               field.handleChange(event.target.value)
@@ -165,6 +173,7 @@ export function GpsDeviceEditor({
                           </FieldLabel>
                           <Input
                             id="gps-id"
+                            className="h-control-md tabular-nums"
                             inputMode="numeric"
                             value={field.state.value}
                             onChange={(event) =>
@@ -197,7 +206,7 @@ export function GpsDeviceEditor({
                               *
                             </span>
                           </FieldLabel>
-                          <InputGroup>
+                          <InputGroup className="h-control-md">
                             <InputGroupAddon>
                               <InputGroupText className="tabular-nums">
                                 {GPS_PHONE_PREFIX}
@@ -208,6 +217,7 @@ export function GpsDeviceEditor({
                               name="phone"
                               type="tel"
                               inputMode="tel"
+                              className="h-full"
                               autoComplete="off"
                               placeholder="5XX XX XX XX"
                               value={field.state.value ?? ''}
@@ -252,9 +262,33 @@ export function GpsDeviceEditor({
                 </CardContent>
               </Card>
             </div>
-            <SheetFooter className="shrink-0 border-t px-5 py-4">
-              <Button type="submit" disabled={pending} aria-busy={pending}>
-                {pending && <Spinner />} შენახვა
+            <SheetFooter className="shrink-0 flex-col-reverse gap-2 border-t border-border/60 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+              <Button
+                type="button"
+                variant="outline"
+                depth="raised"
+                className="w-full sm:w-auto"
+                disabled={pending}
+                onClick={close}
+              >
+                გაუქმება
+              </Button>
+              <Button
+                type="submit"
+                depth="raised"
+                className="w-full sm:w-auto"
+                disabled={pending}
+                aria-busy={pending}
+              >
+                {pending ? (
+                  <Spinner data-icon="inline-start" aria-hidden="true" />
+                ) : (
+                  <IconDeviceFloppy
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                  />
+                )}
+                შენახვა
               </Button>
             </SheetFooter>
           </form>

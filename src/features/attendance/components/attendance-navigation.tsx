@@ -12,21 +12,22 @@ export function AttendanceNavigation({ children }: { children: ReactNode }) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const activePath = pathname.replace(/\/$/, '')
   return (
-    <Tabs value={activePath} className="min-w-0 gap-6">
+    <Tabs value={activePath} className="min-w-0 gap-section-gap">
       <nav
         aria-label="დასწრების განყოფილებები"
         className="-m-1 overflow-x-auto p-1"
       >
         <TabsList
           aria-label="დასწრების განყოფილებები"
-          className="w-max gap-1 rounded-xl border p-0.5 group-data-horizontal/tabs:h-auto"
+          size="page"
+          className="w-full sm:w-auto"
         >
           {attendanceLinks.map((item) => (
             <TabsTrigger
               nativeButton={false}
               key={item.to}
               value={item.to}
-              className="h-9 flex-none px-4 motion-reduce:transition-none"
+              className="flex-auto! sm:flex-none!"
               render={
                 <Link
                   to={item.to}

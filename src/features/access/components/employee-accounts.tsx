@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, getRouteApi } from '@tanstack/react-router'
 import { IconUsers, IconUserPlus } from '@tabler/icons-react'
@@ -43,30 +43,40 @@ export function EmployeeAccounts({
   const [issuedCode, setIssuedCode] = useState<IssuedAccountCode | null>(null)
   const [creating, setCreating] = useState(false)
   const [creatingBusy, setCreatingBusy] = useState(false)
+  const createPopupRef = useRef<HTMLDivElement>(null)
   const data = query.data?.ok ? query.data.value : null
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">თანამშრომლები</h1>
+    <div className="flex flex-col gap-section-gap">
+      <header className="flex flex-col gap-control-gap sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <h1 className="text-page-title">თანამშრომლები</h1>
         <Sheet
           open={creating}
           onOpenChange={(open) => {
             if (!creatingBusy) setCreating(open)
           }}
         >
-          <SheetTrigger render={<Button />}>
+          <SheetTrigger
+            render={<Button depth="raised" className="w-full sm:w-auto" />}
+          >
             <IconUserPlus data-icon="inline-start" aria-hidden="true" />
             თანამშრომლის დამატება
           </SheetTrigger>
           <SheetContent
+            ref={createPopupRef}
+            initialFocus={createPopupRef}
             side="right"
-            className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+            className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
             showCloseButton={!creatingBusy}
           >
-            <SheetHeader className="border-b">
-              <SheetTitle>ახალი თანამშრომელი</SheetTitle>
+            <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12 md:px-6">
+              <SheetTitle className="text-section-title flex items-center gap-3">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary md:size-9">
+                  <IconUserPlus className="size-icon-lg" aria-hidden="true" />
+                </span>
+                ახალი თანამშრომელი
+              </SheetTitle>
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
               <ProvisionAccountForm
                 framed={false}
                 onCode={(value) => {
@@ -92,7 +102,7 @@ export function EmployeeAccounts({
           </SheetContent>
         </Sheet>
       </header>
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-group-gap">
         <EmployeeAccountsFilters
           search={search}
           onChange={(next, replace) => {
@@ -102,7 +112,7 @@ export function EmployeeAccounts({
         <div
           aria-label="თანამშრომლების ანგარიშების სია"
           aria-busy={query.isFetching}
-          className="min-w-0 overflow-hidden rounded-xl border bg-card"
+          className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card"
         >
           {query.isPending ? (
             <div
@@ -139,7 +149,7 @@ export function EmployeeAccounts({
             <EmployeeAccountsTable records={data.records} actorId={actor.id} />
           )}
           {data ? (
-            <div className="border-t px-4 py-3">
+            <div className="border-t px-3.5 py-3 md:px-5">
               <DataPagination
                 page={search.page}
                 total={data.total}

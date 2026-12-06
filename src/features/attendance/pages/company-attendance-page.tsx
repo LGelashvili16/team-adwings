@@ -111,8 +111,8 @@ export function CompanyAttendancePage() {
     else toast.success('თანამშრომლების სია განახლდა.')
   }
   return (
-    <section className="flex min-w-0 flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">დასწრებები</h1>
+    <section className="flex min-w-0 flex-col gap-section-gap">
+      <h1 className="text-page-title">დასწრებები</h1>
       {query.data?.scope === 'assigned' ? (
         <Alert role="note" variant="info">
           <AlertDescription>
@@ -120,7 +120,7 @@ export function CompanyAttendancePage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-group-gap">
         <CompanyAttendanceSearch
           search={search}
           pill
@@ -130,6 +130,12 @@ export function CompanyAttendancePage() {
             hasAttendanceFilter ||
             hasEmploymentFilter ||
             hasSortFilter
+          }
+          extraActiveCount={
+            (hasDateFilter ? 1 : 0) +
+            (hasAttendanceFilter ? 1 : 0) +
+            (hasEmploymentFilter ? 1 : 0) +
+            (hasSortFilter ? 1 : 0)
           }
           onReset={() => void navigate({ search: reset, replace: false })}
           extraFilters={
@@ -256,7 +262,7 @@ export function CompanyAttendancePage() {
         />
         <div
           aria-busy={query.isFetching}
-          className="min-w-0 overflow-hidden rounded-xl border bg-card"
+          className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card"
         >
           {!query.isPending && query.isFetching ? (
             <span className="sr-only" role="status">
@@ -360,7 +366,7 @@ export function CompanyAttendancePage() {
                   ) : null}
                 </div>
               )}
-              <div className="border-t px-4 py-3">
+              <div className="border-t px-3.5 py-3 md:px-5">
                 <CompanyAttendancePagination
                   page={search.page ?? 1}
                   total={query.data.total}

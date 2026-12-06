@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { format } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import { IconCalendar } from '@tabler/icons-react'
+import { TimeInput } from '#/components/common/time-input'
 import { Button } from '#/components/ui/button'
 import { Calendar } from '#/components/ui/calendar'
 import { Field, FieldError, FieldLabel } from '#/components/ui/field'
-import { Input } from '#/components/ui/input'
 import {
   Popover,
   PopoverContent,
@@ -45,9 +45,12 @@ export function AttendanceDateTimeField({
   return (
     <Field data-invalid={invalid}>
       <FieldLabel htmlFor={id}>
-        {label} <span aria-hidden="true">*</span>
+        {label}{' '}
+        <span aria-hidden="true" className="text-destructive">
+          *
+        </span>
       </FieldLabel>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] gap-2">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] gap-control-gap">
         <Popover
           open={open}
           onOpenChange={(next) => {
@@ -59,7 +62,8 @@ export function AttendanceDateTimeField({
             render={
               <Button
                 variant="outline"
-                className="w-full min-w-0 justify-start"
+                depth="raised"
+                className="w-full min-w-0 justify-start tabular-nums"
               />
             }
             disabled={disabled}
@@ -71,7 +75,10 @@ export function AttendanceDateTimeField({
             <IconCalendar data-icon="inline-start" aria-hidden="true" />
             {format(selected, 'd MMM yyyy', { locale: ka })}
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto">
+          <PopoverContent
+            align="start"
+            className="w-auto rounded-2xl p-0 shadow-popover"
+          >
             <Calendar
               mode="single"
               required
@@ -108,17 +115,14 @@ export function AttendanceDateTimeField({
             />
           </PopoverContent>
         </Popover>
-        <Input
+        <TimeInput
           id={id}
-          type="time"
-          lang="ka"
-          step={60}
           value={value.slice(11)}
           required
           disabled={disabled}
           aria-invalid={invalid}
           aria-describedby={`${id}-error`}
-          onChange={(event) => onChange(`${date}T${event.target.value}`)}
+          onChange={(time) => onChange(`${date}T${time}`)}
           onBlur={onBlur}
           className="min-w-0 tabular-nums"
         />

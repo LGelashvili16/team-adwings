@@ -1,4 +1,4 @@
-import { Input } from '#/components/ui/input'
+import { TimeInput } from '#/components/common/time-input'
 import { Switch } from '#/components/ui/switch'
 import {
   Field,
@@ -97,21 +97,16 @@ export function ScheduleWeekEditor({
                     >
                       {label}: {part === 'start' ? 'დაწყება' : 'დასრულება'}
                     </FieldLabel>
-                    <Input
+                    <TimeInput
                       id={`${part}-${day.weekday}`}
-                      type="time"
-                      step={60}
-                      className="h-10 tabular-nums"
+                      className="h-control-md tabular-nums"
                       value={day.hours?.[part] ?? ''}
                       disabled={disabled || !day.hours}
                       aria-invalid={issues.length > 0}
                       aria-describedby={`${part}-${day.weekday}-error`}
-                      onChange={(event) => {
+                      onChange={(time) => {
                         if (day.hours)
-                          update(index, {
-                            ...day.hours,
-                            [part]: event.target.value,
-                          })
+                          update(index, { ...day.hours, [part]: time })
                       }}
                     />
                     <FieldError

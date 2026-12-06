@@ -64,15 +64,15 @@ export function JobDeadlinePicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="max-h-[min(85dvh,var(--available-height))] w-auto max-w-[calc(100vw-2rem)] gap-3 overflow-y-auto p-3"
+        className="max-h-[min(85dvh,var(--available-height))] w-auto max-w-[calc(100vw-2rem)] gap-3 overflow-y-auto rounded-xl p-3 shadow-popover"
       >
         <PopoverHeader>
-          <PopoverTitle>სამუშაოს ვადა</PopoverTitle>
+          <PopoverTitle className="text-card-title">სამუშაოს ვადა</PopoverTitle>
         </PopoverHeader>
         <JobCalendar
           mode="single"
           required={required}
-          className="[--cell-size:--spacing(10)]"
+          className="[--cell-size:--spacing(9)] sm:[--cell-size:--spacing(10)]"
           defaultMonth={jobCalendarDate(value || jobsToday())}
           selected={value ? jobCalendarDate(value) : undefined}
           onSelect={(date: Date | undefined) => {

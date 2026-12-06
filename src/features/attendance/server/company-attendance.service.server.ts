@@ -65,37 +65,48 @@ export async function listCompanyAttendanceUsers(
             hasDaySession,
             hasAutoClosed,
             hasPendingAutoClosed,
-            latestCheckIn,
+            dayCheckIn,
+            dayCheckOut,
+            dayWorkedSeconds,
+            daySessionCount,
             employmentStatus,
             ...item
-          }) => ({
-            ...item,
-            attendanceStatus: !access.canReadAttendance
-              ? ('unavailable' as const)
-              : employmentStatus === 'inactive'
-                ? ('former' as const)
-                : hasOpenSession
-                  ? ('working' as const)
-                  : hasDaySession
-                    ? ('recorded' as const)
-                    : ('not-recorded' as const),
-            autoClosed: Boolean(
-              access.canReadAttendance &&
-                employmentStatus !== 'inactive' &&
-                hasAutoClosed,
-            ),
-            autoClosedPending: Boolean(
-              access.canReadAttendance &&
-                employmentStatus !== 'inactive' &&
-                hasPendingAutoClosed,
-            ),
-            remoteWorkday: Boolean(
-              employeeId && remoteEmployees.has(employeeId),
-            ),
-            latestCheckIn: latestCheckIn
-              ? new Date(latestCheckIn).toISOString()
-              : null,
-          }),
+          }) => {
+            const showDayAttendance =
+              access.canReadAttendance && employmentStatus !== 'inactive'
+            return {
+              ...item,
+              attendanceStatus: !access.canReadAttendance
+                ? ('unavailable' as const)
+                : employmentStatus === 'inactive'
+                  ? ('former' as const)
+                  : hasOpenSession
+                    ? ('working' as const)
+                    : hasDaySession
+                      ? ('recorded' as const)
+                      : ('not-recorded' as const),
+              autoClosed: Boolean(showDayAttendance && hasAutoClosed),
+              autoClosedPending: Boolean(
+                showDayAttendance && hasPendingAutoClosed,
+              ),
+              remoteWorkday: Boolean(
+                employeeId && remoteEmployees.has(employeeId),
+              ),
+              dayCheckIn:
+                showDayAttendance && dayCheckIn
+                  ? new Date(dayCheckIn).toISOString()
+                  : null,
+              dayCheckOut:
+                showDayAttendance && dayCheckOut
+                  ? new Date(dayCheckOut).toISOString()
+                  : null,
+              dayWorkedSeconds:
+                showDayAttendance && dayWorkedSeconds !== null
+                  ? Number(dayWorkedSeconds)
+                  : null,
+              daySessionCount: showDayAttendance ? Number(daySessionCount) : 0,
+            }
+          },
         ),
         scope: access.company ? ('company' as const) : ('assigned' as const),
         canReadAttendance: access.canReadAttendance,

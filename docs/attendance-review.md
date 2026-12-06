@@ -17,20 +17,28 @@ retains the resolved expectations so subsequent schedule changes cannot rewrite 
 
 ## Labels and time calculations
 
-Early start and late start compare the day's first arrival to scheduled start. Early finish compares its final departure to scheduled end. The manager list suppresses arrival/departure flags on intermediate sessions so returning after a gap is not another late arrival.
+Early start and late start compare the day's first arrival to scheduled start. Early finish compares its final departure to scheduled end. The manager list suppresses arrival/departure flags on intermediate sessions so returning after a gap is not another late arrival. Two start grace thresholds apply to scheduled days. Users with `attendance.configure` edit them in the `დაგვიანება და ადრე მოსვლა` card on the `/manage/schedule` attendance rules tab (whole minutes, 0 to 60, where 0 disables the grace). While no setting is saved, the defaults are 15 minutes late and 5 minutes early. Saving rejects stale revisions and writes an `attendance.start_grace_changed` audit entry with before and after values. Every new session copies the current values at check-in (`late_start_grace_minutes`, `early_start_grace_minutes`, migration `0080_attendance_start_grace`), so a later change never rewrites past labels or outside-schedule time. Sessions created before the setting existed carry the defaults. With the defaults:
+
+- Late start: an arrival up to 15 minutes after the scheduled start is not late. Exactly 15:00 is still within grace. From 15 minutes and 1 second on, the badge shows the full delay measured from the scheduled start, because that is the real delay. Measuring from the end of the grace would show a 16-minute delay as 1 minute and understate repeated lateness.
+- Early start: an arrival up to 5 minutes before the scheduled start is neither an early start nor outside-schedule time. An earlier arrival counts in full from the actual check-in.
+
+The thresholds are labels only. Recorded time, timesheet hours and payroll hours always use the actual check-in and check-out. Days without scheduled hours have no grace: all their recorded time is outside the schedule. Per-session metrics (`sessionMetrics`) and the employee day summaries (`attendanceDays` SQL) both read the session's copied values; the day summary uses the values of the day's first scheduled session, so the dashboard, `/attendance`, `/manage/attendance/<userId>`, the review dialog and overtime approval agree.
 
 Outside-schedule time is the sum of actual recorded portions before scheduled start and after scheduled end. Gaps never count. It is a candidate for manager review, not automatically approved overtime. The one-hour break remains an allowance in the interface. No hypothetical break is subtracted, and attendance cannot establish productive working time by itself.
 
 For a 10:00 to 19:00 schedule:
 
-| Actual session                         | Recorded time     | Schedule deviations                                               |
-| -------------------------------------- | ----------------- | ----------------------------------------------------------------- |
-| 08:00 to 19:00                         | 11 hours          | Early start 2 hours, outside schedule 2 hours                     |
-| 09:00 to 19:00                         | 10 hours          | Early start 1 hour, outside schedule 1 hour                       |
-| 11:00 to 19:00                         | 8 hours           | Late start 1 hour                                                 |
-| 10:00 to 18:00                         | 8 hours           | Early finish 1 hour                                               |
-| 10:00 to 21:00                         | 11 hours          | Outside schedule 2 hours                                          |
-| November 4, 22:58 to November 5, 00:15 | 1 hour 17 minutes | All time remains on November 4 and is outside its scheduled hours |
+| Actual session                         | Recorded time      | Schedule deviations                                               |
+| -------------------------------------- | ------------------ | ----------------------------------------------------------------- |
+| 08:00 to 19:00                         | 11 hours           | Early start 2 hours, outside schedule 2 hours                     |
+| 09:00 to 19:00                         | 10 hours           | Early start 1 hour, outside schedule 1 hour                       |
+| 09:56 to 19:00                         | 9 hours 4 minutes  | None, within the 5-minute early-start grace                       |
+| 10:15 to 19:00                         | 8 hours 45 minutes | None, within the 15-minute late-start grace                       |
+| 10:16 to 19:00                         | 8 hours 44 minutes | Late start 16 minutes                                             |
+| 11:00 to 19:00                         | 8 hours            | Late start 1 hour                                                 |
+| 10:00 to 18:00                         | 8 hours            | Early finish 1 hour                                               |
+| 10:00 to 21:00                         | 11 hours           | Outside schedule 2 hours                                          |
+| November 4, 22:58 to November 5, 00:15 | 1 hour 17 minutes  | All time remains on November 4 and is outside its scheduled hours |
 
 The duration badge uses the nine-hour daily attendance reference (eight hours of work plus the one-hour unpaused break allowance): yellow below nine recorded hours, green from nine through ten, orange above ten. Digits remain neutral. This display does not calculate overtime approval.
 
@@ -50,7 +58,7 @@ Direct employee-to-reviewer assignments provide scope. Teams and team membership
 
 Personal `/timesheets` keeps daily aggregates and marks days containing correction audits. Each day offers a read-only session sheet, showing all clock-in/out intervals separately, newest first. Corrected sessions carry their own badge and show original values beneath changed timestamps, including seconds. The sheet retains overnight dates, uses validated `day` and `sessionPage` URL state, and loads 20 sessions per page through an authenticated self-service endpoint. The subject employee is derived from the current account, never from a supplied employee identifier. Opening or paging the sheet does not refetch daily totals. Existing notification SSE updates refresh open session details and totals.
 
-Only a pending, closed session can be approved or rejected. Confirming the attendance interval and approving its outside-schedule time are separate decisions. The overtime checkbox defaults off. Approval covers all recorded outside-schedule seconds for that session; partial overtime approval is not implemented.
+Only a pending, closed session can be approved or rejected. Confirming the attendance interval and approving its outside-schedule time are separate decisions. The overtime checkbox defaults off. Approval covers all outside-schedule seconds for that session as defined above, so an arrival within the early-start grace adds no overtime; partial overtime approval is not implemented.
 
 An authorized assigned reviewer, or a company-wide reader with `attendance.correct.all`, can correct start/end times, including resolving a forgotten checkout. The correction editor opens in a right-side shadcn Sheet with a form Card and a history Card. It uses the Georgian shadcn Calendar and separate time inputs in the retained timezone. The header remains fixed and the body scrolls; redundant summaries and explanatory paragraphs are omitted. It accepts minute-precision edits, preserving seconds on unchanged fields. It rejects future end times, reversed intervals, invalid local times and overlaps with another session. The starting work date and schedule snapshot remain fixed; transferring a session to a different starting date requires a separate workflow.
 

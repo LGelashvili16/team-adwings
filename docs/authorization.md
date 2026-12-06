@@ -19,12 +19,12 @@ Management access comes from the account's assigned roles. Each management page 
 | --- | --- |
 | Production supervisor | გუნდები and GPS მოწყობილობები |
 | Accountant | ხელფასები |
-| HR | დასწრებები, თანამშრომლები, GPS მოწყობილობები, დასწრების მოწყობილობები, შვებულება & ბიულეტინი, სამუშაო განრიგი, განცხადებების მართვა, საჩივრების მართვა, and რეპორტები |
+| HR | დასწრებები, თანამშრომლები, GPS მოწყობილობები, დასწრების მოწყობილობები, შვებულება & ბიულეტინი, სამუშაო განრიგი, განცხადებების მართვა, and საჩივრების მართვა |
 | Employee, production specialist, sales manager | Personal workspace |
 | Administrator | All declared permissions across personal, management and administration workspaces, subject to resource policies and owner-account protection |
 | Owner | All declared permissions, subject to resource policies |
 
-Reports currently display a placeholder. Supervisors continue to manage supported jobs from the shared jobs workspace. GPS reads require `gps.read` and registry updates additionally require `gps.manage`. Both grants belong to supervisors, HR, administrators, and owners.
+Supervisors continue to manage supported jobs from the shared jobs workspace. GPS reads require `gps.read` and registry updates additionally require `gps.manage`. Both grants belong to supervisors, HR, administrators, and owners.
 
 Account roles combine across assignments. Authorized employee managers can select one or more roles when creating or editing an employee. Assigning or removing the accountant or administrator role requires `admin.access`, `users.manage`, and `roles.manage`. The owner role is managed through protected platform administration or bootstrap. Employee role edits verify the previous role set under lock, audit changes and revoke sessions. Self-access edits are forbidden.
 

@@ -8,10 +8,8 @@ export const Route = createFileRoute('/_authenticated/attendance')({
 
 function AttendanceLayout() {
   return (
-    <section className="flex min-w-0 flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        {attendanceContent.attendance.title}
-      </h1>
+    <section className="flex min-w-0 flex-col gap-section-gap">
+      <h1 className="text-page-title">{attendanceContent.attendance.title}</h1>
       <AttendanceNavigation>
         <Outlet />
       </AttendanceNavigation>

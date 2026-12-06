@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, count, desc, eq, gt, lte, max } from 'drizzle-orm'
+import { and, count, desc, eq, gt, inArray, lte, max } from 'drizzle-orm'
 import { db } from '#/db'
 import { employeeRestDayPolicy, user } from '#/db/schema'
 
@@ -45,14 +45,27 @@ export async function readEmployeeRestDayPolicyOnDate(
   return row ?? { version: 0, effectiveFrom: null, ...DEFAULT_REST_DAY_POLICY }
 }
 
-/** Reads all policy revisions effective on or before endDate so pure month rules can resolve switches for any date in the month. */
-export function readEmployeeRestDayPolicyTimeline(
+/** Batched reader for policy revisions effective on or before endDate across multiple employees. */
+export async function readEmployeesRestDayPolicyTimeline(
   tx: RestDayPolicyTransaction,
-  employeeId: string,
+  employeeIds: string[],
   endDate: string,
 ) {
-  return tx
+  const result = new Map<
+    string,
+    Array<{
+      version: number
+      effectiveFrom: string
+      restDayClockInAllowed: boolean
+      autoRestDayBonusEnabled: boolean
+    }>
+  >()
+  const uniqueIds = [...new Set(employeeIds)]
+  if (!uniqueIds.length) return result
+
+  const rows = await tx
     .select({
+      employeeId: employeeRestDayPolicy.employeeId,
       version: employeeRestDayPolicy.version,
       effectiveFrom: employeeRestDayPolicy.effectiveFrom,
       restDayClockInAllowed: employeeRestDayPolicy.restDayClockInAllowed,
@@ -61,14 +74,21 @@ export function readEmployeeRestDayPolicyTimeline(
     .from(employeeRestDayPolicy)
     .where(
       and(
-        eq(employeeRestDayPolicy.employeeId, employeeId),
+        inArray(employeeRestDayPolicy.employeeId, uniqueIds),
         lte(employeeRestDayPolicy.effectiveFrom, endDate),
       ),
     )
     .orderBy(
+      employeeRestDayPolicy.employeeId,
       desc(employeeRestDayPolicy.effectiveFrom),
       desc(employeeRestDayPolicy.version),
     )
+  for (const { employeeId, ...row } of rows) {
+    const bucket = result.get(employeeId) ?? []
+    bucket.push(row)
+    result.set(employeeId, bucket)
+  }
+  return result
 }
 
 export async function readNextRestDayPolicy(

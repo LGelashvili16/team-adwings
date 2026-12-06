@@ -17,7 +17,6 @@ import {
 import { db } from '#/db'
 import {
   attendanceSession,
-  attendanceSetting,
   employee,
   gpsDevice,
   gpsJobPresence,
@@ -29,7 +28,7 @@ import {
   jobGeofenceSetting,
   user,
 } from '#/db/schema'
-import { DEFAULT_AUTO_CLOSE_HOURS } from '#/features/attendance/attendance.rules'
+import { sessionSettingSnapshot } from '#/features/attendance/server/attendance-session-settings.server'
 import { defaultJobGeofenceDiameter } from '#/features/jobs/jobs.schemas'
 import {
   getCompanyWorkday,
@@ -162,13 +161,7 @@ async function handleVisitEntry(
     .where(eq(jobEmployee.jobId, params.jobId))
     .orderBy(asc(employee.id))
 
-  const maxOpenHours =
-    (
-      await tx
-        .select({ hours: attendanceSetting.maxOpenHours })
-        .from(attendanceSetting)
-        .limit(1)
-    ).at(0)?.hours ?? DEFAULT_AUTO_CLOSE_HOURS
+  const sessionSettings = await sessionSettingSnapshot(tx)
 
   let clockedIn = 0
   let conflicts = 0
@@ -316,7 +309,7 @@ async function handleVisitEntry(
             : new Date(workday.endsAt!),
           startedAt: params.entryAt,
           originalStartedAt: params.entryAt,
-          maxOpenHours,
+          ...sessionSettings,
           gpsVisitId: inserted.id,
         })
         .returning({ id: attendanceSession.id })
@@ -741,8 +734,29 @@ export async function readGpsVisitsForPayroll(
   startDate: string,
   endDate: string,
 ): Promise<GpsJobVisitPayrollInput[]> {
+  const byEmployee = await readGpsVisitsForPayrollBatch(
+    tx,
+    [employeeId],
+    startDate,
+    endDate,
+  )
+  return byEmployee.get(employeeId) ?? []
+}
+
+/** Batched reader for automatic-mode GPS job visits across employees in a date range for hourly payroll evaluation. */
+export async function readGpsVisitsForPayrollBatch(
+  tx: PayrollTransaction,
+  employeeIds: string[],
+  startDate: string,
+  endDate: string,
+): Promise<Map<string, GpsJobVisitPayrollInput[]>> {
+  const result = new Map<string, GpsJobVisitPayrollInput[]>()
+  const uniqueIds = [...new Set(employeeIds)]
+  if (!uniqueIds.length) return result
+
   const rows = await tx
     .select({
+      employeeId: gpsJobVisitCrew.employeeId,
       visitId: gpsJobVisit.id,
       jobId: gpsJobVisit.jobId,
       jobTitle: job.title,
@@ -763,7 +777,7 @@ export async function readGpsVisitsForPayroll(
     .innerJoin(job, eq(job.id, gpsJobVisit.jobId))
     .where(
       and(
-        eq(gpsJobVisitCrew.employeeId, employeeId),
+        inArray(gpsJobVisitCrew.employeeId, uniqueIds),
         eq(gpsJobVisit.mode, 'automatic'),
         gte(gpsJobVisit.workDate, startDate),
         lte(gpsJobVisit.workDate, endDate),
@@ -771,34 +785,36 @@ export async function readGpsVisitsForPayroll(
     )
     .orderBy(asc(gpsJobVisit.confirmedEntryAt), asc(gpsJobVisit.id))
 
-  return rows
-    .filter((row) => row.crewOutcome !== 'ineligible')
-    .map((row) => {
-      const isConflict =
-        row.crewOutcome === 'conflict_open_session' ||
-        row.crewOutcome === 'conflict_overlap'
-      const status: GpsJobVisitPayrollInput['status'] = isConflict
-        ? 'conflict'
-        : row.visitStatus === 'uncertain'
-          ? 'uncertain'
-          : row.visitStatus === 'open'
-            ? 'open'
-            : 'completed'
-      return {
-        visitId: row.visitId,
-        jobId: row.jobId,
-        jobTitle: row.jobTitle,
-        workDate: row.workDate,
-        timezone: row.timezone,
-        confirmedEntryAt: row.confirmedEntryAt,
-        confirmedExitAt: row.confirmedExitAt,
-        onSiteSeconds: row.onSiteSeconds,
-        status,
-        mode: row.mode,
-        visitStatus: row.visitStatus,
-        crewOutcome: row.crewOutcome,
-        conflictReason: row.conflictReason || row.visitNote || null,
-        attendanceSessionId: row.attendanceSessionId,
-      }
+  for (const row of rows) {
+    if (row.crewOutcome === 'ineligible') continue
+    const isConflict =
+      row.crewOutcome === 'conflict_open_session' ||
+      row.crewOutcome === 'conflict_overlap'
+    const status: GpsJobVisitPayrollInput['status'] = isConflict
+      ? 'conflict'
+      : row.visitStatus === 'uncertain'
+        ? 'uncertain'
+        : row.visitStatus === 'open'
+          ? 'open'
+          : 'completed'
+    const bucket = result.get(row.employeeId) ?? []
+    bucket.push({
+      visitId: row.visitId,
+      jobId: row.jobId,
+      jobTitle: row.jobTitle,
+      workDate: row.workDate,
+      timezone: row.timezone,
+      confirmedEntryAt: row.confirmedEntryAt,
+      confirmedExitAt: row.confirmedExitAt,
+      onSiteSeconds: row.onSiteSeconds,
+      status,
+      mode: row.mode,
+      visitStatus: row.visitStatus,
+      crewOutcome: row.crewOutcome,
+      conflictReason: row.conflictReason || row.visitNote || null,
+      attendanceSessionId: row.attendanceSessionId,
     })
+    result.set(row.employeeId, bucket)
+  }
+  return result
 }

@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { jobLocationsQueryOptions, jobsQueryOptions } from '../jobs.queries'
 import { jobMapSearchSchema } from '../jobs.schemas'
 import type { ResolvedLocation } from '../job-locations.types'
@@ -17,9 +18,8 @@ export function useJobMapSearch(
 ) {
   const [open, setOpen] = useState(false)
   const [minimized, setMinimized] = useState(true)
+  /** The search text the result queries use, settled after the typing pause. */
   const [settledQuery, setSettledQuery] = useState(search.q)
-  const applied = useRef(search.q)
-  const pending = useRef(new Set<string>())
   const form = useForm({
     defaultValues: { q: search.q },
     validators: { onChange: jobMapSearchSchema, onSubmit: jobMapSearchSchema },
@@ -27,26 +27,26 @@ export function useJobMapSearch(
   const value = useStore(form.store, (state) => state.values.q)
   const query = value.trim()
   const valid = jobMapSearchSchema.safeParse({ q: query }).success
-  const commit = useEffectEvent(() => {
-    setSettledQuery(query)
-    if (!valid || query === search.q || pending.current.has(query)) return
-    pending.current.add(query)
-    onQueryChange(query)
+  const { claimNavigation } = useUrlFilterForm({
+    // A URL change from Back/Forward or a link settles its text at once.
+    form: {
+      reset: (values: { q: string }) => {
+        form.reset(values)
+        setSettledQuery(values.q)
+      },
+    },
+    appliedKey: search.q,
+    urlValues: { q: search.q },
+    draft: query,
+    // Settling also covers text that matches the URL or is invalid, so the
+    // result lists know when typing has paused.
+    isDraftApplied: query === settledQuery,
+    onDebouncedCommit: (next) => {
+      setSettledQuery(next)
+      if (valid && claimNavigation(next)) onQueryChange(next)
+    },
+    delayMs: 500,
   })
-  // Synchronize the input with the debounce timer; Query owns requests and discards obsolete query results.
-  useEffect(() => {
-    const timer = setTimeout(commit, 500)
-    return () => clearTimeout(timer)
-  }, [query, search.q])
-  // Back/Forward navigation is external to the input. Preserve our own pending commits and restore external URL changes.
-  useEffect(() => {
-    if (search.q === applied.current) return
-    applied.current = search.q
-    if (pending.current.delete(search.q)) return
-    pending.current.clear()
-    form.reset({ q: search.q })
-    setSettledQuery(search.q)
-  }, [search.q, form])
   const ready = open && !minimized && valid && settledQuery === query
   const addresses = useQuery({
     ...jobLocationsQueryOptions(actorId, settledQuery),

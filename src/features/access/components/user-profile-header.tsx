@@ -24,14 +24,14 @@ export function UserProfileHeader({
 }) {
   const status = accountStatus(record)
   return (
-    <Card className="relative overflow-hidden rounded-2xl py-4 sm:py-5">
+    <Card className="relative overflow-hidden rounded-2xl py-4 shadow-card sm:py-5">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-linear-to-b from-primary/6 to-transparent dark:from-primary/10"
       />
       <CardContent className="relative px-4 sm:px-5">
         <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-4">
+          <div className="flex min-w-0 flex-1 basis-64 items-center gap-3.5 sm:gap-4">
             <Avatar
               className="size-14 shrink-0 ring-2 ring-border/70 ring-offset-2 ring-offset-card sm:size-16"
               aria-hidden="true"
@@ -53,10 +53,8 @@ export function UserProfileHeader({
                   </Badge>
                 ))}
               </div>
-              <h1 className="wrap-anywhere text-xl font-semibold tracking-tight sm:text-2xl">
-                {record.name}
-              </h1>
-              <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+              <h1 className="text-page-title wrap-anywhere">{record.name}</h1>
+              <p className="mt-1 inline-flex items-center gap-1.5 text-caption">
                 {record.code ? (
                   <>
                     <IconAt className="size-3.5 shrink-0" aria-hidden="true" />
@@ -71,9 +69,13 @@ export function UserProfileHeader({
             </div>
           </div>
           {canEdit || actions.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
               {canEdit ? (
-                <Button onClick={onEdit} className="max-sm:flex-1">
+                <Button
+                  depth="raised"
+                  onClick={onEdit}
+                  className="w-full sm:w-auto"
+                >
                   <IconPencil data-icon="inline-start" aria-hidden="true" />
                   რედაქტირება
                 </Button>
@@ -90,7 +92,7 @@ export function UserProfileHeader({
                     key={action}
                     variant={content.destructive ? 'destructive' : 'outline'}
                     depth="raised"
-                    className="max-sm:flex-1"
+                    className="w-full sm:w-auto"
                     onClick={() => onAction(action)}
                   >
                     <Icon data-icon="inline-start" aria-hidden="true" />

@@ -5,7 +5,7 @@ import {
   QueryClientProvider,
   useQuery,
 } from '@tanstack/react-query'
-import { IconInfoCircle, IconRefresh } from '@tabler/icons-react'
+import { IconClock, IconInfoCircle, IconRefresh } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
@@ -69,18 +69,18 @@ function TimesheetsOverview({
     else toast.success('სამუშაო საათები განახლდა.')
   }
   return (
-    <section className="flex min-w-0 flex-col gap-6">
+    <section className="flex min-w-0 flex-col gap-section-gap">
       {result && !query.isError ? (
         <CompanyTimesheetSummary totals={result.totals} />
       ) : query.isPending ? (
         <div
           aria-hidden="true"
-          className="grid grid-cols-2 gap-4 xl:grid-cols-4"
+          className="grid grid-cols-2 gap-group-gap xl:grid-cols-4"
         >
           {[0, 1, 2, 3].map((cell) => (
             <Skeleton
               key={cell}
-              className="h-24 rounded-xl motion-reduce:animate-none"
+              className="h-24 rounded-2xl motion-reduce:animate-none"
             />
           ))}
         </div>
@@ -94,10 +94,16 @@ function TimesheetsOverview({
           </AlertDescription>
         </Alert>
       ) : null}
-      <Card className="min-w-0 gap-0 overflow-hidden py-0">
-        <CardHeader className="gap-4 border-b p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle>
+      <Card className="min-w-0 gap-0 overflow-hidden rounded-2xl py-0">
+        <CardHeader className="gap-group-gap border-b p-3.5 md:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-group-gap">
+            <CardTitle className="text-card-title flex items-center gap-control-gap">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:size-9 md:rounded-xl">
+                <IconClock
+                  className="size-icon-md md:size-icon-lg"
+                  aria-hidden="true"
+                />
+              </span>
               <h2>დღიური აღრიცხვა</h2>
             </CardTitle>
             <Button
@@ -107,13 +113,11 @@ function TimesheetsOverview({
               aria-busy={query.isFetching}
               onClick={() => void refresh()}
             >
-              <span className="flex size-4 items-center justify-center">
-                {query.isFetching ? (
-                  <Spinner aria-hidden="true" />
-                ) : (
-                  <IconRefresh aria-hidden="true" />
-                )}
-              </span>
+              {query.isFetching ? (
+                <Spinner data-icon="inline-start" aria-hidden="true" />
+              ) : (
+                <IconRefresh data-icon="inline-start" aria-hidden="true" />
+              )}
               განახლება
             </Button>
           </div>

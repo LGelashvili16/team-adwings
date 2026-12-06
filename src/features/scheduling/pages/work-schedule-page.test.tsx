@@ -1,18 +1,25 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkSchedulePage } from './work-schedule-page'
 
 const read = vi.hoisted(() => vi.fn())
 const saveLimit = vi.hoisted(() => vi.fn())
+const saveGrace = vi.hoisted(() => vi.fn())
 vi.mock('#/features/attendance/attendance.functions', () => ({
   readAttendanceSettings: vi.fn(async () => ({
     ok: true,
     value: {
-      setting: { maxOpenHours: 14, revision: 0 },
+      setting: {
+        maxOpenHours: 14,
+        lateStartGraceMinutes: 15,
+        earlyStartGraceMinutes: 5,
+        revision: 0,
+      },
     },
   })),
   updateAttendanceLimit: saveLimit,
+  updateAttendanceStartGrace: saveGrace,
 }))
 const notifications = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast: notifications }))
@@ -35,6 +42,13 @@ beforeEach(() => {
   notifications.success.mockReset()
   notifications.error.mockReset()
 })
+
+/** The settings tab holds several forms; scope each action to the form owning the field. */
+function formOf(field: HTMLElement) {
+  const form = field.closest('form')
+  if (!form) throw new Error('Field is not inside a form')
+  return form
+}
 
 describe('work schedule page states', () => {
   it('announces loading and hides decorative skeletons', () => {
@@ -108,24 +122,52 @@ describe('work schedule page states', () => {
     await user.clear(allowance)
     await user.type(allowance, '6')
     await user.click(screen.getByRole('tab', { name: 'დასწრების წესები' }))
-    expect(
-      await screen.findByRole('spinbutton', {
-        name: 'ავტომატური სამუშაოს დასრულება (საათი)',
-      }),
-    ).toBeVisible()
+    const limitField = await screen.findByRole('spinbutton', {
+      name: 'ავტომატური სამუშაოს დასრულება (საათი)',
+    })
+    expect(limitField).toBeVisible()
     expect(
       screen.getByText(
         /უწყვეტად მითითებულ საათებს მიაღწევს \(ნაგულისხმევად 14 საათი\)/,
       ),
     ).toBeVisible()
-    expect(
-      screen.queryByText('დასწრების განმხილველი'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('დასწრების განმხილველი')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('ცვლილების მიზეზი')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'შენახვა' }))
+    await user.click(
+      within(formOf(limitField)).getByRole('button', { name: 'შენახვა' }),
+    )
     await waitFor(() =>
       expect(saveLimit).toHaveBeenCalledWith({
         data: { maxOpenHours: 14, revision: 0 },
+      }),
+    )
+    const lateGrace = screen.getByRole('spinbutton', {
+      name: 'დაგვიანების დასაშვები ზღვარი (წუთი)',
+    })
+    expect(lateGrace).toHaveValue(15)
+    expect(
+      screen.getByRole('spinbutton', {
+        name: 'ადრე მოსვლის დასაშვები ზღვარი (წუთი)',
+      }),
+    ).toHaveValue(5)
+    const graceSave = within(formOf(lateGrace)).getByRole('button', {
+      name: 'შენახვა',
+    })
+    await user.clear(lateGrace)
+    await user.type(lateGrace, '61')
+    await user.click(graceSave)
+    expect(await screen.findByText('მაქსიმუმ 60 წუთი.')).toBeVisible()
+    expect(saveGrace).not.toHaveBeenCalled()
+    await user.clear(lateGrace)
+    await user.type(lateGrace, '20')
+    await user.click(graceSave)
+    await waitFor(() =>
+      expect(saveGrace).toHaveBeenCalledWith({
+        data: {
+          lateStartGraceMinutes: 20,
+          earlyStartGraceMinutes: 5,
+          revision: 0,
+        },
       }),
     )
     expect(

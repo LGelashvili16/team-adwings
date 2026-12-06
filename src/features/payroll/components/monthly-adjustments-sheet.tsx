@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   IconAlertCircle,
@@ -25,7 +25,7 @@ import { formatGeorgianMonth } from '#/lib/date-format'
 import { monthlyEmployeeQuery } from '../monthly.queries'
 import { monthlyAdjustmentLabels } from '../monthly.rules'
 import { formatSalary } from '../salary.presentation'
-import { MonthlyEntryForm } from './monthly-entry-form'
+import { MonthlyEntryForm } from './monthly-entry/form/monthly-entry-form'
 import { PayrollEmployeePicker } from './payroll-employee-picker'
 
 export function MonthlyAdjustmentsSheet({
@@ -45,6 +45,7 @@ export function MonthlyAdjustmentsSheet({
 }) {
   const [employee, setEmployee] = useState(initialEmployee)
   const [pending, setPending] = useState(false)
+  const popupRef = useRef<HTMLDivElement>(null)
   const query = useQuery({
     ...monthlyEmployeeQuery(actorId, month, employee?.id ?? '', 1),
     enabled: open && employee !== null,
@@ -60,21 +61,25 @@ export function MonthlyAdjustmentsSheet({
       }}
     >
       <SheetContent
+        ref={popupRef}
+        initialFocus={popupRef}
         className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
         showCloseButton={!pending}
       >
-        <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b p-4 pr-14 sm:p-6 sm:pr-16">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border/60 p-4 pr-14 sm:px-6 sm:py-4 sm:pr-16">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary md:size-10">
             <IconReceipt className="size-5" aria-hidden="true" />
           </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <SheetTitle className="text-base leading-snug wrap-anywhere">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <SheetTitle className="text-section-title leading-snug wrap-anywhere">
               {initialEmployee?.label ?? 'ბონუსის, პრემიის ან ჯარიმის დამატება'}
             </SheetTitle>
-            <SheetDescription>{formatGeorgianMonth(month)}</SheetDescription>
+            <SheetDescription className="text-caption">
+              {formatGeorgianMonth(month)}
+            </SheetDescription>
           </div>
         </SheetHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain p-4 sm:p-6">
+        <div className="app-scrollbar flex min-h-0 flex-1 flex-col gap-group-gap overflow-y-auto overscroll-contain p-4 sm:p-6">
           {canEdit && !initialEmployee ? (
             <Field>
               <FieldLabel htmlFor="adjustment-employee">
@@ -136,7 +141,7 @@ export function MonthlyAdjustmentsSheet({
                 {view.current &&
                 view.current.status !== 'voided' &&
                 view.current.adjustments.length > 0 ? (
-                  <dl className="divide-y rounded-xl border bg-card text-sm">
+                  <dl className="divide-y rounded-2xl border bg-card text-sm shadow-card">
                     {view.current.adjustments.map((item, index) => (
                       <div
                         key={index}
@@ -174,7 +179,7 @@ export function MonthlyAdjustmentsSheet({
           ) : null}
         </div>
         {editable ? (
-          <SheetFooter className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-2 border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex sm:flex-row sm:justify-end sm:px-6">
+          <SheetFooter className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-control-gap border-t border-border/60 bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex sm:flex-row sm:justify-end sm:px-6">
             <Button
               type="button"
               variant="outline"
@@ -186,12 +191,13 @@ export function MonthlyAdjustmentsSheet({
             </Button>
             <Button
               type="submit"
+              depth="raised"
               form="monthly-entry-form"
               disabled={pending}
               aria-busy={pending}
             >
               {pending ? (
-                <Spinner />
+                <Spinner data-icon="inline-start" aria-hidden="true" />
               ) : (
                 <IconDeviceFloppy aria-hidden="true" data-icon="inline-start" />
               )}

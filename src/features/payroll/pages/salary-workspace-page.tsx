@@ -60,11 +60,11 @@ export function SalaryWorkspace({
           </Avatar>
         ) : null}
         <div className="min-w-0">
-          <h1 className="wrap-anywhere text-2xl font-semibold tracking-tight">
+          <h1 className="text-page-title wrap-anywhere">
             {view?.employee.name ?? 'თანამშრომლის ხელფასი'}
           </h1>
           {view?.employee.jobTitle ? (
-            <p className="mt-1 wrap-anywhere text-sm text-muted-foreground">
+            <p className="text-caption mt-1 wrap-anywhere">
               {view.employee.jobTitle}
             </p>
           ) : null}
@@ -72,6 +72,7 @@ export function SalaryWorkspace({
       </div>
       {canEdit && view ? (
         <Button
+          depth="raised"
           className="max-sm:w-full"
           onClick={() => {
             setDraft({ key: (draft?.key ?? 0) + 1, targets: [view.employee] })
@@ -85,7 +86,7 @@ export function SalaryWorkspace({
     </header>
   )
   return (
-    <div className="flex w-full min-w-0 flex-col gap-6">
+    <div className="flex w-full min-w-0 flex-col gap-section-gap">
       <Button
         variant="ghost"
         size="sm"
@@ -97,7 +98,7 @@ export function SalaryWorkspace({
         <IconArrowLeft data-icon="inline-start" aria-hidden="true" />
         თანამშრომლების ხელფასები
       </Button>
-      <Card className="rounded-2xl bg-linear-to-br from-muted/60 via-card to-card px-4 py-5 sm:px-6">
+      <Card className="rounded-2xl bg-linear-to-br from-muted/60 via-card to-card px-4 py-5 shadow-card sm:px-6">
         {header}
       </Card>
       {query.isPending ? (

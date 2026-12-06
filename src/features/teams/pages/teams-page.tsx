@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useMemo, useRef, useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -15,12 +15,15 @@ import {
   IconCircleCheck,
   IconArchive,
   IconSearch,
+  IconUsersGroup,
+  IconX,
 } from '@tabler/icons-react'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 import { Button } from '#/components/ui/button'
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
 } from '#/components/ui/input-group'
 import { Badge } from '#/components/ui/badge'
@@ -43,6 +46,7 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import { DataPagination } from '#/components/common/data-pagination'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { TeamEditor } from '../components/team-editor'
 import {
   teamSearchFormSchema,
@@ -80,32 +84,29 @@ export function TeamsPage({
     enabled: Boolean(search.team),
   })
   const [creating, setCreating] = useState(false)
-  useEffect(() => {
-    if (search.team) setCreating(false)
-  }, [search.team])
+  // Opening a team from the URL replaces an unsaved create draft.
+  if (creating && search.team) setCreating(false)
   const [saving, setSaving] = useState(false)
+  const sheetRef = useRef<HTMLDivElement>(null)
   const selected = detail.data?.selected
   const searchForm = useForm({
     defaultValues: { q: search.q },
     validators: { onChange: teamSearchFormSchema },
   })
-  const [draft, setDraft] = useState(search.q)
-  useEffect(() => {
-    setDraft(search.q)
-    searchForm.setFieldValue('q', search.q)
-  }, [search.q])
-  useEffect(() => {
-    if (draft === search.q) return
-    const timer = setTimeout(() => {
-      const parsed = teamSearchSchema.safeParse({
-        ...search,
-        q: draft,
-        page: 1,
-      })
-      if (parsed.success) onSearch(parsed.data, true)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [draft, search, onSearch])
+  const draft = useStore(searchForm.store, (state) => state.values.q)
+  const { claimNavigation } = useUrlFilterForm({
+    form: searchForm,
+    appliedKey: search.q,
+    urlValues: { q: search.q },
+    draft,
+    isDraftApplied: draft.trim() === search.q,
+    onDebouncedCommit: (q) => {
+      const parsed = teamSearchSchema.safeParse({ ...search, q, page: 1 })
+      if (parsed.success && claimNavigation(parsed.data.q)) {
+        onSearch(parsed.data, true)
+      }
+    },
+  })
   const columns = useMemo(
     () =>
       helper.columns([
@@ -210,15 +211,17 @@ export function TeamsPage({
     getRowId: (row) => row.id,
   })
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">გუნდები</h1>
+    <div className="flex flex-col gap-section-gap">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-page-title">გუნდები</h1>
         <Button
+          depth="raised"
+          className="w-full sm:w-auto"
           onClick={() => {
             setCreating(true)
           }}
         >
-          <IconPlus aria-hidden="true" />
+          <IconPlus data-icon="inline-start" aria-hidden="true" />
           გუნდის შექმნა
         </Button>
       </div>
@@ -234,60 +237,73 @@ export function TeamsPage({
           if (parsed.success) onSearch(parsed.data)
         }}
       >
-        <TabsList
-          aria-label="გუნდის სტატუსი"
-          className="w-max gap-1 rounded-xl border p-0.5 group-data-horizontal/tabs:h-auto"
-        >
-          <TabsTrigger value="active" className="h-9 px-4">
+        <TabsList size="page" aria-label="გუნდის სტატუსი">
+          <TabsTrigger value="active">
             <IconCircleCheck aria-hidden="true" />
             მოქმედი
           </TabsTrigger>
-          <TabsTrigger value="inactive" className="h-9 px-4">
+          <TabsTrigger value="inactive">
             <IconArchive aria-hidden="true" />
             გაუქმებული
           </TabsTrigger>
         </TabsList>
       </Tabs>
-      <searchForm.Field name="q">
-        {(field) => (
-          <Field className="max-w-sm" data-invalid={!field.state.meta.isValid}>
-            <FieldLabel htmlFor="teams-search" className="sr-only">
-              გუნდის ძიება
-            </FieldLabel>
-            <InputGroup>
-              <InputGroupAddon>
-                <IconSearch aria-hidden="true" />
-              </InputGroupAddon>
-              <InputGroupInput
-                id="teams-search"
-                placeholder="გუნდის სახელი"
-                value={draft}
-                maxLength={100}
-                onChange={(e) => {
-                  setDraft(e.target.value)
-                  field.handleChange(e.target.value)
-                }}
-                aria-invalid={!field.state.meta.isValid}
-              />
-            </InputGroup>
-            <FieldError errors={field.state.meta.errors} />
-          </Field>
-        )}
-      </searchForm.Field>
-      {query.isPending ? (
-        <div role="status" aria-busy="true">
-          <span className="sr-only">გუნდები იტვირთება</span>
-          <Skeleton className="h-48 w-full" aria-hidden="true" />
-        </div>
-      ) : query.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            გუნდები ვერ ჩაიტვირთა. განაახლეთ გვერდი.
-          </AlertDescription>
-        </Alert>
-      ) : (
-        <>
-          <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="flex min-w-0 flex-col gap-group-gap">
+        <searchForm.Field name="q">
+          {(field) => (
+            <Field
+              className="w-full min-w-0 md:w-72"
+              data-invalid={!field.state.meta.isValid}
+            >
+              <FieldLabel htmlFor="teams-search" className="sr-only">
+                გუნდის ძიება
+              </FieldLabel>
+              <InputGroup className="h-control-md rounded-full px-1">
+                <InputGroupAddon>
+                  <IconSearch
+                    className="size-icon-sm md:size-icon-md"
+                    aria-hidden="true"
+                  />
+                </InputGroupAddon>
+                <InputGroupInput
+                  id="teams-search"
+                  className="h-full"
+                  placeholder="გუნდის სახელი"
+                  value={draft}
+                  maxLength={100}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  aria-invalid={!field.state.meta.isValid}
+                />
+                {draft ? (
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      size="icon-xs"
+                      className="rounded-full"
+                      aria-label="ძიების გასუფთავება"
+                      onClick={() => field.handleChange('')}
+                    >
+                      <IconX aria-hidden="true" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                ) : null}
+              </InputGroup>
+              <FieldError errors={field.state.meta.errors} />
+            </Field>
+          )}
+        </searchForm.Field>
+        {query.isPending ? (
+          <div role="status" aria-busy="true">
+            <span className="sr-only">გუნდები იტვირთება</span>
+            <Skeleton className="h-48 w-full rounded-2xl" aria-hidden="true" />
+          </div>
+        ) : query.isError ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              გუნდები ვერ ჩაიტვირთა. განაახლეთ გვერდი.
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
             <Table>
               <TableHeader className="bg-muted/40">
                 {table.getHeaderGroups().map((group) => (
@@ -295,7 +311,7 @@ export function TeamsPage({
                     {group.headers.map((header) => (
                       <TableHead
                         key={header.id}
-                        className="h-12 px-4"
+                        className="h-10 px-4 text-xs md:h-11 md:text-sm"
                         aria-sort={
                           header.column.id === 'name' && search.sort === 'name'
                             ? 'ascending'
@@ -315,7 +331,10 @@ export function TeamsPage({
                 {table.getRowModel().rows.map((row) => (
                   <TableRow key={row.id}>
                     {row.getAllCells().map((cell) => (
-                      <TableCell key={cell.id} className="px-4 py-4">
+                      <TableCell
+                        key={cell.id}
+                        className="px-4 py-2.5 text-xs md:py-3.5 md:text-sm"
+                      >
                         <table.FlexRender cell={cell} />
                       </TableCell>
                     ))}
@@ -334,7 +353,7 @@ export function TeamsPage({
                 )}
               </TableBody>
             </Table>
-            <div className="border-t px-4 py-4">
+            <div className="border-t px-4 py-3 md:py-4">
               <DataPagination
                 page={search.page}
                 total={query.data.total}
@@ -345,8 +364,8 @@ export function TeamsPage({
               />
             </div>
           </div>
-        </>
-      )}
+        )}
+      </div>
       <Sheet
         open={creating || Boolean(search.team)}
         onOpenChange={(open) => {
@@ -357,11 +376,16 @@ export function TeamsPage({
         }}
       >
         <SheetContent
+          ref={sheetRef}
+          initialFocus={sheetRef}
           showCloseButton={!saving}
           className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
         >
-          <SheetHeader className="border-b px-6 py-5 pr-14">
-            <SheetTitle>
+          <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-14 sm:px-6 sm:pr-14">
+            <SheetTitle className="flex items-center gap-2.5 text-card-title">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+                <IconUsersGroup className="size-4" aria-hidden="true" />
+              </span>
               {creating ? 'გუნდის შექმნა' : (selected?.name ?? 'გუნდი')}
             </SheetTitle>
           </SheetHeader>

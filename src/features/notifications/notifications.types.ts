@@ -1,13 +1,13 @@
-import type { NotificationDestination } from './notifications.schemas'
+import type { NotificationLink } from './notification-destination'
 
 export type NotificationItem = {
-  destination?: NotificationDestination | null
   id: string
   title: string
   body: string
-  announcementId?: string | null
-  complaintId?: string | null
-  complaintReview?: boolean
+  /** Server-resolved page the notification is about; null when there is none or the reader may not open it. */
+  link: NotificationLink | null
+  /** Name of the person the notification concerns, shown only while the reader may still see them. */
+  subjectName: string | null
   createdAt: string
   seenAt: string | null
 }

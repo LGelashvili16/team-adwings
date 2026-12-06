@@ -235,16 +235,17 @@ function MapFocus({
       ))}
       <div
         className={cn(
-          'absolute top-4 right-4 z-20 transition-transform duration-200 ease-out motion-reduce:transition-none',
-          !controlsOpen && 'translate-x-[calc(100%+1rem)]',
+          'absolute top-3 right-3 z-20 transition-transform duration-200 ease-out motion-reduce:transition-none md:top-4 md:right-4',
+          !controlsOpen &&
+            'translate-x-[calc(100%+0.75rem)] md:translate-x-[calc(100%+1rem)]',
         )}
       >
         <Button
           type="button"
           variant="outline-solid"
           depth="raised"
-          size="icon-lg"
-          className="absolute top-0 -left-11"
+          size="icon"
+          className="absolute top-0 -left-10"
           aria-label={
             controlsOpen
               ? 'რუკის ხელსაწყოების დამალვა'
@@ -267,12 +268,12 @@ function MapFocus({
           size="sm"
           className="gap-0 py-2"
         >
-          <CardContent className="flex flex-col gap-2 px-2">
+          <CardContent className="grid grid-cols-2 gap-1.5 px-2 sm:flex sm:flex-col sm:gap-control-gap">
             <Button
               data-map-expand
               variant="outline-solid"
               depth="raised"
-              size="icon-lg"
+              size="icon"
               aria-label={expanded ? 'რუკის შემცირება' : 'რუკის გაშლა'}
               title={expanded ? 'რუკის შემცირება' : 'რუკის გაშლა'}
               onClick={onExpand}
@@ -286,7 +287,7 @@ function MapFocus({
             <Button
               variant="outline-solid"
               depth="raised"
-              size="icon-lg"
+              size="icon"
               aria-label="ყველა სამუშაოს ჩვენება"
               title="ყველა სამუშაოს ჩვენება"
               onClick={fit}
@@ -295,7 +296,10 @@ function MapFocus({
               <IconFocus2 data-icon="inline-start" aria-hidden="true" />
             </Button>
             {controls}
-            <MapControls inline />
+            <MapControls
+              inline
+              className="col-span-2 grid grid-cols-2 gap-1.5 border-t border-border/60 pt-1.5 sm:flex sm:flex-col sm:gap-control-gap sm:border-0 sm:pt-0"
+            />
           </CardContent>
         </Card>
       </div>
@@ -388,7 +392,7 @@ export default function JobsMap({
             <Button
               variant={showPlaces ? 'default' : 'outline-solid'}
               depth="raised"
-              size="icon-lg"
+              size="icon"
               aria-label="ობიექტების ჩვენება"
               aria-pressed={showPlaces}
               title={showPlaces ? 'ობიექტების დამალვა' : 'ობიექტების ჩვენება'}
@@ -399,7 +403,7 @@ export default function JobsMap({
             <Button
               variant={showBuildings ? 'default' : 'outline-solid'}
               depth="raised"
-              size="icon-lg"
+              size="icon"
               aria-label="სამგანზომილებიანი შენობები"
               aria-pressed={showBuildings}
               title={
@@ -415,7 +419,7 @@ export default function JobsMap({
               type="button"
               variant={showGeofences ? 'default' : 'outline-solid'}
               depth="raised"
-              size="icon-lg"
+              size="icon"
               aria-label="გეოზონების ჩვენება"
               aria-pressed={showGeofences}
               title={
@@ -429,7 +433,7 @@ export default function JobsMap({
               type="button"
               variant={showCompleted ? 'default' : 'outline-solid'}
               depth="raised"
-              size="icon-lg"
+              size="icon"
               aria-label="დასრულებული სამუშაოების ჩვენება"
               aria-pressed={showCompleted}
               title={
@@ -448,10 +452,10 @@ export default function JobsMap({
       {canCreate ? <MapContextLocation onPoint={setPosition} /> : null}
       {children}
       {showEmpty && !location ? (
-        <div className="pointer-events-none absolute bottom-12 left-4 flex max-w-64 items-start gap-3 rounded-xl border bg-background/95 p-3 text-sm shadow-sm">
+        <div className="pointer-events-none absolute bottom-10 left-3 flex max-w-64 items-start gap-2.5 rounded-xl border bg-background/95 p-2.5 text-xs shadow-popover md:bottom-12 md:left-4 md:gap-3 md:p-3 md:text-sm">
           <IconMapPin
             aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+            className="mt-0.5 size-icon-sm shrink-0 text-muted-foreground md:size-icon-md"
           />
           <p className="leading-relaxed">ამ არეალში სამუშაოები ჯერ არ არის.</p>
         </div>

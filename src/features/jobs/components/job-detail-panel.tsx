@@ -11,9 +11,17 @@ import { useMarkJobRead } from '../hooks/use-mark-job-read'
 import type { JobDetail } from '../jobs.types'
 import type { Actor } from '#/lib/authorization/actor'
 
-function ReadJobDetails({ actor, job }: { actor: Actor; job: JobDetail }) {
+function ReadJobDetails({
+  actor,
+  job,
+  inSheet,
+}: {
+  actor: Actor
+  job: JobDetail
+  inSheet: boolean
+}) {
   useMarkJobRead(actor.id, job.id)
-  return <JobDetails actor={actor} job={job} />
+  return <JobDetails actor={actor} job={job} inSheet={inSheet} />
 }
 
 export function JobDetailSkeleton() {
@@ -47,8 +55,8 @@ export function JobDetailPanel({
       className="flex h-full min-w-0 flex-col"
     >
       {!inSheet ? (
-        <div className="border-b p-4">
-          <Button variant="outline" depth="raised" onClick={onClose}>
+        <div className="border-b p-3 md:p-4">
+          <Button variant="outline" depth="raised" size="md" onClick={onClose}>
             <IconArrowLeft aria-hidden="true" />
             სამუშაოების სია
           </Button>
@@ -57,7 +65,7 @@ export function JobDetailPanel({
       {query.isPending ? (
         <JobDetailSkeleton />
       ) : query.isError ? (
-        <div className="p-4">
+        <div className="p-3.5 md:p-4">
           <Alert variant="destructive">
             <AlertTitle>სამუშაო ვერ ჩაიტვირთა</AlertTitle>
             <AlertDescription>
@@ -67,6 +75,7 @@ export function JobDetailPanel({
             <Button
               variant="outline"
               depth="raised"
+              size="sm"
               className="mt-3"
               disabled={query.isFetching}
               aria-busy={query.isFetching}
@@ -87,7 +96,12 @@ export function JobDetailPanel({
           </Alert>
         </div>
       ) : (
-        <ReadJobDetails key={query.data.id} job={query.data} actor={actor} />
+        <ReadJobDetails
+          key={query.data.id}
+          job={query.data}
+          actor={actor}
+          inSheet={inSheet}
+        />
       )}
     </section>
   )

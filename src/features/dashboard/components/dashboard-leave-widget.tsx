@@ -54,11 +54,11 @@ function AllowanceBarRow({
 
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border border-border/60 bg-muted/25 p-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-xs font-medium text-foreground/90">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+        <span className="flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-foreground/90">
           <Icon
             className={cn(
-              'size-3.5 shrink-0',
+              'size-icon-sm shrink-0',
               emerald
                 ? 'text-badge-green-foreground'
                 : 'text-badge-orange-foreground',
@@ -67,14 +67,14 @@ function AllowanceBarRow({
           />
           {label}
         </span>
-        <div className="flex items-baseline gap-1 tabular-nums">
+        <div className="flex shrink-0 items-baseline gap-1 whitespace-nowrap tabular-nums">
           <ChartStatFlow
             value={meter.remaining}
             label={`${label} დარჩენილი`}
             labelClassName="sr-only"
-            valueClassName="text-2xl leading-none font-semibold tracking-tight text-foreground"
+            valueClassName="text-lg leading-none font-semibold tracking-tight text-foreground @min-[16rem]/leave:text-2xl"
           />
-          <span className="text-xs text-muted-foreground">
+          <span className="text-caption whitespace-nowrap">
             / {meter.annual} {unit}
           </span>
         </div>
@@ -156,22 +156,25 @@ export function DashboardLeaveWidget({ actorId }: { actorId: string }) {
   return (
     <Card
       size="sm"
-      className="h-full rounded-2xl bg-gradient-to-br from-primary/5 via-card to-card shadow-sm"
+      className="@container/leave h-full rounded-2xl bg-gradient-to-br from-primary/5 via-card to-card"
     >
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted/80 text-foreground ring-1 ring-inset ring-border/70">
-              <IconCalendarPause className="size-5" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-control-gap">
+          <CardTitle className="text-card-title flex items-center gap-control-gap">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/80 text-foreground ring-1 ring-inset ring-border/70 md:size-9 md:rounded-xl">
+              <IconCalendarPause
+                className="size-icon-md md:size-icon-lg"
+                aria-hidden="true"
+              />
             </span>
             Day off და შვებულება
           </CardTitle>
           <Link
             to="/leave"
             aria-label="Day off და შვებულების გვერდზე გადასვლა"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex size-control-sm shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
-            <IconArrowUpRight className="size-4" aria-hidden="true" />
+            <IconArrowUpRight className="size-icon-md" aria-hidden="true" />
           </Link>
         </div>
       </CardHeader>

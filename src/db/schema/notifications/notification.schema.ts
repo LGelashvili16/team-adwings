@@ -34,6 +34,15 @@ export const notification = pgTable(
     eventKey: text('event_key'),
     /** Validated typed destination; arbitrary URLs are never stored. */
     destination: jsonb('destination').$type<NotificationDestination>(),
+    /**
+     * Account the notification is about, such as the employee whose attendance or device needs review.
+     * The display name is resolved at read time and shown only while the recipient may still see that person.
+     * Null for notifications about the recipient themself, about no person, or created before subjects were stored.
+     * Cleared if the subject account is removed so the inbox entry survives without a name.
+     */
+    subjectUserId: text('subject_user_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
     /** Generic live toast opt-in; legacy feature hooks own their own toasts. */
     liveToast: boolean('live_toast').notNull().default(false),
     /** Optional company announcement destination; null for other notification workflows. */

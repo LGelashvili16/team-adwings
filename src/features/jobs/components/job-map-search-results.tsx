@@ -37,19 +37,16 @@ function ResultGroup({
   const headingId = useId()
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1.5 py-1">
-      <div className="flex items-center justify-between gap-2 px-2 py-1">
+      <div className="flex items-center justify-between gap-control-gap px-2 py-1">
         <h3
           id={headingId}
-          className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+          className="text-caption flex items-center gap-1.5 font-medium"
         >
-          <GroupIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          <GroupIcon className="size-icon-sm shrink-0" aria-hidden="true" />
           {title}
         </h3>
         {!loading && !error && items.length > 0 ? (
-          <Badge
-            variant="secondary"
-            className="h-4.5 px-1.5 text-[11px] tabular-nums"
-          >
+          <Badge variant="secondary" className="tabular-nums">
             {items.length}
           </Badge>
         ) : null}
@@ -59,7 +56,7 @@ function ResultGroup({
         <div
           role="status"
           aria-busy="true"
-          className="flex flex-col gap-2 px-1.5 pb-1"
+          className="flex flex-col gap-control-gap px-1.5 pb-1"
         >
           <span className="sr-only">შედეგები იტვირთება</span>
           <Skeleton className="h-12 w-full rounded-lg" aria-hidden="true" />
@@ -84,7 +81,7 @@ function ResultGroup({
                 key={item.key}
                 type="button"
                 variant="ghost"
-                className="group h-auto w-full justify-start gap-3 rounded-lg px-2 py-2 text-left whitespace-normal hover:bg-accent/70"
+                className="group h-auto w-full justify-start gap-2.5 rounded-lg px-2 py-2 text-left whitespace-normal hover:bg-accent/70 md:gap-3"
                 onClick={() => onSelect(item)}
               >
                 <span
@@ -95,23 +92,20 @@ function ResultGroup({
                       : undefined
                   }
                 >
-                  <Icon className="size-4" aria-hidden="true" />
+                  <Icon className="size-icon-md" aria-hidden="true" />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-sm leading-snug font-medium break-words text-foreground">
+                  <span className="text-xs leading-snug font-medium break-words text-foreground md:text-sm">
                     {item.label}
                   </span>
                   {item.type === 'location' &&
                   item.location.labelKa &&
                   item.location.labelEn ? (
-                    <span
-                      lang="en"
-                      className="text-xs leading-snug text-muted-foreground"
-                    >
+                    <span lang="en" className="text-caption leading-snug">
                       {item.location.labelEn}
                     </span>
                   ) : item.type === 'job' ? (
-                    <span className="text-xs leading-snug text-muted-foreground">
+                    <span className="text-caption leading-snug">
                       {jobKinds[item.job.kind].label}
                       {item.job.address ? ' · ' + item.job.address : ''}
                     </span>
@@ -123,7 +117,7 @@ function ResultGroup({
                   ) : null}
                 </span>
                 <IconChevronRight
-                  className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none"
+                  className="size-icon-md shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none"
                   aria-hidden="true"
                 />
               </Button>
@@ -131,8 +125,11 @@ function ResultGroup({
           })}
         </div>
       ) : (
-        <div className="mx-1 flex items-start gap-2 rounded-lg border border-dashed bg-muted/20 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-          <IconSearch className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        <div className="text-caption mx-1 flex items-start gap-2 rounded-lg border border-dashed bg-muted/20 px-3 py-2.5 leading-relaxed">
+          <IconSearch
+            className="mt-0.5 size-icon-sm shrink-0"
+            aria-hidden="true"
+          />
           <p>{hint}</p>
         </div>
       )}

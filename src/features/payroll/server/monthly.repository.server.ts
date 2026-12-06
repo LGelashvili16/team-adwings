@@ -383,6 +383,58 @@ export async function salarySources(
     )
   return [...initial, ...changes]
 }
+export async function salarySourcesBatch(
+  tx: PayrollTransaction,
+  employeeIds: string[],
+  start: string,
+  end: string,
+) {
+  const result = new Map<string, (typeof employeeSalaryTerm.$inferSelect)[]>()
+  const uniqueIds = [...new Set(employeeIds)]
+  if (!uniqueIds.length) return result
+
+  const initial = await tx
+    .selectDistinctOn([employeeSalaryTerm.employeeId])
+    .from(employeeSalaryTerm)
+    .where(
+      and(
+        inArray(employeeSalaryTerm.employeeId, uniqueIds),
+        lte(employeeSalaryTerm.effectiveFrom, start),
+      ),
+    )
+    .orderBy(
+      employeeSalaryTerm.employeeId,
+      desc(employeeSalaryTerm.effectiveFrom),
+      desc(employeeSalaryTerm.version),
+    )
+  const changes = await tx
+    .selectDistinctOn([
+      employeeSalaryTerm.employeeId,
+      employeeSalaryTerm.effectiveFrom,
+    ])
+    .from(employeeSalaryTerm)
+    .where(
+      and(
+        inArray(employeeSalaryTerm.employeeId, uniqueIds),
+        gt(employeeSalaryTerm.effectiveFrom, start),
+        lte(employeeSalaryTerm.effectiveFrom, end),
+      ),
+    )
+    .orderBy(
+      employeeSalaryTerm.employeeId,
+      asc(employeeSalaryTerm.effectiveFrom),
+      desc(employeeSalaryTerm.version),
+    )
+  for (const row of initial) {
+    result.set(row.employeeId, [row])
+  }
+  for (const row of changes) {
+    const bucket = result.get(row.employeeId) ?? []
+    bucket.push(row)
+    result.set(row.employeeId, bucket)
+  }
+  return result
+}
 const pattern = (q: string) => `%${q.replace(/[\\%_]/g, '\\$&')}%`
 export async function employees(
   tx: PayrollTransaction,

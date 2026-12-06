@@ -15,6 +15,7 @@ export type ClockSecurityContext = {
   sessionHash: string
   tokenHash: string | null
   ip: string | null
+  userAgent?: string | null
 }
 export function relyingParty() {
   const url = new URL(z.url().parse(process.env.BETTER_AUTH_URL))
@@ -56,6 +57,7 @@ export async function clockSecurityContext(
     sessionHash: digest(session.session.id),
     tokenHash: token.success ? digest(token.data) : null,
     ip: currentRequestIp(request),
+    userAgent: request.headers.get('user-agent'),
   }
 }
 export function issueBrowserCookie(context: ClockSecurityContext) {

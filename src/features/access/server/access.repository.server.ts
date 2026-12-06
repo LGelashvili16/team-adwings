@@ -91,17 +91,18 @@ export async function queryAccounts(search: EmployeeAccountSearch) {
         : [asc(employee.fullName), asc(employee.id)]
   return db.transaction(
     async (tx) => {
-      const [records, totals] = await Promise.all([
-        tx
-          .select(accountSummaryColumns)
-          .from(employee)
-          .innerJoin(user, eq(employee.userId, user.id))
-          .where(filter)
-          .orderBy(...order)
-          .limit(20)
-          .offset((search.page - 1) * 20),
-        tx.select({ count: count() }).from(employee).where(filter),
-      ])
+      const records = await tx
+        .select(accountSummaryColumns)
+        .from(employee)
+        .innerJoin(user, eq(employee.userId, user.id))
+        .where(filter)
+        .orderBy(...order)
+        .limit(20)
+        .offset((search.page - 1) * 20)
+      const totals = await tx
+        .select({ count: count() })
+        .from(employee)
+        .where(filter)
       return { records, total: totals.at(0)?.count ?? 0 }
     },
     { isolationLevel: 'repeatable read' },
@@ -329,21 +330,20 @@ export async function usernameInUse(
   username: string,
   exceptUserId: string,
 ) {
-  const [inUser, inEmployee] = await Promise.all([
-    tx
-      .select({ id: user.id })
-      .from(user)
-      .where(and(eq(user.username, username), ne(user.id, exceptUserId)))
-      .limit(1),
-    tx
-      .select({ id: employee.id })
-      .from(employee)
-      .where(
-        and(eq(employee.username, username), ne(employee.userId, exceptUserId)),
-      )
-      .limit(1),
-  ])
-  return inUser.length > 0 || inEmployee.length > 0
+  const inUser = await tx
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(user.username, username), ne(user.id, exceptUserId)))
+    .limit(1)
+  if (inUser.length > 0) return true
+  const inEmployee = await tx
+    .select({ id: employee.id })
+    .from(employee)
+    .where(
+      and(eq(employee.username, username), ne(employee.userId, exceptUserId)),
+    )
+    .limit(1)
+  return inEmployee.length > 0
 }
 export async function setAccountUsername(
   tx: AccessTransaction,
@@ -420,28 +420,26 @@ export async function queryAdminAccounts(search: AdminAccountList) {
   const column = search.sort.startsWith('name') ? user.name : user.username
   return db.transaction(
     async (tx) => {
-      const [items, totals] = await Promise.all([
-        tx
-          .select({
-            userId: user.id,
-            name: user.name,
-            username: user.username,
-            roles: user.roles,
-            permissionOverrides: user.permissionOverrides,
-            state: user.accessState,
-            employmentStatus: effectiveEmploymentStatus,
-          })
-          .from(user)
-          .leftJoin(employee, eq(employee.userId, user.id))
-          .where(where)
-          .orderBy(
-            search.sort.endsWith('desc') ? desc(column) : asc(column),
-            asc(user.id),
-          )
-          .limit(20)
-          .offset((search.page - 1) * 20),
-        tx.select({ total: count() }).from(user).where(where),
-      ])
+      const items = await tx
+        .select({
+          userId: user.id,
+          name: user.name,
+          username: user.username,
+          roles: user.roles,
+          permissionOverrides: user.permissionOverrides,
+          state: user.accessState,
+          employmentStatus: effectiveEmploymentStatus,
+        })
+        .from(user)
+        .leftJoin(employee, eq(employee.userId, user.id))
+        .where(where)
+        .orderBy(
+          search.sort.endsWith('desc') ? desc(column) : asc(column),
+          asc(user.id),
+        )
+        .limit(20)
+        .offset((search.page - 1) * 20)
+      const totals = await tx.select({ total: count() }).from(user).where(where)
       return {
         items: items.map((item) => ({
           ...item,

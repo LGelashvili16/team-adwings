@@ -363,10 +363,19 @@ it.each([
     expect(screen.getAllByText(label, { exact: true })).toHaveLength(2)
     for (const badge of screen.getAllByText(label, { exact: true }))
       expect(badge).toHaveAttribute('data-variant', variant)
-    expect(screen.getByText('დამატებულია', { exact: true })).toBeVisible()
-    expect(
-      screen.getByText('არ არის დამატებული', { exact: true }),
-    ).toBeVisible()
+    if (passkeyRequired) {
+      expect(
+        screen.getByRole('columnheader', { name: 'დადასტურების გასაღები' }),
+      ).toBeVisible()
+      expect(screen.getByText('დამატებულია', { exact: true })).toBeVisible()
+      expect(
+        screen.getByText('არ არის დამატებული', { exact: true }),
+      ).toBeVisible()
+    } else {
+      expect(
+        screen.queryByRole('columnheader', { name: 'დადასტურების გასაღები' }),
+      ).not.toBeInTheDocument()
+    }
   },
 )
 it('switches to active devices and resets pagination through URL search', async () => {

@@ -30,7 +30,11 @@ export function ScheduleDateInput({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button variant="outline" className="h-10 w-full justify-between" />
+          <Button
+            variant="outline"
+            depth="raised"
+            className="h-control-md w-full justify-between"
+          />
         }
         id="schedule-effectiveFrom"
         disabled={disabled}
@@ -40,7 +44,10 @@ export function ScheduleDateInput({
       >
         {format(selected, 'd MMMM yyyy', { locale: ka })}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto">
+      <PopoverContent
+        align="start"
+        className="w-auto rounded-2xl shadow-popover"
+      >
         <Calendar
           mode="single"
           locale={ka}

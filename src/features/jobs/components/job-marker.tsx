@@ -208,15 +208,15 @@ function JobMarkerMenu({
   return (
     <ContextMenuContent
       aria-label={`სამუშაო: ${job?.title ?? pin.title}`}
-      className="w-80 max-w-[calc(100vw-2rem)]"
+      className="w-72 max-w-[calc(100vw-2rem)] rounded-xl shadow-popover md:w-80"
     >
       <ContextMenuGroup>
-        <ContextMenuLabel className="flex flex-col gap-3 p-3 text-sm">
-          <span className="flex flex-wrap items-center gap-2">
+        <ContextMenuLabel className="flex flex-col gap-2 p-2.5 md:gap-2.5 md:p-3">
+          <span className="flex flex-wrap items-center gap-1.5 md:gap-2">
             <JobStatusBadge status={job?.status ?? pin.status} />
             <JobKindBadge kind={job?.kind ?? pin.kind} />
           </span>
-          <span className="font-semibold break-words text-foreground">
+          <span className="text-card-title font-semibold break-words text-foreground">
             {job?.title ?? pin.title}
           </span>
         </ContextMenuLabel>
@@ -224,7 +224,7 @@ function JobMarkerMenu({
           <div
             role="status"
             aria-busy="true"
-            className="flex flex-col gap-2 px-3 pb-3"
+            className="flex flex-col gap-2 px-2.5 pb-2.5 md:px-3 md:pb-3"
           >
             <span className="sr-only">სამუშაოს მოქმედებები იტვირთება</span>
             <Skeleton aria-hidden="true" className="h-4 w-full" />
@@ -240,23 +240,26 @@ function JobMarkerMenu({
             </AlertDescription>
           </Alert>
         ) : job ? (
-          <div className="flex flex-col gap-2 px-3 pb-3 text-sm text-muted-foreground">
+          <div className="flex flex-col gap-1.5 px-2.5 pb-2.5 text-xs text-muted-foreground md:gap-2 md:px-3 md:pb-3 md:text-sm">
             {job.address ? (
               <p className="flex items-start gap-2">
                 <IconMapPin
-                  className="mt-0.5 size-4 shrink-0"
+                  className="mt-0.5 size-icon-sm shrink-0 md:size-icon-md"
                   aria-hidden="true"
                 />
                 <span className="break-words">{job.address}</span>
               </p>
             ) : null}
             <p className="flex items-center gap-2">
-              <IconUser className="size-4 shrink-0" aria-hidden="true" />
+              <IconUser
+                className="size-icon-sm shrink-0 md:size-icon-md"
+                aria-hidden="true"
+              />
               {job.assigneeName ?? 'თავისუფალია'}
             </p>
             <p className="flex items-start gap-2">
               <IconUserPlus
-                className="mt-0.5 size-4 shrink-0"
+                className="mt-0.5 size-icon-sm shrink-0 md:size-icon-md"
                 aria-hidden="true"
               />
               <span className="min-w-0 break-words">
@@ -266,7 +269,7 @@ function JobMarkerMenu({
             </p>
             <p className="flex items-start gap-2">
               <IconCalendarDue
-                className="mt-0.5 size-4 shrink-0"
+                className="mt-0.5 size-icon-sm shrink-0 md:size-icon-md"
                 aria-hidden="true"
               />
               <span>
@@ -286,8 +289,14 @@ function JobMarkerMenu({
           </div>
         ) : null}
         <Separator className="my-1" />
-        <ContextMenuItem onClick={() => onSelect(pin.id)}>
-          <IconArrowRight aria-hidden="true" />
+        <ContextMenuItem
+          className="min-h-control-md gap-2 px-2.5 text-xs md:text-sm"
+          onClick={() => onSelect(pin.id)}
+        >
+          <IconArrowRight
+            className="size-icon-sm md:size-icon-md"
+            aria-hidden="true"
+          />
           სამუშაოს დეტალები
         </ContextMenuItem>
         {job && !query.isError ? (

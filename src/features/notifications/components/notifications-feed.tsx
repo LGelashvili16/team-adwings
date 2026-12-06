@@ -7,6 +7,7 @@ import type { NotificationItem } from '../notifications.types'
 import {
   useMarkNotificationsSeen,
   useMarkNotificationsUnseen,
+  useOpenNotification,
 } from '../hooks/use-mark-notifications-seen'
 import {
   NotificationList,
@@ -40,14 +41,15 @@ export function NotificationsFeed({
   )
   const markSeen = useMarkNotificationsSeen(actorId)
   const markUnseen = useMarkNotificationsUnseen(actorId)
+  const open = useOpenNotification(actorId)
   if (query.isPending) return <NotificationsLoading variant={variant} />
   if (query.isError)
     return (
       <div
         role="alert"
-        className="flex flex-col items-center gap-3 p-6 text-center"
+        className="flex flex-col items-center gap-group-gap p-6 text-center"
       >
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           შეტყობინებები ვერ ჩაიტვირთა.
         </p>
         <Button
@@ -62,7 +64,9 @@ export function NotificationsFeed({
             else toast.success('შეტყობინებები განახლდა.')
           }}
         >
-          {query.isFetching ? <Spinner aria-hidden="true" /> : null}
+          {query.isFetching ? (
+            <Spinner data-icon="inline-start" aria-hidden="true" />
+          ) : null}
           ხელახლა ცდა
         </Button>
       </div>
@@ -70,9 +74,11 @@ export function NotificationsFeed({
   if (query.data.items.length === 0) return <NotificationsEmpty />
   return (
     <NotificationList
-      actorId={actorId}
       variant={variant}
-      onNavigate={onNavigate}
+      onOpen={(item) => {
+        if (item.seenAt === null) open.mutate(item.id)
+        onNavigate?.()
+      }}
       items={query.data.items}
       pendingIds={markSeen.pendingIds}
       deletingIds={deletingIds}

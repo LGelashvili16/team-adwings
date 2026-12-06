@@ -128,14 +128,16 @@ export function EmploymentPeriodsTable({
   })
   return (
     <Table aria-label="დასაქმების პერიოდები">
-      <TableHeader className="bg-muted/30">
+      <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
             {group.headers.map((header) => (
               <TableHead
                 key={header.id}
                 className={
-                  header.column.id === 'actions' ? 'w-14 px-4' : 'px-4'
+                  header.column.id === 'actions'
+                    ? 'h-10 w-14 px-4 text-xs md:h-11 md:text-sm'
+                    : 'h-10 px-4 text-xs md:h-11 md:text-sm'
                 }
               >
                 <table.FlexRender header={header} />
@@ -148,7 +150,10 @@ export function EmploymentPeriodsTable({
         {table.getRowModel().rows.map((row) => (
           <TableRow key={row.id}>
             {row.getAllCells().map((cell) => (
-              <TableCell key={cell.id} className="px-4 py-3">
+              <TableCell
+                key={cell.id}
+                className="px-4 py-2.5 text-xs md:py-3.5 md:text-sm"
+              >
                 <table.FlexRender cell={cell} />
               </TableCell>
             ))}

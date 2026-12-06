@@ -15,10 +15,8 @@ export function FeaturePage({
   children,
 }: PageContent & { children?: ReactNode }) {
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-      </div>
+    <section className="flex min-w-0 flex-col gap-section-gap">
+      <h1 className="text-page-title">{title}</h1>
       {children ?? (
         <Card>
           <CardHeader>

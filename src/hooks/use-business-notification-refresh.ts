@@ -21,7 +21,7 @@ export function useBusinessNotificationRefresh(actorId: string) {
       void client.invalidateQueries({
         queryKey: [...salaryKey(actorId), 'mine'],
       })
-    if (snapshot || kind === 'attendance') {
+    if (snapshot || kind === 'attendance' || kind === 'attendance_clock') {
       void client.invalidateQueries({
         queryKey: ['my-attendance-sessions', actorId],
       })
@@ -48,6 +48,7 @@ export function useBusinessNotificationRefresh(actorId: string) {
     if (
       snapshot ||
       kind === 'attendance' ||
+      kind === 'attendance_clock' ||
       kind === 'schedule' ||
       kind === 'leave'
     ) {

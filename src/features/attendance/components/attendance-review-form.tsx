@@ -2,7 +2,9 @@ import type { z } from 'zod'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
+import { IconCheck, IconInfoCircle } from '@tabler/icons-react'
 import { toast } from 'sonner'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Checkbox } from '#/components/ui/checkbox'
 import { Textarea } from '#/components/ui/textarea'
@@ -71,12 +73,15 @@ export function AttendanceReviewForm({
         void form.handleSubmit()
       }}
     >
-      <FieldGroup>
-        <p className="text-sm text-muted-foreground">
-          დასწრების დადასტურება ადასტურებს დროის სისწორეს. განრიგს გარეთ
-          აღრიცხული დროის ზეგანაკვეთურად დამტკიცება ცალკე არჩევანია. შესვენება
-          ავტომატურად არ აკლდება.
-        </p>
+      <FieldGroup className="gap-group-gap">
+        <Alert variant="info">
+          <IconInfoCircle aria-hidden="true" />
+          <AlertDescription className="text-xs leading-5">
+            დასწრების დადასტურება ადასტურებს დროის სისწორეს. განრიგს გარეთ
+            აღრიცხული დროის ზეგანაკვეთურად დამტკიცება ცალკე არჩევანია. შესვენება
+            ავტომატურად არ აკლდება.
+          </AlertDescription>
+        </Alert>
         <form.Field name="decision">
           {(field) => (
             <Field>
@@ -84,23 +89,35 @@ export function AttendanceReviewForm({
               <RadioGroup
                 aria-label="გადაწყვეტილება"
                 value={field.state.value}
+                className="grid grid-cols-2 gap-control-gap"
                 onValueChange={(value) => {
                   if (value === 'approve' || value === 'reject')
                     field.handleChange(value)
                 }}
               >
-                <div className="flex items-center gap-2">
+                <div className="relative flex items-center gap-2.5 rounded-xl border bg-muted/20 px-3 py-2.5 transition-colors has-data-checked:border-primary/40 has-data-checked:bg-primary/10">
                   <RadioGroupItem
                     id={`approve-${session.id}`}
                     value="approve"
+                    className="z-10"
                   />
-                  <FieldLabel htmlFor={`approve-${session.id}`}>
+                  <FieldLabel
+                    htmlFor={`approve-${session.id}`}
+                    className="cursor-pointer after:absolute after:inset-0"
+                  >
                     დადასტურება
                   </FieldLabel>
                 </div>
-                <div className="flex items-center gap-2">
-                  <RadioGroupItem id={`reject-${session.id}`} value="reject" />
-                  <FieldLabel htmlFor={`reject-${session.id}`}>
+                <div className="relative flex items-center gap-2.5 rounded-xl border bg-muted/20 px-3 py-2.5 transition-colors has-data-checked:border-destructive/40 has-data-checked:bg-destructive/10">
+                  <RadioGroupItem
+                    id={`reject-${session.id}`}
+                    value="reject"
+                    className="z-10"
+                  />
+                  <FieldLabel
+                    htmlFor={`reject-${session.id}`}
+                    className="cursor-pointer after:absolute after:inset-0"
+                  >
                     უარყოფა
                   </FieldLabel>
                 </div>
@@ -112,15 +129,19 @@ export function AttendanceReviewForm({
         <form.Field name="approveOutside">
           {(field) => (
             <Field>
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2.5 rounded-xl border bg-muted/20 p-3">
                 <Checkbox
                   id={`outside-${session.id}`}
+                  className="mt-0.5"
                   checked={field.state.value}
                   onCheckedChange={(value) =>
                     field.handleChange(value === true)
                   }
                 />
-                <FieldLabel htmlFor={`outside-${session.id}`}>
+                <FieldLabel
+                  htmlFor={`outside-${session.id}`}
+                  className="cursor-pointer leading-snug"
+                >
                   განრიგს გარეთ აღრიცხული დროის ზეგანაკვეთურად დამტკიცება
                 </FieldLabel>
               </div>
@@ -136,6 +157,7 @@ export function AttendanceReviewForm({
               </FieldLabel>
               <Textarea
                 id={`review-reason-${session.id}`}
+                placeholder="მიუთითეთ გადაწყვეტილების მიზეზი"
                 value={field.state.value}
                 onChange={(event) => field.handleChange(event.target.value)}
                 onBlur={field.handleBlur}
@@ -147,10 +169,11 @@ export function AttendanceReviewForm({
         </form.Field>
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(pending) => (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex justify-end">
               <Button
-                className="relative h-11 min-w-52 px-10"
                 type="submit"
+                depth="raised"
+                className="w-full sm:w-auto"
                 disabled={
                   pending ||
                   !session.endedAt ||
@@ -159,8 +182,10 @@ export function AttendanceReviewForm({
                 aria-busy={pending}
               >
                 {pending ? (
-                  <Spinner className="absolute left-4" aria-hidden="true" />
-                ) : null}
+                  <Spinner data-icon="inline-start" aria-hidden="true" />
+                ) : (
+                  <IconCheck data-icon="inline-start" aria-hidden="true" />
+                )}
                 გადაწყვეტილების შენახვა
               </Button>
             </div>

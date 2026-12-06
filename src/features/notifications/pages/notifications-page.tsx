@@ -57,13 +57,11 @@ export function NotificationsPage() {
         confirmVariant="destructive"
         submitting={submittingDelete}
         body={
-          <div className="rounded-xl border bg-muted/30 px-4 py-3">
+          <div className="rounded-xl border border-border/70 bg-muted/25 px-4 py-3">
             <p className="text-sm font-medium wrap-anywhere text-foreground">
               {item.title}
             </p>
-            <p className="mt-1 text-xs wrap-anywhere text-muted-foreground">
-              {item.body}
-            </p>
+            <p className="text-caption mt-1 wrap-anywhere">{item.body}</p>
           </div>
         }
         onConfirm={async () => {
@@ -108,23 +106,24 @@ export function NotificationsPage() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-5">
-      <header className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            შეტყობინებები
-          </h1>
+    <div className="flex w-full min-w-0 flex-col gap-section-gap">
+      <header className="flex flex-col gap-group-gap sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-control-gap md:gap-3">
+          <h1 className="text-page-title">შეტყობინებები</h1>
           {query.data && !query.isError ? (
-            <Badge variant={unseenCount > 0 ? 'accent' : 'green'}>
+            <Badge
+              variant={unseenCount > 0 ? 'green' : 'secondary'}
+              className="tabular-nums"
+            >
               {unseenCount > 0 ? `${unseenCount} წაუკითხავი` : 'ყველა ნანახია'}
             </Badge>
           ) : null}
         </div>
-        <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-[auto_auto]">
+        <div className="grid w-full grid-cols-1 gap-control-gap sm:w-auto sm:grid-cols-[auto_auto]">
           <Button
             variant="outline"
             depth="raised"
-            className="min-h-11 min-w-0 px-3"
+            className="min-w-0"
             disabled={
               unseenCount === 0 ||
               markAllSeen.isPending ||
@@ -136,7 +135,7 @@ export function NotificationsPage() {
             onClick={() => markAllSeen.mutate([])}
           >
             {markAllSeen.isPending ? (
-              <Spinner aria-hidden="true" />
+              <Spinner data-icon="inline-start" aria-hidden="true" />
             ) : (
               <IconChecks data-icon="inline-start" aria-hidden="true" />
             )}
@@ -145,7 +144,7 @@ export function NotificationsPage() {
           <Button
             variant="destructive"
             depth="raised"
-            className="min-h-11 min-w-0 px-3"
+            className="min-w-0"
             disabled={
               totalCount === 0 ||
               markAllSeen.isPending ||
@@ -157,7 +156,7 @@ export function NotificationsPage() {
             onClick={handleDeleteAllRequest}
           >
             {deleteAllNotifications.isPending ? (
-              <Spinner aria-hidden="true" />
+              <Spinner data-icon="inline-start" aria-hidden="true" />
             ) : (
               <IconTrash data-icon="inline-start" aria-hidden="true" />
             )}
@@ -176,19 +175,19 @@ export function NotificationsPage() {
           }
         }}
       >
-        <TabsList className="w-full gap-1 group-data-horizontal/tabs:h-auto sm:w-fit">
-          <TabsTrigger value="all" className="h-10 px-4 sm:h-9">
+        <TabsList size="page" className="w-full sm:w-fit">
+          <TabsTrigger value="all" className="flex-1! sm:flex-none!">
             <IconBell aria-hidden="true" />
             ყველა
           </TabsTrigger>
-          <TabsTrigger value="unread" className="h-10 px-4 sm:h-9">
+          <TabsTrigger value="unread" className="flex-1! sm:flex-none!">
             <IconBellRinging aria-hidden="true" />
             წაუკითხავი
           </TabsTrigger>
         </TabsList>
       </Tabs>
 
-      <Card className="min-w-0 gap-0 overflow-hidden rounded-2xl border py-0 ring-0">
+      <Card className="min-w-0 gap-0 overflow-hidden rounded-2xl py-0">
         <CardContent className="p-0">
           <NotificationsFeed
             actorId={actor.id}
@@ -202,7 +201,7 @@ export function NotificationsPage() {
           />
         </CardContent>
         {query.data && !query.isError ? (
-          <div className="border-t bg-muted/15 px-4 py-3 sm:px-6">
+          <div className="border-t bg-muted/15 px-3.5 py-3 md:px-5">
             <DataPagination
               page={page}
               total={totalCount}

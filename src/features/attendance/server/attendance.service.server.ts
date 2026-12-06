@@ -12,14 +12,11 @@ import {
   attendanceCorrectionsSchema,
   employeeSessionListSchema,
 } from '../attendance.schemas'
-import {
-  DEFAULT_AUTO_CLOSE_HOURS,
-  startOfWorkWeek,
-} from '../attendance.rules'
+import { startOfWorkWeek } from '../attendance.rules'
 import * as repository from './attendance.repository.server'
+import { sessionSettingSnapshot } from './attendance-session-settings.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AttendanceOverview } from '../attendance.types'
-import { attendanceSetting } from '#/db/schema'
 import {
   authorizeClockAction,
   recordPunch,
@@ -296,13 +293,7 @@ export async function checkIn(
       expectedEndAt: nonWorkingDay ? now : new Date(workday.endsAt!),
       startedAt: now,
       originalStartedAt: now,
-      maxOpenHours:
-        (
-          await tx
-            .select({ hours: attendanceSetting.maxOpenHours })
-            .from(attendanceSetting)
-            .limit(1)
-        ).at(0)?.hours ?? DEFAULT_AUTO_CLOSE_HOURS,
+      ...(await sessionSettingSnapshot(tx)),
     })
     if (!created)
       throw new AttendanceWorkflowError(

@@ -13,7 +13,6 @@ import {
   IconUsers,
   IconUser,
   IconCalendarCheck,
-  IconReportAnalytics,
   IconMailPlus,
   IconKey,
   IconBuildingCommunity,
@@ -173,12 +172,6 @@ export const navigationItems = [
     icon: IconMessageReport,
     label: 'საჩივრების მართვა',
     permission: ['complaints.review.all', 'complaints.review.assigned'],
-  },
-  {
-    to: '/manage/reports',
-    icon: IconReportAnalytics,
-    label: 'რეპორტები',
-    permission: 'reports.read',
   },
   // Administration (high priority first)
   {

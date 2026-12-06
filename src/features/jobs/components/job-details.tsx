@@ -6,6 +6,7 @@ import {
   IconDots,
   IconExternalLink,
   IconHistory,
+  IconInfoCircle,
   IconMapPin,
   IconNotes,
   IconPencil,
@@ -41,7 +42,15 @@ import type { JobAction } from './job-actions'
 import type { Actor } from '#/lib/authorization/actor'
 import type { JobDetail } from '../jobs.types'
 
-export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
+export function JobDetails({
+  job,
+  actor,
+  inSheet = false,
+}: {
+  job: JobDetail
+  actor: Actor
+  inSheet?: boolean
+}) {
   const [action, setAction] = useState<JobAction | null>(null)
   const [showAllHistory, setShowAllHistory] = useState(false)
   const transitions = allowedJobTransitions(actor, job)
@@ -60,16 +69,22 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
     job.streetNameEn
   const history = showAllHistory ? job.history : job.history.slice(0, 3)
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+    <div
+      className={
+        inSheet
+          ? 'flex min-w-0 flex-1 flex-col gap-group-gap overflow-y-auto px-4 py-4 md:gap-5 md:px-6 md:py-5'
+          : 'flex min-w-0 flex-1 flex-col gap-group-gap overflow-y-auto p-3.5 md:gap-5 md:p-4'
+      }
+    >
       <header className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-col gap-2.5 md:gap-3">
+          <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
             <JobStatusBadge status={job.status} />
             <JobKindBadge kind={job.kind} />
           </div>
-          <h2 className="text-lg leading-snug font-semibold break-words">
-            {job.title}
-          </h2>
+          {!inSheet ? (
+            <h2 className="text-section-title break-words">{job.title}</h2>
+          ) : null}
         </div>
         {secondary.length || editable || located ? (
           <DropdownMenu>
@@ -78,7 +93,7 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
                 <Button
                   variant="outline"
                   depth="raised"
-                  size="icon"
+                  size="icon-md"
                   aria-label="სამუშაოს მოქმედებები"
                 />
               }
@@ -134,7 +149,7 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
       {primary && PrimaryIcon ? (
         <Button
           depth="raised"
-          className="min-h-11 w-full"
+          className="w-full sm:w-auto sm:self-end"
           onClick={() =>
             setAction({ type: 'transition', job, status: primary })
           }
@@ -146,16 +161,25 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
       <JobAssignmentsCard actor={actor} job={job} />
       <Card size="sm" className="shrink-0">
         <CardHeader>
-          <CardTitle>სამუშაოს ინფორმაცია</CardTitle>
+          <CardTitle className="text-card-title flex items-center gap-control-gap">
+            <IconInfoCircle
+              className="size-icon-md text-muted-foreground"
+              aria-hidden="true"
+            />
+            სამუშაოს ინფორმაცია
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="flex flex-col gap-4 text-sm">
+          <dl className="flex flex-col gap-3 text-xs md:gap-4 md:text-sm">
             <div>
-              <dt className="mb-1 flex items-center gap-3 text-xs text-muted-foreground">
-                <IconMapPin className="size-4 shrink-0" aria-hidden="true" />
+              <dt className="text-caption mb-1 flex items-center gap-2">
+                <IconMapPin
+                  className="size-icon-sm shrink-0"
+                  aria-hidden="true"
+                />
                 მდებარეობა
               </dt>
-              <dd className="pl-7 leading-relaxed break-words">
+              <dd className="pl-5.5 leading-relaxed break-words">
                 {address ||
                   (located
                     ? `${job.latitude.toFixed(6)}, ${job.longitude.toFixed(6)}`
@@ -163,35 +187,38 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
               </dd>
             </div>
             <div>
-              <dt className="mb-1 flex items-center gap-3 text-xs text-muted-foreground">
+              <dt className="text-caption mb-1 flex items-center gap-2">
                 <IconCircleDashed
-                  className="size-4 shrink-0"
+                  className="size-icon-sm shrink-0"
                   aria-hidden="true"
                 />
                 გეოზონა
               </dt>
-              <dd className="pl-7">
+              <dd className="pl-5.5">
                 {located
                   ? `დიამეტრი ${job.geofenceDiameter ?? defaultJobGeofenceDiameter} მ`
                   : 'რუკაზე მდებარეობა არ არის მითითებული'}
               </dd>
             </div>
             <div>
-              <dt className="mb-1 flex items-center gap-3 text-xs text-muted-foreground">
-                <IconUserPlus className="size-4 shrink-0" aria-hidden="true" />
+              <dt className="text-caption mb-1 flex items-center gap-2">
+                <IconUserPlus
+                  className="size-icon-sm shrink-0"
+                  aria-hidden="true"
+                />
                 სამუშაო დაამატა
               </dt>
-              <dd className="pl-7 break-words">{job.creatorName}</dd>
+              <dd className="pl-5.5 break-words">{job.creatorName}</dd>
             </div>
             <div>
-              <dt className="mb-1 flex items-center gap-3 text-xs text-muted-foreground">
+              <dt className="text-caption mb-1 flex items-center gap-2">
                 <IconCalendarDue
-                  className="size-4 shrink-0"
+                  className="size-icon-sm shrink-0"
                   aria-hidden="true"
                 />
                 ვადა
               </dt>
-              <dd className="flex flex-wrap items-center gap-2 pl-7">
+              <dd className="flex flex-wrap items-center gap-2 pl-5.5">
                 {job.deadline ? (
                   <time dateTime={job.deadline} className="tabular-nums">
                     {formatJobDay(job.deadline)}
@@ -208,16 +235,16 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
       {job.notes ? (
         <Card size="sm" className="shrink-0">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="text-card-title flex items-center gap-control-gap">
               <IconNotes
-                className="size-4 text-muted-foreground"
+                className="size-icon-md text-muted-foreground"
                 aria-hidden="true"
               />
               ინსტრუქციები და შენიშვნები
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+            <p className="text-xs leading-relaxed whitespace-pre-wrap break-words md:text-sm">
               {job.notes}
             </p>
           </CardContent>
@@ -225,9 +252,9 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
       ) : null}
       <Card size="sm" className="shrink-0">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+          <CardTitle className="text-card-title flex items-center gap-control-gap">
             <IconHistory
-              className="size-4 text-muted-foreground"
+              className="size-icon-md text-muted-foreground"
               aria-hidden="true"
             />
             ცვლილებების ისტორია
@@ -235,18 +262,18 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
         </CardHeader>
         <CardContent>
           {history.length ? (
-            <ol className="ml-1 flex flex-col gap-4 pl-4">
+            <ol className="ml-1 flex flex-col gap-3.5 pl-4 md:gap-4">
               {history.map((event, index) => {
                 const appearance = jobHistoryPresentation(event)
                 return (
                   <li
                     key={event.id}
-                    className="relative flex flex-col gap-1 text-sm"
+                    className="relative flex flex-col gap-1 text-xs md:text-sm"
                   >
                     {index < history.length - 1 ? (
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute top-2.5 -bottom-6.5 -left-4.25 w-0.5"
+                        className="pointer-events-none absolute top-2.5 -bottom-6 -left-4.25 w-0.5 md:-bottom-6.5"
                         style={{
                           backgroundColor: `color-mix(in oklab, ${appearance.color} 35%, transparent)`,
                         }}
@@ -261,10 +288,7 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
                     <p className="break-words text-muted-foreground">
                       {event.actorName}
                     </p>
-                    <time
-                      dateTime={event.createdAt}
-                      className="text-xs text-muted-foreground"
-                    >
+                    <time dateTime={event.createdAt} className="text-caption">
                       {formatJobDate(event.createdAt)}
                     </time>
                     {event.note ? (
@@ -277,13 +301,12 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
               })}
             </ol>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              ცვლილებები ჯერ არ არის.
-            </p>
+            <p className="text-caption md:text-sm">ცვლილებები ჯერ არ არის.</p>
           )}
           {job.history.length > 3 ? (
             <Button
               variant="ghost"
+              size="sm"
               className="mt-3 w-full justify-between"
               aria-expanded={showAllHistory}
               onClick={() => setShowAllHistory(!showAllHistory)}
@@ -296,9 +319,7 @@ export function JobDetails({ job, actor }: { job: JobDetail; actor: Actor }) {
             </Button>
           ) : null}
           {job.hasMoreHistory && (showAllHistory || job.history.length <= 3) ? (
-            <p className="mt-3 text-xs text-muted-foreground">
-              ნაჩვენებია ბოლო 25 ცვლილება.
-            </p>
+            <p className="text-caption mt-3">ნაჩვენებია ბოლო 25 ცვლილება.</p>
           ) : null}
         </CardContent>
       </Card>

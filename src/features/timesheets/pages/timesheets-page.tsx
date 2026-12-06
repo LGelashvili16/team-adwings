@@ -9,10 +9,8 @@ export function TimesheetsPage() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   return (
-    <section className="flex min-w-0 flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        ჩემი სამუშაო საათები
-      </h1>
+    <section className="flex min-w-0 flex-col gap-section-gap">
+      <h1 className="text-page-title">ჩემი სამუშაო საათები</h1>
       <AttendanceNavigation>
         <TimesheetsWorkspace
           key={actor.id}

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -67,6 +67,7 @@ export function MonthlyPaymentDialog({
 }) {
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const [error, setError] = useState('')
+  const popupRef = useRef<HTMLDivElement>(null)
   const formId = useId()
   const stageId = useId()
   const client = useQueryClient()
@@ -137,6 +138,8 @@ export function MonthlyPaymentDialog({
       }}
     >
       <DialogContent
+        ref={popupRef}
+        initialFocus={popupRef}
         showCloseButton={!mutation.isPending}
         forceBackdrop={Boolean(employee)}
         finalFocus={
@@ -144,7 +147,7 @@ export function MonthlyPaymentDialog({
             ? () => returnFocus(mutation.data?.ok === true)
             : undefined
         }
-        className="max-h-[calc(100dvh-2rem)] min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-lg"
+        className="max-h-[calc(100dvh-2rem)] min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] rounded-2xl shadow-popover sm:max-w-lg"
       >
         <DialogHeader>
           <DialogTitle className="pr-8 text-lg">ხელფასის გაცემა</DialogTitle>
@@ -323,6 +326,7 @@ export function MonthlyPaymentDialog({
               <Button
                 type="button"
                 variant="outline"
+                depth="raised"
                 className="col-start-2 w-fit"
                 onClick={() => {
                   setError('')
@@ -339,6 +343,7 @@ export function MonthlyPaymentDialog({
           <Button
             type="button"
             variant="outline"
+            depth="raised"
             disabled={mutation.isPending}
             onClick={onClose}
           >
@@ -346,6 +351,7 @@ export function MonthlyPaymentDialog({
           </Button>
           <Button
             type="submit"
+            depth="raised"
             form={formId}
             aria-busy={mutation.isPending || undefined}
             disabled={

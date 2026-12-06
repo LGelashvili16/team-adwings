@@ -25,7 +25,7 @@ export function TimeGreeting({
   const greeting = clock ? dayPeriodGreeting(clock) : 'გამარჯობა'
   const displayName = name.trim().split(' ')[0]
   return (
-    <h1 className="w-full text-center text-2xl font-semibold tracking-tight text-balance break-words sm:text-3xl">
+    <h1 className="text-page-title w-full text-center text-balance break-words md:text-3xl">
       {greeting}
       {displayName ? `, ${displayName} !` : ''}
     </h1>

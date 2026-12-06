@@ -52,16 +52,16 @@ export function FinishWorkConfirmation({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-start gap-4 rounded-xl border bg-muted/30 p-4 sm:p-5">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+    <div className="flex flex-col gap-group-gap">
+      <div className="flex items-start gap-group-gap rounded-xl border bg-muted/30 p-3.5 sm:p-4">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
           {oldSession ? (
-            <IconAlertTriangle className="size-6" aria-hidden="true" />
+            <IconAlertTriangle className="size-icon-lg" aria-hidden="true" />
           ) : (
-            <IconClock className="size-6" aria-hidden="true" />
+            <IconClock className="size-icon-lg" aria-hidden="true" />
           )}
         </span>
-        <div className="flex min-w-0 flex-col items-start gap-3">
+        <div className="flex min-w-0 flex-col items-start gap-group-gap">
           <Badge variant={needsReview ? 'red' : early ? 'yellow' : 'secondary'}>
             {oldSession
               ? 'წინა დღეს დაწყებული'
@@ -70,7 +70,7 @@ export function FinishWorkConfirmation({
                 : 'სამუშაოს დასრულება'}
           </Badge>
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">
+            <span className="text-caption">
               {oldSession
                 ? `${workDate ? formatGeorgianDate(workDate) : ''} დღის აღრიცხული დრო`
                 : 'დღეს აღრიცხული დრო'}
@@ -79,7 +79,7 @@ export function FinishWorkConfirmation({
               role="timer"
               aria-live="off"
               aria-label="დასრულებამდე აღრიცხული დრო"
-              className="text-3xl font-semibold tracking-tight tabular-nums"
+              className="text-metric"
             >
               {formatWorkedTime(totalSeconds)}
             </span>
@@ -89,54 +89,54 @@ export function FinishWorkConfirmation({
             >
               {durationStatus.label}
             </Badge>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-caption">
               მიზანი: 8 სთ მუშაობა + 1 სთ შესვენება
             </span>
           </div>
           {oldSession ? (
-            <p className="text-sm leading-relaxed text-muted-foreground">
+            <p className="text-body text-muted-foreground">
               ღია ჩანაწერი დასრულდება მიმდინარე დროით. დრო სრულად მიეკუთვნება
               დაწყების სამუშაო დღეს.
             </p>
           ) : early ? (
             <>
               <div className="flex flex-col gap-1">
-                <span className="text-3xl font-semibold tracking-tight tabular-nums">
+                <span className="text-metric">
                   {formatAttendanceDuration(remaining)}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-caption">
                   დაგეგმილ დასრულებამდე დარჩენილი დრო
                 </span>
               </div>
-              <p className="text-sm leading-relaxed text-muted-foreground">
+              <p className="text-body text-muted-foreground">
                 გასვლა აღირიცხება ადრე დასრულებად.
               </p>
             </>
           ) : (
-            <p className="text-sm leading-relaxed text-muted-foreground">
+            <p className="text-body text-muted-foreground">
               დაადასტურეთ სამუშაოს დასრულება. გასვლის დრო დაფიქსირდება
               დადასტურებისას.
             </p>
           )}
         </div>
       </div>
-      <div className="flex flex-col-reverse gap-3 border-t pt-5 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-control-gap border-t pt-4 sm:flex-row sm:justify-end">
         <Button
-          className="h-11 sm:min-w-28"
           variant="outline"
+          depth="raised"
           disabled={pending}
           onClick={closeModal}
         >
           გაუქმება
         </Button>
         <Button
-          className="relative h-11 px-10 sm:min-w-40"
+          depth="raised"
           disabled={pending}
           aria-busy={pending}
           onClick={() => void confirm()}
         >
           {pending ? (
-            <Spinner className="absolute left-4" aria-hidden="true" />
+            <Spinner data-icon="inline-start" aria-hidden="true" />
           ) : null}
           დასრულება
         </Button>

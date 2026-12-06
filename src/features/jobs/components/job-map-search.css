@@ -25,7 +25,9 @@
 }
 
 .job-map-search[data-collapsed='true'] .job-map-search-panel {
-  clip-path: inset(-0.5rem calc(100% - 2.5rem) -0.5rem -0.5rem round 0.75rem);
+  clip-path: inset(
+    -0.5rem calc(100% - var(--control-md)) -0.5rem -0.5rem round 0.75rem
+  );
   pointer-events: none;
   opacity: 0;
 }

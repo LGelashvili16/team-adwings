@@ -7,6 +7,7 @@ import {
   useTable,
 } from '@tanstack/react-table'
 import {
+  IconAdjustmentsHorizontal,
   IconArrowLeft,
   IconCheck,
   IconCopy,
@@ -17,6 +18,12 @@ import {
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { DataPagination } from '#/components/common/data-pagination'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '#/components/ui/accordion'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { Button, buttonVariants } from '#/components/ui/button'
@@ -42,6 +49,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
+import { useIsMobile } from '#/hooks/use-mobile'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 import { GpsBatteryLevel } from '../components/gps-battery-level'
 import { GpsDeviceDiagnostics } from '../components/gps-device-diagnostics'
@@ -195,7 +203,10 @@ function HistoryTable({
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id}>
               {group.headers.map((header) => (
-                <TableHead key={header.id}>
+                <TableHead
+                  key={header.id}
+                  className="h-10 px-4 text-xs md:h-11 md:text-sm"
+                >
                   <table.FlexRender header={header} />
                 </TableHead>
               ))}
@@ -207,7 +218,10 @@ function HistoryTable({
             ? Array.from({ length: 4 }, (_, index) => (
                 <TableRow key={index} aria-hidden="true">
                   {columns.map((item) => (
-                    <TableCell key={item.id}>
+                    <TableCell
+                      key={item.id}
+                      className="px-4 py-2.5 text-xs md:py-3.5 md:text-sm"
+                    >
                       <Skeleton className="h-5 w-full" />
                     </TableCell>
                   ))}
@@ -221,7 +235,10 @@ function HistoryTable({
                   }
                 >
                   {row.getAllCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell
+                      key={cell.id}
+                      className="px-4 py-2.5 text-xs md:py-3.5 md:text-sm"
+                    >
                       <table.FlexRender cell={cell} />
                     </TableCell>
                   ))}
@@ -263,12 +280,14 @@ export function GpsHistoryPage({
   search: GpsHistorySearch
   onRangeChange: (range: Pick<GpsHistorySearch, 'from' | 'to'>) => void
 }) {
+  const isMobile = useIsMobile()
   const query = useQuery({
     ...gpsHistoryQuery(actorId, deviceId, search),
     refetchInterval: 15_000,
   })
   const history = query.data
   const { to: today } = gpsHistorySearch.parse({})
+  const isCustomRange = search.from !== today || search.to !== today
   const [selectedPoint, setSelectedPoint] = useState<GpsSelectedPoint | null>(
     null,
   )
@@ -297,9 +316,46 @@ export function GpsHistoryPage({
     }
   }
 
+  const rangeControls = (
+    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+      {[
+        { days: 1, label: 'დღეს' },
+        { days: 3, label: 'ბოლო 3 დღე' },
+        { days: 7, label: 'ბოლო 7 დღე' },
+      ].map(({ days, label }) => {
+        const from = new Date(Date.parse(today) - (days - 1) * 86_400_000)
+          .toISOString()
+          .slice(0, 10)
+        const selected = search.from === from && search.to === today
+        return (
+          <Button
+            key={days}
+            variant={selected ? 'secondary' : 'outline'}
+            depth="raised"
+            className="h-control-md flex-1 sm:flex-initial"
+            aria-pressed={selected}
+            onClick={() => {
+              setSelectedPoint(null)
+              onRangeChange({ from, to: today })
+            }}
+          >
+            {label}
+          </Button>
+        )
+      })}
+      <GpsHistoryRange
+        value={search}
+        onChange={(range) => {
+          setSelectedPoint(null)
+          onRangeChange(range)
+        }}
+      />
+    </div>
+  )
+
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="flex min-w-0 flex-col gap-section-gap">
+      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <Link
             to="/manage/gps"
@@ -314,7 +370,7 @@ export function GpsHistoryPage({
             <IconArrowLeft aria-hidden="true" />
           </Link>
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <h1 className="min-w-0 wrap-anywhere text-2xl font-semibold tracking-tight">
+            <h1 className="text-page-title min-w-0 wrap-anywhere">
               {history?.device.name ?? 'მდებარეობის ისტორია'}
             </h1>
             {history && (
@@ -363,39 +419,35 @@ export function GpsHistoryPage({
         {history && (
           <section
             aria-label="მდებარეობის ისტორიის პერიოდი"
-            className="flex flex-wrap items-center gap-2"
+            className="w-full sm:w-auto"
           >
-            {[
-              { days: 1, label: 'დღეს' },
-              { days: 3, label: 'ბოლო 3 დღე' },
-              { days: 7, label: 'ბოლო 7 დღე' },
-            ].map(({ days, label }) => {
-              const from = new Date(Date.parse(today) - (days - 1) * 86_400_000)
-                .toISOString()
-                .slice(0, 10)
-              const selected = search.from === from && search.to === today
-              return (
-                <Button
-                  key={days}
-                  variant={selected ? 'secondary' : 'outline'}
-                  depth="raised"
-                  aria-pressed={selected}
-                  onClick={() => {
-                    setSelectedPoint(null)
-                    onRangeChange({ from, to: today })
-                  }}
-                >
-                  {label}
-                </Button>
-              )
-            })}
-            <GpsHistoryRange
-              value={search}
-              onChange={(range) => {
-                setSelectedPoint(null)
-                onRangeChange(range)
-              }}
-            />
+            {isMobile ? (
+              <div className="rounded-xl border bg-card px-3 shadow-card">
+                <Accordion>
+                  <AccordionItem value="filters">
+                    <AccordionTrigger className="items-center py-2.5 text-sm hover:no-underline">
+                      <span className="flex items-center gap-control-gap font-medium">
+                        <IconAdjustmentsHorizontal
+                          className="size-icon-md text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        ფილტრები
+                        {isCustomRange ? (
+                          <Badge variant="secondary" className="tabular-nums">
+                            1
+                          </Badge>
+                        ) : null}
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionContent className="pt-1 pb-3">
+                      {rangeControls}
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              </div>
+            ) : (
+              rangeControls
+            )}
           </section>
         )}
       </div>
@@ -410,11 +462,11 @@ export function GpsHistoryPage({
         </Alert>
       ) : history ? (
         <>
-          <div className="grid min-w-0 items-stretch gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-            <Card className="flex min-w-0 flex-col overflow-hidden pb-0">
+          <div className="grid min-w-0 items-stretch gap-group-gap lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <Card className="flex min-w-0 flex-col overflow-hidden rounded-2xl pb-0 shadow-card">
               <CardHeader>
                 <CardTitle>
-                  <h2>მარშრუტი</h2>
+                  <h2 className="text-card-title">მარშრუტი</h2>
                 </CardTitle>
                 {history.total > 0 && (
                   <CardAction className="flex flex-wrap items-center gap-2">
@@ -463,7 +515,7 @@ export function GpsHistoryPage({
 
             <aside
               aria-label="მოწყობილობის სტატუსი და დიაგნოსტიკა"
-              className="flex min-w-0 flex-col gap-4"
+              className="flex min-w-0 flex-col gap-group-gap"
             >
               <GpsDeviceSummary
                 device={history.device}
@@ -479,10 +531,10 @@ export function GpsHistoryPage({
           </div>
 
           {history.total > 0 && (
-            <Card className="overflow-hidden pb-0">
+            <Card className="overflow-hidden rounded-2xl pb-0 shadow-card">
               <CardHeader>
                 <CardTitle>
-                  <h2>მდებარეობის ჩანაწერები</h2>
+                  <h2 className="text-card-title">მდებარეობის ჩანაწერები</h2>
                 </CardTitle>
                 <CardAction>
                   <Badge variant="secondary" className="tabular-nums">
@@ -498,7 +550,7 @@ export function GpsHistoryPage({
                   onSelectPoint={setSelectedPoint}
                 />
                 {history.total > gpsPageSize && (
-                  <div className="border-t p-4">
+                  <div className="border-t px-4 py-3 md:py-4">
                     <DataPagination
                       page={
                         query.isPlaceholderData ? search.page : history.page
@@ -521,7 +573,7 @@ export function GpsHistoryPage({
           )}
         </>
       ) : (
-        <Empty className="rounded-xl border bg-card">
+        <Empty className="rounded-2xl border bg-card shadow-card">
           <EmptyHeader>
             <EmptyMedia aria-hidden="true">
               <IconGps />

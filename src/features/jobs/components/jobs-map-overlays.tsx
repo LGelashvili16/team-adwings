@@ -37,8 +37,8 @@ export function JobsMapOverlays({
   return (
     <>
       {location ? (
-        <div className="absolute bottom-4 left-4 z-10 flex max-w-[calc(100%-6rem)] flex-wrap items-center gap-3 rounded-xl border bg-background p-3 shadow-sm">
-          <p className="min-w-0 flex-1 text-sm leading-relaxed break-words">
+        <div className="absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-control-gap rounded-xl border bg-background p-2.5 shadow-popover md:bottom-4 md:left-4 md:max-w-[calc(100%-6rem)] md:gap-3 md:p-3">
+          <p className="min-w-0 flex-1 text-xs leading-relaxed break-words md:text-sm">
             {location.labelKa ?? location.labelEn}
           </p>
           {canCreate ? (
@@ -70,51 +70,51 @@ export function JobsMapOverlays({
   )
 }
 
+const legendGroupClass =
+  'flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-muted/25 p-3'
+const legendChipClass =
+  'inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card py-1 pr-2.5 pl-1.5 text-xs font-medium text-foreground shadow-2xs'
+
 export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
   return (
     <Card
       size="sm"
       role="group"
       aria-label="რუკის ნიშნების განმარტება"
-      className="gap-0"
+      className="gap-0 rounded-2xl bg-gradient-to-br from-primary/[0.03] via-card to-card"
     >
-      <CardHeader className="border-b pb-3">
+      <CardHeader className="border-b border-border/60 py-3">
         <CardTitle
           role="heading"
           aria-level={2}
-          className="flex items-center gap-2.5"
+          className="text-card-title flex items-center gap-control-gap"
         >
           <span
-            className="flex size-7 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/80 text-muted-foreground ring-1 ring-inset ring-border/70 md:size-9 md:rounded-xl"
             aria-hidden="true"
           >
-            <IconMap2 className="size-4" />
+            <IconMap2 className="size-icon-md md:size-icon-lg" />
           </span>
           რუკის ნიშნები
         </CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-5 py-4 md:grid-cols-2 xl:grid-cols-[1fr_1.25fr_1fr]">
+      <CardContent className="grid gap-3 p-3.5 md:grid-cols-2 md:p-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.05fr)_minmax(0,1.3fr)]">
         <div
           role="group"
           aria-label="სამუშაოს ტიპები"
-          className="flex min-w-0 flex-col gap-3"
+          className={legendGroupClass}
         >
-          <span className="text-xs font-medium text-muted-foreground">
-            სამუშაოს ტიპები
-          </span>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <span className="text-caption font-medium">სამუშაოს ტიპები</span>
+          <div className="flex flex-wrap items-center gap-2">
             {Object.entries(jobKinds).map(([kind, item]) => {
               const Icon = item.icon
               return (
-                <span
-                  key={kind}
-                  className="flex items-center gap-2 text-sm text-foreground"
-                >
+                <span key={kind} className={legendChipClass}>
                   <span
-                    className="flex size-7 shrink-0 items-center justify-center rounded-lg border shadow-xs"
+                    className="flex size-5.5 shrink-0 items-center justify-center rounded-md border shadow-2xs"
                     style={item.markerStyle}
                   >
-                    <Icon className="size-3.5" aria-hidden="true" />
+                    <Icon className="size-icon-sm" aria-hidden="true" />
                   </span>
                   {item.label}
                 </span>
@@ -126,30 +126,31 @@ export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
         <div
           role="group"
           aria-label="სამუშაოს სტატუსები"
-          className="flex min-w-0 flex-col gap-3 xl:border-x xl:px-5"
+          className={legendGroupClass}
         >
-          <span className="text-xs font-medium text-muted-foreground">
-            სამუშაოს სტატუსები
-          </span>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-caption font-medium">სამუშაოს სტატუსები</span>
+          <div className="flex flex-wrap items-center gap-1.5">
             {jobStatusSchema.options.map((status) => (
-              <JobStatusBadge key={status} status={status} />
+              <JobStatusBadge
+                key={status}
+                status={status}
+                className="h-6 px-2.5"
+              />
             ))}
           </div>
         </div>
+
         <div
-          className="flex min-w-0 flex-col gap-3 text-sm"
+          className={`${legendGroupClass} md:col-span-2 xl:col-span-1`}
           role="group"
           aria-label="სამუშაოს დამატებითი ნიშნები"
         >
-          <span className="text-xs font-medium text-muted-foreground">
-            დამატებითი ნიშნები
-          </span>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <span className="flex items-center gap-2">
+          <span className="text-caption font-medium">დამატებითი ნიშნები</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={legendChipClass}>
               <span
                 aria-hidden="true"
-                className="size-6 shrink-0 rounded-full border-2"
+                className="size-5 shrink-0 rounded-full border-2"
                 style={{
                   borderColor: jobGeofenceColor,
                   backgroundColor: `color-mix(in srgb, ${jobGeofenceColor} 20%, transparent)`,
@@ -157,24 +158,28 @@ export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
               />
               გეოზონა
             </span>
-            <span className="flex items-center gap-2">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-badge-crimson text-badge-crimson-foreground">
-                <IconCalendarDue className="size-3.5" aria-hidden="true" />
+            <span className={legendChipClass}>
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-badge-crimson text-badge-crimson-foreground">
+                <IconCalendarDue className="size-icon-xs" aria-hidden="true" />
               </span>
               ვადა ხვალ
             </span>
-            <span className="flex items-center gap-2">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-badge-red-vivid text-badge-red-vivid-foreground">
-                <IconExclamationMark className="size-3.5" aria-hidden="true" />
+            <span className={legendChipClass}>
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-badge-red-vivid text-badge-red-vivid-foreground">
+                <IconExclamationMark
+                  className="size-icon-xs"
+                  aria-hidden="true"
+                />
               </span>
               ვადაგადაცილებული
             </span>
-            <span className="flex items-center gap-2">
-              <Badge variant="red-vivid">ახალი</Badge>ჯერ არ გაგიხსნიათ
+            <span className={legendChipClass}>
+              <Badge variant="red-vivid">ახალი</Badge>
+              <span>ჯერ არ გაგიხსნიათ</span>
             </span>
-            <span className="flex items-center gap-2">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-lg border border-badge-green-foreground bg-badge-green text-badge-green-foreground">
-                <IconCheck className="size-3.5" aria-hidden="true" />
+            <span className={legendChipClass}>
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-badge-green-foreground bg-badge-green text-badge-green-foreground">
+                <IconCheck className="size-icon-xs" aria-hidden="true" />
               </span>
               დასრულებული სამუშაო
             </span>
@@ -182,8 +187,8 @@ export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
         </div>
       </CardContent>
       {showGps ? (
-        <CardFooter className="py-4">
-          <GpsMapLegendSections />
+        <CardFooter className="border-t border-border/60 bg-muted/15 p-3.5 md:p-4">
+          <GpsMapLegendSections className="grid w-full gap-3 md:grid-cols-2" />
         </CardFooter>
       ) : null}
     </Card>

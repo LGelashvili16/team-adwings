@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { IconClockHour4 } from '@tabler/icons-react'
+import { IconClockHour4, IconHourglass } from '@tabler/icons-react'
 import { readAttendanceSettings } from '../attendance.functions'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
 import { AttendanceLimitForm } from './attendance-limit-form'
+import { AttendanceStartGraceForm } from './attendance-start-grace-form'
 
 export function AttendanceConfiguration({ actorId }: { actorId: string }) {
   const query = useQuery({
@@ -19,8 +21,12 @@ export function AttendanceConfiguration({ actorId }: { actorId: string }) {
         aria-busy="true"
         aria-label="დასწრების პარამეტრები იტვირთება"
       >
-        <div className="max-w-xl" aria-hidden="true">
+        <div
+          className="grid max-w-6xl items-start gap-4 lg:grid-cols-2"
+          aria-hidden="true"
+        >
           <Skeleton className="h-72 rounded-2xl" />
+          <Skeleton className="h-96 rounded-2xl" />
         </div>
       </div>
     )
@@ -36,24 +42,51 @@ export function AttendanceConfiguration({ actorId }: { actorId: string }) {
       </Alert>
     )
   const settings = result.value
+  // Both forms share one revisioned row: remounting on a new revision keeps each form's version current.
   return (
-    <div className="max-w-xl">
-      <Card className="rounded-2xl [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
-        <CardHeader className="border-b">
-          <CardTitle className="flex items-center gap-3 font-semibold">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-              <IconClockHour4 className="size-5" aria-hidden="true" />
-            </span>
-            ავტომატური სამუშაოს დასრულება
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <AttendanceLimitForm
-            key={settings.setting.revision}
-            setting={settings.setting}
-          />
-        </CardContent>
-      </Card>
+    <div className="grid max-w-6xl items-start gap-4 lg:grid-cols-2">
+      <SettingCard
+        icon={<IconClockHour4 className="size-4" aria-hidden="true" />}
+        title="ავტომატური სამუშაოს დასრულება"
+      >
+        <AttendanceLimitForm
+          key={settings.setting.revision}
+          setting={settings.setting}
+        />
+      </SettingCard>
+      <SettingCard
+        icon={<IconHourglass className="size-4" aria-hidden="true" />}
+        title="დაგვიანება და ადრე მოსვლა"
+      >
+        <AttendanceStartGraceForm
+          key={settings.setting.revision}
+          setting={settings.setting}
+        />
+      </SettingCard>
     </div>
+  )
+}
+
+function SettingCard({
+  icon,
+  title,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  children: ReactNode
+}) {
+  return (
+    <Card className="rounded-2xl shadow-card [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
+      <CardHeader className="border-b border-border/60">
+        <CardTitle className="flex items-center gap-3 text-card-title">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+            {icon}
+          </span>
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
   )
 }

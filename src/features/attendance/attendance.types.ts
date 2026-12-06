@@ -11,6 +11,9 @@ export type WorkingSession = {
   expectedEndAt: string
   expectedStartAt: string
   maxOpenHours: number
+  /** Start grace minutes copied from the attendance setting at check-in. */
+  lateStartGraceMinutes: number
+  earlyStartGraceMinutes: number
 }
 export type AttendanceDay = {
   date: string

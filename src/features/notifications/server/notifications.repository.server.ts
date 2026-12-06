@@ -11,6 +11,7 @@ import {
   sql,
   notExists,
 } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { db } from '#/db'
 import {
   signalRealtime,
@@ -19,6 +20,7 @@ import {
 import {
   announcement,
   announcementRecipient,
+  attendanceReviewer,
   notification,
   employee,
   user,
@@ -57,6 +59,11 @@ export async function insertDeliveries(
         title: value.title,
         body: value.body,
         destination: value.destination ?? null,
+        // A recipient never needs their own name repeated back to them.
+        subjectUserId:
+          value.subjectUserId && value.subjectUserId !== recipientId
+            ? value.subjectUserId
+            : null,
         liveToast: value.liveToast ?? true,
         complaintId: legacy?.complaintId,
         complaintActivityId: legacy?.complaintActivityId,
@@ -202,6 +209,8 @@ export async function listForRecipient(
             ),
         ),
       )
+      const subjectUser = alias(user, 'notification_subject_user')
+      const subjectEmployee = alias(employee, 'notification_subject_employee')
       const listFilter = unreadOnly
         ? and(baseVisible, isNull(notification.seenAt))
         : baseVisible
@@ -215,23 +224,36 @@ export async function listForRecipient(
           complaintId: notification.complaintId,
           createdAt: notification.createdAt,
           seenAt: notification.seenAt,
+          subjectUserId: notification.subjectUserId,
+          // Same display name the attendance directory uses. The service decides whether the reader may see it.
+          subjectName: sql<
+            string | null
+          >`coalesce(${subjectEmployee.fullName}, ${subjectUser.name})`,
+          // Current direct reviewer assignment; team-scoped readers see only assigned employees.
+          subjectAssigned: sql<boolean>`exists (
+            select 1 from ${attendanceReviewer}
+            where ${attendanceReviewer.reviewerId} = ${recipientId}
+              and ${attendanceReviewer.employeeId} = ${subjectEmployee.id}
+          )`,
         })
         .from(notification)
+        .leftJoin(subjectUser, eq(subjectUser.id, notification.subjectUserId))
+        .leftJoin(subjectEmployee, eq(subjectEmployee.userId, subjectUser.id))
         .where(listFilter)
         .orderBy(desc(notification.createdAt), desc(notification.id))
         .limit(limit + 1)
         .offset(offset)
-      const [unseenSummary, totalSummary] = await Promise.all([
-        tx
-          .select({ value: count() })
-          .from(notification)
-          .where(and(baseVisible, isNull(notification.seenAt))),
-        tx.select({ value: count() }).from(notification).where(listFilter),
-      ])
+      const [summary] = await tx
+        .select({
+          unseenCount: sql<number>`count(*) filter (where ${isNull(notification.seenAt)})::int`,
+          totalCount: count(),
+        })
+        .from(notification)
+        .where(baseVisible)
       return {
         items,
-        unseenCount: unseenSummary[0].value,
-        totalCount: totalSummary[0].value,
+        unseenCount: summary.unseenCount,
+        totalCount: unreadOnly ? summary.unseenCount : summary.totalCount,
       }
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },

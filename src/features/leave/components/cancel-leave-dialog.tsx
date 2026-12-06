@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useServerFn } from '@tanstack/react-start'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -28,6 +28,7 @@ export function CancelLeaveDialog({ item }: { item: LeaveItem }) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const dialogRef = useRef<HTMLDivElement>(null)
   const cancel = useServerFn(withdrawLeave)
   const client = useQueryClient()
   async function confirm() {
@@ -68,14 +69,21 @@ export function CancelLeaveDialog({ item }: { item: LeaveItem }) {
       }}
     >
       <DialogTrigger
-        render={<Button size="sm" variant="outline" depth="raised" />}
+        render={<Button size="sm" variant="destructive" depth="raised" />}
       >
         გაუქმება
       </DialogTrigger>
-      <DialogContent showCloseButton={!pending}>
+      <DialogContent
+        ref={dialogRef}
+        initialFocus={dialogRef}
+        showCloseButton={!pending}
+        className="rounded-2xl shadow-popover outline-none"
+      >
         <DialogHeader>
-          <DialogTitle>მოთხოვნის გაუქმება</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="text-card-title">
+            მოთხოვნის გაუქმება
+          </DialogTitle>
+          <DialogDescription className="text-body">
             {kindLabels[item.kind]}: {formatLeaveDate(item.startDate)}
             {item.endDate !== item.startDate
               ? ` / ${formatLeaveEndDate(item.endDate)}`
@@ -93,6 +101,7 @@ export function CancelLeaveDialog({ item }: { item: LeaveItem }) {
           <Button
             variant="outline"
             depth="raised"
+            className="w-full sm:w-auto"
             disabled={pending}
             onClick={() => setOpen(false)}
           >
@@ -101,11 +110,15 @@ export function CancelLeaveDialog({ item }: { item: LeaveItem }) {
           <Button
             variant="destructive"
             depth="raised"
+            className="w-full sm:w-auto"
             disabled={pending}
             aria-busy={pending}
             onClick={() => void confirm()}
           >
-            {pending ? <Spinner aria-hidden="true" /> : null}მოთხოვნის გაუქმება
+            {pending ? (
+              <Spinner data-icon="inline-start" aria-hidden="true" />
+            ) : null}
+            მოთხოვნის გაუქმება
           </Button>
         </DialogFooter>
       </DialogContent>

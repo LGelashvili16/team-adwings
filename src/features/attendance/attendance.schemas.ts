@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { recordIdSchema } from '#/lib/route-schemas'
 import { scheduleDateSchema } from '#/features/scheduling/scheduling.schemas'
+import { MAX_START_GRACE_MINUTES } from './attendance.rules'
 
 const identifier = z.uuid({ error: 'ჩანაწერის იდენტიფიკატორი არასწორია.' })
 export const checkInSchema = z.object(
@@ -99,6 +100,17 @@ export const employeeSessionListSchema = attendanceCorrectionsSchema.extend({
 export const attendanceSearchSchema = z.object({
   userId: recordIdSchema.optional(),
   correctionsPage: attendanceListSchema.shape.page.default(0),
+})
+const startGraceMinutes = z
+  .number({ error: 'მიუთითეთ წუთების რაოდენობა.' })
+  .int('მიუთითეთ მთელი წუთები.')
+  .min(0, 'მინიმუმ 0 წუთი.')
+  .max(MAX_START_GRACE_MINUTES, `მაქსიმუმ ${MAX_START_GRACE_MINUTES} წუთი.`)
+/** Company start grace periods; 0 disables a grace. */
+export const attendanceStartGraceSchema = z.object({
+  lateStartGraceMinutes: startGraceMinutes,
+  earlyStartGraceMinutes: startGraceMinutes,
+  revision,
 })
 export const attendanceLimitSchema = z.object({
   maxOpenHours: z

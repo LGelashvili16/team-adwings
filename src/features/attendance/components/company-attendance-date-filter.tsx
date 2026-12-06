@@ -48,7 +48,7 @@ export function CompanyAttendanceDateFilter({
             variant="outline"
             depth="raised"
             className={cn(
-              'h-11 w-full justify-start rounded-full border-input bg-white px-3 font-normal tabular-nums shadow-none md:h-9 md:w-auto md:min-w-40 dark:bg-input/30 dark:shadow-control-raised dark:hover:bg-input/50 dark:active:shadow-control-pressed',
+              'h-control-md w-full justify-start rounded-full border-input bg-white px-3 text-xs font-normal tabular-nums shadow-none md:w-auto md:min-w-36 md:text-sm dark:bg-input/30 dark:shadow-control-raised dark:hover:bg-input/50 dark:active:shadow-control-pressed',
               className,
             )}
           />
@@ -59,7 +59,10 @@ export function CompanyAttendanceDateFilter({
           ? 'დღეს'
           : format(civilDate(date), 'd MMM yyyy', { locale: ka })}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-0">
+      <PopoverContent
+        align="start"
+        className="w-72 rounded-2xl p-0 shadow-popover"
+      >
         <Calendar
           mode="single"
           weekStartsOn={1}

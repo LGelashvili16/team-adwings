@@ -1,8 +1,15 @@
 import type { ReactNode } from 'react'
-import { useEffect, useEffectEvent, useId, useRef } from 'react'
+import { useId } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { IconSearch } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import { FilterResetButton } from '#/components/common/filter-reset-button'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '#/components/ui/accordion'
+import { Badge } from '#/components/ui/badge'
 import {
   InputGroup,
   InputGroupAddon,
@@ -22,6 +29,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { useIsMobile } from '#/hooks/use-mobile'
+import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
+import { cn } from '#/lib/utils'
 import {
   accountDirectoryQuerySchema,
   accountDirectorySearchSchema,
@@ -52,6 +62,7 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
   pill = false,
   extraFilters,
   hasExtraFilters = false,
+  extraActiveCount = 0,
   onReset,
 }: {
   search: TSearch
@@ -61,14 +72,14 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
   pill?: boolean
   extraFilters?: ReactNode
   hasExtraFilters?: boolean
+  extraActiveCount?: number
   onReset?: () => void
 }) {
+  const isMobile = useIsMobile()
   const id = useId()
-  const pending = useRef(new Set<string>())
-  const applied = signature(search)
-  const previous = useRef(applied)
+  const urlValues = { q: search.q ?? '', state: search.state ?? 'all' }
   const form = useForm({
-    defaultValues: { q: search.q ?? '', state: search.state ?? 'all' },
+    defaultValues: urlValues,
     validators: {
       onChange: accountDirectoryQuerySchema,
       onSubmit: accountDirectoryQuerySchema,
@@ -76,6 +87,15 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
     onSubmit: ({ value }) => commit(value.q, value.state, false),
   })
   const draft = useStore(form.store, (state) => state.values)
+  const { claimNavigation, resetDraft } = useUrlFilterForm({
+    form,
+    appliedKey: signature(search),
+    urlValues,
+    draft,
+    isDraftApplied:
+      draft.q.trim() === urlValues.q && draft.state === urlValues.state,
+    onDebouncedCommit: (value) => commit(value.q, value.state, true),
+  })
   function commit(q: string, state: string, replace: boolean) {
     const parsed = accountDirectoryQuerySchema.safeParse({ q, state })
     if (!parsed.success) return
@@ -86,31 +106,138 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
       state: parsed.data.state === 'all' ? undefined : parsed.data.state,
       page: 1,
     }
-    const nextKey = signature(next)
-    if (nextKey === applied || pending.current.has(nextKey)) return
-    pending.current.add(nextKey)
-    onChange(next, replace)
+    if (claimNavigation(signature(next))) onChange(next, replace)
   }
-  const applyDebounced = useEffectEvent(() =>
-    commit(draft.q, draft.state, true),
+  const activeCount =
+    (search.q?.trim() ? 1 : 0) +
+    (showAccountState && search.state && search.state !== 'all' ? 1 : 0) +
+    (extraActiveCount || (hasExtraFilters ? 1 : 0))
+
+  const fields = (
+    <FieldGroup
+      className={cn(
+        isMobile
+          ? 'flex flex-col gap-control-gap'
+          : pill
+            ? 'flex flex-row flex-wrap items-start gap-control-gap'
+            : 'flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start',
+      )}
+    >
+      <form.Field name="q">
+        {(field) => (
+          <Field
+            className={cn(
+              isMobile
+                ? 'w-full'
+                : pill
+                  ? 'min-w-0 md:w-64'
+                  : 'min-w-0 flex-1 sm:min-w-56 sm:max-w-md',
+            )}
+            data-invalid={!field.state.meta.isValid}
+          >
+            <FieldLabel htmlFor={`${id}-query`} className="sr-only">
+              {searchLabel}
+            </FieldLabel>
+            <InputGroup
+              className={pill ? 'h-control-md rounded-full px-1' : undefined}
+            >
+              <InputGroupAddon>
+                <IconSearch
+                  className="size-icon-sm md:size-icon-md"
+                  aria-hidden="true"
+                />
+              </InputGroupAddon>
+              <InputGroupInput
+                id={`${id}-query`}
+                name="q"
+                className={pill ? 'h-full' : undefined}
+                placeholder="მომხმარებლის სახელი"
+                value={field.state.value}
+                onBlur={field.handleBlur}
+                onChange={(event) => field.handleChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing)
+                    return
+                  event.preventDefault()
+                  void form.handleSubmit()
+                }}
+                aria-invalid={!field.state.meta.isValid}
+                aria-describedby={`${id}-query-error`}
+              />
+            </InputGroup>
+            <FieldError
+              id={`${id}-query-error`}
+              errors={field.state.meta.errors}
+            />
+          </Field>
+        )}
+      </form.Field>
+      {showAccountState ? (
+        <form.Field name="state">
+          {(field) => (
+            <Field
+              className={cn(isMobile ? 'w-full' : 'w-full sm:w-48')}
+              data-invalid={!field.state.meta.isValid}
+            >
+              <FieldLabel htmlFor={`${id}-state`} className="sr-only">
+                ანგარიშის სტატუსი
+              </FieldLabel>
+              <Select
+                value={field.state.value}
+                items={states}
+                onValueChange={(value) => {
+                  const parsed =
+                    accountDirectorySearchSchema.shape.state.safeParse(value)
+                  if (!parsed.success || !parsed.data) return
+                  field.handleChange(parsed.data)
+                  commit(form.getFieldValue('q'), parsed.data, false)
+                }}
+              >
+                <SelectTrigger
+                  id={`${id}-state`}
+                  className="w-full dark:shadow-control-raised dark:active:shadow-control-pressed"
+                  aria-label="ანგარიშის სტატუსი"
+                  aria-invalid={!field.state.meta.isValid}
+                  aria-describedby={`${id}-state-error`}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {states.map((state) => (
+                      <SelectItem key={state.value} value={state.value}>
+                        {state.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <FieldError
+                id={`${id}-state-error`}
+                errors={field.state.meta.errors}
+              />
+            </Field>
+          )}
+        </form.Field>
+      ) : null}
+      {extraFilters}
+      {search.q ||
+      (search.state && search.state !== 'all') ||
+      hasExtraFilters ? (
+        <FilterResetButton
+          onClick={() => {
+            resetDraft({ q: '', state: 'all' })
+            if (onReset) onReset()
+            else
+              onChange(
+                { ...search, q: undefined, state: undefined, page: 1 },
+                false,
+              )
+          }}
+        />
+      ) : null}
+    </FieldGroup>
   )
-  useEffect(() => {
-    if (previous.current === applied) return
-    previous.current = applied
-    // Own URL commits keep a newer draft intact; Back/Forward or other navigation restores URL state.
-    if (pending.current.delete(applied)) return
-    pending.current.clear()
-    form.reset({ q: search.q ?? '', state: search.state ?? 'all' })
-  }, [applied, form, search.q, search.state])
-  useEffect(() => {
-    if (
-      draft.q.trim() === (search.q ?? '') &&
-      draft.state === (search.state ?? 'all')
-    )
-      return
-    const timer = setTimeout(applyDebounced, 300)
-    return () => clearTimeout(timer)
-  }, [draft.q, draft.state, applied, search.q, search.state])
 
   return (
     <form
@@ -121,123 +248,33 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
       }}
       className="min-w-0 flex-1"
     >
-      <FieldGroup
-        className={
-          pill
-            ? 'flex flex-wrap items-start gap-2 md:flex-row'
-            : 'flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start'
-        }
-      >
-        <form.Field name="q">
-          {(field) => (
-            <Field
-              className={
-                pill
-                  ? 'min-w-0 md:w-72'
-                  : 'min-w-0 flex-1 sm:min-w-56 sm:max-w-md'
-              }
-              data-invalid={!field.state.meta.isValid}
-            >
-              <FieldLabel htmlFor={`${id}-query`} className="sr-only">
-                {searchLabel}
-              </FieldLabel>
-              <InputGroup
-                className={pill ? 'h-11 rounded-full px-1 md:h-9' : undefined}
-              >
-                <InputGroupAddon>
-                  <IconSearch aria-hidden="true" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id={`${id}-query`}
-                  name="q"
-                  className={pill ? 'h-full' : undefined}
-                  placeholder="მომხმარებლის სახელი"
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing)
-                      return
-                    event.preventDefault()
-                    void form.handleSubmit()
-                  }}
-                  aria-invalid={!field.state.meta.isValid}
-                  aria-describedby={`${id}-query-error`}
-                />
-              </InputGroup>
-              <FieldError
-                id={`${id}-query-error`}
-                errors={field.state.meta.errors}
-              />
-            </Field>
-          )}
-        </form.Field>
-        {showAccountState ? (
-          <form.Field name="state">
-            {(field) => (
-              <Field
-                className="w-full sm:w-48"
-                data-invalid={!field.state.meta.isValid}
-              >
-                <FieldLabel htmlFor={`${id}-state`} className="sr-only">
-                  ანგარიშის სტატუსი
-                </FieldLabel>
-                <Select
-                  value={field.state.value}
-                  items={states}
-                  onValueChange={(value) => {
-                    const parsed =
-                      accountDirectorySearchSchema.shape.state.safeParse(value)
-                    if (!parsed.success || !parsed.data) return
-                    field.handleChange(parsed.data)
-                    commit(form.getFieldValue('q'), parsed.data, false)
-                  }}
-                >
-                  <SelectTrigger
-                    id={`${id}-state`}
-                    className="w-full dark:shadow-control-raised dark:active:shadow-control-pressed"
-                    aria-label="ანგარიშის სტატუსი"
-                    aria-invalid={!field.state.meta.isValid}
-                    aria-describedby={`${id}-state-error`}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {states.map((state) => (
-                        <SelectItem key={state.value} value={state.value}>
-                          {state.label}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                <FieldError
-                  id={`${id}-state-error`}
-                  errors={field.state.meta.errors}
-                />
-              </Field>
-            )}
-          </form.Field>
-        ) : null}
-        {extraFilters}
-        {search.q ||
-        (search.state && search.state !== 'all') ||
-        hasExtraFilters ? (
-          <FilterResetButton
-            onClick={() => {
-              pending.current.clear()
-              form.reset({ q: '', state: 'all' })
-              if (onReset) onReset()
-              else
-                onChange(
-                  { ...search, q: undefined, state: undefined, page: 1 },
-                  false,
-                )
-            }}
-          />
-        ) : null}
-      </FieldGroup>
+      {isMobile ? (
+        <div className="rounded-xl border bg-card px-3 shadow-card">
+          <Accordion>
+            <AccordionItem value="filters">
+              <AccordionTrigger className="items-center py-2.5 text-sm hover:no-underline">
+                <span className="flex items-center gap-control-gap font-medium">
+                  <IconAdjustmentsHorizontal
+                    className="size-icon-md text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  ფილტრები
+                  {activeCount > 0 ? (
+                    <Badge variant="secondary" className="tabular-nums">
+                      {activeCount}
+                    </Badge>
+                  ) : null}
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="pt-1 pb-3">
+                {fields}
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </div>
+      ) : (
+        fields
+      )}
       <form.Subscribe selector={(state) => state.errors}>
         {(errors) =>
           errors.length ? (

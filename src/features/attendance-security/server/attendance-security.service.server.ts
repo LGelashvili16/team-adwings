@@ -55,6 +55,11 @@ import {
   relyingParty,
 } from './attendance-security-context.server'
 import { normalizeIp } from './network.server'
+import {
+  DEFAULT_ATTENDANCE_DEVICE_NAME,
+  formatDeviceNameFromUserAgent,
+  resolveAttendanceDeviceName,
+} from '../device-label'
 import type { ClockSecurityContext } from './attendance-security-context.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AttendanceTransaction } from '#/features/attendance/server/attendance.repository.server'
@@ -175,8 +180,9 @@ async function notifyReviewers(
       recipientIds: recipients,
       actorId,
       title: 'მოწყობილობის დადასტურება',
-      body: 'თანამშრომლის დასწრების მოწყობილობა დასადასტურებელია.',
+      body: 'თანამშრომელმა დასწრების ახალი მოწყობილობის დადასტურება მოითხოვა.',
       destination: { kind: 'devices' },
+      subjectUserId: actorId,
     })
 }
 async function enforceDeviceCapacity(
@@ -210,7 +216,7 @@ export async function registerAutomaticDevice(
 ) {
   return provisionDevice(
     actor,
-    { name: 'დასწრების ბრაუზერი' },
+    { name: formatDeviceNameFromUserAgent(context.userAgent) },
     context,
     'sign_in',
   )
@@ -222,7 +228,8 @@ async function provisionDevice(
   trigger: 'manual' | 'clock' | 'sign_in',
 ) {
   requireContext(actor, context)
-  const { name } = registerDeviceSchema.parse(input)
+  const { name: requestedName } = registerDeviceSchema.parse(input)
+  const name = resolveAttendanceDeviceName(requestedName, context.userAgent)
   if (!context.tokenHash) throw new AuthorizationError()
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -297,6 +304,15 @@ async function provisionDevice(
           recipientId: actor.id,
         })
         return { id: existing.id, state: 'pending' }
+      }
+      if (
+        existing.name === DEFAULT_ATTENDANCE_DEVICE_NAME &&
+        name !== DEFAULT_ATTENDANCE_DEVICE_NAME
+      ) {
+        await tx
+          .update(attendanceDevice)
+          .set({ name })
+          .where(eq(attendanceDevice.id, existing.id))
       }
       return { id: existing.id, state: existing.state }
     }
@@ -706,6 +722,7 @@ export async function recordPunch(
           ? 'სამუშაოს დაწყება HR-მ აღრიცხა'
           : 'სამუშაოს დასრულება HR-მ აღრიცხა',
       body: value.reason ?? 'დასწრების ჩანაწერი განახლდა.',
+      destination: { kind: 'attendance_clock' },
     })
 }
 /** Bound repeated denials so a broken browser cannot flood the security journal. */

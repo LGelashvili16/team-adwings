@@ -309,11 +309,15 @@ export function MonthlyTable({
       <TableCaption className="sr-only">
         თანამშრომლების თვის სახელფასო ჩანაწერები
       </TableCaption>
-      <TableHeader>
+      <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
             {group.headers.map((header) => (
-              <TableHead scope="col" key={header.id} className="px-4">
+              <TableHead
+                scope="col"
+                key={header.id}
+                className="h-10 px-3 text-xs whitespace-nowrap md:h-11 md:px-4 md:text-sm"
+              >
                 <table.FlexRender header={header} />
               </TableHead>
             ))}
@@ -327,7 +331,7 @@ export function MonthlyTable({
             className={
               adjustmentsOnly
                 ? undefined
-                : 'cursor-pointer focus-within:bg-muted/50'
+                : 'cursor-pointer transition-colors focus-within:bg-muted/50'
             }
             onClick={
               adjustmentsOnly
@@ -346,7 +350,10 @@ export function MonthlyTable({
             }
           >
             {row.getAllCells().map((cell) => (
-              <TableCell key={cell.id} className="px-4 py-3 align-top">
+              <TableCell
+                key={cell.id}
+                className="px-3 py-2.5 align-top text-xs md:px-4 md:py-3.5 md:text-sm"
+              >
                 <table.FlexRender cell={cell} />
               </TableCell>
             ))}

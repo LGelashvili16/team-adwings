@@ -20,13 +20,13 @@ export function UserScheduleCard({
 }) {
   const days = week ?? companyWeek
   return (
-    <Card className="rounded-2xl py-4 sm:py-5">
+    <Card className="rounded-2xl py-4 shadow-card sm:py-5">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 sm:px-5">
         <CardTitle className="flex items-center gap-3">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
             <IconCalendarWeek className="size-4" aria-hidden="true" />
           </span>
-          <h2>სამუშაო განრიგი</h2>
+          <h2 className="text-card-title">სამუშაო განრიგი</h2>
         </CardTitle>
         <Badge variant="secondary">
           {week ? 'ინდივიდუალური' : 'კომპანიის განრიგი'}

@@ -39,18 +39,18 @@ export function EmployeeTimesheetsWorkspace({
     else toast.success('სამუშაო საათები ჩაიტვირთა.')
   }
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-section-gap">
       {result && !query.isError ? (
         <CompanyTimesheetSummary totals={result.totals} />
       ) : query.isPending ? (
         <div
           aria-hidden="true"
-          className="grid grid-cols-2 gap-4 xl:grid-cols-4"
+          className="grid grid-cols-2 gap-group-gap xl:grid-cols-4"
         >
           {[0, 1, 2, 3].map((cell) => (
             <Skeleton
               key={cell}
-              className="h-24 rounded-xl motion-reduce:animate-none"
+              className="h-24 rounded-2xl motion-reduce:animate-none"
             />
           ))}
         </div>
@@ -64,8 +64,8 @@ export function EmployeeTimesheetsWorkspace({
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-        <div className="flex flex-col gap-3 border-b p-4">
+      <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
+        <div className="flex flex-col gap-group-gap border-b p-3.5 md:p-5">
           <CompanyTimesheetFilters
             hideSearch
             search={search}

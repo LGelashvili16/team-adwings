@@ -10,7 +10,7 @@ export function DashboardPage({
   actorName: string
 }) {
   return (
-    <section className="flex flex-col gap-6">
+    <section className="flex flex-col gap-section-gap">
       <AttendanceOverview
         key={actorId}
         actorId={actorId}

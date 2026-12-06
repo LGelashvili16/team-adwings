@@ -76,6 +76,10 @@ export async function companyAttendanceUsers(
     ? sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.endedAt} is null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
     : sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.endedAt} is null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
   const hasDaySessionSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+  // Match the same session scope for daily check-in, check-out, duration, and session count.
+  const dayScopeSql = summary.isToday
+    ? sql`${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz and (${attendanceSession.workDate} = ${summary.date}::date or ${attendanceSession.endedAt} is null)`
+    : sql`${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz`
   const hasAutoClosedSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.autoClosedAt} is not null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
   const hasPendingAutoClosedSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.autoClosedAt} is not null and ${attendanceSession.reviewState} = 'pending' and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
   const attendanceFilter =
@@ -156,15 +160,24 @@ export async function companyAttendanceUsers(
       hasPendingAutoClosed: summary.canReadAttendance
         ? hasPendingAutoClosedSql
         : sql<boolean>`false`,
-      latestCheckIn: summary.canReadAttendance
-        ? summary.isToday
-          ? sql<
-              string | null
-            >`(select max(${attendanceSession.startedAt})::text from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
-          : sql<
-              string | null
-            >`(select max(${attendanceSession.startedAt})::text from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+      dayCheckIn: summary.canReadAttendance
+        ? sql<
+            string | null
+          >`(select min(${attendanceSession.startedAt})::text from ${attendanceSession} where ${dayScopeSql})`
         : sql<string | null>`null`,
+      dayCheckOut: summary.canReadAttendance
+        ? sql<
+            string | null
+          >`(select case when bool_or(${attendanceSession.endedAt} is null) then null else max(${attendanceSession.endedAt})::text end from ${attendanceSession} where ${dayScopeSql})`
+        : sql<string | null>`null`,
+      dayWorkedSeconds: summary.canReadAttendance
+        ? sql<
+            number | null
+          >`(select sum(greatest(0, floor(extract(epoch from (coalesce(${attendanceSession.endedAt}, ${summary.now}::timestamptz) - ${attendanceSession.startedAt})))))::double precision from ${attendanceSession} where ${dayScopeSql})`
+        : sql<number | null>`null`,
+      daySessionCount: summary.canReadAttendance
+        ? sql<number>`(select count(*)::int from ${attendanceSession} where ${dayScopeSql})`
+        : sql<number>`0`,
     })
     .from(user)
     .leftJoin(employee, eq(employee.userId, user.id))
@@ -239,6 +252,8 @@ export async function companyAttendanceUser(
       employeeId: attendanceSession.employeeId,
       revision: attendanceSession.revision,
       maxOpenHours: attendanceSession.maxOpenHours,
+      lateStartGraceMinutes: attendanceSession.lateStartGraceMinutes,
+      earlyStartGraceMinutes: attendanceSession.earlyStartGraceMinutes,
       originalStartedAt: attendanceSession.originalStartedAt,
       originalEndedAt: attendanceSession.originalEndedAt,
       autoClosedAt: attendanceSession.autoClosedAt,

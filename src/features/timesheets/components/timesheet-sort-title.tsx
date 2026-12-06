@@ -34,10 +34,15 @@ export function TimesheetSortTitle({
       size="sm"
       nativeButton={false}
       role="link"
+      className="h-auto gap-1 px-0 text-xs font-medium text-foreground md:text-sm"
       render={renderLink({ ...search, sort: next, page: 0 })}
     >
       {label}
-      <IconArrowsSort data-icon="inline-end" aria-hidden="true" />
+      <IconArrowsSort
+        data-icon="inline-end"
+        className="size-icon-sm text-muted-foreground"
+        aria-hidden="true"
+      />
     </Button>
   )
 }

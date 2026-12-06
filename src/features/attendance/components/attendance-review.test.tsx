@@ -46,6 +46,8 @@ function session(): ReviewSession {
     reviewState: 'pending',
     approvedOutsideSeconds: 0,
     maxOpenHours: 16,
+    lateStartGraceMinutes: 15,
+    earlyStartGraceMinutes: 5,
     canReview: true,
     canCorrect: true,
     isFirstOfDay: true,
@@ -100,7 +102,8 @@ describe('manager attendance workflow', () => {
     expect(screen.getByText('4 ნოემბერი, 2026, 10:05')).toBeVisible()
     expect(screen.getByText('4 ნოემბერი, 2026, 19:30')).toBeVisible()
     expect(screen.queryByText('განხილვის მოლოდინში')).not.toBeInTheDocument()
-    expect(screen.getByText('გვიან დაწყება 00:05')).toBeVisible()
+    // A 5 minute late arrival is within the 15 minute late-start grace.
+    expect(screen.queryByText(/გვიან დაწყება/)).not.toBeInTheDocument()
     expect(screen.getByText('განრიგს გარეთ 00:30')).toBeVisible()
     expect(
       screen.queryByRole('columnheader', { name: 'მოქმედებები' }),

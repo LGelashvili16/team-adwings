@@ -31,7 +31,7 @@ export const attendanceReviewer = pgTable(
   (table) => [primaryKey({ columns: [table.reviewerId, table.employeeId] })],
 )
 
-/** Single-company attendance warning configuration, separate from effective-dated schedules. */
+/** Single-company attendance rules: the auto-close limit and start grace periods. One row (id 1); missing means defaults. New sessions copy these values at check-in so later changes never rewrite past sessions. Separate from effective-dated schedules. */
 export const attendanceSetting = pgTable(
   'attendance_setting',
   {
@@ -39,13 +39,21 @@ export const attendanceSetting = pgTable(
     id: integer('id').primaryKey().default(1),
     /** Maximum open-session hours before review is requested, not an automatic cutoff. */
     maxOpenHours: integer('max_open_hours').notNull().default(14),
+    /** Whole minutes after the scheduled start during which a first arrival is not labelled late; 0 disables the grace. Applies to sessions started after it is saved. */
+    lateStartGraceMinutes: integer('late_start_grace_minutes')
+      .notNull()
+      .default(15),
+    /** Whole minutes before the scheduled start during which an arrival is neither an early start nor outside-schedule time; 0 disables the grace. Applies to sessions started after it is saved. */
+    earlyStartGraceMinutes: integer('early_start_grace_minutes')
+      .notNull()
+      .default(5),
     /** Version used to reject stale settings writes. */
     revision: integer('revision').notNull().default(0),
   },
   (table) => [
     check(
       'attendance_setting_valid',
-      sql`${table.id} = 1 and ${table.maxOpenHours} between 8 and 72 and ${table.revision} >= 0`,
+      sql`${table.id} = 1 and ${table.maxOpenHours} between 8 and 72 and ${table.lateStartGraceMinutes} between 0 and 60 and ${table.earlyStartGraceMinutes} between 0 and 60 and ${table.revision} >= 0`,
     ),
   ],
 )

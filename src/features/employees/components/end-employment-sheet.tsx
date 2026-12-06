@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { IconDoorExit, IconInfoCircle } from '@tabler/icons-react'
 import { toast } from 'sonner'
@@ -45,6 +45,7 @@ export function EndEmploymentSheet({
   onSaved: () => void
 }) {
   const [error, setError] = useState('')
+  const popupRef = useRef<HTMLDivElement>(null)
   const form = useForm({
     defaultValues: {
       startDate: period?.startDate ?? '',
@@ -107,11 +108,18 @@ export function EndEmploymentSheet({
           }}
         >
           <SheetContent
+            ref={popupRef}
+            initialFocus={popupRef}
             className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
             showCloseButton={!pending}
           >
-            <SheetHeader className="shrink-0 border-b p-5 pr-14 sm:p-6 sm:pr-14">
-              <SheetTitle>დასაქმების დასრულება</SheetTitle>
+            <SheetHeader className="shrink-0 border-b border-border/60 p-5 pr-14 sm:p-6 sm:pr-14">
+              <SheetTitle className="flex items-center gap-2.5 text-card-title">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/70 text-muted-foreground">
+                  <IconDoorExit className="size-4" aria-hidden="true" />
+                </span>
+                დასაქმების დასრულება
+              </SheetTitle>
               <SheetDescription className="wrap-anywhere">
                 {name}
               </SheetDescription>
@@ -222,10 +230,12 @@ export function EndEmploymentSheet({
                     </Alert>
                   ) : null}
                 </div>
-                <SheetFooter className="shrink-0 border-t p-5 sm:flex-row sm:justify-end sm:p-6">
+                <SheetFooter className="shrink-0 border-t border-border/60 p-5 sm:flex-row sm:justify-end sm:p-6">
                   <Button
                     type="button"
                     variant="outline"
+                    depth="raised"
+                    className="w-full sm:w-auto"
                     onClick={onClose}
                     disabled={pending}
                   >
@@ -233,6 +243,8 @@ export function EndEmploymentSheet({
                   </Button>
                   <Button
                     type="submit"
+                    depth="raised"
+                    className="w-full sm:w-auto"
                     variant={future ? 'default' : 'destructive'}
                     disabled={pending}
                     aria-busy={pending}

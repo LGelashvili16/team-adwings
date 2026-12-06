@@ -62,6 +62,7 @@ export function EmployeeAttendanceSummary({
             session.expectedStartAt,
             session.expectedEndAt,
             result.serverNow,
+            session,
           ).seconds,
         0,
       ),
@@ -72,6 +73,7 @@ export function EmployeeAttendanceSummary({
             first.expectedStartAt,
             first.expectedEndAt,
             result.serverNow,
+            first,
           ).lateSeconds > 0
         : false,
     }
@@ -94,31 +96,29 @@ export function EmployeeAttendanceSummary({
     },
   ]
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <dl className="grid gap-4 sm:grid-cols-3">
+    <div className="flex min-w-0 flex-col gap-group-gap">
+      <dl className="grid gap-group-gap sm:grid-cols-3">
         {statistics.map((stat) => (
-          <Card key={stat.label}>
+          <Card key={stat.label} className="rounded-2xl shadow-card">
             <CardContent className="flex items-start justify-between gap-4">
               <div>
-                <dt className="text-sm text-muted-foreground">{stat.label}</dt>
-                <dd className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">
-                  {stat.value}
-                </dd>
+                <dt className="text-caption">{stat.label}</dt>
+                <dd className="text-metric mt-2 tabular-nums">{stat.value}</dd>
               </div>
-              <span className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                <stat.icon className="size-5" aria-hidden="true" />
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-muted-foreground">
+                <stat.icon className="size-icon-lg" aria-hidden="true" />
               </span>
             </CardContent>
           </Card>
         ))}
       </dl>
-      <Card>
-        <CardContent className="flex min-w-0 flex-col gap-4">
+      <Card className="rounded-2xl shadow-card">
+        <CardContent className="flex min-w-0 flex-col gap-group-gap">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-medium">
+            <h2 className="text-card-title">
               {monthly ? 'თვის აქტივობა' : 'კვირის აქტივობა'}
             </h2>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-caption">
               {result.sessions.some((session) => !session.endedAt)
                 ? 'მიმდინარე სესიის დრო წინასწარია'
                 : monthly
@@ -132,14 +132,14 @@ export function EmployeeAttendanceSummary({
                 ? 'თვის დასწრების მიმოხილვა'
                 : 'კვირის დასწრების მიმოხილვა'
             }
-            className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7"
+            className="grid grid-cols-2 gap-control-gap sm:grid-cols-4 xl:grid-cols-7"
           >
             {days.map((day) => (
               <li
                 key={day.date}
                 aria-current={day.date === result.today ? 'date' : undefined}
                 className={cn(
-                  'flex flex-col gap-3 rounded-lg border bg-muted/20 p-3',
+                  'flex flex-col gap-3 rounded-xl border bg-muted/20 p-3',
                   monthly && monthStartColumns[parseISO(start).getDay()],
                   day.date === result.today && 'border-primary/40 bg-primary/5',
                 )}

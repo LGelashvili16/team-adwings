@@ -28,31 +28,29 @@ const gpsBatteryDots = [
   },
 ] as const
 
-export function GpsMapLegendSections() {
+export function GpsMapLegendSections({ className }: { className?: string }) {
   return (
-    <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+    <div className={cn('flex flex-wrap items-stretch gap-3', className)}>
       <div
         role="group"
         aria-label="GPS მოწყობილობის სტატუსები"
-        className="flex flex-col gap-2"
+        className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card/70 p-3"
       >
-        <span className="text-xs font-medium text-muted-foreground">
-          GPS მოწყობილობები
-        </span>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <span className="text-caption font-medium">GPS მოწყობილობები</span>
+        <div className="flex flex-wrap items-center gap-2">
           {gpsPinStates.map(({ id, label, pinClassName }) => (
             <span
               key={id}
-              className="flex items-center gap-2 text-sm text-foreground"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card py-1 pr-2.5 pl-1.5 text-xs font-medium text-foreground shadow-2xs"
             >
               <span
                 aria-hidden="true"
                 className={cn(
-                  'flex size-6 shrink-0 items-center justify-center rounded-full border-2 shadow-xs',
+                  'flex size-5 shrink-0 items-center justify-center rounded-full border-2 shadow-2xs',
                   pinClassName,
                 )}
               >
-                <IconGps className="size-3.5" />
+                <IconGps className="size-icon-xs" />
               </span>
               {label}
             </span>
@@ -63,21 +61,19 @@ export function GpsMapLegendSections() {
       <div
         role="group"
         aria-label="ბატარეის ინდიკატორის ფერები"
-        className="flex flex-col gap-2"
+        className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card/70 p-3"
       >
-        <span className="text-xs font-medium text-muted-foreground">
-          ბატარეის ინდიკატორი
-        </span>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="text-caption font-medium">ბატარეის ინდიკატორი</span>
+        <div className="flex flex-wrap items-center gap-2">
           {gpsBatteryDots.map(({ id, label, dotClassName }) => (
             <span
               key={id}
-              className="flex items-center gap-1.5 text-sm text-foreground tabular-nums"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card px-2.5 py-1 text-xs font-medium text-foreground shadow-2xs tabular-nums"
             >
               <span
                 aria-hidden="true"
                 className={cn(
-                  'size-3 shrink-0 rounded-full border border-background shadow-xs',
+                  'size-2.5 shrink-0 rounded-full ring-2 ring-background',
                   dotClassName,
                 )}
               />
@@ -98,7 +94,7 @@ export function GpsMapLegend({
   canManage: boolean
 }) {
   return (
-    <Card size="sm">
+    <Card size="sm" className="rounded-2xl shadow-card">
       <CardContent
         role="group"
         aria-label="რუკის ნიშნების განმარტება"

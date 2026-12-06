@@ -89,6 +89,8 @@ beforeEach(() => {
       body: 'თანამშრომლის დასწრების მოწყობილობა დადასტურებულია.',
       createdAt: '2026-11-20T18:24:00Z',
       seenAt: '2026-11-20T18:30:00Z',
+      link: null,
+      subjectName: null,
     },
   ]
   api.read.mockImplementation(async () => ({
@@ -248,6 +250,8 @@ describe('notifications page actions', () => {
         body: 'საჩივართან დაკავშირებული ახალი ინფორმაცია ხელმისაწვდომია.',
         createdAt: '2026-11-20T17:00:00Z',
         seenAt: null,
+        link: null,
+        subjectName: null,
       },
     ]
     const { user, client } = setup()

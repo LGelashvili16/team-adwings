@@ -1,13 +1,14 @@
+import { useRef, useState } from 'react'
 import { IconClockPlus } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
 } from '#/components/ui/sheet'
-import { useState } from 'react'
 import { ManualAttendanceForm } from '#/features/attendance/components/manual-attendance-form'
 
 export function AssistedClockSheet({
@@ -23,6 +24,7 @@ export function AssistedClockSheet({
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const popupRef = useRef<HTMLDivElement>(null)
   return (
     <Sheet
       open={open}
@@ -30,20 +32,41 @@ export function AssistedClockSheet({
         if (!busy) setOpen(next)
       }}
     >
-      <SheetTrigger render={<Button variant="outline" />}>
-        <IconClockPlus aria-hidden="true" />
+      <SheetTrigger
+        render={
+          <Button
+            variant="outline"
+            depth="raised"
+            className="w-full sm:w-auto"
+          />
+        }
+      >
+        <IconClockPlus data-icon="inline-start" aria-hidden="true" />
         დასწრების აღრიცხვა
       </SheetTrigger>
       <SheetContent
+        ref={popupRef}
+        initialFocus={popupRef}
         side="right"
         showCloseButton={!busy}
         className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl motion-reduce:transition-none"
-        aria-describedby={undefined}
       >
-        <SheetHeader className="shrink-0 border-b p-6 pr-12">
-          <SheetTitle>დასწრების აღრიცხვა</SheetTitle>
+        <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12 md:px-6">
+          <div className="flex items-center gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary md:size-9">
+              <IconClockPlus className="size-icon-lg" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <SheetTitle className="text-section-title">
+                დასწრების აღრიცხვა
+              </SheetTitle>
+              <SheetDescription className="text-caption truncate">
+                {employeeName}
+              </SheetDescription>
+            </div>
+          </div>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
           {open ? (
             <ManualAttendanceForm
               userId={userId}

@@ -5,6 +5,8 @@ import { IconCalendar } from '@tabler/icons-react'
 import { Calendar } from '#/components/ui/calendar'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 
+const shortWeekdays = ['კვ', 'ორ', 'სა', 'ოთ', 'ხუ', 'პა', 'შა'] as const
+
 /** Compact date/month layout inspired by https://wigggle-ui.vercel.app/widgets/calendar, composed with the existing calendar. */
 export function CurrentDayWidget({
   date,
@@ -21,12 +23,15 @@ export function CurrentDayWidget({
   return (
     <Card
       size="sm"
-      className="@container h-full gap-2 rounded-2xl bg-gradient-to-br from-badge-orange/15 via-card to-card shadow-sm"
+      className="@container h-full gap-control-gap rounded-2xl bg-gradient-to-br from-badge-orange/15 via-card to-card"
     >
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-sm">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-badge-orange text-badge-orange-foreground">
-            <IconCalendar className="size-5" aria-hidden="true" />
+        <CardTitle className="text-card-title flex items-center gap-control-gap">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-badge-orange text-badge-orange-foreground md:size-9 md:rounded-xl">
+            <IconCalendar
+              className="size-icon-md md:size-icon-lg"
+              aria-hidden="true"
+            />
           </span>
           დღევანდელი თარიღი
         </CardTitle>
@@ -37,14 +42,14 @@ export function CurrentDayWidget({
           aria-label={localized(today, 'EEEE, d MMMM yyyy')}
           className="flex w-full items-center justify-center gap-3 @min-[20rem]:w-auto @min-[20rem]:flex-col @min-[20rem]:items-start @min-[20rem]:gap-1"
         >
-          <span className="text-4xl font-semibold tracking-tight tabular-nums @min-[20rem]:order-2">
+          <span className="text-metric @min-[20rem]:order-2">
             {localized(today, 'dd')}
           </span>
           <span className="flex flex-col gap-1 @min-[20rem]:contents">
-            <span className="text-sm font-medium text-badge-orange-foreground @min-[20rem]:order-1">
+            <span className="text-xs font-medium text-badge-orange-foreground md:text-sm @min-[20rem]:order-1">
               {localized(today, 'EEEE')}
             </span>
-            <span className="text-sm text-muted-foreground @min-[20rem]:order-3">
+            <span className="text-caption md:text-sm @min-[20rem]:order-3">
               {localized(today, 'MMMM yyyy')}
             </span>
           </span>
@@ -59,6 +64,9 @@ export function CurrentDayWidget({
           hideNavigation
           disableNavigation
           showOutsideDays={false}
+          formatters={{
+            formatWeekdayName: (value) => shortWeekdays[value.getDay()],
+          }}
           className="shrink-0 bg-transparent p-0 text-xs [--cell-size:--spacing(6)]"
           modifiers={{ weekend: { dayOfWeek: [0, 6] } }}
           modifiersClassNames={{

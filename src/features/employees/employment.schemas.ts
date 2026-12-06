@@ -112,3 +112,15 @@ export const employmentRangeSchema = z
       Date.parse(value.endDate) - Date.parse(value.startDate) <= 365 * 86400000,
     { path: ['endDate'], message: 'აირჩიეთ სწორი პერიოდი, მაქსიმუმ 366 დღე.' },
   )
+export const employmentBatchRangeSchema = z
+  .object({
+    employeeIds: z.array(z.uuid({ error: 'თანამშრომელი არასწორია.' })),
+    startDate: employmentDateSchema,
+    endDate: employmentDateSchema,
+  })
+  .refine(
+    (value) =>
+      value.endDate >= value.startDate &&
+      Date.parse(value.endDate) - Date.parse(value.startDate) <= 365 * 86400000,
+    { path: ['endDate'], message: 'აირჩიეთ სწორი პერიოდი, მაქსიმუმ 366 დღე.' },
+  )
