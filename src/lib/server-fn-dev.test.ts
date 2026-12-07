@@ -3,7 +3,12 @@ import { createServer } from 'vite'
 import { expect, test } from 'vitest'
 
 test('cold server function IDs resolve while unknown exports remain invalid', async () => {
-  const server = await createServer({ server: { middlewareMode: true } })
+  // A private cache keeps this server from sharing or rebuilding the running dev server's
+  // dependency cache, which made the test wait on that optimizer and time out.
+  const server = await createServer({
+    server: { middlewareMode: true },
+    cacheDir: 'node_modules/.vite/server-fn-dev-test',
+  })
   const validate = (feature: string, name: string) => {
     const id = Buffer.from(
       JSON.stringify({
