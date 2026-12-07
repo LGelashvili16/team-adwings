@@ -11,6 +11,7 @@ export function historicalScheduleDay(row: {
   company_start: string | null
   company_end: string | null
   company_day_configured: boolean
+  company_closure?: string | null
 }): EmployeeScheduleDay {
   const base = {
     date: row.date,
@@ -31,6 +32,13 @@ export function historicalScheduleDay(row: {
     }
   const week = employeeWorkingWeekSchema.safeParse(row.history_days)
   if (!week.success) return { ...base, kind: 'unconfigured', source }
+  if (row.company_closure)
+    return {
+      ...base,
+      kind: 'day_off',
+      source,
+      closureName: row.company_closure,
+    }
   const weekday = new Date(`${row.date}T12:00:00Z`).getUTCDay() || 7
   const hours = week.data.find((day) => day.weekday === weekday)?.hours ?? null
   return { ...base, kind: hours ? 'scheduled' : 'day_off', source, hours }
@@ -44,6 +52,7 @@ export function historicalCompanyScheduleDay(row: {
   company_start: string | null
   company_end: string | null
   company_day_configured: boolean
+  company_closure?: string | null
 }): EmployeeScheduleDay {
   const base = {
     date: row.date,
@@ -55,6 +64,9 @@ export function historicalCompanyScheduleDay(row: {
   }
   if (row.company_effective_from === null || !row.company_day_configured)
     return { ...base, kind: 'unconfigured' }
+  // A company-wide non-working date overrides the weekly hours for everyone.
+  if (row.company_closure)
+    return { ...base, kind: 'day_off', closureName: row.company_closure }
   if (row.company_start === null && row.company_end === null)
     return { ...base, kind: 'day_off' }
   if (

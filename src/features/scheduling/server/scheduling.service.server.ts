@@ -298,7 +298,8 @@ export function getCompanyWorkday(
   )
 }
 
-async function authorize(
+/** Current account must be active and hold `attendance.configure`; rechecked inside each transaction. */
+export async function authorizeScheduleConfiguration(
   tx: repository.ScheduleTransaction,
   actor: Actor | null,
 ) {
@@ -321,7 +322,7 @@ export async function readScheduleSettings(
   actor: Actor | null,
 ): Promise<ScheduleSettings> {
   return repository.transactSchedules(async (tx) => {
-    await authorize(tx, actor)
+    await authorizeScheduleConfiguration(tx, actor)
     const latest = await repository.latestVersion(tx)
     const today = companyLocalDate(
       new Date(),
@@ -361,7 +362,7 @@ export async function readScheduleSettings(
 
 export async function saveScheduleVersion(actor: Actor | null, input: unknown) {
   return repository.transactSchedules(async (tx) => {
-    const administrator = await authorize(tx, actor)
+    const administrator = await authorizeScheduleConfiguration(tx, actor)
     const parsed = saveCompanyScheduleSchema.safeParse(input)
     if (!parsed.success)
       throw new ScheduleWorkflowError(

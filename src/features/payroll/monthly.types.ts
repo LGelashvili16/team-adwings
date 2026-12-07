@@ -7,6 +7,7 @@ export type PaymentAmounts = {
   baseMinor: number
   bonusMinor: number
   premiumMinor: number
+  compensationMinor: number
   fineMinor: number
   totalMinor: number
 }
@@ -37,6 +38,7 @@ export type MonthlyEntry = {
   adjustments: MonthlyAdjustment[]
   bonusMinor: number
   premiumMinor: number
+  compensationMinor: number
   fineMinor: number
   totalMinor: number
   reason: string
@@ -89,6 +91,7 @@ export type MonthlyDirectoryRow = Pick<
   baseMinor: number | null
   bonusMinor: number | null
   premiumMinor: number | null
+  compensationMinor: number | null
   fineMinor: number | null
   totalMinor: number | null
   paidMinor: number | null
@@ -102,5 +105,10 @@ export type MonthlyDirectoryRow = Pick<
     start: string
     end?: string
     paid: boolean
+    /** Salary stage only: adjustment lines settled with the final salary. */
+    withSalary?: SalaryStageAdjustments
   }[]
 }
+
+/** Adjustment lines that a final salary payment settles alongside the salary. */
+export type SalaryStageAdjustments = { fine: boolean; compensation: boolean }

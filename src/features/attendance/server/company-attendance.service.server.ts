@@ -194,6 +194,7 @@ export async function readCompanyAttendanceUser(
           originalStartedAt: session.originalStartedAt?.toISOString() ?? null,
           originalEndedAt: session.originalEndedAt?.toISOString() ?? null,
           autoClosedAt: session.autoClosedAt?.toISOString() ?? null,
+          scheduleClosedAt: session.scheduleClosedAt?.toISOString() ?? null,
         })),
       }
     },

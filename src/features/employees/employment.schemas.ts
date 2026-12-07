@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { salaryToMinor } from '#/features/payroll/salary.schemas'
 
 const userId = z
   .string({ error: 'თანამშრომელი არასწორია.' })
@@ -74,32 +75,150 @@ export const employmentVoidSchema = z.strictObject(
   },
   { error: 'მოთხოვნა არასწორია.' },
 )
+/** Stored termination grounds. Only a company-initiated ending can carry a payroll compensation line. */
+export const employmentEndTypes = [
+  'resignation',
+  'company',
+  'contract_end',
+  'other',
+] as const
+export const employmentEndTypeSchema = z.enum(employmentEndTypes, {
+  error: 'აირჩიეთ დასრულების საფუძველი.',
+})
+export type EmploymentEndType = z.infer<typeof employmentEndTypeSchema>
+export const employmentEndTypeLabels: Record<EmploymentEndType, string> = {
+  resignation: 'საკუთარი სურვილით',
+  company: 'კომპანიის ინიციატივით',
+  contract_end: 'ხელშეკრულების ვადის ამოწურვა',
+  other: 'სხვა საფუძველი',
+}
+/** Optional free-text note. Empty means none; anything typed must still be meaningful. */
+const optionalNote = z
+  .string({ error: 'შენიშვნა არასწორია.' })
+  .trim()
+  // The audit row prefixes the termination grounds, so the note keeps room within its 500-character limit.
+  .max(450, 'შენიშვნა არ უნდა აღემატებოდეს 450 სიმბოლოს.')
+  .refine(
+    (value) => !value || value.length >= 5,
+    'შენიშვნა უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს.',
+  )
+/** How the termination compensation is set: none, a multiple of the monthly salary, or a typed amount. */
+export const compensationModes = [
+  'none',
+  'one_month',
+  'two_months',
+  'manual',
+] as const
+export const compensationModeSchema = z.enum(compensationModes, {
+  error: 'აირჩიეთ კომპენსაცია.',
+})
+export type CompensationMode = z.infer<typeof compensationModeSchema>
+export const compensationMonths = { one_month: 1, two_months: 2 } as const
+const amountPattern = /^\d{1,7}([.,]\d{1,2})?$/
+const compensationAmount = z
+  .string({ error: 'მიუთითეთ კომპენსაციის თანხა.' })
+  .trim()
+  .refine(
+    (value) =>
+      !value ||
+      (amountPattern.test(value) &&
+        salaryToMinor(value) > 0 &&
+        salaryToMinor(value) <= 100000000),
+    'მიუთითეთ დადებითი თანხა მაქსიმუმ ორი ათწილადით, მაქსიმუმ 1 000 000 ლარი.',
+  )
+const departureDates = {
+  startDate: z.union([employmentDateSchema, z.literal('')]),
+  endDate: employmentDateSchema,
+  endType: employmentEndTypeSchema,
+  reason: optionalNote,
+}
+const departureDatesOrdered = (value: { startDate: string; endDate: string }) =>
+  !value.startDate || value.endDate >= value.startDate
+const departureDatesError = {
+  path: ['endDate'],
+  message: 'ბოლო სამუშაო დღე დაწყების თარიღამდე ვერ იქნება.',
+}
+const compensationOnlyForCompany =
+  'კომპენსაცია მხოლოდ კომპანიის ინიციატივით დასრულებისას ემატება.'
 export const endEmploymentFormSchema = z
   .object({
-    startDate: z.union([employmentDateSchema, z.literal('')]),
-    endDate: employmentDateSchema,
-    reason: changeReason,
+    ...departureDates,
+    compensationMode: compensationModeSchema,
+    compensation: compensationAmount,
   })
-  .refine((value) => !value.startDate || value.endDate >= value.startDate, {
-    path: ['endDate'],
-    message: 'ბოლო სამუშაო დღე დაწყების თარიღამდე ვერ იქნება.',
-  })
+  .refine(departureDatesOrdered, departureDatesError)
+  .refine(
+    (value) => value.compensationMode === 'none' || value.endType === 'company',
+    { path: ['compensationMode'], message: compensationOnlyForCompany },
+  )
+  .refine(
+    (value) => value.compensationMode !== 'manual' || value.compensation !== '',
+    { path: ['compensation'], message: 'მიუთითეთ კომპენსაციის თანხა.' },
+  )
 
-export const endEmploymentSchema = endEmploymentFormSchema.safeExtend({
-  userId,
-  expectedRevision: revision,
-})
+/** Server contract. Month multiples are priced on the server from the salary agreement, never from a client amount. */
+export const departureCompensationSchema = z.discriminatedUnion(
+  'kind',
+  [
+    z.strictObject({
+      kind: z.literal('months'),
+      months: z.union([z.literal(1), z.literal(2)], {
+        error: 'კომპენსაციის თვეების რაოდენობა არასწორია.',
+      }),
+    }),
+    z.strictObject({
+      kind: z.literal('manual'),
+      /** Exact tetri typed by a payroll manager. */
+      amountMinor: z
+        .number({ error: 'კომპენსაციის თანხა არასწორია.' })
+        .int('კომპენსაციის თანხა არასწორია.')
+        .min(1, 'კომპენსაციის თანხა უნდა იყოს ნულზე მეტი.')
+        .max(100000000, 'თანხა არ უნდა აღემატებოდეს 1 000 000 ლარს.'),
+    }),
+  ],
+  { error: 'კომპენსაციის მონაცემები არასწორია.' },
+)
+export type DepartureCompensation = z.infer<typeof departureCompensationSchema>
+export const endEmploymentSchema = z
+  .strictObject(
+    {
+      ...departureDates,
+      userId,
+      expectedRevision: revision,
+      /** Null when no compensation is paid. */
+      compensation: departureCompensationSchema.nullable(),
+    },
+    { error: 'დასაქმების დასრულების მონაცემები არასწორია.' },
+  )
+  .refine(departureDatesOrdered, departureDatesError)
+  .refine(
+    (value) => value.compensation === null || value.endType === 'company',
+    {
+      path: ['compensation'],
+      message: compensationOnlyForCompany,
+    },
+  )
 export const employmentFormSchema = z
   .object({
     startDate: employmentDateSchema,
+    /** Whether this period has already ended. New current periods are closed with the separate departure workflow. */
+    ended: z.boolean({ error: 'აირჩიეთ პერიოდის სტატუსი.' }),
     endDate: z.union([employmentDateSchema, z.literal('')], {
       error: 'აირჩიეთ სწორი თარიღი.',
     }),
   })
-  .refine((value) => !value.endDate || value.endDate >= value.startDate, {
+  .refine((value) => !value.ended || value.endDate !== '', {
     path: ['endDate'],
-    message: 'დასრულების თარიღი დაწყებამდე ვერ იქნება.',
+    message: 'მიუთითეთ დასრულების თარიღი.',
   })
+  .refine(
+    (value) =>
+      !value.ended || !value.endDate || value.endDate >= value.startDate,
+    {
+      path: ['endDate'],
+      message: 'დასრულების თარიღი დაწყებამდე ვერ იქნება.',
+    },
+  )
 export const employmentRangeSchema = z
   .object({
     employeeId: z.uuid({ error: 'თანამშრომელი არასწორია.' }),

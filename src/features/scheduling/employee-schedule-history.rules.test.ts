@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { historicalScheduleDay } from './employee-schedule-history.rules'
+import {
+  historicalCompanyScheduleDay,
+  historicalScheduleDay,
+} from './employee-schedule-history.rules'
 import { employeeScheduleRangeSchema } from './scheduling.schemas'
 
 const row = {
@@ -58,6 +61,38 @@ describe('historical employee schedule interpretation', () => {
       kind: 'unconfigured',
       source: 'individual',
     })
+  })
+  it('treats a company non-working date as a rest day for every kind of week', () => {
+    const closure = { company_closure: 'ახალი წელი' }
+    expect(historicalScheduleDay({ ...row, ...closure })).toMatchObject({
+      kind: 'day_off',
+      source: 'company',
+      hours: null,
+      closureName: 'ახალი წელი',
+    })
+    expect(historicalCompanyScheduleDay({ ...row, ...closure })).toMatchObject({
+      kind: 'day_off',
+      employeeVersion: null,
+      closureName: 'ახალი წელი',
+    })
+    const everyDay = Array.from({ length: 7 }, (_, index) => ({
+      weekday: index + 1,
+      hours: { start: '09:00', end: '17:00' },
+    }))
+    expect(
+      historicalScheduleDay({ ...row, ...closure, history_days: everyDay }),
+    ).toMatchObject({
+      kind: 'day_off',
+      source: 'individual',
+      closureName: 'ახალი წელი',
+    })
+    // Missing history stays visible instead of being hidden behind the holiday.
+    expect(
+      historicalScheduleDay({ ...row, ...closure, employee_version: null }),
+    ).toMatchObject({ kind: 'unknown_history' })
+    expect(
+      historicalScheduleDay({ ...row, company_closure: null }),
+    ).not.toHaveProperty('closureName')
   })
   it('bounds calendar reads and validates identifiers and real date-only ranges', () => {
     const input = {

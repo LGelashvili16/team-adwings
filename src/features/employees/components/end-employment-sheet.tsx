@@ -20,37 +20,63 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet'
 import { Spinner } from '#/components/ui/spinner'
-import { Textarea } from '#/components/ui/textarea'
 import { endEmployeeEmployment } from '#/features/access/access.functions'
-import { endEmploymentFormSchema } from '../employment.schemas'
+import { salaryToMinor } from '#/features/payroll/salary.schemas'
+import {
+  compensationMonths,
+  employmentEndTypeSchema,
+  endEmploymentFormSchema,
+} from '../employment.schemas'
+import { useCompensationSalary } from '../hooks/use-compensation-salary'
+import { DepartureNoteField, EndTypeField } from './end-employment-fields'
+import {
+  CompensationAmountField,
+  CompensationModeField,
+  CompensationRightsNote,
+} from './end-employment-compensation'
+import type {
+  CompensationMode,
+  DepartureCompensation,
+  EmploymentEndType,
+} from '../employment.schemas'
 import type { EmploymentPeriod } from '../employment.types'
 
 export function EndEmploymentSheet({
   open,
+  actorId,
   userId,
   name,
   today,
   revision,
   period,
+  canAddCompensation = false,
   onClose,
   onSaved,
 }: {
   open: boolean
+  actorId: string
   userId: string
   name: string
   today: string
   revision: number
   period: EmploymentPeriod | null
+  /** Whether the actor holds payroll rights; the server rechecks them. */
+  canAddCompensation?: boolean
   onClose: () => void
   onSaved: () => void
 }) {
   const [error, setError] = useState('')
   const popupRef = useRef<HTMLDivElement>(null)
+  // Rescheduling a pending departure starts from its recorded grounds.
+  const initialEndType: EmploymentEndType | '' = period?.endType ?? ''
   const form = useForm({
     defaultValues: {
       startDate: period?.startDate ?? '',
       endDate: period?.endDate ?? '',
+      endType: initialEndType,
       reason: '',
+      compensationMode: 'none' as CompensationMode,
+      compensation: '',
     },
     validators: {
       onSubmit: endEmploymentFormSchema.refine(
@@ -72,8 +98,24 @@ export function EndEmploymentSheet({
     onSubmit: async ({ value }) => {
       setError('')
       try {
+        // The submit validator has already rejected an empty choice; parsing narrows the type.
+        const endType = employmentEndTypeSchema.parse(value.endType)
+        const compensation = departureCompensation(
+          canAddCompensation && endType === 'company'
+            ? value.compensationMode
+            : 'none',
+          value.compensation,
+        )
         const result = await endEmployeeEmployment({
-          data: { ...value, userId, expectedRevision: revision },
+          data: {
+            userId,
+            expectedRevision: revision,
+            startDate: value.startDate,
+            endDate: value.endDate,
+            endType,
+            reason: value.reason.trim(),
+            compensation,
+          },
         })
         if (!result.ok) {
           setError(result.message)
@@ -81,9 +123,14 @@ export function EndEmploymentSheet({
           return
         }
         toast.success(
-          result.value.scheduled
-            ? 'დასაქმების დასრულება დაიგეგმა.'
-            : 'თანამშრომლის დასაქმება დასრულდა.',
+          [
+            result.value.scheduled
+              ? 'დასაქმების დასრულება დაიგეგმა.'
+              : 'თანამშრომლის დასაქმება დასრულდა.',
+            ...(result.value.compensation
+              ? ['კომპენსაცია დაემატა უწყისს.']
+              : []),
+          ].join(' '),
         )
         onClose()
         onSaved()
@@ -96,6 +143,20 @@ export function EndEmploymentSheet({
     },
   })
   const endDate = useStore(form.store, (state) => state.values.endDate)
+  const companyEnding = useStore(
+    form.store,
+    (state) => state.values.endType === 'company',
+  )
+  const manualCompensation = useStore(
+    form.store,
+    (state) => state.values.compensationMode === 'manual',
+  )
+  const salary = useCompensationSalary({
+    actorId,
+    userId,
+    endDate,
+    enabled: open && canAddCompensation && companyEnding,
+  })
   const future = endDate > today
 
   return (
@@ -193,35 +254,77 @@ export function EndEmploymentSheet({
                         }}
                       </form.Field>
                     ))}
-                    <form.Field name="reason">
-                      {(field) => {
-                        const invalid = !field.state.meta.isValid
-                        return (
-                          <Field data-invalid={invalid}>
-                            <FieldLabel htmlFor="departure-reason">
-                              დასრულების მიზეზი{' '}
-                              <span aria-hidden="true">*</span>
-                            </FieldLabel>
-                            <Textarea
-                              id="departure-reason"
-                              value={field.state.value}
-                              required
-                              onChange={(event) =>
-                                field.handleChange(event.target.value)
-                              }
-                              onBlur={field.handleBlur}
-                              aria-invalid={invalid}
-                              aria-describedby={
-                                invalid ? 'departure-reason-error' : undefined
-                              }
-                            />
-                            <FieldError
-                              id="departure-reason-error"
-                              errors={field.state.meta.errors}
-                            />
-                          </Field>
-                        )
+                    <form.Field
+                      name="endType"
+                      listeners={{
+                        onChange: ({ value }) => {
+                          // Compensation only applies to a company-initiated ending.
+                          if (value !== 'company') {
+                            form.setFieldValue('compensationMode', 'none')
+                            form.setFieldValue('compensation', '')
+                          }
+                        },
                       }}
+                    >
+                      {(field) => (
+                        <EndTypeField
+                          value={field.state.value}
+                          isValid={field.state.meta.isValid}
+                          errors={field.state.meta.errors}
+                          onChange={field.handleChange}
+                          onBlur={field.handleBlur}
+                        />
+                      )}
+                    </form.Field>
+                    {companyEnding && !canAddCompensation ? (
+                      <CompensationRightsNote />
+                    ) : null}
+                    {companyEnding && canAddCompensation ? (
+                      <form.Field
+                        name="compensationMode"
+                        listeners={{
+                          onChange: ({ value }) => {
+                            if (value !== 'manual')
+                              form.setFieldValue('compensation', '')
+                          },
+                        }}
+                      >
+                        {(field) => (
+                          <CompensationModeField
+                            endDate={endDate}
+                            salary={salary}
+                            value={field.state.value}
+                            isValid={field.state.meta.isValid}
+                            errors={field.state.meta.errors}
+                            onChange={field.handleChange}
+                            onBlur={field.handleBlur}
+                          />
+                        )}
+                      </form.Field>
+                    ) : null}
+                    {companyEnding && manualCompensation ? (
+                      <form.Field name="compensation">
+                        {(field) => (
+                          <CompensationAmountField
+                            value={field.state.value}
+                            isValid={field.state.meta.isValid}
+                            errors={field.state.meta.errors}
+                            onChange={field.handleChange}
+                            onBlur={field.handleBlur}
+                          />
+                        )}
+                      </form.Field>
+                    ) : null}
+                    <form.Field name="reason">
+                      {(field) => (
+                        <DepartureNoteField
+                          value={field.state.value}
+                          isValid={field.state.meta.isValid}
+                          errors={field.state.meta.errors}
+                          onChange={field.handleChange}
+                          onBlur={field.handleBlur}
+                        />
+                      )}
                     </form.Field>
                   </FieldGroup>
                   {error ? (
@@ -267,4 +370,15 @@ export function EndEmploymentSheet({
       )}
     </form.Subscribe>
   )
+}
+
+/** Converts the validated form choice into the server contract; month multiples are priced on the server. */
+function departureCompensation(
+  mode: CompensationMode,
+  amount: string,
+): DepartureCompensation | null {
+  if (mode === 'none') return null
+  if (mode === 'manual')
+    return { kind: 'manual', amountMinor: salaryToMinor(amount) }
+  return { kind: 'months', months: compensationMonths[mode] }
 }

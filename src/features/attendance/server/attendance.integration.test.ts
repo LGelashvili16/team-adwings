@@ -548,6 +548,68 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     const overview = await service.getAttendanceOverview(actor)
     expect(overview.today?.lateSeconds).toBe(180)
   })
+  it('records a schedule cutoff at clock-in only for a fixed monthly salary', async () => {
+    const salary = (kind: string) =>
+      sql().query(
+        `INSERT INTO employee_salary_term (employee_id, version, effective_from, kind, amount_minor, amount_basis, currency, actor_id, reason) VALUES ($1, 1, '2026-01-01', $2, 100000, 'net', 'GEL', 'review-admin', 'შეთანხმებული ტარიფი')`,
+        [employeeId, kind],
+      )
+    const cutoff = async () =>
+      (
+        await sql().query(
+          'SELECT schedule_cutoff_at FROM attendance_session ORDER BY started_at DESC LIMIT 1',
+        )
+      ).rows[0].schedule_cutoff_at as Date | null
+    await sql().query('DELETE FROM employee_salary_term')
+    try {
+      await sql().query(
+        'INSERT INTO attendance_setting (id, fixed_salary_checkout_grace_minutes) VALUES (1, 30)',
+      )
+      // No agreement: only the hour limit applies.
+      const unknown = await service.checkIn(actor, request())
+      expect(await cutoff()).toBeNull()
+      time('2026-11-04T15:00:00Z')
+      await service.checkOut(actor, {
+        sessionId: unknown.id,
+        confirmEarly: false,
+      })
+
+      await salary('monthly')
+      time('2026-11-05T06:05:00Z')
+      const fixed = await service.checkIn(actor, request(unknown.id))
+      // 19:00 Tbilisi schedule end plus 30 minutes.
+      expect((await cutoff())?.toISOString()).toBe('2026-11-05T15:30:00.000Z')
+      expect(
+        (await service.getAttendanceOverview(actor)).openSession
+          ?.scheduleCutoffAt,
+      ).toBe('2026-11-05T15:30:00.000Z')
+      // Past the cutoff the background task owns the checkout.
+      time('2026-11-05T15:31:00Z')
+      await expect(
+        service.checkOut(actor, { sessionId: fixed.id, confirmEarly: false }),
+      ).rejects.toThrow('ავტომატური დასრულება')
+      await sql().query(
+        'UPDATE attendance_session SET ended_at = schedule_cutoff_at, schedule_closed_at = schedule_cutoff_at WHERE ended_at IS NULL',
+      )
+      // Returning to work after the cutoff keeps only the hour limit.
+      time('2026-11-05T15:40:00Z')
+      const returned = await service.checkIn(actor, request(fixed.id))
+      expect(await cutoff()).toBeNull()
+      await sql().query(
+        "UPDATE attendance_session SET ended_at = '2026-11-05T16:00:00Z' WHERE ended_at IS NULL",
+      )
+
+      await sql().query(
+        "UPDATE employee_salary_term SET kind = 'hourly' WHERE employee_id = $1",
+        [employeeId],
+      )
+      time('2026-11-06T06:05:00Z')
+      await service.checkIn(actor, request(returned.id))
+      expect(await cutoff()).toBeNull()
+    } finally {
+      await sql().query('DELETE FROM employee_salary_term')
+    }
+  })
   it('accepts an idempotent check-in retry only once', async () => {
     const input = request()
     const first = await service.checkIn(actor, input)
@@ -1112,6 +1174,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       ).toEqual({ effectiveFrom: '2026-11-05' })
       await review.saveAttendanceLimit(hr, {
         maxOpenHours: 12,
+        fixedSalaryCheckoutGraceMinutes: 30,
         revision: 0,
       })
       expect(
@@ -1122,7 +1185,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       )
       expect(limitAudit.rows[0]).toMatchObject({
         actor_id: hr.id,
-        reason: 'დასწრების ავტომატური გათიშვის ზღვრის ცვლილება',
+        reason: 'სამუშაოს ავტომატური დასრულების წესების ცვლილება',
         before: { maxOpenHours: 14 },
         after: { maxOpenHours: 12 },
       })
@@ -1192,6 +1255,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       await expect(
         review.saveAttendanceLimit(hr, {
           maxOpenHours: 10,
+          fixedSalaryCheckoutGraceMinutes: 30,
           revision: 1,
           reason: 'გაუქმებული უფლების შემოწმება',
         }),
@@ -2411,6 +2475,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     await service.checkOut(actor, { sessionId: first.id, confirmEarly: false })
     await review.saveAttendanceLimit(administrator, {
       maxOpenHours: 8,
+      fixedSalaryCheckoutGraceMinutes: 30,
       revision: 0,
       reason: 'ავტომატური გათიშვის წესი',
     })

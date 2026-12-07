@@ -6,6 +6,7 @@ import {
   DayBreakdownRows,
   buildDailyBreakdownRows,
 } from '#/features/payroll/components/attendance-payroll-day-breakdown'
+import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import type { SalaryKind } from '../review-sheet.summary'
 import { ReviewEntryCard, ReviewEntryCardHeader } from './review-entry-card'
 
@@ -30,15 +31,17 @@ function WorkedDayBadge({ day }: { day: AttendancePayrollDailySummary }) {
 /** A day with recorded work but nothing to review, shown so worked time stays visible. */
 export function WorkedDayCard({
   day,
+  rates,
   salaryKind,
   autoRestDayBonusEnabled,
 }: {
   day: AttendancePayrollDailySummary
+  rates: RateRules
   salaryKind: SalaryKind
   autoRestDayBonusEnabled: boolean
 }) {
   const isRestDay = day.scheduleKind === 'day_off'
-  const rows = buildDailyBreakdownRows(day, salaryKind, false)
+  const rows = buildDailyBreakdownRows(day, salaryKind, rates, false)
   // A fixed salary already covers the day, so an empty amount reads as "fixed rate" rather than missing pay.
   const emptyAmountLabel = salaryKind === 'monthly' ? 'ფიქს. ტარიფი' : '-'
 

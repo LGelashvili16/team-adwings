@@ -19,7 +19,10 @@ import {
   sessionMetrics,
   needsSessionReview,
 } from '../attendance.rules'
-import { autoClosedSessionBadge } from '../attendance.presentation'
+import {
+  autoClosedSessionBadge,
+  scheduleClosedSessionLabel,
+} from '../attendance.presentation'
 import type { CompanyAttendanceSession } from '../company-attendance.types'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { matchGpsVisitsForSession } from '#/features/gps/gps-visit.types'
@@ -74,7 +77,7 @@ const columns = helper.columns([
             {row.original.endedBy ??
               (row.original.gpsVisitId
                 ? 'GPS სისტემა'
-                : row.original.autoClosedAt
+                : row.original.autoClosedAt || row.original.scheduleClosedAt
                   ? 'სისტემა'
                   : 'ისტორიული ჩანაწერი')}
           </span>
@@ -146,6 +149,9 @@ const columns = helper.columns([
                 )
               })()
             : null}
+          {item.scheduleClosedAt ? (
+            <Badge variant="secondary">{scheduleClosedSessionLabel}</Badge>
+          ) : null}
           {item.reviewState === 'approved' ||
           item.reviewState === 'rejected' ? (
             <Badge variant={item.reviewState === 'approved' ? 'green' : 'red'}>

@@ -10,6 +10,7 @@ import {
 } from '#/components/ui/popover'
 
 export function ScheduleDateInput({
+  id = 'schedule-effectiveFrom',
   value,
   minimum,
   disabled,
@@ -17,6 +18,8 @@ export function ScheduleDateInput({
   onChange,
   onBlur,
 }: {
+  /** Trigger id; the field error is expected at `${id}-error`. */
+  id?: string
   value: string
   minimum: string
   disabled: boolean
@@ -36,10 +39,10 @@ export function ScheduleDateInput({
             className="h-control-md w-full justify-between"
           />
         }
-        id="schedule-effectiveFrom"
+        id={id}
         disabled={disabled}
         aria-invalid={invalid}
-        aria-describedby="schedule-effectiveFrom-error"
+        aria-describedby={`${id}-error`}
         onBlur={onBlur}
       >
         {format(selected, 'd MMMM yyyy', { locale: ka })}

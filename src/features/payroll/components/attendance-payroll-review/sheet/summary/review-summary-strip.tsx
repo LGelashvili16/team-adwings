@@ -10,6 +10,7 @@ import { attendancePayrollPeriodLabels } from '#/features/payroll/attendance-pay
 import type { AttendancePayrollPeriod } from '#/features/payroll/attendance-payroll.types'
 import { describeEarnedTotal } from '../review-sheet.summary'
 import type { ReviewSheetScope } from '../review-sheet.view'
+import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import { BandMetricGrid } from './band-metric-grid'
 import { WeekDayStrip } from './week-day-strip'
 
@@ -32,6 +33,7 @@ export function ReviewSummaryStrip({
   period,
   selectedDate,
   hasSalary,
+  rates,
   onToggleDate,
   onClearDate,
 }: {
@@ -41,6 +43,7 @@ export function ReviewSummaryStrip({
   /** Raw selected day from the filters; highlights the week strip even before the slice contains it. */
   selectedDate: string | null
   hasSalary: boolean
+  rates: RateRules
   onToggleDate: (date: string) => void
   onClearDate: () => void
 }) {
@@ -102,6 +105,12 @@ export function ReviewSummaryStrip({
         breakdown={breakdown}
         gpsVisits={scope.gpsVisits}
         hasSalary={hasSalary}
+        rates={rates}
+        restDayPercent={
+          scope.activeSalaryKind === 'monthly'
+            ? rates.fixedRestDayBonusPercent
+            : rates.hourlyRestDayPercent
+        }
       />
 
       {activeWeek ? (

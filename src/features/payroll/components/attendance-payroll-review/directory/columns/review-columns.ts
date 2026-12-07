@@ -3,6 +3,7 @@ import type {
   AttendancePayrollPeriod,
   AttendancePayrollReviewRow,
 } from '#/features/payroll/attendance-payroll.types'
+import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import { buildEmployeeColumns } from './employee-columns'
 import { buildPeriodColumns, hasGpsActivity } from './period-columns'
 import { reviewColumnHelper } from './review-columns.types'
@@ -17,11 +18,14 @@ export function buildReviewColumns({
   rows,
   activeWeek,
   period,
+  rates,
   onOpen,
 }: {
   rows: readonly AttendancePayrollReviewRow[]
   activeWeek: CalendarWeek | null
   period: AttendancePayrollPeriod
+  /** Rules for the shown month, used in band headers and day breakdowns. */
+  rates: RateRules
   onOpen: OpenEmployeeSheet
 }) {
   const employeeColumns = buildEmployeeColumns({
@@ -29,7 +33,11 @@ export function buildReviewColumns({
     onOpen,
   })
   const scopeColumns = activeWeek
-    ? buildWeekColumns({ week: activeWeek, onOpen })
-    : buildPeriodColumns({ period, showGps: hasGpsActivity(rows) })
+    ? buildWeekColumns({ week: activeWeek, rates, onOpen })
+    : buildPeriodColumns({
+        period,
+        rates,
+        showGps: hasGpsActivity(rows),
+      })
   return reviewColumnHelper.columns([...employeeColumns, ...scopeColumns])
 }

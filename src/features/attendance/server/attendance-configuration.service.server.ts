@@ -9,6 +9,7 @@ import {
 import {
   DEFAULT_AUTO_CLOSE_HOURS,
   DEFAULT_EARLY_START_GRACE_MINUTES,
+  DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
   DEFAULT_LATE_START_GRACE_MINUTES,
 } from '../attendance.rules'
 import { AttendanceWorkflowError } from './attendance.service.server'
@@ -29,6 +30,8 @@ async function readSetting(
       maxOpenHours: DEFAULT_AUTO_CLOSE_HOURS,
       lateStartGraceMinutes: DEFAULT_LATE_START_GRACE_MINUTES,
       earlyStartGraceMinutes: DEFAULT_EARLY_START_GRACE_MINUTES,
+      fixedSalaryCheckoutGraceMinutes:
+        DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
       revision: 0,
     }
   )
@@ -48,7 +51,10 @@ async function updateSetting(
   changes: Partial<
     Pick<
       AttendanceSettingValues,
-      'maxOpenHours' | 'lateStartGraceMinutes' | 'earlyStartGraceMinutes'
+      | 'maxOpenHours'
+      | 'lateStartGraceMinutes'
+      | 'earlyStartGraceMinutes'
+      | 'fixedSalaryCheckoutGraceMinutes'
     >
   >,
   audit: { action: string; reason: string },
@@ -84,10 +90,13 @@ export async function saveAttendanceLimit(actor: Actor | null, input: unknown) {
   return updateSetting(
     actor,
     data.revision,
-    { maxOpenHours: data.maxOpenHours },
+    {
+      maxOpenHours: data.maxOpenHours,
+      fixedSalaryCheckoutGraceMinutes: data.fixedSalaryCheckoutGraceMinutes,
+    },
     {
       action: 'attendance.limit_changed',
-      reason: 'დასწრების ავტომატური გათიშვის ზღვრის ცვლილება',
+      reason: 'სამუშაოს ავტომატური დასრულების წესების ცვლილება',
     },
   )
 }

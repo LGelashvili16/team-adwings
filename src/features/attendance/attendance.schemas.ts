@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { recordIdSchema } from '#/lib/route-schemas'
 import { scheduleDateSchema } from '#/features/scheduling/scheduling.schemas'
-import { MAX_START_GRACE_MINUTES } from './attendance.rules'
+import {
+  MAX_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
+  MAX_START_GRACE_MINUTES,
+} from './attendance.rules'
 
 const identifier = z.uuid({ error: 'ჩანაწერის იდენტიფიკატორი არასწორია.' })
 export const checkInSchema = z.object(
@@ -118,5 +121,14 @@ export const attendanceLimitSchema = z.object({
     .int('მიუთითეთ მთელი საათები.')
     .min(8, 'მინიმუმ 8 საათი.')
     .max(72, 'მაქსიმუმ 72 საათი.'),
+  /** Minutes after the scheduled end before a fixed-salary session closes; 0 closes it at the end. */
+  fixedSalaryCheckoutGraceMinutes: z
+    .number({ error: 'მიუთითეთ წუთების რაოდენობა.' })
+    .int('მიუთითეთ მთელი წუთები.')
+    .min(0, 'მინიმუმ 0 წუთი.')
+    .max(
+      MAX_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
+      `მაქსიმუმ ${MAX_FIXED_SALARY_CHECKOUT_GRACE_MINUTES} წუთი.`,
+    ),
   revision,
 })

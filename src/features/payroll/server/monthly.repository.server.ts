@@ -65,6 +65,7 @@ export async function employeeStatements(
       baseMinor: entry.baseMinor,
       bonusMinor: entry.bonusMinor,
       premiumMinor: entry.premiumMinor,
+      compensationMinor: entry.compensationMinor,
       fineMinor: entry.fineMinor,
       totalMinor: entry.totalMinor,
     })
@@ -84,6 +85,7 @@ export async function employeeStatements(
       baseMinor: current.baseMinor,
       bonusMinor: current.bonusMinor,
       premiumMinor: current.premiumMinor,
+      compensationMinor: current.compensationMinor,
       fineMinor: current.fineMinor,
       totalMinor: current.totalMinor,
     })
@@ -105,6 +107,10 @@ export async function employeeStatements(
           premiumMinor: sql<number>`sum(${payment.premiumMinor})::int`.as(
             'premium_minor',
           ),
+          compensationMinor:
+            sql<number>`sum(${payment.compensationMinor})::int`.as(
+              'compensation_minor',
+            ),
           fineMinor: sql<number>`sum(${payment.fineMinor})::int`.as(
             'fine_minor',
           ),
@@ -185,6 +191,7 @@ const paymentAmounts = {
   baseMinor: payment.baseMinor,
   bonusMinor: payment.bonusMinor,
   premiumMinor: payment.premiumMinor,
+  compensationMinor: payment.compensationMinor,
   fineMinor: payment.fineMinor,
   totalMinor: payment.totalMinor,
 }
@@ -500,16 +507,22 @@ export async function directory(
       >`(sum(${payment.fineMinor}) filter (where ${payment.stage} = 'salary'))::int`.as(
         'salary_paid_fine',
       ),
+      salaryPaidCompensation: sql<
+        number | null
+      >`(sum(${payment.compensationMinor}) filter (where ${payment.stage} = 'salary'))::int`.as(
+        'salary_paid_compensation',
+      ),
       adjustmentsPaidOn:
         sql<string>`(max(${payment.paidOn}) filter (where ${payment.stage} = 'adjustments'))::text`.as(
           'adjustments_paid_on',
         ),
-      salaryFinePaidOn:
-        sql<string>`(max(${payment.paidOn}) filter (where ${payment.stage} = 'salary' and ${payment.fineMinor} > 0))::text`.as(
-          'salary_fine_paid_on',
+      // Salary payments that also settled adjustment lines (a fine or a termination compensation).
+      salaryAdjustmentsPaidOn:
+        sql<string>`(max(${payment.paidOn}) filter (where ${payment.stage} = 'salary' and (${payment.fineMinor} > 0 or ${payment.compensationMinor} > 0)))::text`.as(
+          'salary_adjustments_paid_on',
         ),
       paidAdjustments:
-        sql<boolean>`bool_or(${payment.stage} = 'adjustments' or ${payment.fineMinor} > 0)`.as(
+        sql<boolean>`bool_or(${payment.stage} = 'adjustments' or ${payment.fineMinor} > 0 or ${payment.compensationMinor} > 0)`.as(
           'paid_adjustments',
         ),
     })
@@ -530,7 +543,7 @@ export async function directory(
         )
       : or(isNotNull(current.id), isNotNull(issued.employeeId)),
     search.view === 'bonuses'
-      ? sql`(${current.bonusMinor} > 0 or ${current.premiumMinor} > 0 or ${current.fineMinor} > 0)`
+      ? sql`(${current.bonusMinor} > 0 or ${current.premiumMinor} > 0 or ${current.compensationMinor} > 0 or ${current.fineMinor} > 0)`
       : undefined,
     search.q
       ? or(
@@ -555,6 +568,7 @@ export async function directory(
       baseMinor: current.baseMinor,
       bonusMinor: current.bonusMinor,
       premiumMinor: current.premiumMinor,
+      compensationMinor: current.compensationMinor,
       fineMinor: current.fineMinor,
       totalMinor: current.totalMinor,
       paidMinor: issued.paidMinor,
@@ -564,8 +578,9 @@ export async function directory(
       salaryBaseMinor: issued.salaryBaseMinor,
       firstPaidBase: issued.firstPaidBase,
       salaryPaidFine: issued.salaryPaidFine,
+      salaryPaidCompensation: issued.salaryPaidCompensation,
       adjustmentsPaidOn: issued.adjustmentsPaidOn,
-      salaryFinePaidOn: issued.salaryFinePaidOn,
+      salaryAdjustmentsPaidOn: issued.salaryAdjustmentsPaidOn,
     })
     .from(employee)
     .leftJoin(current, join)

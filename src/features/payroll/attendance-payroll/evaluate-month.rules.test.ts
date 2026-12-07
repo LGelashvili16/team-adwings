@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { evaluateAttendancePayrollMonth } from './evaluate-month.rules'
+import { resolveRestDayPolicy } from './effective-terms.rules'
+import { subtractIntervals } from './intervals.rules'
+import { localDateTimeToUtcMs } from './local-time.rules'
 import {
   calculateFixedRestDayBonusMinor,
   calculateHourlySegmentMinor,
   calculateProratedFixedMinor,
-  evaluateAttendancePayrollMonth,
-  localDateTimeToUtcMs,
-  resolveRestDayPolicy,
-  subtractIntervals,
-} from './attendance-payroll.rules'
+} from './pay-amounts.rules'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
-import type { SalaryTerm } from './salary.types'
+import type { SalaryTerm } from '../salary.types'
 
 const TZ = 'Asia/Tbilisi'
 

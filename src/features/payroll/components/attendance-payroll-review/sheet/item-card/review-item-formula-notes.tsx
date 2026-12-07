@@ -5,8 +5,14 @@ import type {
   AttendancePayrollItem,
 } from '#/features/payroll/attendance-payroll.types'
 import { formatSalary } from '#/features/payroll/salary.presentation'
+import { formatMinutes } from '#/features/payroll/rates/payroll-rates.presentation'
+import {
+  DEFAULT_PAYROLL_RATE_RULES,
+  multiplierLabel,
+} from '#/features/payroll/rates/payroll-rates.rules'
 
 const money = (amountMinor: number) => formatSalary({ amountMinor })
+const duration = (seconds: number) => formatMinutes(Math.round(seconds / 60))
 
 function FormulaNote({ children }: { children: ReactNode }) {
   return (
@@ -46,7 +52,31 @@ export function ReviewItemFormulaNotes({
       formula.workingDays !== undefined ? (
         <FormulaNote>
           ფორმულა: ({money(formula.monthlySalaryMinor)} ÷ {formula.workingDays}{' '}
-          სამუშაო დღე) × 1.30
+          სამუშაო დღე) ×{' '}
+          {multiplierLabel(
+            formula.multiplierPercent ??
+              DEFAULT_PAYROLL_RATE_RULES.fixedRestDayBonusPercent,
+          )}
+          {item.calculatedAmountMinor !== null
+            ? ` = ${money(item.calculatedAmountMinor)}`
+            : ''}
+        </FormulaNote>
+      ) : null}
+
+      {formula.restDayBasis === 'hour' &&
+      formula.monthlySalaryMinor !== undefined &&
+      formula.scheduledMonthSeconds !== undefined &&
+      formula.hourlyRateMinor !== undefined ? (
+        <FormulaNote>
+          საათობრივი განაკვეთი: {money(formula.monthlySalaryMinor)} ÷{' '}
+          {duration(formula.scheduledMonthSeconds)} ={' '}
+          {money(formula.hourlyRateMinor)} / სთ · ფორმულა:{' '}
+          {money(formula.hourlyRateMinor)} ×{' '}
+          {duration(item.calculatedSeconds ?? 0)} ×{' '}
+          {multiplierLabel(
+            formula.multiplierPercent ??
+              DEFAULT_PAYROLL_RATE_RULES.fixedRestDayBonusPercent,
+          )}
           {item.calculatedAmountMinor !== null
             ? ` = ${money(item.calculatedAmountMinor)}`
             : ''}
@@ -56,8 +86,11 @@ export function ReviewItemFormulaNotes({
       {formula.allowanceMinutes !== undefined &&
       formula.hourlyRateMinor !== undefined ? (
         <FormulaNote>
-          ტარიფი: {money(formula.hourlyRateMinor)} / სთ · კოეფიციენტი 1.30 ·
-          დანამატი +{formula.allowanceMinutes} წთ
+          ტარიფი: {money(formula.hourlyRateMinor)} / სთ · კოეფიციენტი{' '}
+          {multiplierLabel(
+            formula.multiplierPercent ?? DEFAULT_PAYROLL_RATE_RULES.gpsPercent,
+          )}{' '}
+          · დანამატი +{formula.allowanceMinutes} წთ
         </FormulaNote>
       ) : null}
     </>

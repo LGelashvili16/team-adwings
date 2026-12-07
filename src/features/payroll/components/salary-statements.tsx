@@ -33,6 +33,7 @@ const components = [
   { key: 'baseMinor', label: 'საბაზო ხელფასი' },
   { key: 'bonusMinor', label: 'ბონუსები' },
   { key: 'premiumMinor', label: 'პრემიები' },
+  { key: 'compensationMinor', label: 'კომპენსაციები' },
   { key: 'fineMinor', label: 'ჯარიმები' },
 ] as const
 type AmountKey = (typeof components)[number]['key']

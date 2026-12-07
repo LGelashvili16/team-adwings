@@ -18,16 +18,17 @@ import {
   resolveReviewDateRange,
   sliceAttendancePayrollSummary,
 } from '../attendance-payroll.calendar'
+import { evaluateAttendancePayrollMonth } from '../attendance-payroll/evaluate-month.rules'
 import {
-  evaluateAttendancePayrollMonth,
   resolveRestDayPolicy,
   resolveSalaryTermOnDate,
-} from '../attendance-payroll.rules'
+} from '../attendance-payroll/effective-terms.rules'
 import {
   attendancePayrollDetailSchema,
   attendancePayrollReviewSearchSchema,
   saveAttendancePayrollDecisionSchema,
 } from '../attendance-payroll.schemas'
+import { resolveRatesForMonth } from '../rates/server/payroll-rates.timeline.server'
 import { currentAccount } from './payroll-settings.repository.server'
 import * as salaries from './salary.repository.server'
 import * as monthlyRepository from './monthly.repository.server'
@@ -41,7 +42,7 @@ import type {
   AttendancePayrollReviewDirectory,
   EmployeeAttendancePayrollEvaluation,
 } from '../attendance-payroll.types'
-import type { GpsJobVisitPayrollInput } from '../attendance-payroll.rules'
+import type { GpsJobVisitPayrollInput } from '../attendance-payroll/evaluation.types'
 
 export class AttendancePayrollError extends Error {}
 
@@ -119,6 +120,8 @@ export async function evaluateEmployeesAttendancePayroll(
   const nextDay = shiftDate(end, 1)
   const employeeIds = params.employees.map((item) => item.employeeId)
   const userIds = params.employees.map((item) => item.userId)
+  // Each earning month is priced with the rate version that applies to it, not the newest one.
+  const { rules: rates } = await resolveRatesForMonth(tx, params.month)
 
   // Execute batched reads sequentially on tx so a single pg.Client never receives overlapping queries.
   const eligibilityByEmployee = await readEmploymentEligibilityBatch(tx, {
@@ -253,6 +256,7 @@ export async function evaluateEmployeesAttendancePayroll(
       sessions,
       gpsVisits,
       decisionsByKey: latestDecisionByKey,
+      rates,
     })
 
     results.set(person.employeeId, {
@@ -314,6 +318,7 @@ export async function readAttendancePayrollReview(
       const range = resolveReviewDateRange(month, data.period, data.week)
       const people = await repository.listReviewEmployees(tx, data.q)
 
+      const { rules: rates } = await resolveRatesForMonth(tx, month)
       const evaluatedByEmployee = await evaluateEmployeesAttendancePayroll(tx, {
         employees: people.map((person) => ({
           employeeId: person.employeeId,
@@ -389,6 +394,7 @@ export async function readAttendancePayrollReview(
         total,
         pageSize: repository.reviewPageSize,
         canReview: hasPermission(currentActor, 'payroll.attendance.review'),
+        rates,
       }
     },
     { isolationLevel: 'repeatable read' },

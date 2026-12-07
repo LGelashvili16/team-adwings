@@ -85,7 +85,10 @@ describe('global dialog', () => {
     expect(
       within(dialog).getByRole('button', { name: 'დახურვა' }),
     ).toBeVisible()
-    expect(dialog.contains(document.activeElement)).toBe(true)
+    // Base UI moves focus into the popup after it mounts, not synchronously.
+    await waitFor(() =>
+      expect(dialog.contains(document.activeElement)).toBe(true),
+    )
   })
 
   it('dismisses with Escape and returns focus to the opener', async () => {

@@ -6,12 +6,15 @@ import { WorkSchedulePage } from './work-schedule-page'
 const read = vi.hoisted(() => vi.fn())
 const saveLimit = vi.hoisted(() => vi.fn())
 const saveGrace = vi.hoisted(() => vi.fn())
+const readClosures = vi.hoisted(() => vi.fn())
+const addClosures = vi.hoisted(() => vi.fn())
 vi.mock('#/features/attendance/attendance.functions', () => ({
   readAttendanceSettings: vi.fn(async () => ({
     ok: true,
     value: {
       setting: {
         maxOpenHours: 14,
+        fixedSalaryCheckoutGraceMinutes: 30,
         lateStartGraceMinutes: 15,
         earlyStartGraceMinutes: 5,
         revision: 0,
@@ -26,6 +29,11 @@ vi.mock('sonner', () => ({ toast: notifications }))
 vi.mock('#/features/scheduling/scheduling.functions', () => ({
   getScheduleSettings: read,
   createScheduleVersion: vi.fn(),
+}))
+vi.mock('#/features/scheduling/company-non-working-days.functions', () => ({
+  getCompanyNonWorkingDays: readClosures,
+  addNonWorkingDays: addClosures,
+  removeNonWorkingDay: vi.fn(),
 }))
 vi.mock('#/features/leave/day-off-allowance.functions', () => ({
   getDayOffSettings: vi.fn().mockResolvedValue({
@@ -123,13 +131,16 @@ describe('work schedule page states', () => {
     await user.type(allowance, '6')
     await user.click(screen.getByRole('tab', { name: 'დასწრების წესები' }))
     const limitField = await screen.findByRole('spinbutton', {
-      name: 'ავტომატური სამუშაოს დასრულება (საათი)',
+      name: 'საათობრივი ხელფასი: უწყვეტი სესიის ზღვარი (საათი)',
     })
     expect(limitField).toBeVisible()
     expect(
-      screen.getByText(
-        /უწყვეტად მითითებულ საათებს მიაღწევს \(ნაგულისხმევად 14 საათი\)/,
-      ),
+      screen.getByRole('spinbutton', {
+        name: 'ფიქსირებული ხელფასი: დასაშვები დრო სამუშაო დღის დასრულების შემდეგ (წუთი)',
+      }),
+    ).toHaveValue(30)
+    expect(
+      screen.getByText(/წესი აირჩევა სამუშაო დღეს მოქმედი ხელფასის ტიპით/),
     ).toBeVisible()
     expect(screen.queryByText('დასწრების განმხილველი')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('ცვლილების მიზეზი')).not.toBeInTheDocument()
@@ -138,7 +149,11 @@ describe('work schedule page states', () => {
     )
     await waitFor(() =>
       expect(saveLimit).toHaveBeenCalledWith({
-        data: { maxOpenHours: 14, revision: 0 },
+        data: {
+          maxOpenHours: 14,
+          fixedSalaryCheckoutGraceMinutes: 30,
+          revision: 0,
+        },
       }),
     )
     const lateGrace = screen.getByRole('spinbutton', {
@@ -185,6 +200,81 @@ describe('work schedule page states', () => {
     ).toHaveValue(6)
     expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
   })
+  it('lists company rest days and marks a new one', async () => {
+    read.mockResolvedValue({
+      ok: true,
+      value: {
+        current: null,
+        latest: null,
+        upcoming: [],
+        hasMoreUpcoming: false,
+        today: '2026-11-09',
+        minimumEffectiveFrom: '2026-11-09',
+        timezone: null,
+      },
+    })
+    readClosures.mockResolvedValue({
+      ok: true,
+      value: {
+        year: 2026,
+        today: '2026-11-09',
+        days: [
+          {
+            id: '019ab984-7000-7000-8000-000000000001',
+            date: '2026-05-26',
+            name: 'დამოუკიდებლობის დღე',
+            addedByName: 'ნინო',
+            removable: false,
+          },
+          {
+            id: '019ab984-7000-7000-8000-000000000002',
+            date: '2026-11-23',
+            name: 'გიორგობა',
+            addedByName: 'ნინო',
+            removable: true,
+          },
+        ],
+      },
+    })
+    addClosures.mockResolvedValue({ ok: true, value: { added: 0 } })
+    const user = userEvent.setup()
+    render(<WorkSchedulePage actorId="admin" />)
+    await user.click(
+      await screen.findByRole('tab', { name: 'დასვენების დღეები' }),
+    )
+    const list = await screen.findByRole('list', {
+      name: '2026 წლის დასვენების დღეები',
+    })
+    expect(within(list).getByText('გასული')).toBeInTheDocument()
+    expect(
+      within(list).getByRole('button', { name: /გიორგობა: წაშლა/ }),
+    ).toBeInTheDocument()
+    expect(readClosures).toHaveBeenCalledWith({ data: { year: 2026 } })
+
+    addClosures.mockResolvedValue({ ok: true, value: { added: 1 } })
+    await user.click(screen.getByRole('button', { name: 'დამატება' }))
+    const dialog = await screen.findByRole('dialog')
+    // The form starts on the first free date; range picking is covered by the input's own test.
+    expect(
+      within(dialog).getByRole('button', { name: 'თარიღი ან პერიოდი' }),
+    ).toHaveTextContent('10 ნოემბერი 2026')
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'დასახელება' }),
+      'კომპანიის დასვენება',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'დამატება' }))
+    await waitFor(() =>
+      expect(addClosures).toHaveBeenCalledWith({
+        data: {
+          days: [{ date: '2026-11-10', name: 'კომპანიის დასვენება' }],
+        },
+      }),
+    )
+    expect(notifications.success).toHaveBeenCalledWith(
+      'დასვენების დღე დაემატა.',
+    )
+  })
+
   it('shows an honest unconfigured state and editable initial schedule', async () => {
     read.mockResolvedValue({
       ok: true,

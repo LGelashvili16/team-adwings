@@ -19,7 +19,7 @@ export function ReviewItemAmount({
           className={cn(
             'text-base font-semibold',
             display.isVoided && 'text-muted-foreground line-through',
-            display.isPendingGpsConflict && 'text-muted-foreground',
+            display.isHeldForApproval && 'text-muted-foreground',
           )}
         >
           {formatSalary({ amountMinor: display.amountMinor })}
@@ -35,8 +35,12 @@ export function ReviewItemAmount({
           {formatWorkedTime(display.seconds)}
         </p>
       ) : null}
-      {display.isPendingGpsConflict ? (
-        <p className="text-[11px] text-muted-foreground">ჯამში არ შედის</p>
+      {display.isHeldForApproval ? (
+        <p className="text-[11px] text-muted-foreground">
+          {item.itemKind === 'gps_conflict'
+            ? 'ჯამში არ შედის'
+            : 'დადასტურებამდე ჯამში არ შედის'}
+        </p>
       ) : null}
     </>
   )

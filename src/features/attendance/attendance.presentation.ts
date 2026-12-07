@@ -78,6 +78,9 @@ export function autoClosedSessionBadge(reviewState: string) {
       } as const)
 }
 
+/** Neutral badge for a fixed-salary session ended at its schedule cutoff; it needs no review. */
+export const scheduleClosedSessionLabel = 'განრიგით ავტომატურად დასრულდა'
+
 export function formatAttendanceDate(date: string, compact = false) {
   // Format a calendar date without depending on the host's Georgian ICU data.
   return format(parseISO(date), compact ? 'd MMM' : 'd MMMM yyyy', {

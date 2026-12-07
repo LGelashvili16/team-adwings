@@ -1,0 +1,7 @@
+ALTER TABLE "attendance_setting" DROP CONSTRAINT "attendance_setting_valid";--> statement-breakpoint
+ALTER TABLE "attendance_session" ADD COLUMN "schedule_cutoff_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "attendance_session" ADD COLUMN "schedule_closed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "attendance_setting" ADD COLUMN "fixed_salary_checkout_grace_minutes" integer DEFAULT 30 NOT NULL;--> statement-breakpoint
+CREATE INDEX "attendance_open_schedule_cutoff" ON "attendance_session" USING btree ("schedule_cutoff_at") WHERE "attendance_session"."ended_at" is null and "attendance_session"."schedule_cutoff_at" is not null;--> statement-breakpoint
+ALTER TABLE "attendance_session" ADD CONSTRAINT "attendance_schedule_close_valid" CHECK ("attendance_session"."schedule_closed_at" is null or "attendance_session"."schedule_cutoff_at" is not null);--> statement-breakpoint
+ALTER TABLE "attendance_setting" ADD CONSTRAINT "attendance_setting_valid" CHECK ("attendance_setting"."id" = 1 and "attendance_setting"."max_open_hours" between 8 and 72 and "attendance_setting"."late_start_grace_minutes" between 0 and 60 and "attendance_setting"."early_start_grace_minutes" between 0 and 60 and "attendance_setting"."fixed_salary_checkout_grace_minutes" between 0 and 240 and "attendance_setting"."revision" >= 0);

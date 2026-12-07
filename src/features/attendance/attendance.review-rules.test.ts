@@ -266,13 +266,25 @@ describe('session review warning', () => {
     expect(
       attendanceLimitSchema.safeParse({
         maxOpenHours: 7,
+        fixedSalaryCheckoutGraceMinutes: 30,
         revision: 0,
       }).success,
     ).toBe(false)
     expect(
-      attendanceLimitSchema.safeParse({ maxOpenHours: 16, revision: 0 })
-        .success,
-    ).toBe(true)
+      attendanceLimitSchema.safeParse({
+        maxOpenHours: 16,
+        fixedSalaryCheckoutGraceMinutes: 241,
+        revision: 0,
+      }).success,
+    ).toBe(false)
+    for (const minutes of [0, 30, 240])
+      expect(
+        attendanceLimitSchema.safeParse({
+          maxOpenHours: 16,
+          fixedSalaryCheckoutGraceMinutes: minutes,
+          revision: 0,
+        }).success,
+      ).toBe(true)
     expect(attendanceListSchema.safeParse({ page: -1 }).success).toBe(false)
   })
 })

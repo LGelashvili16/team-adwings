@@ -111,6 +111,7 @@ export function AttendancePayrollReviewSheet({
                 period={filters.period}
                 selectedDate={filters.selectedDate}
                 hasSalary={detail.salary !== null}
+                rates={detail.rates}
                 onToggleDate={filterControls.toggleDate}
                 onClearDate={filterControls.clearDate}
               />

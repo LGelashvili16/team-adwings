@@ -44,13 +44,13 @@ export const dayOffBalance = pgTable(
       .references(() => user.id, { onDelete: 'restrict' }),
     /** Employee-specific annual allowance, initialized from the company default unless explicitly overridden. */
     annualDays: integer('annual_days').notNull(),
-    /** Whole days available after approvals and HR adjustments in the materialized period; never negative. */
+    /** Day-off sub-limit available after approvals and HR adjustments in the materialized period; never negative. Each approval also debits the vacation pool. */
     remainingDays: integer('remaining_days').notNull(),
     /** Company-local year last materialized. Older years reset only while the company reset toggle is enabled. */
     periodYear: integer('period_year').notNull(),
-    /** Paid working days added each January 1; independent of the optional day-off reset. */
+    /** Combined paid-vacation days added each January 1, including the day-off allowance (24 = 21 + 3 by default); independent of the optional day-off reset. */
     vacationAnnualDays: integer('vacation_annual_days').notNull().default(24),
-    /** Remaining paid working days including unused prior grants; never automatically forfeited. */
+    /** Remaining combined pool shared by vacations and approved day offs, including unused prior grants; never automatically forfeited. Day offs shown to employees are capped by this value. */
     vacationRemainingDays: integer('vacation_remaining_days')
       .notNull()
       .default(24),
@@ -84,7 +84,7 @@ export const dayOffAllowanceAudit = pgTable(
     targetUserId: text('target_user_id').references(() => user.id, {
       onDelete: 'restrict',
     }),
-    /** Stable allowance operation: initialized, adjusted, reset, consumed, configured, vacation_initialized, vacation_credited, or vacation_consumed. */
+    /** Stable allowance operation: initialized, adjusted, reset, consumed, configured, vacation_initialized, vacation_credited, vacation_consumed, or day_off_combined (migration 0081 moving this year's day-off usage into the vacation pool). */
     action: text('action').notNull(),
     /** Administrative explanation or a fixed workflow description; never credentials. */
     reason: text('reason').notNull(),

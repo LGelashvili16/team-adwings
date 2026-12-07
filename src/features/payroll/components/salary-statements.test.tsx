@@ -12,6 +12,7 @@ it('marks only the newly recorded installment and expires its badge while open',
     baseMinor: 75000,
     bonusMinor: 0,
     premiumMinor: 0,
+    compensationMinor: 0,
     fineMinor: 0,
     totalMinor: 75000,
   }

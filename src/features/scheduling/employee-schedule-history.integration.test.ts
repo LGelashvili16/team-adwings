@@ -13,10 +13,12 @@ import {
   vi,
 } from 'vitest'
 import type * as ScheduleService from './server/scheduling.service.server'
+import type * as ClosureService from './server/company-non-working-days.service.server'
+import type * as ScheduleRepository from './server/scheduling.repository.server'
 import type { db as Database } from '#/db'
 import type { Actor } from '#/lib/authorization/actor'
 import type { WorkingWeek } from './scheduling.types'
-import { followingDate } from './scheduling.rules'
+import { followingDate, isoWeekday } from './scheduling.rules'
 
 vi.mock('@tanstack/react-start/server-only', () => ({}))
 const enabled = process.env.RUN_SCHEDULE_DB_TESTS === '1'
@@ -26,6 +28,8 @@ let admin: pg.Client | undefined
 let connection: pg.Client | undefined
 let applicationDatabase: typeof Database | undefined
 let service: typeof ScheduleService
+let closures: typeof ClosureService
+let scheduleRepository: typeof ScheduleRepository
 let created = false
 let today: string
 let legacyId: string
@@ -129,6 +133,9 @@ describe.runIf(enabled)(
       vi.resetModules()
       applicationDatabase = (await import('#/db')).db
       service = await import('./server/scheduling.service.server')
+      closures =
+        await import('./server/company-non-working-days.service.server')
+      scheduleRepository = await import('./server/scheduling.repository.server')
       vi.useFakeTimers({ toFake: ['Date'] })
     }, 30000)
     beforeEach(() => vi.setSystemTime(new Date(`${today}T12:00:00+04:00`)))
@@ -358,6 +365,91 @@ describe.runIf(enabled)(
         companyEffectiveFrom: next,
         hours: { start: '12:00', end: '20:00' },
       })
+    })
+
+    it('turns a marked company date into a rest day for inherited and individual weeks', async () => {
+      const inherited = await createEmployee('closure-inherited')
+      const individual = await createEmployee('closure-individual')
+      for (const [employeeId, days] of [
+        [inherited, null],
+        [individual, week],
+      ] as const)
+        await db().transaction((tx) =>
+          service.assignInitialEmployeeWeek(
+            employeeId,
+            days,
+            administrator.id,
+            tx,
+          ),
+        )
+      // The first weekday after today, which both weeks normally work.
+      let closed = followingDate(today)
+      while (isoWeekday(closed) > 5) closed = followingDate(closed)
+      const before = (await dates(inherited, closed))[0]
+
+      await expect(
+        closures.addCompanyNonWorkingDays(administrator, {
+          days: [{ date: today, name: 'დღევანდელი' }],
+        }),
+      ).rejects.toThrow('დღევანდელი ან წარსული თარიღის')
+      await expect(
+        closures.addCompanyNonWorkingDays(null, {
+          days: [{ date: closed, name: 'უნებართვო' }],
+        }),
+      ).rejects.toThrow()
+      expect(
+        await closures.addCompanyNonWorkingDays(administrator, {
+          days: [{ date: closed, name: 'კომპანიის დასვენება' }],
+        }),
+      ).toEqual({ added: 1 })
+      await expect(
+        closures.addCompanyNonWorkingDays(administrator, {
+          days: [{ date: closed, name: 'განმეორება' }],
+        }),
+      ).rejects.toThrow('უკვე დასვენების დღეა')
+
+      for (const employeeId of [inherited, individual])
+        expect((await dates(employeeId, closed))[0]).toMatchObject({
+          kind: 'day_off',
+          closureName: 'კომპანიის დასვენება',
+          hours: null,
+        })
+      const vacation = await db().transaction((tx) =>
+        scheduleRepository.vacationWorkingDates(
+          tx,
+          'closure-individual',
+          closed,
+          closed,
+        ),
+      )
+      expect(vacation[0]).toMatchObject({ date: closed, working: false })
+
+      const view = await closures.readCompanyNonWorkingDays(administrator, {
+        year: Number(closed.slice(0, 4)),
+      })
+      const listed = view.days.find((day) => day.date === closed)
+      expect(listed).toMatchObject({
+        name: 'კომპანიის დასვენება',
+        addedByName: administrator.name,
+        removable: true,
+      })
+      if (!listed) throw new Error('Marked date missing from the listing')
+      await closures.removeCompanyNonWorkingDay(administrator, {
+        id: listed.id,
+      })
+      await expect(
+        closures.removeCompanyNonWorkingDay(administrator, { id: listed.id }),
+      ).rejects.toThrow('ვერ მოიძებნა')
+      expect((await dates(inherited, closed))[0]).toEqual(before)
+      // Removal keeps the row as the audit trail.
+      expect(
+        (
+          await sql().query(
+            `select removed_by from company_non_working_day where id=$1`,
+            [listed.id],
+          )
+        ).rows[0],
+      ).toEqual({ removed_by: administrator.id })
     })
 
     it('rechecks editor authority and rejects malformed or unbounded calendar requests', async () => {

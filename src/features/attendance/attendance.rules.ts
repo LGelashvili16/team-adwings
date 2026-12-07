@@ -54,6 +54,35 @@ export const DAILY_OVERTIME_NOTICE_SECONDS =
   DAILY_ATTENDANCE_TARGET_SECONDS + 3600
 export const DEFAULT_AUTO_CLOSE_HOURS = 14
 
+/** Minutes after the scheduled end at which a fixed monthly salary session closes automatically. */
+export const DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES = 30
+export const MAX_FIXED_SALARY_CHECKOUT_GRACE_MINUTES = 240
+
+/**
+ * Earlier automatic checkout for a clock-in. A fixed monthly salary is paid the
+ * same however late the session runs, so an open session after the scheduled
+ * end is almost always a forgotten checkout. Hourly pay depends on the hours,
+ * so hourly, unknown salaries and days without scheduled hours keep only the
+ * consecutive hour limit. A clock-in at or after the cutoff (returning to work
+ * after an automatic checkout) also keeps only the hour limit.
+ */
+export function scheduleCheckoutCutoff({
+  salaryKind,
+  scheduledEnd,
+  startedAt,
+  graceMinutes,
+}: {
+  salaryKind: 'monthly' | 'hourly' | null
+  /** Scheduled end of the workday; null on a day without scheduled hours. */
+  scheduledEnd: Date | null
+  startedAt: Date
+  graceMinutes: number
+}): Date | null {
+  if (salaryKind !== 'monthly' || !scheduledEnd) return null
+  const cutoff = new Date(scheduledEnd.getTime() + graceMinutes * 60_000)
+  return startedAt < cutoff ? cutoff : null
+}
+
 /**
  * Start grace periods for schedule deviation labels. They are thresholds, not deductions:
  * - A first clock-in within the late-start grace after the scheduled start is not a late start.

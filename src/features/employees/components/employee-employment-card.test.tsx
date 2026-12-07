@@ -12,6 +12,9 @@ vi.mock('#/features/access/access.functions', () => ({
   endEmployeeEmployment: vi.fn(),
 }))
 vi.mock('./employment-editor', () => ({ EmploymentEditor: () => null }))
+vi.mock('#/features/payroll/salary.functions', () => ({
+  getEmployeeSalary: vi.fn(),
+}))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     search,
@@ -99,7 +102,12 @@ it('shows confirmed dates, scoped pagination and attributed history', async () =
       revision: 1,
       periodTotal: 6,
       periods: [
-        { id: 'period', startDate: '2026-01-15', endDate: '2026-01-31' },
+        {
+          id: 'period',
+          startDate: '2026-01-15',
+          endDate: '2026-01-31',
+          endType: 'company',
+        },
       ],
       historyTotal: 1,
       history: [

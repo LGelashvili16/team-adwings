@@ -72,7 +72,7 @@ export function AttendancePayrollReviewPage() {
               resultsId={resultsId}
             />
           </ReviewFilterPanel>
-          <AttendancePayrollRulesPopover />
+          <AttendancePayrollRulesPopover rates={directory?.rates ?? null} />
         </form>
 
         {query.isPending ? (

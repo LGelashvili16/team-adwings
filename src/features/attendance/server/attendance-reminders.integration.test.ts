@@ -102,6 +102,12 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
     ])
     expect(runs.reduce((a, b) => a + b, 0)).toBe(1)
     expect(await run('2031-01-01T05:01Z')).toBe(0)
+    // Clock out the previous workday's session before it reaches the 14 hour default
+    // auto-close at 18:00Z, so this tick covers only the night shift's midnight lead
+    // and leaves no pending revision behind for the digest tests.
+    await sql().query(
+      'update attendance_session set ended_at=started_at where ended_at is null',
+    )
     expect(await run('2031-01-01T19:40Z')).toBe(1)
     expect(
       (
@@ -113,9 +119,6 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       { recipient_id: 'morning', day: '2031-01-01' },
       { recipient_id: 'night', day: '2031-01-02' },
     ])
-    await sql().query(
-      'update attendance_session set ended_at=started_at where ended_at is null',
-    )
     expect(await run('2031-01-02T15:00Z')).toBe(0)
   })
   it('retains session schedule and work date, restricts reviewers, and delivers newly pending revisions without repeat backlog', async () => {
@@ -129,6 +132,11 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       'operator',
       'malformed',
     ])
+    // HR managers review attendance company-wide, so settle the closed sessions left
+    // pending by the previous test. Digests below then concern only this subject.
+    await sql().query(
+      "update attendance_session set review_state='approved' where review_state='pending'",
+    )
     await sql()
       .query(`update "user" set roles='hr_manager' where id in ('manager','denied','noaccess','noread','subject','malformed');
       update "user" set roles=E'\\t employee , hr_manager \\n',permission_overrides='null'::jsonb where id='manager';
@@ -329,6 +337,69 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
         )
       ).rows[0].total,
     ).toBe(1)
+  })
+  it('closes a fixed-salary session at its schedule cutoff without review, unless the hour limit comes first', async () => {
+    await employees(['schedule-subject', 'schedule-reviewer', 'early-start'])
+    await sql().query(`
+      update "user" set roles='hr_manager' where id='schedule-reviewer';
+      insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,schedule_cutoff_at)
+        select id,uuidv7(),'2031-01-12','Asia/Tbilisi','2031-01-01',
+          '2031-01-12 05:00Z','2031-01-12 13:00Z','2031-01-12 05:00Z','2031-01-12 13:30Z'
+        from employee where user_id='schedule-subject';
+      insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,schedule_cutoff_at)
+        select id,uuidv7(),'2031-01-12','Asia/Tbilisi','2031-01-01',
+          '2031-01-12 05:00Z','2031-01-12 13:00Z','2031-01-11 23:00Z','2031-01-12 13:30Z'
+        from employee where user_id='early-start'
+    `)
+    const warnings = async () =>
+      (
+        await sql().query(
+          "select body from notification where event_key like 'schedule-checkout-warning:%' and recipient_id='schedule-subject'",
+        )
+      ).rows
+    await run('2031-01-12T13:14:00Z')
+    expect(await warnings()).toEqual([])
+    await run('2031-01-12T13:15:00Z')
+    expect((await warnings())[0]?.body).toContain('17:30-ზე')
+    // An outage: the overdue session still closes at the cutoff, not later.
+    await run('2031-01-12T14:10:00Z')
+    await run('2031-01-12T14:11:00Z')
+    const session = (
+      await sql().query(
+        `select s.ended_at,s.schedule_closed_at,s.auto_closed_at,s.original_ended_at,s.review_state,s.revision
+        from attendance_session s join employee e on e.id=s.employee_id where e.user_id='schedule-subject'`,
+      )
+    ).rows[0]
+    expect(session.ended_at.toISOString()).toBe('2031-01-12T13:30:00.000Z')
+    expect(session.schedule_closed_at.toISOString()).toBe(
+      '2031-01-12T13:30:00.000Z',
+    )
+    expect(session.original_ended_at.toISOString()).toBe(
+      '2031-01-12T13:30:00.000Z',
+    )
+    expect(session).toMatchObject({
+      auto_closed_at: null,
+      review_state: 'pending',
+      revision: 1,
+    })
+    // Only the employee hears about an expected checkout.
+    expect(
+      (
+        await sql().query(
+          "select recipient_id from notification where event_key like 'schedule-checkout:%' and recipient_id in ('schedule-subject','schedule-reviewer')",
+        )
+      ).rows,
+    ).toEqual([{ recipient_id: 'schedule-subject' }])
+    // Started 23:00Z: the 14-hour limit (13:00Z) precedes the schedule cutoff.
+    const early = (
+      await sql().query(
+        `select s.ended_at,s.schedule_closed_at,s.auto_closed_at from attendance_session s
+        join employee e on e.id=s.employee_id where e.user_id='early-start'`,
+      )
+    ).rows[0]
+    expect(early.ended_at.toISOString()).toBe('2031-01-12T13:00:00.000Z')
+    expect(early.auto_closed_at.toISOString()).toBe('2031-01-12T13:00:00.000Z')
+    expect(early.schedule_closed_at).toBeNull()
   })
   it('warns before the saved auto-close hours and closes overdue sessions once at the cutoff for review', async () => {
     await employees(['auto-subject', 'auto-reviewer'])

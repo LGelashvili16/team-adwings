@@ -9,6 +9,8 @@ export type CompanyWorkday = {
   end: string | null
   startsAt: string | null
   endsAt: string | null
+  /** Set when the date is a company-wide non-working day; it is then a `day_off` for everyone. */
+  closureName?: string
 }
 
 export type WorkingWeek = CompanySchedule['days']
@@ -28,6 +30,8 @@ export type EmployeeScheduleDay = {
   companyEffectiveFrom: string | null
   timezone: string | null
   hours: { start: string; end: string } | null
+  /** Set when a company-wide non-working date made this a `day_off`, overriding the weekly hours. */
+  closureName?: string
 }
 
 /** The signed-in employee's effective recurring week. `none` means no company week exists yet or the stored week is unusable. */

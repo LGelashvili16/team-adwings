@@ -92,9 +92,11 @@ export function AttendanceScheduleWidget({
           </div>
         ) : (
           <Badge variant={workday.kind === 'day_off' ? 'secondary' : 'orange'}>
-            {workday.kind === 'day_off'
-              ? 'დასვენების დღე'
-              : 'განრიგი არ არის განსაზღვრული'}
+            {workday.kind !== 'day_off'
+              ? 'განრიგი არ არის განსაზღვრული'
+              : workday.closureName
+                ? `დასვენების დღე: ${workday.closureName}`
+                : 'დასვენების დღე'}
           </Badge>
         )}
         {compact &&

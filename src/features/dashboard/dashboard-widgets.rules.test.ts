@@ -51,6 +51,7 @@ describe('buildAllowanceMeter', () => {
       remainingDays: 2,
       vacationAnnualDays: 24,
       vacationRemainingDays: 18,
+      includedDayOffDays: 4,
       revision: 1,
       year: 2026,
       resetYearly: true,
@@ -68,6 +69,7 @@ describe('buildSalaryAdjustmentSummary', () => {
       baseMinor: 200000,
       bonusMinor: 30000,
       premiumMinor: 10000,
+      compensationMinor: 0,
       fineMinor: 10000,
       totalMinor: 230000,
     })

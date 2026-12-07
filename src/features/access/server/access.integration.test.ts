@@ -1506,7 +1506,9 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       expectedRevision: 1,
       startDate: '',
       endDate: '2026-01-15',
+      endType: 'resignation' as const,
       reason: 'დასაქმების დასრულება თანამშრომლის მოთხოვნით.',
+      compensation: null,
     }
     await expect(
       service.offboardEmployee(null, departure),
@@ -1581,7 +1583,12 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
             eq(tables.accessAudit.action, 'account.employment_ended'),
           ),
         ),
-    ).toMatchObject([{ actorId: owner.id, reason: departure.reason }])
+    ).toMatchObject([
+      {
+        actorId: owner.id,
+        reason: `საკუთარი სურვილით: ${departure.reason}`,
+      },
+    ])
 
     const employment =
       await import('#/features/employees/server/employment.service.server')
@@ -1608,7 +1615,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       (await employment.readEmployeeEmployment(owner, { userId: worker.id }))
         .history[0],
     ).toMatchObject({
-      reason: departure.reason,
+      reason: `საკუთარი სურვილით: ${departure.reason}`,
       before: { endDate: null },
       after: { endDate: departure.endDate },
     })
@@ -1653,14 +1660,173 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       expectedRevision: 0,
       startDate: '',
       endDate: '2026-01-31',
-      reason: 'დასაქმება დასრულდა.',
+      endType: 'other' as const,
+      reason: '',
+      compensation: null,
     }
     await expect(service.offboardEmployee(owner, input)).rejects.toThrow(
       'დაწყების თარიღი',
     )
     await expect(
       service.offboardEmployee(owner, { ...input, startDate: '2026-01-02' }),
-    ).resolves.toEqual({ endDate: input.endDate, scheduled: false })
+    ).resolves.toEqual({
+      endDate: input.endDate,
+      scheduled: false,
+      compensation: false,
+    })
+  })
+
+  it('records a company ending with compensation in the last month payroll atomically', async () => {
+    const issued = await provision('კომპენსაციით დასრულება')
+    const worker = await identityForCode(issued.code)
+    const input = {
+      userId: worker.id,
+      expectedRevision: 0,
+      startDate: '2026-01-02',
+      endDate: '2026-02-10',
+      endType: 'company' as const,
+      reason: '',
+      compensation: { kind: 'manual' as const, amountMinor: 150050 },
+    }
+    // Compensation is only valid for a company-initiated ending, even through a direct server call.
+    await expect(
+      service.offboardEmployee(owner, { ...input, endType: 'resignation' }),
+    ).rejects.toThrow()
+    await expect(service.offboardEmployee(owner, input)).resolves.toEqual({
+      endDate: input.endDate,
+      scheduled: false,
+      compensation: true,
+    })
+    const [person] = await testDatabase()
+      .select()
+      .from(tables.employee)
+      .where(eq(tables.employee.userId, worker.id))
+    const [period] = await testDatabase()
+      .select()
+      .from(tables.employeeEmploymentPeriod)
+      .where(eq(tables.employeeEmploymentPeriod.employeeId, person.id))
+    expect(period).toMatchObject({ endDate: '2026-02-10', endType: 'company' })
+    const entries = await testDatabase()
+      .select()
+      .from(tables.payrollMonthlyEntry)
+      .where(eq(tables.payrollMonthlyEntry.employeeId, person.id))
+    expect(entries).toMatchObject([
+      {
+        month: '2026-02-01',
+        status: 'draft',
+        compensationMinor: 150050,
+        totalMinor: 150050,
+        adjustments: [{ kind: 'compensation', amountMinor: 150050 }],
+      },
+    ])
+    expect(
+      await testDatabase()
+        .select({ reason: tables.accessAudit.reason })
+        .from(tables.accessAudit)
+        .where(
+          and(
+            eq(tables.accessAudit.targetId, worker.id),
+            eq(tables.accessAudit.action, 'account.employment_ended'),
+          ),
+        ),
+    ).toEqual([{ reason: 'დასაქმება დასრულდა: კომპანიის ინიციატივით.' }])
+
+    // Moving the last day to another month would strand the compensation.
+    const employment =
+      await import('#/features/employees/server/employment.service.server')
+    const base = {
+      userId: worker.id,
+      expectedRevision: 1,
+      periodId: period.id,
+      startDate: '2026-01-02',
+    }
+    await expect(
+      employment.saveEmployeeEmployment(owner, {
+        ...base,
+        endDate: '2026-03-05',
+      }),
+    ).rejects.toThrow('კომპენსაცია')
+    await expect(
+      employment.saveEmployeeEmployment(owner, {
+        ...base,
+        endDate: '2026-02-20',
+      }),
+    ).resolves.toEqual({ revision: 2 })
+    const [corrected] = await testDatabase()
+      .select()
+      .from(tables.employeeEmploymentPeriod)
+      .where(eq(tables.employeeEmploymentPeriod.id, period.id))
+    expect(corrected.endType).toBe('company')
+  })
+
+  it('prices a month-based compensation from the fixed salary on the last working day', async () => {
+    const issued = await provision('თვის ხელფასით კომპენსაცია')
+    const worker = await identityForCode(issued.code)
+    const [person] = await testDatabase()
+      .select()
+      .from(tables.employee)
+      .where(eq(tables.employee.userId, worker.id))
+    const input = {
+      userId: worker.id,
+      expectedRevision: 0,
+      startDate: '2026-01-02',
+      endDate: '2026-03-10',
+      endType: 'company' as const,
+      reason: '',
+      compensation: { kind: 'months' as const, months: 2 as const },
+    }
+    // Without a fixed monthly salary the multiple cannot be priced, and nothing is written.
+    await expect(service.offboardEmployee(owner, input)).rejects.toThrow(
+      'ფიქსირებული თვიური ხელფასისთვის',
+    )
+    const salaryTerm = {
+      employeeId: person.id,
+      kind: 'monthly' as const,
+      amountBasis: 'net' as const,
+      currency: 'GEL' as const,
+      actorId: owner.id,
+      reason: 'ტესტის ხელფასის შეთანხმება.',
+    }
+    await testDatabase()
+      .insert(tables.employeeSalaryTerm)
+      .values([
+        {
+          ...salaryTerm,
+          version: 1,
+          effectiveFrom: '2026-01-01',
+          amountMinor: 120000,
+        },
+        // A raise after the last working day must not affect the compensation.
+        {
+          ...salaryTerm,
+          version: 2,
+          effectiveFrom: '2026-03-11',
+          amountMinor: 200000,
+        },
+      ])
+    await expect(service.offboardEmployee(owner, input)).resolves.toMatchObject(
+      {
+        compensation: true,
+      },
+    )
+    const entries = await testDatabase()
+      .select()
+      .from(tables.payrollMonthlyEntry)
+      .where(eq(tables.payrollMonthlyEntry.employeeId, person.id))
+    expect(entries).toMatchObject([
+      {
+        month: '2026-03-01',
+        compensationMinor: 240000,
+        adjustments: [
+          {
+            kind: 'compensation',
+            amountMinor: 240000,
+            reason:
+              'დასაქმების დასრულება კომპანიის ინიციატივით: 2 თვის ხელფასი.',
+          },
+        ],
+      },
+    ])
   })
 
   it('keeps a scheduled employee active until the cutoff and finalizes the departure once', async () => {
@@ -1683,12 +1849,15 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       userId: worker.id,
       startDate: '',
       endDate: '2099-12-01',
+      endType: 'contract_end' as const,
       reason: 'წინასწარ შეთანხმებული ბოლო სამუშაო დღე.',
+      compensation: null,
       expectedRevision: 1,
     }
     await expect(service.offboardEmployee(owner, command)).resolves.toEqual({
       endDate: command.endDate,
       scheduled: true,
+      compensation: false,
     })
     await expect(
       service.offboardEmployee(owner, {
@@ -1696,7 +1865,11 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
         expectedRevision: 2,
         endDate: '2099-12-02',
       }),
-    ).resolves.toEqual({ endDate: '2099-12-02', scheduled: true })
+    ).resolves.toEqual({
+      endDate: '2099-12-02',
+      scheduled: true,
+      compensation: false,
+    })
     const [person] = await testDatabase()
       .select()
       .from(tables.employee)

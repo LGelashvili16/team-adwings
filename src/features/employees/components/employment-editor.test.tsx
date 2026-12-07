@@ -45,7 +45,8 @@ const initial: EmploymentDraft = {
   period: {
     id: '019a095c-7cc2-7000-8000-000000000001',
     startDate: '2026-01-01',
-    endDate: null,
+    endDate: '2026-10-31',
+    endType: 'resignation',
   },
 }
 beforeEach(() => {
@@ -76,6 +77,10 @@ function mount(draft = initial) {
 it('requires a start date and saves on the first valid click without a reason', async () => {
   const user = userEvent.setup(),
     callbacks = mount({ ...initial, mode: 'create', period: null })
+  // A current period is ended through the departure workflow, not this sheet.
+  expect(
+    screen.queryByRole('textbox', { name: /დასრულების თარიღი/ }),
+  ).not.toBeInTheDocument()
   await user.click(await screen.findByRole('button', { name: 'შენახვა' }))
   expect(await screen.findByText('აირჩიეთ სწორი თარიღი.')).toBeVisible()
   expect(updateEmployeeEmployment).not.toHaveBeenCalled()
@@ -98,6 +103,50 @@ it('requires a start date and saves on the first valid click without a reason', 
   })
   expect(callbacks.onClose).toHaveBeenCalledTimes(1)
 })
+it('requires an end date only when adding a past period', async () => {
+  const user = userEvent.setup(),
+    callbacks = mount({ ...initial, mode: 'create', period: null })
+  await user.type(
+    await screen.findByRole('textbox', { name: /დაწყების თარიღი/ }),
+    '2024-01-01',
+  )
+  await user.click(screen.getByRole('switch', { name: 'წარსული პერიოდი' }))
+  await user.click(screen.getByRole('button', { name: 'შენახვა' }))
+  expect(await screen.findByText('მიუთითეთ დასრულების თარიღი.')).toBeVisible()
+  expect(updateEmployeeEmployment).not.toHaveBeenCalled()
+  await user.type(
+    screen.getByRole('textbox', { name: /დასრულების თარიღი/ }),
+    '2024-12-31',
+  )
+  await user.click(screen.getByRole('button', { name: 'შენახვა' }))
+  await waitFor(() => expect(callbacks.onSaved).toHaveBeenCalledOnce())
+  expect(updateEmployeeEmployment).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      startDate: '2024-01-01',
+      endDate: '2024-12-31',
+    }),
+  })
+})
+it('does not offer an end date when editing a current period', async () => {
+  mount({
+    ...initial,
+    period: {
+      id: '019a095c-7cc2-7000-8000-000000000001',
+      startDate: '2026-01-01',
+      endDate: null,
+      endType: null,
+    },
+  })
+  expect(
+    await screen.findByRole('textbox', { name: /დაწყების თარიღი/ }),
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('textbox', { name: /დასრულების თარიღი/ }),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('switch', { name: 'წარსული პერიოდი' }),
+  ).not.toBeInTheDocument()
+})
 it('preserves the complete draft after a revision conflict', async () => {
   vi.mocked(updateEmployeeEmployment).mockResolvedValue({
     ok: false,
@@ -105,10 +154,9 @@ it('preserves the complete draft after a revision conflict', async () => {
   })
   const user = userEvent.setup(),
     callbacks = mount()
-  await user.type(
-    await screen.findByRole('textbox', { name: /დასრულების თარიღი/ }),
-    '2026-11-30',
-  )
+  const end = await screen.findByRole('textbox', { name: /დასრულების თარიღი/ })
+  await user.clear(end)
+  await user.type(end, '2026-11-30')
   await user.click(await screen.findByRole('button', { name: 'შენახვა' }))
   expect(
     await screen.findByText('პერიოდები შეიცვალა. განაახლეთ გვერდი.'),

@@ -140,7 +140,7 @@ export async function saveEmployeeRestDayPolicy(
       (await salaries.applicable(tx, target.id, effectiveFrom, true))
     if (applicableSalary?.kind !== 'monthly' && data.autoRestDayBonusEnabled) {
       throw new RestDayPolicyError(
-        'დასვენების დღის ავტომატური ბონუსის გადამრთველი მხოლოდ ფიქსირებული ხელფასის მქონე თანამშრომლებისთვისაა. საათობრივ თანამშრომლებს დასვენების დღეს +30% ავტომატურად ერიცხებათ.',
+        'დასვენების დღის ავტომატური ბონუსის გადამრთველი მხოლოდ ფიქსირებული ხელფასის მქონე თანამშრომლებისთვისაა. საათობრივ თანამშრომლებს დასვენების დღის დანამატი ავტომატურად ერიცხებათ.',
       )
     }
     const autoRestDayBonusEnabled =

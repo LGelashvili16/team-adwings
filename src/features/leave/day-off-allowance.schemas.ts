@@ -57,21 +57,37 @@ export const adjustDayOffBalanceSchema = allowanceTargetSchema.extend({
     .max(2100, 'წელი არასწორია.'),
   reason: optionalExplanation.optional().default(''),
 })
-export const saveAllowanceSettingFormSchema =
-  saveDayOffSettingSchema.safeExtend({
+/** The vacation entitlement includes the day offs, so the included part cannot exceed it. */
+export const dayOffWithinVacationMessage =
+  'Day off-ის ლიმიტი შვებულების ლიმიტს ვერ აღემატება.'
+export const saveAllowanceSettingFormSchema = saveDayOffSettingSchema
+  .safeExtend({
     defaultVacationDays: paidVacationDaysSchema,
   })
-export const adjustAllowanceBalanceFormSchema =
-  adjustDayOffBalanceSchema.safeExtend({
+  .refine((value) => value.defaultDays <= value.defaultVacationDays, {
+    message: dayOffWithinVacationMessage,
+    path: ['defaultDays'],
+  })
+export const adjustAllowanceBalanceFormSchema = adjustDayOffBalanceSchema
+  .safeExtend({
     vacationAnnualDays: paidVacationDaysSchema,
     vacationRemainingDays: vacationRemainingSchema,
     reason: optionalExplanation,
   })
+  .refine((value) => value.annualDays <= value.vacationAnnualDays, {
+    message: dayOffWithinVacationMessage,
+    path: ['annualDays'],
+  })
 export type DayOffSettingInput = z.infer<typeof saveDayOffSettingSchema>
 export type DayOffAdjustmentInput = z.infer<typeof adjustDayOffBalanceSchema>
+/** Server projection of the combined balance. */
 export type DayOffBalanceView = {
+  /** Annual paid-vacation entitlement, day offs included (24 = 21 + 3 by default). */
   vacationAnnualDays: number
+  /** Remaining combined pool shared by vacations and day offs. */
   vacationRemainingDays: number
+  /** Day offs counted inside the annual vacation entitlement. */
+  includedDayOffDays: number
   annualDays: number
   remainingDays: number
   revision: number

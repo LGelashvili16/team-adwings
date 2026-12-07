@@ -6,15 +6,21 @@ import { lockAccountManagement } from '#/lib/auth/account-management-lock.server
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { EmploymentPeriodFacts, EmploymentView } from '../employment.types'
+import { hasTerminationCompensation } from '#/features/payroll/server/termination-compensation.server'
+import { formatGeorgianMonth } from '#/lib/date-format'
 import {
   employmentBatchRangeSchema,
+  employmentEndTypeLabels,
   employmentRangeSchema,
   employmentReadSchema,
   employmentVoidSchema,
   employmentWriteSchema,
 } from '../employment.schemas'
 import * as repository from './employment.repository.server'
-import type { endEmploymentSchema } from '../employment.schemas'
+import type {
+  EmploymentEndType,
+  endEmploymentSchema,
+} from '../employment.schemas'
 import type { z } from 'zod'
 
 export class EmploymentError extends Error {}
@@ -121,6 +127,26 @@ export function createInitialEmployeeEmployment(
   })
 }
 
+/**
+ * A termination compensation is a payroll line in the month of the last working
+ * day. Moving that day to another month, reopening the period or voiding it
+ * would leave the money in the wrong month, so payroll must be corrected first.
+ */
+async function assertCompensationStays(
+  tx: repository.EmploymentTransaction,
+  employeeId: string,
+  previousEndDate: string | null,
+  nextEndDate: string | null,
+) {
+  if (!previousEndDate) return
+  if (nextEndDate && nextEndDate.slice(0, 7) === previousEndDate.slice(0, 7))
+    return
+  if (await hasTerminationCompensation(tx, employeeId, previousEndDate))
+    throw new EmploymentError(
+      `ბოლო სამუშაო თვის (${formatGeorgianMonth(previousEndDate.slice(0, 7))}) უწყისში დასაქმების დასრულების კომპენსაციაა. ჯერ ხელფასებში გადაიტანეთ ან ამოიღეთ კომპენსაცია.`,
+    )
+}
+
 async function writeEmploymentPeriod(
   tx: repository.EmploymentTransaction,
   employeeId: string,
@@ -129,6 +155,8 @@ async function writeEmploymentPeriod(
     periodId: string | null
     startDate: string
     endDate: string | null
+    /** Only the departure workflow records grounds; date corrections keep the stored value. */
+    endType?: EmploymentEndType
     reason?: string
   },
 ) {
@@ -137,6 +165,12 @@ async function writeEmploymentPeriod(
     : null
   if (data.periodId && !before)
     throw new EmploymentError('პერიოდი ვერ მოიძებნა ან უკვე გაუქმებულია.')
+  await assertCompensationStays(
+    tx,
+    employeeId,
+    before?.endDate ?? null,
+    data.endDate,
+  )
   if (
     await repository.hasOverlap(
       tx,
@@ -153,12 +187,16 @@ async function writeEmploymentPeriod(
     ? await repository.updatePeriod(tx, data.periodId, {
         startDate: data.startDate,
         endDate: data.endDate,
+        // Reopening a period clears its grounds; otherwise keep or replace them.
+        endType:
+          data.endDate === null ? null : (data.endType ?? before?.endType),
       })
     : await repository.insertPeriod(
         tx,
         employeeId,
         data.startDate,
         data.endDate,
+        data.endDate === null ? null : (data.endType ?? null),
       )
   await repository.recordChange(tx, {
     employeeId,
@@ -204,11 +242,15 @@ export async function closeEmploymentForDeparture(
     throw new EmploymentError(
       'დახურეთ ღია დასწრება და გადაამოწმეთ ბოლო სამუშაო დღის შემდეგ ჩაწერილი დასწრებები.',
     )
+  const grounds = employmentEndTypeLabels[data.endType]
   await writeEmploymentPeriod(tx, target.id, manager.id, {
     periodId: period?.id ?? null,
     startDate,
     endDate: data.endDate,
-    reason: data.reason,
+    endType: data.endType,
+    reason: data.reason
+      ? `${grounds}: ${data.reason}`
+      : `დასაქმება დასრულდა: ${grounds}.`,
   })
   return scheduled
     ? repository.departureCutoff(tx, data.endDate, timezone)
@@ -246,6 +288,7 @@ export async function voidEmployeeEmployment(
     const before = await repository.periodById(tx, target.id, data.periodId)
     if (!before)
       throw new EmploymentError('პერიოდი ვერ მოიძებნა ან უკვე გაუქმებულია.')
+    await assertCompensationStays(tx, target.id, before.endDate, null)
     const after = await repository.updatePeriod(tx, data.periodId, {
       voidedAt: new Date(),
     })

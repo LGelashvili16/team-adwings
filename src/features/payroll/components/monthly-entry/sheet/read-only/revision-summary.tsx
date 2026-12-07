@@ -8,6 +8,7 @@ import {
   salaryKindLabels,
 } from '#/features/payroll/salary.presentation'
 import type { MonthlyEntry } from '#/features/payroll/monthly.types'
+import { MonthlyAmountBreakdown } from '../../monthly-amount-breakdown'
 
 /** Saved salary and totals of the month's record. */
 export function RevisionSummary({
@@ -47,13 +48,15 @@ export function RevisionSummary({
       ) : (
         <p className="text-muted-foreground">თვის ხელფასი დასადასტურებელია.</p>
       )}
+      <div className="flex w-full flex-col gap-1.5 border-t pt-3">
+        <MonthlyAmountBreakdown
+          amounts={revision}
+          baseLabel={salary ? monthlySalaryLabels.all : undefined}
+        />
+      </div>
       <dl className="grid w-full grid-cols-[1fr_auto] gap-2 border-t pt-3">
         {salary ? (
           <>
-            <dt>{monthlySalaryLabels.all}</dt>
-            <dd className="tabular-nums">
-              {formatSalary({ amountMinor: revision.baseMinor })}
-            </dd>
             <dt className="text-muted-foreground">თანხის ტიპი</dt>
             <dd>{salaryBasisLabels[salary.amountBasis]}</dd>
           </>

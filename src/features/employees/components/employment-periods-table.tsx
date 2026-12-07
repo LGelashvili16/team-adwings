@@ -21,6 +21,7 @@ import {
   TableCell,
 } from '#/components/ui/table'
 import { formatGeorgianDate } from '#/lib/date-format'
+import { employmentEndTypeLabels } from '../employment.schemas'
 import type { EmploymentPeriod } from '../employment.types'
 
 export function EmploymentDates({
@@ -75,6 +76,11 @@ export function EmploymentPeriodsTable({
                 ? 'დასრულებული'
                 : 'მიმდინარე'}
           </Badge>
+          {row.original.endType ? (
+            <p className="text-caption">
+              {employmentEndTypeLabels[row.original.endType]}
+            </p>
+          ) : null}
         </div>
       ),
     }),

@@ -9,6 +9,7 @@ import {
 import {
   IconCalendarWeek,
   IconCalendarOff,
+  IconBeach,
   IconChecklist,
   IconRefresh,
 } from '@tabler/icons-react'
@@ -19,6 +20,7 @@ import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
 import { scheduleSettingsOptions } from '#/features/scheduling/scheduling.queries'
 import { ScheduleVersionForm } from '#/features/scheduling/components/schedule-version-form'
+import { CompanyNonWorkingDaysCard } from '#/features/scheduling/components/company-non-working-days-card'
 import { schedulingContent } from '../scheduling.content'
 import { AttendanceConfiguration } from '#/features/attendance/components/attendance-configuration'
 
@@ -101,6 +103,10 @@ function SettingsContent({
               <IconChecklist aria-hidden="true" />
               დასწრების წესები
             </TabsTrigger>
+            <TabsTrigger value="holidays">
+              <IconBeach aria-hidden="true" />
+              დასვენების დღეები
+            </TabsTrigger>
           </TabsList>
         </div>
         <TabsContent
@@ -157,6 +163,33 @@ function SettingsContent({
           className="data-[hidden]:hidden"
         >
           <AttendanceConfiguration actorId={actorId} />
+        </TabsContent>
+        <TabsContent value="holidays" className="data-[hidden]:hidden">
+          {query.isPending ? (
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label="დასვენების დღეები იტვირთება"
+            >
+              <Skeleton
+                aria-hidden="true"
+                className="h-96 max-w-4xl rounded-2xl"
+              />
+            </div>
+          ) : query.isError || !result?.ok ? (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {result && !result.ok
+                  ? result.message
+                  : 'დასვენების დღეები ვერ ჩაიტვირთა. გადაამოწმეთ თქვენი წვდომა.'}
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <CompanyNonWorkingDaysCard
+              actorId={actorId}
+              today={result.value.today}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </section>

@@ -148,7 +148,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-11-26T12:00:00+04:00'))
       await sql().query(
-        'truncate employee_rest_day_policy, payroll_attendance_decision, payroll_payment, payroll_monthly_entry, payroll_policy, employee_salary_term, employee_employment_period, employee_schedule_version, attendance_session, leave_request, company_schedule_day, company_schedule, employee, "user" cascade',
+        'truncate payroll_rate_policy, employee_rest_day_policy, payroll_attendance_decision, payroll_payment, payroll_monthly_entry, payroll_policy, employee_salary_term, employee_employment_period, employee_schedule_version, attendance_session, leave_request, company_schedule_day, company_schedule, employee, "user" cascade',
       )
       await sql().query(
         `insert into "user"(id, name, email, email_verified, roles, access_state) values
@@ -332,6 +332,103 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       expect(afterPreview.ready[0].totalMinor).toBe(9500)
     })
 
+    it('prices an hour-based rest-day bonus from stored rules, holds it until HR approves, then pays it', async () => {
+      // A saved company rule switches November to per-hour rest-day pricing.
+      await sql().query(
+        `insert into payroll_rate_policy(version, effective_month, rules, actor_id, reason)
+         values (1, '2026-11-01', $1::jsonb, 'ap-accountant', 'საათობრივი ბონუსი')`,
+        [
+          JSON.stringify({
+            bands: {
+              daytimeStart: '10:00',
+              eveningStart: '21:00',
+              nightStart: '00:00',
+            },
+            eveningPercent: 110,
+            nightPercent: 130,
+            hourlyRestDayPercent: 130,
+            fixedRestDayBonusPercent: 130,
+            fixedRestDayBasis: 'hour',
+            gpsPercent: 130,
+            gpsAllowanceMinutes: 20,
+            daytimeAllowanceMinutes: 120,
+            shortRestDayMinutes: 240,
+          }),
+        ],
+      )
+      await restDayService.saveEmployeeRestDayPolicy(hrActor, {
+        userId: 'ap-fixed',
+        expectedVersion: 0,
+        effectiveFrom: '2026-11-01',
+        restDayClockInAllowed: true,
+        autoRestDayBonusEnabled: true,
+      })
+      // Friday night into Saturday, then Saturday night into Sunday: both cross local midnight.
+      await seedSession(
+        'ap-fixed',
+        '2026-11-20',
+        '2026-11-20T22:00:00+04:00',
+        '2026-11-21T03:00:00+04:00',
+      )
+      await seedSession(
+        'ap-fixed',
+        '2026-11-21',
+        '2026-11-21T20:00:00+04:00',
+        '2026-11-22T01:00:00+04:00',
+      )
+
+      const detail = await reviewService.readEmployeeAttendancePayrollDetail(
+        hrActor,
+        { month: '2026-11', userId: 'ap-fixed' },
+      )
+      expect(detail.rates.fixedRestDayBasis).toBe('hour')
+      const bonuses = detail.items.filter(
+        (item) => item.itemKind === 'fixed_rest_day_bonus',
+      )
+      const byDate = new Map(bonuses.map((item) => [item.date, item]))
+      // 2,100 GEL over 21 x 9 scheduled hours = 11.11 GEL/h. Saturday 3h + 4h = 101.10 GEL.
+      expect(byDate.get('2026-11-21')).toMatchObject({
+        calculatedSeconds: 7 * 3600,
+        calculatedAmountMinor: 10110,
+        effectiveAmountMinor: 0,
+        reviewStatus: 'needs_review',
+      })
+      // Sunday 00:00-01:00 = 14.44 GEL.
+      expect(byDate.get('2026-11-22')).toMatchObject({
+        calculatedSeconds: 3600,
+        calculatedAmountMinor: 1444,
+        effectiveAmountMinor: 0,
+      })
+
+      const held = await monthlyService.previewMonthlyPayments(
+        accountantActor,
+        { month: '2026-11', stage: 'adjustments' },
+      )
+      expect(held.ready).toHaveLength(0)
+      expect(held.pending).toHaveLength(1)
+
+      for (const item of bonuses) {
+        await reviewService.saveAttendancePayrollDecision(hrActor, {
+          month: '2026-11',
+          userId: 'ap-fixed',
+          itemKey: item.itemKey,
+          itemKind: item.itemKind,
+          expectedVersion: 0,
+          sourceHash: item.sourceHash,
+          action: 'approved',
+          reason: 'დასვენების დღის საათები შემოწმდა',
+          requestId: randomUUID(),
+        })
+      }
+
+      const approved = await monthlyService.previewMonthlyPayments(
+        accountantActor,
+        { month: '2026-11', stage: 'adjustments' },
+      )
+      expect(approved.ready).toHaveLength(1)
+      expect(approved.ready[0].bonusMinor).toBe(10110 + 1444)
+    })
+
     it('calculates hourly time bands and overnight splits automatically into first and final salary payments', async () => {
       // First half: 2026-11-10 (Tue) 10:00-21:00 = 11h @ 20 GEL = 220.00 GEL
       await seedSession(
@@ -379,10 +476,10 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         autoRestDayBonusEnabled: false,
       })
 
-      const attendanceService = await import(
-        '#/features/attendance/server/attendance.service.server'
-      )
-      const overview = await attendanceService.getAttendanceOverview(employeeActor)
+      const attendanceService =
+        await import('#/features/attendance/server/attendance.service.server')
+      const overview =
+        await attendanceService.getAttendanceOverview(employeeActor)
       expect(overview.workday.kind).toBe('day_off')
       expect(overview.restDayClockInAllowed).toBe(false)
 
@@ -526,7 +623,12 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       // ap-fixed remainder = 920 - 760 = 160 GEL; ap-hourly remainder = 1860 - 660 = 1200 GEL
       vi.setSystemTime(new Date('2027-01-10T12:00:00+04:00'))
       // Seed remaining Dec 28-31 attendance for ap-hourly so no missing scheduled days trigger on Jan 10
-      for (const d of ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31']) {
+      for (const d of [
+        '2026-12-28',
+        '2026-12-29',
+        '2026-12-30',
+        '2026-12-31',
+      ]) {
         await seedSession(
           'ap-hourly',
           d,

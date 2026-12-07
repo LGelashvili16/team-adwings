@@ -47,6 +47,7 @@ import {
   adjustAllowanceBalanceFormSchema,
 } from '../day-off-allowance.schemas'
 import type { DayOffBalanceView } from '../day-off-allowance.schemas'
+import { includedDayOffNote } from '../leave.presentation'
 
 function PendingBalance() {
   return (
@@ -74,6 +75,7 @@ export function OwnDayOffBalance({ actorId }: { actorId: string }) {
   const query = useQuery(ownDayOffBalanceQuery(actorId))
   if (query.isPending) return <PendingBalance />
   if (!query.data) return <BalanceError />
+  const dayOffNote = includedDayOffNote(query.data)
   return (
     <div className="flex flex-col gap-control-gap sm:flex-row sm:flex-wrap sm:items-center">
       <div className="inline-flex w-full items-center gap-2.5 rounded-xl border border-border/70 bg-card py-1.5 pr-3.5 pl-1.5 text-xs shadow-2xs sm:w-fit md:text-sm">
@@ -97,6 +99,13 @@ export function OwnDayOffBalance({ actorId }: { actorId: string }) {
             {query.data.vacationRemainingDays}
           </strong>{' '}
           კალენდარული დღე
+          {dayOffNote ? (
+            <>
+              {' '}
+              <span aria-hidden="true">{dayOffNote.text}</span>
+              <span className="sr-only">{dayOffNote.description}</span>
+            </>
+          ) : null}
         </span>
       </div>
     </div>
@@ -180,6 +189,9 @@ export function EmployeeDayOffBalanceCard({
                 </dd>
                 <dd className="mt-1.5 text-caption">
                   წლიური ლიმიტი: {query.data.vacationAnnualDays}
+                  {query.data.includedDayOffDays > 0
+                    ? `, მოიცავს ${query.data.includedDayOffDays} Day off-ს`
+                    : null}
                 </dd>
               </div>
             </dl>
@@ -313,7 +325,10 @@ function BalanceForm({
                 <form.Field name="annualDays">
                   {(field) => (
                     <Field data-invalid={!field.state.meta.isValid}>
-                      <FieldLabel htmlFor="balance-annualDays" className="gap-1">
+                      <FieldLabel
+                        htmlFor="balance-annualDays"
+                        className="gap-1"
+                      >
                         წლიური ლიმიტი
                         <span aria-hidden="true" className="text-destructive">
                           *
