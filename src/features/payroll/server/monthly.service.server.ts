@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { assertPermissions } from '#/lib/authorization/access'
@@ -22,6 +22,7 @@ import {
   monthlyRemoveSchema,
 } from '../monthly.schemas'
 import {
+  compensationPayStage,
   firstSalaryPayment,
   hourlyBase,
   monthlyBounds,
@@ -44,6 +45,7 @@ import {
 import { payStageLabel } from '../payroll-settings.schemas'
 import type { Actor } from '#/lib/authorization/actor'
 import type { MonthlyPaymentDates } from '../monthly.schemas'
+import type { DepartureCompensation } from '#/features/employees/employment.schemas'
 import type { PayrollTransaction } from './payroll-settings.repository.server'
 import type {
   MonthlyDetail,
@@ -114,6 +116,7 @@ function projection(
     adjustments: r.adjustments,
     bonusMinor: r.bonusMinor,
     premiumMinor: r.premiumMinor,
+    compensationMinor: r.compensationMinor,
     fineMinor: r.fineMinor,
     totalMinor: r.totalMinor,
     reason: r.reason,
@@ -174,6 +177,7 @@ function assertPaymentEdits(
   const first = payments.find((line) => line.stage === 'first')
   const salary = payments.find((line) => line.stage === 'salary')
   const adjustments = payments.find((line) => line.stage === 'adjustments')
+  const compensationStage = compensationPayStage(payments)
   if (
     (first &&
       (amounts.baseMinor < first.baseMinor ||
@@ -181,11 +185,16 @@ function assertPaymentEdits(
           firstPaymentMinor !== first.baseMinor))) ||
     (salary &&
       (amounts.baseMinor !== salary.baseMinor + (first?.baseMinor ?? 0) ||
-        salary.fineMinor !==
-          (fineStage === 'salary' ? amounts.fineMinor : 0))) ||
+        salary.fineMinor !== (fineStage === 'salary' ? amounts.fineMinor : 0) ||
+        salary.compensationMinor !==
+          (compensationStage === 'salary' ? amounts.compensationMinor : 0))) ||
     (adjustments &&
       (amounts.bonusMinor !== adjustments.bonusMinor ||
         amounts.premiumMinor !== adjustments.premiumMinor ||
+        adjustments.compensationMinor !==
+          (compensationStage === 'adjustments'
+            ? amounts.compensationMinor
+            : 0) ||
         adjustments.fineMinor !==
           (fineStage === 'adjustments' ? amounts.fineMinor : 0)))
   ) {
@@ -319,6 +328,7 @@ function checkedTotals(
       baseMinor,
       totals.bonusMinor,
       totals.premiumMinor,
+      totals.compensationMinor,
       totals.fineMinor,
       Math.abs(totals.totalMinor),
     ].some((v) => v > 100000000) ||
@@ -456,9 +466,10 @@ export async function readMonthlyPayroll(
           salaryBaseMinor,
           firstPaidBase,
           salaryPaidFine,
+          salaryPaidCompensation,
           firstPaymentMinor,
           adjustmentsPaidOn,
-          salaryFinePaidOn,
+          salaryAdjustmentsPaidOn,
           ...row
         }) => {
           const term = salaryByEmployee.get(employeeId)
@@ -509,14 +520,22 @@ export async function readMonthlyPayroll(
               ? null
               : baseMinor +
                 (effectiveBonusMinor ?? 0) +
-                (row.premiumMinor ?? 0) -
+                (row.premiumMinor ?? 0) +
+                (row.compensationMinor ?? 0) -
                 (row.fineMinor ?? 0)
           const fineStage =
             storedFineStage ?? policy?.schedule?.fineStage ?? 'salary'
           const hasSalaryFine = fineStage === 'salary' && Boolean(row.fineMinor)
+          const compensationStage =
+            salaryPaidOn && !salaryPaidCompensation ? 'adjustments' : 'salary'
+          const salaryCompensationMinor =
+            compensationStage === 'salary' ? (row.compensationMinor ?? 0) : 0
+          const hasSalaryAdjustments =
+            hasSalaryFine || salaryCompensationMinor > 0
           const hasAdjustments = Boolean(
             effectiveBonusMinor ||
             row.premiumMinor ||
+            (compensationStage === 'adjustments' && row.compensationMinor) ||
             (fineStage === 'adjustments' && row.fineMinor),
           )
           const scheduled = (stage: PayStage, preferred?: string) => {
@@ -547,7 +566,7 @@ export async function readMonthlyPayroll(
                   }
                 : undefined,
             salary:
-              salaryPaidOn || ((salary || hasSalaryFine) && salaryWindow)
+              salaryPaidOn || ((salary || hasSalaryAdjustments) && salaryWindow)
                 ? {
                     ...salaryWindow,
                     ...(salaryPaidOn ? { paidOn: salaryPaidOn } : {}),
@@ -564,11 +583,26 @@ export async function readMonthlyPayroll(
           const adjustmentDates = (['adjustments', 'salary'] as const).flatMap(
             (stage) => {
               const actual =
-                stage === 'salary' ? salaryFinePaidOn : adjustmentsPaidOn
-              if (actual) return [{ stage, start: actual, paid: true }]
+                stage === 'salary' ? salaryAdjustmentsPaidOn : adjustmentsPaidOn
+              const withSalary =
+                stage !== 'salary'
+                  ? {}
+                  : {
+                      withSalary: actual
+                        ? {
+                            fine: (salaryPaidFine ?? 0) > 0,
+                            compensation: (salaryPaidCompensation ?? 0) > 0,
+                          }
+                        : {
+                            fine: hasSalaryFine,
+                            compensation: salaryCompensationMinor > 0,
+                          },
+                    }
+              if (actual)
+                return [{ stage, start: actual, paid: true, ...withSalary }]
               const window =
                 stage === 'salary'
-                  ? hasSalaryFine && salaryWindow
+                  ? hasSalaryAdjustments && salaryWindow
                   : hasAdjustments && adjustmentsWindow
               return window
                 ? [
@@ -579,6 +613,7 @@ export async function readMonthlyPayroll(
                         ? { end: window.end }
                         : {}),
                       paid: false,
+                      ...withSalary,
                     },
                   ]
                 : []
@@ -644,16 +679,23 @@ export async function readMonthlyPayroll(
               : fineStage === 'salary'
                 ? (row.fineMinor ?? 0)
                 : 0
+          // The final installment also carries termination compensation.
+          const compensationMinor = first
+            ? 0
+            : published
+              ? (salaryPaidCompensation ?? 0)
+              : salaryCompensationMinor
           const totalMinor =
-            installment === null || installment < fineMinor
+            installment === null || installment + compensationMinor < fineMinor
               ? null
-              : installment - fineMinor
+              : installment + compensationMinor - fineMinor
           return {
             ...full,
             baseMinor:
               installment !== null && installment >= 0 ? installment : null,
             bonusMinor: null,
             premiumMinor: null,
+            compensationMinor: first ? null : compensationMinor,
             fineMinor,
             totalMinor,
             paidMinor: published ? totalMinor : null,
@@ -919,81 +961,198 @@ export async function saveMonthlyAdjustments(
     if (current.id === data.userId)
       throw new MonthlyPayrollError('საკუთარი უწყისის შეცვლა დაუშვებელია.')
     if (await replay(tx, current.id, data.requestId, hash)) return { saved: 1 }
-    await repository.lockMonth(tx, data.month)
-    const snapshot = await state(tx, data.month)
-    if (snapshot.closed)
-      throw new MonthlyPayrollError('ეს თვე ძველი ფორმატით არის დასრულებული.')
-    const target = await salaries.person(tx, data.userId, 'share')
-    if (!target) throw new MonthlyPayrollError('თანამშრომელი ვერ მოიძებნა.')
-    const previous = await repository.currentEntry(tx, target.id, data.month)
-    if ((previous?.version ?? 0) !== data.expectedVersion)
-      throw new MonthlyPayrollError(
-        'ჩანაწერი უკვე შეიცვალა. ხელახლა გახსენით ფორმა.',
-      )
-    if (!previous && snapshot.rows.length >= 1000)
-      throw new MonthlyPayrollError(
-        'ერთი თვის უწყისი მაქსიმუმ 1 000 თანამშრომელს მოიცავს.',
-      )
-    const draft = previous?.status === 'draft' ? previous : undefined
-    const { adjustments } = data
-    if (!draft && !adjustments.length)
-      throw new MonthlyPayrollError('დაამატეთ ბონუსი, პრემია ან ჯარიმა.')
-    const baseMinor = draft?.baseMinor ?? 0
-    const totals = checkedTotals(baseMinor, adjustments, !draft?.salary)
-    const payments = await repository.employeePayments(
-      tx,
-      target.id,
-      data.month,
-    )
-    const policy = await scheduleForMonth(tx, data.month)
-    const paymentDates = updatedPaymentDates(
-      data.month,
-      draft?.paymentDates,
-      data.paymentDates,
-      payments,
-      policy?.schedule,
-    )
-    // Adjustment-only drafts may coexist with a fixed salary issued from the agreement.
-    const publishedBase = payments
-      .filter((line) => line.stage !== 'adjustments')
-      .reduce((sum, line) => sum + line.baseMinor, 0)
-    const fineStage =
-      data.fineStage === undefined ? (draft?.fineStage ?? null) : data.fineStage
-    assertPaymentEdits(
-      payments,
-      { ...totals, baseMinor: draft?.salary ? baseMinor : publishedBase },
-      draft?.firstPaymentMinor ?? null,
-      fineStage ?? policy?.schedule?.fineStage ?? 'salary',
-    )
-    await repository.insert(tx, {
-      employeeId: target.id,
-      month: `${data.month}-01`,
-      version: data.expectedVersion + 1,
-      status:
-        !draft?.salary && !adjustments.length && !payments.length
-          ? 'voided'
-          : 'draft',
-      salary: draft?.salary ?? null,
-      sourceToken: draft?.sourceToken ?? null,
-      workedSeconds: draft?.workedSeconds ?? 0,
-      manualBase: draft?.manualBase ?? false,
-      baseReason: draft?.baseReason ?? '',
-      baseMinor,
-      adjustments,
-      firstPaymentMinor: draft?.firstPaymentMinor,
-      fineStage,
-      paymentDates,
-      ...totals,
-      actorId: current.id,
-      reason: adjustments.length
+    await writeMonthlyAdjustments(tx, current.id, data, hash, (adjustments) =>
+      adjustments.length
         ? 'თვის დამატებითი ჩანაწერები განახლდა.'
         : 'თვის დამატებითი ჩანაწერები ამოღებულია.',
-      requestId: data.requestId,
-      commandHash: hash,
-    })
+    )
     return { saved: 1 }
   })
 }
+
+/** Shared adjustment writer. The caller has authorized the actor and owns the transaction. */
+async function writeMonthlyAdjustments(
+  tx: PayrollTransaction,
+  actorId: string,
+  data: z.infer<typeof monthlyAdjustmentsSaveSchema>,
+  hash: string,
+  revisionReason: (adjustments: MonthlyEntry['adjustments']) => string,
+) {
+  await repository.lockMonth(tx, data.month)
+  const snapshot = await state(tx, data.month)
+  if (snapshot.closed)
+    throw new MonthlyPayrollError('ეს თვე ძველი ფორმატით არის დასრულებული.')
+  const target = await salaries.person(tx, data.userId, 'share')
+  if (!target) throw new MonthlyPayrollError('თანამშრომელი ვერ მოიძებნა.')
+  const previous = await repository.currentEntry(tx, target.id, data.month)
+  if ((previous?.version ?? 0) !== data.expectedVersion)
+    throw new MonthlyPayrollError(
+      'ჩანაწერი უკვე შეიცვალა. ხელახლა გახსენით ფორმა.',
+    )
+  if (!previous && snapshot.rows.length >= 1000)
+    throw new MonthlyPayrollError(
+      'ერთი თვის უწყისი მაქსიმუმ 1 000 თანამშრომელს მოიცავს.',
+    )
+  const draft = previous?.status === 'draft' ? previous : undefined
+  const { adjustments } = data
+  if (!draft && !adjustments.length)
+    throw new MonthlyPayrollError('დაამატეთ ბონუსი, პრემია ან ჯარიმა.')
+  const baseMinor = draft?.baseMinor ?? 0
+  const totals = checkedTotals(baseMinor, adjustments, !draft?.salary)
+  const payments = await repository.employeePayments(tx, target.id, data.month)
+  const policy = await scheduleForMonth(tx, data.month)
+  const paymentDates = updatedPaymentDates(
+    data.month,
+    draft?.paymentDates,
+    data.paymentDates,
+    payments,
+    policy?.schedule,
+  )
+  // Adjustment-only drafts may coexist with a fixed salary issued from the agreement.
+  const publishedBase = payments
+    .filter((line) => line.stage !== 'adjustments')
+    .reduce((sum, line) => sum + line.baseMinor, 0)
+  const fineStage =
+    data.fineStage === undefined ? (draft?.fineStage ?? null) : data.fineStage
+  assertPaymentEdits(
+    payments,
+    { ...totals, baseMinor: draft?.salary ? baseMinor : publishedBase },
+    draft?.firstPaymentMinor ?? null,
+    fineStage ?? policy?.schedule?.fineStage ?? 'salary',
+  )
+  await repository.insert(tx, {
+    employeeId: target.id,
+    month: `${data.month}-01`,
+    version: data.expectedVersion + 1,
+    status:
+      !draft?.salary && !adjustments.length && !payments.length
+        ? 'voided'
+        : 'draft',
+    salary: draft?.salary ?? null,
+    sourceToken: draft?.sourceToken ?? null,
+    workedSeconds: draft?.workedSeconds ?? 0,
+    manualBase: draft?.manualBase ?? false,
+    baseReason: draft?.baseReason ?? '',
+    baseMinor,
+    adjustments,
+    firstPaymentMinor: draft?.firstPaymentMinor,
+    fineStage,
+    paymentDates,
+    ...totals,
+    actorId,
+    reason: revisionReason(adjustments),
+    requestId: data.requestId,
+    commandHash: hash,
+  })
+}
+
+/**
+ * Prices a termination compensation. A month multiple uses the salary agreement
+ * in effect on the last working day and its stated basis (gross or net), so the
+ * amount never depends on a figure sent by the browser. Only a fixed monthly
+ * salary has a "month of salary"; hourly or missing agreements need a typed amount.
+ */
+async function compensationAmount(
+  tx: PayrollTransaction,
+  employeeId: string,
+  endDate: string,
+  compensation: DepartureCompensation,
+) {
+  if (compensation.kind === 'manual')
+    return {
+      amountMinor: compensation.amountMinor,
+      note: 'დასაქმების დასრულება კომპანიის ინიციატივით.',
+    }
+  const term = (
+    await repository.salarySources(tx, employeeId, endDate, endDate)
+  ).at(0)
+  if (!term || term.kind !== 'monthly')
+    throw new MonthlyPayrollError(
+      'თვის ხელფასის მიხედვით კომპენსაცია მხოლოდ ფიქსირებული თვიური ხელფასისთვის გამოითვლება. მიუთითეთ თანხა ხელით.',
+    )
+  const amountMinor = term.amountMinor * compensation.months
+  if (amountMinor > 100000000)
+    throw new MonthlyPayrollError(
+      'კომპენსაცია არ უნდა აღემატებოდეს 1 000 000 ლარს. მიუთითეთ თანხა ხელით.',
+    )
+  return {
+    amountMinor,
+    note: `დასაქმების დასრულება კომპანიის ინიციატივით: ${compensation.months} თვის ხელფასი.`,
+  }
+}
+
+/** Departure workflow lock. Take it before locking the employee so this path uses the same lock order as payroll saves. */
+export async function lockPayrollMonthForDeparture(
+  tx: PayrollTransaction,
+  endDate: string,
+) {
+  await repository.lockMonth(tx, endDate.slice(0, 7))
+}
+
+/**
+ * Departure workflow interface: appends a termination compensation line to the
+ * draft payroll of the month containing the last working day. The caller owns
+ * the transaction, so the compensation commits or rolls back with the
+ * employment ending. Payroll permissions are checked here against the current
+ * persisted identity, independently of the employee-management permission.
+ */
+export async function addTerminationCompensation(
+  tx: PayrollTransaction,
+  actor: Actor,
+  input: {
+    userId: string
+    endDate: string
+    compensation: DepartureCompensation
+  },
+) {
+  const current = await authorize(tx, actor, true)
+  if (current.id === input.userId)
+    throw new MonthlyPayrollError('საკუთარი უწყისის შეცვლა დაუშვებელია.')
+  const month = input.endDate.slice(0, 7)
+  const target = await salaries.person(tx, input.userId, 'share')
+  if (!target) throw new MonthlyPayrollError('თანამშრომელი ვერ მოიძებნა.')
+  const previous = await repository.currentEntry(tx, target.id, month)
+  const existing = previous?.status === 'draft' ? previous.adjustments : []
+  // Rescheduling a departure within the same month must not pay compensation twice.
+  if (existing.some((line) => line.kind === 'compensation'))
+    throw new MonthlyPayrollError(
+      'ამ თვის უწყისში კომპენსაცია უკვე დამატებულია. თანხა ხელფასებში შეცვალეთ და კომპენსაციის ველი ცარიელი დატოვეთ.',
+    )
+  if (existing.length >= 20)
+    throw new MonthlyPayrollError(
+      'ამ თვის უწყისში უკვე 20 დამატებითი ჩანაწერია. კომპენსაციისთვის ჯერ გაათავისუფლეთ ადგილი.',
+    )
+  const { amountMinor, note } = await compensationAmount(
+    tx,
+    target.id,
+    input.endDate,
+    input.compensation,
+  )
+  const data = monthlyAdjustmentsSaveSchema.parse({
+    month,
+    userId: input.userId,
+    expectedVersion: previous?.version ?? 0,
+    // A departure is single-use through the employment revision check, so a fresh retry identity is safe here.
+    requestId: randomUUID(),
+    adjustments: [
+      ...existing,
+      {
+        kind: 'compensation',
+        amountMinor,
+        reason: note,
+      },
+    ],
+  })
+  await writeMonthlyAdjustments(
+    tx,
+    current.id,
+    data,
+    fingerprint({ operation: 'termination-compensation', ...data }),
+    () => 'დასაქმების დასრულების კომპენსაცია დაემატა.',
+  )
+  return { month }
+}
+
 async function planPayment(
   tx: PayrollTransaction,
   actorId: string,
@@ -1081,11 +1240,16 @@ async function planPayment(
         : 0
     const premiumMinor =
       stage === 'adjustments' ? (entry?.premiumMinor ?? 0) : 0
+    const compensationMinor =
+      stage === compensationPayStage(payments)
+        ? (entry?.compensationMinor ?? 0)
+        : 0
     const fineMinor = stage === fineStage ? (entry?.fineMinor ?? 0) : 0
     if (
       stage === 'adjustments' &&
       !bonusMinor &&
       !premiumMinor &&
+      !compensationMinor &&
       !fineMinor &&
       attendanceEval.adjustmentsNeedsReviewCount === 0
     )
@@ -1175,12 +1339,19 @@ async function planPayment(
             'თვის თანხა უკვე გაცემულ პირველ ნაწილზე ნაკლებია.',
           )
       }
-      const totalMinor = baseMinor + bonusMinor + premiumMinor - fineMinor
+      const totalMinor =
+        baseMinor + bonusMinor + premiumMinor + compensationMinor - fineMinor
       if (totalMinor < 0)
         throw new MonthlyPayrollError(
           'ამ ეტაპზე ჯარიმა გასაცემ თანხაზე მეტია. გადაამოწმეთ დაქვითვის ეტაპი.',
         )
-      if (baseMinor || bonusMinor || premiumMinor || fineMinor)
+      if (
+        baseMinor ||
+        bonusMinor ||
+        premiumMinor ||
+        compensationMinor ||
+        fineMinor
+      )
         ready.push({
           employeeId,
           userId,
@@ -1188,6 +1359,7 @@ async function planPayment(
           baseMinor,
           bonusMinor,
           premiumMinor,
+          compensationMinor,
           fineMinor,
           totalMinor,
         })
@@ -1296,6 +1468,7 @@ export async function publishMonthlyPayments(
             : []),
           ...(line.bonusMinor ? ['ბონუსი'] : []),
           ...(line.premiumMinor ? ['პრემია'] : []),
+          ...(line.compensationMinor ? ['კომპენსაცია'] : []),
           ...(line.fineMinor ? ['ჯარიმის დაქვითვა'] : []),
         ]
         return {

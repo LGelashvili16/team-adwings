@@ -18,6 +18,7 @@ import {
 import { employee } from './employee.schema'
 import { user } from '#/db/schema/auth/auth.schema'
 import type { EmploymentPeriodFacts } from '#/features/employees/employment.types'
+import type { EmploymentEndType } from '#/features/employees/employment.schemas'
 
 /** One HR-confirmed inclusive employment period used for payroll eligibility. Rehires have separate rows. Voiding retains the row and audit; these dates do not change account access. */
 export const employeeEmploymentPeriod = pgTable(
@@ -33,6 +34,8 @@ export const employeeEmploymentPeriod = pgTable(
     startDate: date('start_date', { mode: 'string' }).notNull(),
     /** Last eligible company-local calendar date, inclusive; null means an ongoing period. */
     endDate: date('end_date', { mode: 'string' }),
+    /** Termination grounds recorded by the departure workflow: resignation, company, contract_end or other. Null while ongoing, for historical periods entered without grounds, and for older records. */
+    endType: text('end_type').$type<EmploymentEndType>(),
     /** UTC void instant; null while this is an authoritative period, never a deletion or account suspension. */
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     /** UTC insert/update instants; immutable before/after changes are retained separately. */
@@ -48,6 +51,10 @@ export const employeeEmploymentPeriod = pgTable(
     check(
       'employee_employment_period_dates_valid',
       sql`${table.startDate} between date '1900-01-01' and date '2100-12-31' and (${table.endDate} is null or (${table.endDate} >= ${table.startDate} and ${table.endDate} <= date '2100-12-31'))`,
+    ),
+    check(
+      'employee_employment_period_end_type_valid',
+      sql`${table.endType} is null or (${table.endDate} is not null and ${table.endType} in ('resignation', 'company', 'contract_end', 'other'))`,
     ),
   ],
 )

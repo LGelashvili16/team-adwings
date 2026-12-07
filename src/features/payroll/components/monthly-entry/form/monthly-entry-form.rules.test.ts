@@ -21,6 +21,7 @@ function payment(
     baseMinor,
     bonusMinor: 0,
     premiumMinor: 0,
+    compensationMinor: 0,
     fineMinor: 0,
     totalMinor: baseMinor,
     paidOn: '2026-11-30',

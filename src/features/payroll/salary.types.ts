@@ -39,6 +39,7 @@ export type SalaryStatement = {
   baseMinor: number
   bonusMinor: number
   premiumMinor: number
+  compensationMinor: number
   fineMinor: number
   totalMinor: number
   payments?: SalaryStatementPayment[]

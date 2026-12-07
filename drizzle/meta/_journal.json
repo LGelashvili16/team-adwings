@@ -589,6 +589,20 @@
       "when": 1796640430738,
       "tag": "0083_company_non_working_day",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796650244301,
+      "tag": "0084_termination_compensation",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796652868098,
+      "tag": "0085_compensation_with_final_salary",
+      "breakpoints": true
     }
   ]
 }

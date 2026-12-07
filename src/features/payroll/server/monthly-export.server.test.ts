@@ -33,6 +33,7 @@ const employee: MonthlyDirectoryRow = {
   baseMinor: 123456,
   bonusMinor: 5000,
   premiumMinor: 2000,
+  compensationMinor: 0,
   fineMinor: 0,
   totalMinor: 130456,
   paidMinor: 123456,
@@ -245,13 +246,14 @@ it('downloads a valid auto-sized Excel (.xlsx) workbook with totals and planned 
   expect(sheet).toContain('2026-12-10 - 2026-12-15')
   expect(sheet).toContain('სულ (2)')
   expect(sheet).toContain('<f>SUM(D2:D3)</f><v>2000.00</v>')
-  expect(sheet).toContain('<f>SUM(H2:H3)</f><v>950.00</v>')
+  expect(sheet).toContain('კომპენსაციები')
+  expect(sheet).toContain('<f>SUM(I2:I3)</f><v>950.00</v>')
 
   // Verify every column has an explicit auto-calculated width >= 12 and wide name/date columns are expanded.
   const widths = Array.from(sheet.matchAll(/<col[^>]+width="(\d+)"/g)).map(
     (m) => Number(m[1]),
   )
-  expect(widths).toHaveLength(9)
+  expect(widths).toHaveLength(10)
   expect(widths[0]).toBeGreaterThanOrEqual(30) // Georgian full name column
-  expect(widths[8]).toBeGreaterThanOrEqual(25) // Planned date range column
+  expect(widths[9]).toBeGreaterThanOrEqual(25) // Planned date range column
 })

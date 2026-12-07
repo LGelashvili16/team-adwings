@@ -14,7 +14,12 @@ import { DatePicker } from '#/components/common/date-picker'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
-import { Field, FieldError, FieldLabel } from '#/components/ui/field'
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from '#/components/ui/field'
 import {
   SheetContent,
   SheetHeader,
@@ -23,6 +28,7 @@ import {
   SheetFooter,
 } from '#/components/ui/sheet'
 import { Spinner } from '#/components/ui/spinner'
+import { Switch } from '#/components/ui/switch'
 import { DraftSheet } from '#/components/common/draft-sheet'
 import { employmentFormSchema } from '../employment.schemas'
 import {
@@ -59,8 +65,15 @@ export function EmploymentEditor({
   const [error, setError] = useState('')
   const popupRef = useRef<HTMLDivElement>(null)
   const removing = draft.mode === 'void'
+  // A current period is closed with the separate departure workflow, so the end
+  // date appears only for an already-ended period or a past period being added.
+  const editingEnded = draft.mode === 'edit' && Boolean(draft.period?.endDate)
   const mutation = useMutation({
-    mutationFn: async (value: { startDate: string; endDate: string }) => {
+    mutationFn: async (value: {
+      startDate: string
+      ended: boolean
+      endDate: string
+    }) => {
       const common = {
         userId,
         expectedRevision: draft.revision,
@@ -74,7 +87,7 @@ export function EmploymentEditor({
               ...common,
               periodId: draft.period?.id ?? null,
               startDate: value.startDate,
-              endDate: value.endDate || null,
+              endDate: value.ended && value.endDate ? value.endDate : null,
             },
           })
     },
@@ -83,6 +96,7 @@ export function EmploymentEditor({
   const form = useForm({
     defaultValues: {
       startDate: draft.period?.startDate ?? '',
+      ended: editingEnded,
       endDate: draft.period?.endDate ?? '',
     },
     validators: {
@@ -236,45 +250,87 @@ export function EmploymentEditor({
                             )
                           }}
                         </form.Field>
-                        <form.Field name="endDate">
-                          {(field) => {
-                            const invalid =
-                              field.state.meta.isTouched &&
-                              !field.state.meta.isValid
-                            return (
-                              <Field data-invalid={invalid}>
-                                <FieldLabel htmlFor="employment-endDate">
-                                  დასრულების თარიღი
-                                </FieldLabel>
-                                <DatePicker
-                                  id="employment-endDate"
-                                  value={field.state.value}
-                                  today={today}
-                                  invalid={invalid}
-                                  onChange={field.handleChange}
-                                  onBlur={field.handleBlur}
-                                />
-                                <FieldError
-                                  id="employment-endDate-error"
-                                  errors={
-                                    invalid ? field.state.meta.errors : []
-                                  }
+                        {draft.mode === 'create' ? (
+                          <form.Field name="ended">
+                            {(field) => (
+                              <Field orientation="horizontal">
+                                <div className="flex flex-1 flex-col gap-1">
+                                  <FieldLabel htmlFor="employment-ended">
+                                    წარსული პერიოდი
+                                  </FieldLabel>
+                                  <FieldDescription id="employment-ended-help">
+                                    ჩართეთ უკვე დასრულებული დასაქმების
+                                    დასამატებლად.
+                                  </FieldDescription>
+                                </div>
+                                <Switch
+                                  id="employment-ended"
+                                  checked={field.state.value}
+                                  aria-describedby="employment-ended-help"
+                                  onCheckedChange={(checked) => {
+                                    field.handleChange(checked)
+                                    if (!checked)
+                                      form.setFieldValue('endDate', '')
+                                  }}
                                 />
                               </Field>
-                            )
-                          }}
-                        </form.Field>
+                            )}
+                          </form.Field>
+                        ) : null}
+                        <form.Subscribe
+                          selector={(state) => state.values.ended}
+                        >
+                          {(ended) =>
+                            ended ? (
+                              <form.Field name="endDate">
+                                {(field) => {
+                                  const invalid =
+                                    field.state.meta.isTouched &&
+                                    !field.state.meta.isValid
+                                  return (
+                                    <Field data-invalid={invalid}>
+                                      <FieldLabel htmlFor="employment-endDate">
+                                        დასრულების თარიღი{' '}
+                                        <span aria-hidden="true">*</span>
+                                      </FieldLabel>
+                                      <DatePicker
+                                        id="employment-endDate"
+                                        value={field.state.value}
+                                        today={today}
+                                        invalid={invalid}
+                                        required
+                                        onChange={field.handleChange}
+                                        onBlur={field.handleBlur}
+                                      />
+                                      <FieldError
+                                        id="employment-endDate-error"
+                                        errors={
+                                          invalid ? field.state.meta.errors : []
+                                        }
+                                      />
+                                    </Field>
+                                  )
+                                }}
+                              </form.Field>
+                            ) : null
+                          }
+                        </form.Subscribe>
                       </CardContent>
                     </Card>
                   ) : null}
                   {!removing ? (
-                    <Alert variant="info" role="note">
-                      <IconInfoCircle aria-hidden="true" />
-                      <AlertDescription>
-                        თუ თანამშრომელი ისევ მუშაობს, დასრულების თარიღი ცარიელი
-                        დატოვეთ. მითითებული დასრულების დღე პერიოდს მოიცავს.
-                      </AlertDescription>
-                    </Alert>
+                    <form.Subscribe selector={(state) => state.values.ended}>
+                      {(ended) => (
+                        <Alert variant="info" role="note">
+                          <IconInfoCircle aria-hidden="true" />
+                          <AlertDescription>
+                            {ended
+                              ? 'მითითებული დასრულების დღე პერიოდს მოიცავს.'
+                              : 'მიმდინარე დასაქმების დასასრულებლად გამოიყენეთ ღილაკი „დასაქმების დასრულება“.'}
+                          </AlertDescription>
+                        </Alert>
+                      )}
+                    </form.Subscribe>
                   ) : null}
                   <Alert variant="info" role="note">
                     <IconInfoCircle aria-hidden="true" />

@@ -1,11 +1,16 @@
 import type { z } from 'zod'
-import type { employmentPeriodFactsSchema } from './employment.schemas'
+import type {
+  EmploymentEndType,
+  employmentPeriodFactsSchema,
+} from './employment.schemas'
 
 export type EmploymentPeriodFacts = z.infer<typeof employmentPeriodFactsSchema>
 export type EmploymentPeriod = {
   id: string
   startDate: string
   endDate: string | null
+  /** Recorded termination grounds; null while ongoing or when not recorded. */
+  endType: EmploymentEndType | null
 }
 export type EmploymentAuditEntry = {
   id: string

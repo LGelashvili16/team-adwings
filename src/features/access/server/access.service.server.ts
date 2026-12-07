@@ -17,7 +17,15 @@ import {
   createInitialEmployeeEmployment,
   EmploymentError,
 } from '#/features/employees/server/employment.service.server'
-import { endEmploymentSchema } from '#/features/employees/employment.schemas'
+import {
+  employmentEndTypeLabels,
+  endEmploymentSchema,
+} from '#/features/employees/employment.schemas'
+import {
+  addTerminationCompensation,
+  lockPayrollMonthForDeparture,
+  MonthlyPayrollError,
+} from '#/features/payroll/server/monthly.service.server'
 import { closeAttendanceAtDeparture } from '#/features/attendance/server/attendance-reminders.service.server'
 import {
   assignInitialEmployeeWeek,
@@ -317,6 +325,9 @@ export async function offboardEmployee(
   return repository.transactAccounts(async (tx) => {
     const manager = await currentEmployeeManager(tx, actor)
     assertPermissions(manager, ['employees.employment.manage'])
+    // Payroll saves lock the month before the employee, so take the month lock first here as well.
+    if (input.compensation !== null)
+      await lockPayrollMonthForDeparture(tx, input.endDate)
     const target = await repository.lockedAccount(tx, input.userId)
     if (!target?.person)
       throw new AccountWorkflowError('თანამშრომლის ანგარიში ვერ მოიძებნა.')
@@ -339,6 +350,19 @@ export async function offboardEmployee(
         throw new AccountWorkflowError(error.message)
       throw error
     }
+    if (input.compensation !== null) {
+      try {
+        await addTerminationCompensation(tx, manager, {
+          userId: input.userId,
+          endDate: input.endDate,
+          compensation: input.compensation,
+        })
+      } catch (error) {
+        if (error instanceof MonthlyPayrollError)
+          throw new AccountWorkflowError(error.message)
+        throw error
+      }
+    }
 
     if (cutoff) await repository.scheduleDeparture(tx, input.userId, cutoff)
     else await finalizeEmployeeDeparture(tx, input.userId)
@@ -348,9 +372,15 @@ export async function offboardEmployee(
       action: cutoff
         ? 'account.employment_end_scheduled'
         : 'account.employment_ended',
-      reason: input.reason,
+      reason: input.reason
+        ? `${employmentEndTypeLabels[input.endType]}: ${input.reason}`
+        : `დასაქმება დასრულდა: ${employmentEndTypeLabels[input.endType]}.`,
     })
-    return { endDate: input.endDate, scheduled: cutoff !== null }
+    return {
+      endDate: input.endDate,
+      scheduled: cutoff !== null,
+      compensation: input.compensation !== null,
+    }
   })
 }
 

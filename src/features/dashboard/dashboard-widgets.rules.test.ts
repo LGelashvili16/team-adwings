@@ -69,6 +69,7 @@ describe('buildSalaryAdjustmentSummary', () => {
       baseMinor: 200000,
       bonusMinor: 30000,
       premiumMinor: 10000,
+      compensationMinor: 0,
       fineMinor: 10000,
       totalMinor: 230000,
     })

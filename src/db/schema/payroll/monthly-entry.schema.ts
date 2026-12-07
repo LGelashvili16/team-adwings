@@ -49,18 +49,23 @@ export const payrollMonthlyEntry = pgTable(
     baseReason: text('base_reason').notNull(),
     /** Exact base earnings in tetri, separate from fines and statutory withholdings. */
     baseMinor: integer('base_minor').notNull(),
+    /** Optional override in tetri for the first salary installment; null uses half of the base. */
     firstPaymentMinor: integer('first_payment_minor'),
+    /** Stage that deducts fines (salary or adjustments); null follows the payroll policy. */
     fineStage: text('fine_stage').$type<FineStage>(),
+    /** Optional planned company-local payment dates per stage. */
     paymentDates: jsonb('payment_dates').$type<MonthlyPaymentDates>(),
-    /** Up to twenty simple amount/reason lines, validated at the server boundary. */
+    /** Up to twenty simple bonus, premium, compensation or fine lines, validated at the server boundary. */
     adjustments: jsonb('adjustments').$type<MonthlyAdjustment[]>().notNull(),
     /** Exact bonus subtotal in tetri. */
     bonusMinor: integer('bonus_minor').notNull(),
     /** Exact premium subtotal in tetri. */
     premiumMinor: integer('premium_minor').notNull(),
+    /** Exact termination compensation subtotal in tetri; zero unless a company-initiated departure added one. */
+    compensationMinor: integer('compensation_minor').notNull().default(0),
     /** Exact fine subtotal in tetri, never a reduction of the stored base. */
     fineMinor: integer('fine_minor').notNull(),
-    /** Contractual base plus bonuses and premiums minus fines, with no inferred tax result. */
+    /** Contractual base plus bonuses, premiums and compensation minus fines, with no inferred tax result. */
     totalMinor: integer('total_minor').notNull(),
     /** Trusted author of this immutable save or month decision. */
     actorId: text('actor_id')
@@ -97,7 +102,7 @@ export const payrollMonthlyEntry = pgTable(
     ),
     check(
       'payroll_monthly_entry_amounts',
-      sql`${t.baseMinor} between 0 and 100000000 and ${t.bonusMinor} between 0 and 100000000 and ${t.premiumMinor} between 0 and 100000000 and ${t.fineMinor} between 0 and 100000000 and ${t.totalMinor} between -100000000 and 100000000 and (${t.salary} is null or ${t.totalMinor} >= 0) and ${t.totalMinor} = ${t.baseMinor} + ${t.bonusMinor} + ${t.premiumMinor} - ${t.fineMinor}`,
+      sql`${t.baseMinor} between 0 and 100000000 and ${t.bonusMinor} between 0 and 100000000 and ${t.premiumMinor} between 0 and 100000000 and ${t.compensationMinor} between 0 and 100000000 and ${t.fineMinor} between 0 and 100000000 and ${t.totalMinor} between -100000000 and 100000000 and (${t.salary} is null or ${t.totalMinor} >= 0) and ${t.totalMinor} = ${t.baseMinor} + ${t.bonusMinor} + ${t.premiumMinor} + ${t.compensationMinor} - ${t.fineMinor}`,
     ),
     check(
       'payroll_monthly_entry_time',

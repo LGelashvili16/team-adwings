@@ -32,6 +32,7 @@ import type { MonthlyDirectoryRow } from '../monthly.types'
 import {
   monthlyAdjustmentColumns,
   monthlyPayrollColumns,
+  salaryStageAdjustmentLabel,
 } from '../monthly.rules'
 
 const features = tableFeatures({}),
@@ -100,6 +101,7 @@ export function MonthlyTable({
                     r.baseMinor === 0 &&
                     !r.bonusMinor &&
                     !r.premiumMinor &&
+                    !r.compensationMinor &&
                     !r.fineMinor
                   const unpaidLabel = firstCoveredByFinal
                     ? 'ცალკე გაცემა არ არის'
@@ -190,7 +192,8 @@ export function MonthlyTable({
               helper.accessor(
                 (row) =>
                   (row.bonusMinor ?? 0) +
-                  (row.premiumMinor ?? 0) -
+                  (row.premiumMinor ?? 0) +
+                  (row.compensationMinor ?? 0) -
                   (row.fineMinor ?? 0),
                 {
                   id: 'adjustmentTotal',
@@ -209,7 +212,7 @@ export function MonthlyTable({
                   original.adjustmentDates.length ? (
                     <ul className="flex min-w-36 flex-col gap-2">
                       {original.adjustmentDates.map(
-                        ({ stage, start, end, paid }) => (
+                        ({ stage, start, end, paid, withSalary }) => (
                           <li
                             key={stage}
                             className="flex flex-col gap-0.5 whitespace-normal"
@@ -230,9 +233,13 @@ export function MonthlyTable({
                             </span>
                             <span className="text-xs text-muted-foreground">
                               {stage === 'salary'
-                                ? paid
-                                  ? 'ჯარიმა დაქვითულია'
-                                  : 'ჯარიმის დაქვითვა'
+                                ? salaryStageAdjustmentLabel(
+                                    withSalary ?? {
+                                      fine: true,
+                                      compensation: false,
+                                    },
+                                    paid,
+                                  )
                                 : paid
                                   ? 'გაცემულია'
                                   : 'დაგეგმილია'}

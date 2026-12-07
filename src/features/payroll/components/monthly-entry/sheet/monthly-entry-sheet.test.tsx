@@ -162,6 +162,7 @@ it('issues the selected employee’s remaining salary after changes are saved', 
     baseMinor: 75000,
     bonusMinor: 0,
     premiumMinor: 0,
+    compensationMinor: 0,
     fineMinor: 0,
     totalMinor: 75000,
   }

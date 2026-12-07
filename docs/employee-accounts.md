@@ -106,8 +106,30 @@ action, reason, and timestamps; they contain neither codes nor passwords.
 On the employee profile, use **დასაქმების დასრულება** in the employment periods
 section. HR, administrators, and owners need the existing employment-management
 permission and authority over the target account. Enter an inclusive last
-working day and a reason. If there is no confirmed period, enter the actual
-start date.
+working day and choose the termination grounds: **საკუთარი სურვილით**,
+**კომპანიის ინიციატივით**, **ხელშეკრულების ვადის ამოწურვა** or **სხვა
+საფუძველი**. The grounds are required and stored on the employment period. A
+note is optional; when given it needs 5-450 characters. The employment and
+access audits record the grounds, followed by the note when present. If there
+is no confirmed period, enter the actual start date.
+
+For a company-initiated ending, a user who also holds `payroll.read.all` and
+`payroll.manage` chooses the compensation: **არ ეკუთვნის** (default), **1 თვის
+ხელფასი**, **2 თვის ხელფასი** or **სხვა თანხა** with a typed amount. The month
+options preview the amount from the salary agreement and are available only for
+a fixed monthly salary; hourly or unset agreements need a typed amount. The
+browser sends only the chosen multiple, and the server prices it from the fixed
+monthly salary in effect on the last working day, using that agreement's basis
+(gross or net). The amount is added as a **კომპენსაცია** line to the payroll draft of the month containing the last
+working day, in the same transaction as the ending. The server rechecks the
+payroll permissions and rejects compensation for any other grounds. Users
+without payroll rights see a note that payroll staff record the amount. After
+compensation is recorded, a period edit that moves the last working day to
+another month, clears it or voids the period is refused until the compensation
+is moved or removed in payroll. The compensation is paid with that month's
+final salary payment; see [payroll](payroll.md). Apply migrations
+`0084_termination_compensation.sql` and
+`0085_compensation_with_final_salary.sql` before running the updated application.
 
 Choose a future last working day to schedule the departure. Login stays
 available through that day and stops at midnight at the start of the following

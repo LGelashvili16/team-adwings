@@ -237,6 +237,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         baseMinor: 100000,
         bonusMinor: 10001,
         premiumMinor: 20002,
+        compensationMinor: 0,
         fineMinor: 3003,
         totalMinor: 127000,
         actorName: actor.name,
@@ -692,6 +693,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
           baseMinor: 100000,
           bonusMinor: 10000,
           premiumMinor: 2000,
+          compensationMinor: 0,
           fineMinor: 1000,
           totalMinor: 111000,
         },
@@ -972,6 +974,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       ).toMatchObject({
         bonusMinor: 0,
         premiumMinor: 0,
+        compensationMinor: 0,
         fineMinor: 0,
         totalMinor: 40000,
         payments: [{ stage: 'first', paidOn: '2026-11-25', totalMinor: 40000 }],
@@ -1007,6 +1010,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         baseMinor: 100000,
         bonusMinor: 1000,
         premiumMinor: 10000,
+        compensationMinor: 0,
         fineMinor: 3000,
         totalMinor: 108000,
         payments: [
@@ -1051,6 +1055,111 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       ).toEqual([{ policy_version: 1 }])
     })
 
+    it('pays termination compensation with the final salary, not the bonus run', async () => {
+      await service.saveMonthlyEmployee(
+        actor,
+        await input({
+          adjustments: [
+            { kind: 'compensation', amountMinor: 50000 },
+            { kind: 'bonus', amountMinor: 1000 },
+          ],
+        }),
+      )
+      expect((await preview('first')).ready).toMatchObject([
+        { baseMinor: 50000, compensationMinor: 0, totalMinor: 50000 },
+      ])
+      await publish('first')
+      setDate('2026-12-15')
+      expect((await preview('salary')).ready).toMatchObject([
+        { baseMinor: 50000, compensationMinor: 50000, totalMinor: 100000 },
+      ])
+      expect(
+        (
+          await service.readMonthlyPayroll(actor, {
+            month,
+            period: 'salary',
+            q: 'monthly-worker',
+          })
+        ).records,
+      ).toMatchObject([
+        { baseMinor: 50000, compensationMinor: 50000, totalMinor: 100000 },
+      ])
+      expect(
+        (await service.readMonthlyPayroll(actor, { month, view: 'bonuses' }))
+          .records[0].adjustmentDates,
+      ).toMatchObject([
+        { stage: 'adjustments', paid: false },
+        {
+          stage: 'salary',
+          paid: false,
+          withSalary: { fine: false, compensation: true },
+        },
+      ])
+      await publish('salary')
+      expect(
+        (await service.readMonthlyPayroll(actor, { month, view: 'bonuses' }))
+          .records[0].adjustmentDates[1],
+      ).toMatchObject({
+        stage: 'salary',
+        paid: true,
+        withSalary: { fine: false, compensation: true },
+      })
+      expect((await preview('adjustments')).ready).toMatchObject([
+        { bonusMinor: 1000, compensationMinor: 0, totalMinor: 1000 },
+      ])
+      // The paid compensation is locked like any other issued amount.
+      await expect(
+        service.saveMonthlyAdjustments(actor, {
+          month,
+          userId: 'monthly-worker',
+          expectedVersion: 1,
+          adjustments: [
+            { kind: 'compensation', amountMinor: 60000 },
+            { kind: 'bonus', amountMinor: 1000 },
+          ],
+          requestId: randomUUID(),
+        }),
+      ).rejects.toThrow('გაცემული')
+      await publish('adjustments')
+      expect(
+        (
+          await sql().query(
+            `select stage, compensation_minor, total_minor from payroll_payment order by stage`,
+          )
+        ).rows,
+      ).toEqual([
+        { stage: 'adjustments', compensation_minor: 0, total_minor: 1000 },
+        { stage: 'first', compensation_minor: 0, total_minor: 50000 },
+        { stage: 'salary', compensation_minor: 50000, total_minor: 100000 },
+      ])
+    })
+
+    it('pays a compensation added after the final salary in the bonus run', async () => {
+      await publish('first')
+      setDate('2026-12-15')
+      await publish('salary')
+      await service.saveMonthlyAdjustments(actor, {
+        month,
+        userId: 'monthly-worker',
+        expectedVersion: 0,
+        adjustments: [{ kind: 'compensation', amountMinor: 20000 }],
+        requestId: randomUUID(),
+      })
+      expect((await preview('adjustments')).ready).toMatchObject([
+        { baseMinor: 0, compensationMinor: 20000, totalMinor: 20000 },
+      ])
+      await publish('adjustments')
+      expect(
+        (
+          await service.readMonthlyPayroll(actor, {
+            month,
+            period: 'all',
+            q: 'monthly-worker',
+          })
+        ).records,
+      ).toMatchObject([{ compensationMinor: 20000, totalMinor: 120000 }])
+    })
+
     it('schedules same-month bonuses and a salary-stage fine on selected dates', async () => {
       await sql().query('update payroll_policy set schedule = $1', [
         JSON.stringify({
@@ -1082,7 +1191,12 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
           .records[0].adjustmentDates,
       ).toEqual([
         { stage: 'adjustments', start: '2026-11-27', paid: false },
-        { stage: 'salary', start: '2026-12-12', paid: false },
+        {
+          stage: 'salary',
+          start: '2026-12-12',
+          paid: false,
+          withSalary: { fine: true, compensation: false },
+        },
       ])
       setDate('2026-11-28')
       await publish('adjustments')
@@ -1357,6 +1471,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         baseMinor: 17000,
         fineMinor: 200,
         premiumMinor: 3000,
+        compensationMinor: 0,
         totalMinor: 19800,
       })
     })
@@ -1454,6 +1569,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         userId: 'monthly-worker',
         bonusMinor: 1500,
         premiumMinor: 2000,
+        compensationMinor: 0,
         totalMinor: 103500,
       })
       expect(payroll.entryCount).toBe(2)

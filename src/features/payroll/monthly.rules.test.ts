@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import {
+  compensationPayStage,
+  salaryStageAdjustmentLabel,
   hourlyBase,
   monthlyBounds,
   monthlyTotals,
@@ -25,6 +27,7 @@ it('uses exact hourly products and one half-up rounding with separate additions 
   ).toEqual({
     bonusMinor: 10001,
     premiumMinor: 20002,
+    compensationMinor: 0,
     fineMinor: 3003,
     totalMinor: 127000,
   })
@@ -41,6 +44,7 @@ it('exports matching salary columns, period, remaining balance, totals row and p
       baseMinor: 12345,
       bonusMinor: 1000,
       premiumMinor: 500,
+      compensationMinor: 0,
       fineMinor: 0,
       totalMinor: 12345,
       paidMinor: 10000,
@@ -55,6 +59,7 @@ it('exports matching salary columns, period, remaining balance, totals row and p
       baseMinor: null,
       bonusMinor: null,
       premiumMinor: null,
+      compensationMinor: null,
       fineMinor: 0,
       totalMinor: null,
       paidMinor: null,
@@ -89,7 +94,7 @@ it('exports matching salary columns, period, remaining balance, totals row and p
 
   const second = formatMonthlyPayrollCsv({ ...input, period: 'salary' }).csv
   expect(second).toContain(
-    '"თანამშრომელი","სახელფასო თვე","პერიოდი","ხელფასი (2/2)","ჯარიმები","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი თარიღი"',
+    '"თანამშრომელი","სახელფასო თვე","პერიოდი","ხელფასი (2/2)","კომპენსაციები","ჯარიმები","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი თარიღი"',
   )
   expect(second).toContain('"მეორე ნაწილი (2/2)"')
   expect(second).toContain('"2026-12-12"')
@@ -97,7 +102,7 @@ it('exports matching salary columns, period, remaining balance, totals row and p
 
   const full = formatMonthlyPayrollCsv({ ...input, period: 'all' }).csv
   expect(full).toContain(
-    '"ხელფასი (თვე)","ბონუსები","პრემიები","ჯარიმები","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი (1/2)","დაგეგმილი (2/2)","დამატებების თარიღი"',
+    '"ხელფასი (თვე)","ბონუსები","პრემიები","კომპენსაციები","ჯარიმები","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი (1/2)","დაგეგმილი (2/2)","დამატებების თარიღი"',
   )
   expect(full).toContain(
     '"2026-11-25 - 2026-11-29","2026-12-12","2026-12-15 - 2026-12-20"',
@@ -161,4 +166,33 @@ it('clamps next-month windows and gives the final payment the odd tetri', () => 
   expect(firstSalaryPayment(100001, null)).toBe(50000)
   expect(firstSalaryPayment(100001, 40001)).toBe(40001)
   expect(firstSalaryPayment(100001, 0)).toBe(0)
+})
+
+it('pays compensation with the final salary unless that salary went out without it', () => {
+  expect(compensationPayStage([])).toBe('salary')
+  expect(compensationPayStage([{ stage: 'first', compensationMinor: 0 }])).toBe(
+    'salary',
+  )
+  expect(
+    compensationPayStage([{ stage: 'salary', compensationMinor: 50000 }]),
+  ).toBe('salary')
+  expect(
+    compensationPayStage([{ stage: 'salary', compensationMinor: 0 }]),
+  ).toBe('adjustments')
+})
+
+it('labels what a final salary payment settles', () => {
+  const only = { fine: false, compensation: true }
+  expect(salaryStageAdjustmentLabel(only, false)).toBe(
+    'კომპენსაცია გაიცემა ხელფასთან ერთად',
+  )
+  expect(salaryStageAdjustmentLabel(only, true)).toBe(
+    'კომპენსაცია გაცემულია ხელფასთან ერთად',
+  )
+  expect(
+    salaryStageAdjustmentLabel({ fine: true, compensation: false }, false),
+  ).toBe('ჯარიმის დაქვითვა')
+  expect(
+    salaryStageAdjustmentLabel({ fine: true, compensation: true }, false),
+  ).toBe('ხელფასთან ერთად: კომპენსაცია და ჯარიმის დაქვითვა')
 })

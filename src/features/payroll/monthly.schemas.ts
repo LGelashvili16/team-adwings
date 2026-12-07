@@ -65,13 +65,13 @@ const fineReasonError = {
 export const monthlyAdjustmentSchema = z
   .strictObject(
     {
-      kind: z.enum(['bonus', 'premium', 'fine'], {
+      kind: z.enum(['bonus', 'premium', 'compensation', 'fine'], {
         error: 'აირჩიეთ ჩანაწერის ტიპი.',
       }),
       amountMinor: money.min(1, 'თანხა უნდა იყოს ნულზე მეტი.'),
       reason: adjustmentNote.default(''),
     },
-    { error: 'ბონუსის, პრემიის ან ჯარიმის ჩანაწერი არასწორია.' },
+    { error: 'ბონუსის, პრემიის, კომპენსაციის ან ჯარიმის ჩანაწერი არასწორია.' },
   )
   .refine(hasFineReason, fineReasonError)
 const requestId = z

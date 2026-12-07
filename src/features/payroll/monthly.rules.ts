@@ -34,6 +34,35 @@ export function paymentDateIssue(
   return null
 }
 
+/**
+ * Payment that carries termination compensation. It belongs to the final
+ * settlement, so it is paid with the final salary. When that salary was already
+ * published without it (compensation added later), the bonus run pays it so the
+ * money is never stranded.
+ */
+export function compensationPayStage(
+  payments: readonly { stage: PayStage; compensationMinor: number }[],
+): 'salary' | 'adjustments' {
+  const salary = payments.find((payment) => payment.stage === 'salary')
+  return salary && salary.compensationMinor === 0 ? 'adjustments' : 'salary'
+}
+
+/** Caption under a salary-stage date in the adjustments table. */
+export function salaryStageAdjustmentLabel(
+  { fine, compensation }: { fine: boolean; compensation: boolean },
+  paid: boolean,
+) {
+  if (compensation && fine)
+    return paid
+      ? 'ხელფასთან ერთად: კომპენსაცია გაცემულია, ჯარიმა დაქვითულია'
+      : 'ხელფასთან ერთად: კომპენსაცია და ჯარიმის დაქვითვა'
+  if (compensation)
+    return paid
+      ? 'კომპენსაცია გაცემულია ხელფასთან ერთად'
+      : 'კომპენსაცია გაიცემა ხელფასთან ერთად'
+  return paid ? 'ჯარიმა დაქვითულია' : 'ჯარიმის დაქვითვა'
+}
+
 export function firstSalaryPayment(baseMinor: number, override: number | null) {
   return override ?? Math.floor(baseMinor / 2)
 }
@@ -51,17 +80,21 @@ export function monthlyTotals(
       .reduce((total, a) => total + a.amountMinor, 0)
   const bonusMinor = sum('bonus'),
     premiumMinor = sum('premium'),
+    compensationMinor = sum('compensation'),
     fineMinor = sum('fine')
   return {
     bonusMinor,
     premiumMinor,
+    compensationMinor,
     fineMinor,
-    totalMinor: baseMinor + bonusMinor + premiumMinor - fineMinor,
+    totalMinor:
+      baseMinor + bonusMinor + premiumMinor + compensationMinor - fineMinor,
   }
 }
 export const monthlyAdjustmentLabels = {
   bonus: 'ბონუსი',
   premium: 'პრემია',
+  compensation: 'კომპენსაცია',
   fine: 'ჯარიმა',
 } as const
 
@@ -80,6 +113,7 @@ export const monthlyPayrollPeriodLabels = {
 export const monthlyAdjustmentColumns = [
   ['bonusMinor', 'ბონუსები'],
   ['premiumMinor', 'პრემიები'],
+  ['compensationMinor', 'კომპენსაციები'],
   ['fineMinor', 'ჯარიმები'],
 ] as const
 
@@ -89,7 +123,8 @@ export function monthlyPayrollColumns(period: MonthlyDirectory['period']) {
     ...(period === 'all'
       ? monthlyAdjustmentColumns
       : period === 'salary'
-        ? [monthlyAdjustmentColumns[2]]
+        ? // The final installment also pays termination compensation.
+          [monthlyAdjustmentColumns[2], monthlyAdjustmentColumns[3]]
         : []),
     ['totalMinor', 'ჯამი'],
   ] as const
@@ -138,7 +173,7 @@ export function monthlyPayrollExportStages({
       split || period === 'salary'
         ? monthlySalaryLabels.salary
         : monthlySalaryLabels.all,
-    adjustments: 'ბონუსები, პრემიები და ჯარიმები',
+    adjustments: 'ბონუსები, პრემიები, კომპენსაციები და ჯარიმები',
   } as const
   const stages: PayStage[] =
     period === 'all'
@@ -162,6 +197,7 @@ export function formatMonthlyPayrollCsv({
     | 'baseMinor'
     | 'bonusMinor'
     | 'premiumMinor'
+    | 'compensationMinor'
     | 'fineMinor'
     | 'totalMinor'
     | 'paidMinor'

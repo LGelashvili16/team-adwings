@@ -21,6 +21,7 @@ const monthly: MonthlyDirectoryRow = {
   baseMinor: 75000,
   bonusMinor: null,
   premiumMinor: null,
+  compensationMinor: null,
   fineMinor: 0,
   totalMinor: 75000,
   paidMinor: null,

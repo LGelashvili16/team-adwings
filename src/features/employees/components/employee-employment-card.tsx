@@ -26,7 +26,10 @@ import {
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
 import { DataPagination } from '#/components/common/data-pagination'
-import { hasPermission } from '#/lib/authorization/permissions'
+import {
+  hasEveryPermission,
+  hasPermission,
+} from '#/lib/authorization/permissions'
 import { formatGeorgianDate, formatGeorgianDateTime } from '#/lib/date-format'
 import { employmentKey, employmentQuery } from '../employment.queries'
 import { EmploymentEditor } from './employment-editor'
@@ -352,11 +355,17 @@ export function EmployeeEmploymentCard({
         <EndEmploymentSheet
           key={`end-employment-${departure.key}`}
           open={departure.open}
+          actorId={actor.id}
           userId={userId}
           name={name}
           today={departure.view.today}
           revision={departure.view.revision}
           period={departure.view.latestPeriod}
+          canAddCompensation={hasEveryPermission(actor, [
+            'manage.access',
+            'payroll.read.all',
+            'payroll.manage',
+          ])}
           onClose={() => setDeparture({ ...departure, open: false })}
           onSaved={() => {
             void client.invalidateQueries({

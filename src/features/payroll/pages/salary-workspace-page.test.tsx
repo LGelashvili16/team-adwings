@@ -161,6 +161,7 @@ it('shows finalized statement components and monthly pagination', async () => {
             baseMinor: 130000,
             bonusMinor: 10000,
             premiumMinor: 2000,
+            compensationMinor: 0,
             fineMinor: 1000,
             totalMinor: 141000,
           },

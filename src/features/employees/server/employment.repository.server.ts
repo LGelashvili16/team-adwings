@@ -22,6 +22,7 @@ import {
   user,
 } from '#/db/schema'
 import { effectiveEmploymentStatus } from './employment-status.server'
+import type { EmploymentEndType } from '../employment.schemas'
 
 export const transactEmployment = db.transaction.bind(db)
 export type EmploymentTransaction = Parameters<
@@ -101,6 +102,7 @@ export async function readPeriods(
       id: employeeEmploymentPeriod.id,
       startDate: employeeEmploymentPeriod.startDate,
       endDate: employeeEmploymentPeriod.endDate,
+      endType: employeeEmploymentPeriod.endType,
     })
     .from(employeeEmploymentPeriod)
     .where(active(employeeId))
@@ -122,6 +124,7 @@ export async function latestPeriod(
           id: employeeEmploymentPeriod.id,
           startDate: employeeEmploymentPeriod.startDate,
           endDate: employeeEmploymentPeriod.endDate,
+          endType: employeeEmploymentPeriod.endType,
         })
         .from(employeeEmploymentPeriod)
         .where(active(employeeId))
@@ -249,18 +252,25 @@ export async function insertPeriod(
   employeeId: string,
   startDate: string,
   endDate: string | null,
+  endType: EmploymentEndType | null = null,
 ) {
   return (
     await tx
       .insert(employeeEmploymentPeriod)
-      .values({ employeeId, startDate, endDate })
+      .values({ employeeId, startDate, endDate, endType })
       .returning()
   )[0]
 }
 export async function updatePeriod(
   tx: EmploymentTransaction,
   id: string,
-  values: { startDate: string; endDate: string | null } | { voidedAt: Date },
+  values:
+    | {
+        startDate: string
+        endDate: string | null
+        endType?: EmploymentEndType | null
+      }
+    | { voidedAt: Date },
 ) {
   return (
     await tx

@@ -80,6 +80,7 @@ it('prefills the corrected agreement in an unpaid partial month', async () => {
     adjustments: [],
     bonusMinor: 0,
     premiumMinor: 0,
+    compensationMinor: 0,
     fineMinor: 0,
     totalMinor: 50000,
     reason: '',

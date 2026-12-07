@@ -94,6 +94,9 @@ export function MonthlyEntryHistory({
                     ],
                     ['ბონუსი', item.bonusMinor],
                     ['პრემია', item.premiumMinor],
+                    ...(item.compensationMinor
+                      ? ([['კომპენსაცია', item.compensationMinor]] as const)
+                      : []),
                     ['ჯარიმა', item.fineMinor],
                   ] as const
                 ).map(([label, amount]) => (

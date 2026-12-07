@@ -186,6 +186,7 @@ describe('DashboardSalaryWidget', () => {
               baseMinor: 250000,
               bonusMinor: 20000,
               premiumMinor: 10000,
+              compensationMinor: 0,
               fineMinor: 5000,
               totalMinor: 275000,
             },

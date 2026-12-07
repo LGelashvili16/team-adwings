@@ -31,6 +31,11 @@ vi.mock(
     closeAttendanceAtDeparture: vi.fn(),
   }),
 )
+vi.mock('#/features/payroll/server/monthly.service.server', () => ({
+  MonthlyPayrollError: class MonthlyPayrollError extends Error {},
+  addTerminationCompensation: vi.fn(),
+  lockPayrollMonthForDeparture: vi.fn(),
+}))
 vi.mock('#/features/scheduling/server/scheduling.service.server', () => ({
   assignInitialEmployeeWeek: vi.fn(),
   readCompanyWeek: vi.fn(),
