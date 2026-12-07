@@ -634,7 +634,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       expect(await inbox()).toMatchObject([
         {
           body: expect.stringContaining('ხელფასის პირველი ნაწილი'),
-          destination: { kind: 'payroll', month },
+          link: { to: '/payroll', search: { month } },
         },
       ])
       expect(await inbox('monthly-other')).toEqual([])
@@ -1033,7 +1033,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
           body: expect.stringMatching(
             /ნოემბერი 2026.*ბონუსი.*პრემია.*ჯარიმის დაქვითვა/,
           ),
-          destination: { kind: 'payroll', month },
+          link: { to: '/payroll', search: { month } },
         },
         { body: expect.stringContaining('ხელფასის მეორე ნაწილი') },
         { body: expect.stringContaining('ხელფასის პირველი ნაწილი') },

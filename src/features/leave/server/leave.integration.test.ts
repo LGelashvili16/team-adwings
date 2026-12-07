@@ -167,7 +167,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       INSERT INTO company_schedule_day (effective_from, weekday, start_time, end_time) SELECT '2020-01-01', day, CASE WHEN day <= 5 THEN '10:00'::time ELSE null END, CASE WHEN day <= 5 THEN '19:00'::time ELSE null END FROM generate_series(1,7) day;`)
 
     await sql().query(
-      `DELETE FROM day_off_allowance_audit; DELETE FROM day_off_balance; UPDATE day_off_setting SET default_days=3, default_vacation_days=24, reset_yearly=true, revision=0; DELETE FROM leave_audit; DELETE FROM leave_request; UPDATE "user" SET access_state = 'active', permission_overrides = '{"allow":[],"deny":[]}'; UPDATE employee SET status = 'active';`,
+      `DELETE FROM day_off_allowance_audit; DELETE FROM day_off_balance; UPDATE day_off_setting SET default_days=3, default_vacation_days=24, reset_yearly=true, revision=0; DELETE FROM leave_audit; DELETE FROM leave_request; UPDATE "user" SET access_state = 'active', permission_overrides = '{"allow":[],"deny":[]}'; UPDATE "user" SET roles = 'production_specialist' WHERE id = 'vacation-other'; UPDATE "user" SET roles = 'supervisor' WHERE id = 'vacation-supervisor'; UPDATE employee SET status = 'active';`,
     )
   })
   afterAll(async () => {
@@ -1071,8 +1071,10 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
     ).toBe(0)
   })
   it('delivers leave events to current reviewers, respects overrides and records final modified dates once', async () => {
+    // Individual allows cannot add leave review to a role without it, so the
+    // supervisor becomes a current reviewer through an HR role grant instead.
     await sql().query(
-      `DELETE FROM notification; UPDATE "user" SET permission_overrides='{"allow":[],"deny":["leave.review"]}' WHERE id='vacation-hr'; UPDATE "user" SET permission_overrides='{"allow":["leave.review"],"deny":[]}' WHERE id='vacation-supervisor'; UPDATE employee SET status='inactive' WHERE user_id='vacation-admin'`,
+      `DELETE FROM notification; UPDATE "user" SET permission_overrides='{"allow":[],"deny":["leave.review"]}' WHERE id='vacation-hr'; UPDATE "user" SET roles='supervisor,hr_manager' WHERE id='vacation-supervisor'; UPDATE employee SET status='inactive' WHERE user_id='vacation-admin'`,
     )
     const { id } = await service.createLeave(actor, input)
     const notifications = () =>
@@ -1190,6 +1192,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
     expect(
       (await sql().query('SELECT recipient_id FROM notification')).rows,
     ).toEqual([{ recipient_id: administrator.id }])
+    // Both grants as individual allows still cannot expand a production specialist's role.
     await sql().query(
       `DELETE FROM notification; UPDATE "user" SET permission_overrides='{"allow":["leave.review","manage.access"],"deny":[]}' WHERE id='vacation-other'`,
     )
@@ -1197,6 +1200,18 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       ...input,
       startDate: '2026-11-10',
       endDate: '2026-11-10',
+    })
+    expect(
+      (await sql().query('SELECT recipient_id FROM notification')).rows,
+    ).toEqual([{ recipient_id: administrator.id }])
+    // A role that grants both makes the account a current reviewer.
+    await sql().query(
+      `DELETE FROM notification; UPDATE "user" SET roles='hr_manager', permission_overrides='{"allow":[],"deny":[]}' WHERE id='vacation-other'`,
+    )
+    await service.createLeave(actor, {
+      ...input,
+      startDate: '2026-11-11',
+      endDate: '2026-11-11',
     })
     expect(
       (

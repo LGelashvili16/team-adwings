@@ -102,6 +102,12 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
     ])
     expect(runs.reduce((a, b) => a + b, 0)).toBe(1)
     expect(await run('2031-01-01T05:01Z')).toBe(0)
+    // Clock out the previous workday's session before it reaches the 14 hour default
+    // auto-close at 18:00Z, so this tick covers only the night shift's midnight lead
+    // and leaves no pending revision behind for the digest tests.
+    await sql().query(
+      'update attendance_session set ended_at=started_at where ended_at is null',
+    )
     expect(await run('2031-01-01T19:40Z')).toBe(1)
     expect(
       (
@@ -113,9 +119,6 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       { recipient_id: 'morning', day: '2031-01-01' },
       { recipient_id: 'night', day: '2031-01-02' },
     ])
-    await sql().query(
-      'update attendance_session set ended_at=started_at where ended_at is null',
-    )
     expect(await run('2031-01-02T15:00Z')).toBe(0)
   })
   it('retains session schedule and work date, restricts reviewers, and delivers newly pending revisions without repeat backlog', async () => {
@@ -129,6 +132,11 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       'operator',
       'malformed',
     ])
+    // HR managers review attendance company-wide, so settle the closed sessions left
+    // pending by the previous test. Digests below then concern only this subject.
+    await sql().query(
+      "update attendance_session set review_state='approved' where review_state='pending'",
+    )
     await sql()
       .query(`update "user" set roles='hr_manager' where id in ('manager','denied','noaccess','noread','subject','malformed');
       update "user" set roles=E'\\t employee , hr_manager \\n',permission_overrides='null'::jsonb where id='manager';
