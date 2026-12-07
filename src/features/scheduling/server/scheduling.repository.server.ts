@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm'
 import { db } from '#/db'
 import {
+  companyNonWorkingDay,
   companySchedule,
   companyScheduleDay,
   companyScheduleAudit,
@@ -319,6 +320,8 @@ export async function employeeWorkdayAt(
   localDate?: string,
 ): Promise<CompanyWorkday> {
   const base = await companyWorkdayAt(now, tx, localDate)
+  // Company-wide non-working dates override individual weeks as well.
+  if (base.closureName) return base
   const assignment = (
     await tx
       .select()
@@ -527,6 +530,14 @@ export async function companyWorkdayAt(
     endsAt: null,
   }
   if (!record) return empty
+  const closure = await activeClosureName(connection, date)
+  if (closure)
+    return {
+      ...empty,
+      kind: 'day_off',
+      effectiveFrom: record.effectiveFrom,
+      closureName: closure,
+    }
   if (!record.start || !record.end)
     return { ...empty, kind: 'day_off', effectiveFrom: record.effectiveFrom }
   if (!record.valid || record.endsAt <= record.startsAt) return empty
@@ -540,6 +551,26 @@ export async function companyWorkdayAt(
     startsAt: record.startsAt.toISOString(),
     endsAt: record.endsAt.toISOString(),
   }
+}
+
+/** Name of the active company-wide non-working day on a date, or null. */
+async function activeClosureName(
+  connection: ScheduleTransaction,
+  date: string,
+) {
+  const row = (
+    await connection
+      .select({ name: companyNonWorkingDay.name })
+      .from(companyNonWorkingDay)
+      .where(
+        and(
+          eq(companyNonWorkingDay.date, date),
+          isNull(companyNonWorkingDay.removedAt),
+        ),
+      )
+      .limit(1)
+  ).at(0)
+  return row?.name ?? null
 }
 
 /** Bounded inclusive dates for paid-vacation charging. The caller owns authorization and the employee lock. */
@@ -559,7 +590,10 @@ export async function vacationWorkingDates(
       case when assignment.days is not null then exists (
         select 1 from jsonb_array_elements(assignment.days) item
         where (item->>'weekday')::int = extract(isodow from dates.day)::int and item->'hours' <> 'null'::jsonb
-      ) else weekday.start_time is not null and weekday.end_time is not null end as working
+      ) else weekday.start_time is not null and weekday.end_time is not null end
+      -- Company-wide non-working dates are never charged as vacation days.
+      and not exists (select 1 from company_non_working_day closure
+        where closure.date = dates.day::date and closure.removed_at is null) as working
     from generate_series(${startDate}::date, ${endDate}::date, '1 day'::interval) dates(day)
     left join lateral (select effective_from from company_schedule where effective_from <= dates.day::date order by effective_from desc limit 1) version on true
     left join company_schedule_day weekday on weekday.effective_from = version.effective_from and weekday.weekday = extract(isodow from dates.day)::int

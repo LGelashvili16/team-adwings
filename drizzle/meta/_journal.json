@@ -582,6 +582,13 @@
       "when": 1796630427132,
       "tag": "0082_payroll_rate_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796640430738,
+      "tag": "0083_company_non_working_day",
+      "breakpoints": true
     }
   ]
 }

@@ -97,6 +97,7 @@ export async function checkinCandidates(
       (d.day+h.finish) at time zone cfg.timezone as finish) t
     where t.start-make_interval(mins=>cfg.reminder_minutes_before)<=${instant}::timestamptz and ${instant}::timestamptz<t.finish
       and t.start at time zone cfg.timezone=d.day+h.start and t.finish at time zone cfg.timezone=d.day+h.finish
+      and not exists (select 1 from company_non_working_day n where n.date=d.day and n.removed_at is null)
       and not exists (select 1 from attendance_session s where s.employee_id=e.id and (s.ended_at is null or s.work_date=d.day))
       and not exists (select 1 from leave_request l where l.requester_id=e.user_id and l.status='approved' and l.start_date<=d.day and (l.end_date is null or d.day<=l.end_date))
   ) select * from c where ${undelivered} order by date,subject limit ${limit}`)

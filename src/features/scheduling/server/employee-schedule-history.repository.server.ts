@@ -48,6 +48,8 @@ export type ScheduleHistoryDayRow = {
   company_start: string | null
   company_end: string | null
   company_day_configured: boolean
+  /** Name of an active company-wide non-working date; null on ordinary days. */
+  company_closure: string | null
 }
 
 /** One bounded SQL snapshot resolves all dates, including explicit inheritance decisions. No per-day queries or mutable current assignments are used. */
@@ -65,6 +67,8 @@ export async function readEmployeeScheduleDates(
       company.effective_from::text as company_effective_from, company.timezone,
       to_char(weekday.start_time, 'HH24:MI') as company_start,
       to_char(weekday.end_time, 'HH24:MI') as company_end,
+      (select n.name from company_non_working_day n
+        where n.date = dates.day and n.removed_at is null) as company_closure,
       weekday.weekday is not null as company_day_configured
     from (select ${startDate}::date + day_number as day
       from generate_series(0, ${endDate}::date - ${startDate}::date) calendar(day_number)) dates
@@ -94,7 +98,9 @@ export async function readCompanyScheduleDates(
     >(sql`
     select dates.day::text as date, company.effective_from::text as company_effective_from,
       company.timezone, to_char(weekday.start_time,'HH24:MI') as company_start,
-      to_char(weekday.end_time,'HH24:MI') as company_end, weekday.weekday is not null as company_day_configured
+      to_char(weekday.end_time,'HH24:MI') as company_end, weekday.weekday is not null as company_day_configured,
+      (select n.name from company_non_working_day n
+        where n.date = dates.day and n.removed_at is null) as company_closure
     from (select ${startDate}::date + day_number as day
       from generate_series(0, ${endDate}::date - ${startDate}::date) calendar(day_number)) dates
     left join lateral (select effective_from,timezone from company_schedule
