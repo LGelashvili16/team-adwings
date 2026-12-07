@@ -7,7 +7,7 @@ import {
   resolveReviewDateRange,
   sliceAttendancePayrollSummary,
 } from './attendance-payroll.calendar'
-import { evaluateAttendancePayrollMonth } from './attendance-payroll.rules'
+import { evaluateAttendancePayrollMonth } from './attendance-payroll/evaluate-month.rules'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 
 function buildSchedule(

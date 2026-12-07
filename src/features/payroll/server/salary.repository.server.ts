@@ -330,3 +330,27 @@ export async function directory(
     today,
   }
 }
+
+/** Active employees whose salary agreement in force on `today` is hourly. */
+export async function countCurrentHourly(
+  tx: PayrollTransaction,
+  today: string,
+) {
+  const current = tx
+    .select({ kind: term.kind })
+    .from(term)
+    .where(
+      and(eq(term.employeeId, employee.id), lte(term.effectiveFrom, today)),
+    )
+    .orderBy(desc(term.effectiveFrom), desc(term.version))
+    .limit(1)
+    .as('current_salary')
+  const row = (
+    await tx
+      .select({ total: count() })
+      .from(employee)
+      .innerJoinLateral(current, sql`true`)
+      .where(and(eq(employee.status, 'active'), eq(current.kind, 'hourly')))
+  ).at(0)
+  return row?.total ?? 0
+}

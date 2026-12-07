@@ -34,6 +34,7 @@ export function ReviewEntries({
         <WorkedDayCard
           key={`worked:${entry.day.date}`}
           day={entry.day}
+          rates={detail.rates}
           salaryKind={resolveDaySalaryKind(entry.day, scope.fallbackSalaryKind)}
           autoRestDayBonusEnabled={detail.autoRestDayBonusEnabled}
         />
@@ -45,6 +46,7 @@ export function ReviewEntries({
         key={item.itemKey}
         target={target}
         timezone={detail.timezone}
+        rates={detail.rates}
         item={item}
         daySummary={scope.dailyByDate.get(item.date) ?? null}
         dayGpsVisits={scope.sliced.gpsVisits.filter(

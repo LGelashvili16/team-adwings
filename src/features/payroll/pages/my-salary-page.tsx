@@ -10,6 +10,7 @@ import { PayrollMonthControl } from '../components/payroll-month-control'
 import { SalaryHistory } from '../components/salary-history'
 import { SalaryStatements } from '../components/salary-statements'
 import { SalarySummary } from '../components/salary-summary'
+import { OwnPayrollRatesCard } from '../rates/components/own-payroll-rates-card'
 import { mySalaryQuery } from '../salary.queries'
 
 const route = getRouteApi('/_authenticated/payroll')
@@ -45,6 +46,12 @@ export function MySalaryPage() {
       ) : (
         <>
           <SalarySummary employee={view.employee} personal />
+          {view.employee.current ? (
+            <OwnPayrollRatesCard
+              actorId={actor.id}
+              salaryKind={view.employee.current.kind}
+            />
+          ) : null}
           <SalaryStatements
             records={view.statements.records}
             loading={query.isPlaceholderData}
@@ -83,7 +90,10 @@ export function MySalaryPage() {
                     aria-label="თვის ფილტრის გასუფთავება"
                     title="თვის ფილტრის გასუფთავება"
                   >
-                    <IconX className="size-icon-sm md:size-icon-md" aria-hidden="true" />
+                    <IconX
+                      className="size-icon-sm md:size-icon-md"
+                      aria-hidden="true"
+                    />
                   </Button>
                 ) : null}
               </div>

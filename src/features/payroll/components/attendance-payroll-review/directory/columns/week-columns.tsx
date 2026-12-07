@@ -17,15 +17,18 @@ import type {
 import { WeeklyDayBreakdownPopover } from '../../../attendance-payroll-day-breakdown'
 import { AmountCell, CellNote, TwoLineHeader } from './column-cells'
 import { reviewColumnHelper } from './review-columns.types'
+import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import type { OpenEmployeeSheet } from './review-columns.types'
 
 function DayStatus({
   row,
   day,
+  rates,
   onOpen,
 }: {
   row: AttendancePayrollReviewRow
   day: AttendancePayrollDailySummary
+  rates: RateRules
   onOpen: OpenEmployeeSheet
 }) {
   if (day.totalWorkedSeconds > 0) {
@@ -36,6 +39,7 @@ function DayStatus({
           day.salaryKind !== undefined ? day.salaryKind : row.salaryKind
         }
         day={day}
+        rates={rates}
         onOpenSheetForDate={(date) => onOpen(row, undefined, date)}
       />
     )
@@ -73,10 +77,12 @@ function DayGpsMarker({ day }: { day: AttendancePayrollDailySummary }) {
 function WeekDayCell({
   row,
   slot,
+  rates,
   onOpen,
 }: {
   row: AttendancePayrollReviewRow
   slot: CalendarWeekDay
+  rates: RateRules
   onOpen: OpenEmployeeSheet
 }) {
   if (!slot.date) {
@@ -93,7 +99,7 @@ function WeekDayCell({
   if (!day) return <CellNote>-</CellNote>
   return (
     <div className="flex min-w-16 flex-col gap-0.5 tabular-nums">
-      <DayStatus row={row} day={day} onOpen={onOpen} />
+      <DayStatus row={row} day={day} rates={rates} onOpen={onOpen} />
       <DayGpsMarker day={day} />
     </div>
   )
@@ -102,9 +108,11 @@ function WeekDayCell({
 /** Monday-Sunday day columns and a week total for the selected calendar week. */
 export function buildWeekColumns({
   week,
+  rates,
   onOpen,
 }: {
   week: CalendarWeek
+  rates: RateRules
   onOpen: OpenEmployeeSheet
 }) {
   const dayColumns = week.days.map((slot) =>
@@ -118,7 +126,12 @@ export function buildWeekColumns({
         />
       ),
       cell: ({ row }) => (
-        <WeekDayCell row={row.original} slot={slot} onOpen={onOpen} />
+        <WeekDayCell
+          row={row.original}
+          slot={slot}
+          rates={rates}
+          onOpen={onOpen}
+        />
       ),
     }),
   )

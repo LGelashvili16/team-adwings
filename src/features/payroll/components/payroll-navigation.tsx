@@ -4,6 +4,7 @@ import {
   IconCalendarDollar,
   IconChecklist,
   IconMoneybagPlus,
+  IconPercentage,
   IconSettings,
   IconUserDollar,
 } from '@tabler/icons-react'
@@ -42,6 +43,13 @@ const tabs = [
     label: 'დასწრებით გამოთვლები',
     icon: IconChecklist,
     permission: ['payroll.read.all', 'payroll.attendance.review'],
+  },
+  {
+    value: 'rates',
+    to: '/manage/payroll/rates',
+    label: 'წესები',
+    icon: IconPercentage,
+    permission: ['payroll.read.all', 'payroll.configure'],
   },
   {
     value: 'settings',
@@ -99,8 +107,7 @@ export function PayrollNavigation({
                     to === '/manage/payroll/monthly'
                       ? {
                           month,
-                          view:
-                            value === 'adjustments' ? 'bonuses' : undefined,
+                          view: value === 'adjustments' ? 'bonuses' : undefined,
                         }
                       : to === '/manage/payroll/review'
                         ? { month, page: 1, q: '', onlyFlagged: false }
@@ -110,7 +117,10 @@ export function PayrollNavigation({
                 />
               }
             >
-              <Icon className="size-icon-sm md:size-icon-md" aria-hidden="true" />
+              <Icon
+                className="size-icon-sm md:size-icon-md"
+                aria-hidden="true"
+              />
               {label}
             </TabsTrigger>
           ))}

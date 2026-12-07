@@ -7,6 +7,13 @@ import type {
   PayrollAttendanceDecisionAction,
   PayrollAttendanceItemKind,
 } from '#/db/schema/payroll/payroll-attendance.schema'
+import {
+  bandWindowLabel,
+  multiplierLabel,
+  premiumLabel,
+} from './rates/payroll-rates.rules'
+import { formatMinutes } from './rates/payroll-rates.presentation'
+import type { RateRules } from './rates/payroll-rates.rules'
 
 export const attendancePayrollFlagLabels: Record<
   AttendancePayrollFlag,
@@ -59,92 +66,80 @@ export const attendancePayrollActionLabels: Record<
   resolved: 'გადაწყვეტილად მონიშვნა',
 }
 
-export const gpsConflictActionLabels: Record<
-  PayrollAttendanceDecisionAction,
-  string
-> = {
-  approved: 'ჩაითვალოს GPS საათებად (+30%)',
-  overridden: 'ხელით კორექტირება',
-  voided: 'არ ჩაითვალოს GPS-ად (მხოლოდ ხელით დრო)',
-  resolved: 'გადაწყვეტილად მონიშვნა',
-}
-
-export const gpsConflictActionDescriptions: Record<
-  PayrollAttendanceDecisionAction,
-  string
-> = {
-  approved:
-    'გადაკვეთილი დრო ავტომატურად გამოიქვითება ხელით დასწრებიდან და დაირიცხება GPS ტარიფით (1.30x) - სამუშაო საათები ორჯერ არ დაითვლება.',
-  voided:
-    'GPS ზონის დრო არ დაემატება ბონუსსა და სამუშაო საათებს - დარჩება მხოლოდ ხელით დაფიქსირებული დასწრება.',
-  overridden:
-    'მიუთითეთ GPS ზონის საბოლოო თანხა და საათები. დადებითი მნიშვნელობისას გადაკვეთილი ხელით დრო ავტომატურად გამოიქვითება ჩვეულებრივი საათებიდან.',
-  resolved: 'ჩანაწერი მოინიშნება გადაწყვეტილად.',
-}
-
-export const hourlyBandLabels: Record<HourlyBandKind, string> = {
-  daytime: 'დღის საათები (10:00-21:00 · 1.0x)',
-  daytime_excess: 'დღის ზედმეტი საათები (> განრიგი + 2 სთ · 1.0x)',
-  evening: 'საღამოს საათები (21:00-00:00 · +10%)',
-  night: 'ღამის საათები (00:00-10:00 · +30%)',
-  rest_day: 'დასვენების დღე (+30%)',
-  gps_job: 'GPS ობიექტი (+20 წთ · +30%)',
-}
-
-export const hourlyBandCompactLabels: Record<HourlyBandKind, string> = {
-  daytime: 'დღე 1.0x',
-  daytime_excess: 'ზედმეტი დღე 1.0x',
-  evening: 'საღამო +10%',
-  night: 'ღამე +30%',
-  rest_day: 'დასვენება +30%',
-  gps_job: 'GPS +30%',
-}
-
-export const hourlyBandDetails: Record<
-  HourlyBandKind,
-  {
-    title: string
-    window: string
-    rateLabel: string
-    badgeVariant: 'outline' | 'secondary' | 'blue' | 'purple' | 'orange'
+/** HR choices for a GPS conflict, worded with the GPS rate the item was calculated at. */
+export function gpsConflictActionLabels(
+  gpsPercent: number,
+): Record<PayrollAttendanceDecisionAction, string> {
+  return {
+    approved: `ჩაითვალოს GPS საათებად (${premiumLabel(gpsPercent)})`,
+    overridden: 'ხელით კორექტირება',
+    voided: 'არ ჩაითვალოს GPS-ად (მხოლოდ ხელით დრო)',
+    resolved: 'გადაწყვეტილად მონიშვნა',
   }
-> = {
-  daytime: {
-    title: 'სტანდარტული',
-    window: '10:00-21:00',
-    rateLabel: '1.0x',
-    badgeVariant: 'outline',
-  },
-  daytime_excess: {
-    title: 'დღის ზედმეტი',
-    window: '> განრიგი + 2 სთ',
-    rateLabel: '1.0x',
-    badgeVariant: 'orange',
-  },
-  evening: {
-    title: 'საღამო',
-    window: '21:00-00:00',
-    rateLabel: '+10%',
-    badgeVariant: 'secondary',
-  },
-  night: {
-    title: 'ღამე',
-    window: '00:00-10:00',
-    rateLabel: '+30%',
-    badgeVariant: 'secondary',
-  },
-  rest_day: {
-    title: 'დასვენების დღე',
-    window: 'არასამუშაო დღე',
-    rateLabel: '+30%',
-    badgeVariant: 'blue',
-  },
-  gps_job: {
-    title: 'GPS ობიექტი',
-    window: 'უპირატესი ტარიფი',
-    rateLabel: '+30%',
-    badgeVariant: 'purple',
-  },
+}
+
+export function gpsConflictActionDescriptions(
+  gpsPercent: number,
+): Record<PayrollAttendanceDecisionAction, string> {
+  return {
+    approved: `გადაკვეთილი დრო ავტომატურად გამოიქვითება ხელით დასწრებიდან და დაირიცხება GPS ტარიფით (${multiplierLabel(gpsPercent)}x). სამუშაო საათები ორჯერ არ დაითვლება.`,
+    voided:
+      'GPS ზონის დრო არ დაემატება ბონუსსა და სამუშაო საათებს. დარჩება მხოლოდ ხელით დაფიქსირებული დასწრება.',
+    overridden:
+      'მიუთითეთ GPS ზონის საბოლოო თანხა და საათები. დადებითი მნიშვნელობისას გადაკვეთილი ხელით დრო ავტომატურად გამოიქვითება ჩვეულებრივი საათებიდან.',
+    resolved: 'ჩანაწერი მოინიშნება გადაწყვეტილად.',
+  }
+}
+
+export type HourlyBandDetail = {
+  title: string
+  window: string
+  rateLabel: string
+  badgeVariant: 'outline' | 'secondary' | 'blue' | 'purple' | 'orange'
+}
+
+/** Band titles, local time windows and premiums for the rules that apply to the shown month. */
+export function hourlyBandDetails(
+  rates: RateRules,
+): Record<HourlyBandKind, HourlyBandDetail> {
+  return {
+    daytime: {
+      title: 'სტანდარტული',
+      window: bandWindowLabel(rates.bands, 'daytime'),
+      rateLabel: premiumLabel(100),
+      badgeVariant: 'outline',
+    },
+    daytime_excess: {
+      title: 'დღის ზედმეტი',
+      window: `> განრიგი + ${formatMinutes(rates.daytimeAllowanceMinutes)}`,
+      rateLabel: premiumLabel(100),
+      badgeVariant: 'orange',
+    },
+    evening: {
+      title: 'საღამო',
+      window: bandWindowLabel(rates.bands, 'evening'),
+      rateLabel: premiumLabel(rates.eveningPercent),
+      badgeVariant: 'secondary',
+    },
+    night: {
+      title: 'ღამე',
+      window: bandWindowLabel(rates.bands, 'night'),
+      rateLabel: premiumLabel(rates.nightPercent),
+      badgeVariant: 'secondary',
+    },
+    rest_day: {
+      title: 'დასვენების დღე',
+      window: 'არასამუშაო დღე',
+      rateLabel: premiumLabel(rates.hourlyRestDayPercent),
+      badgeVariant: 'blue',
+    },
+    gps_job: {
+      title: 'GPS ობიექტი',
+      window: 'უპირატესი ტარიფი',
+      rateLabel: premiumLabel(rates.gpsPercent),
+      badgeVariant: 'purple',
+    },
+  }
 }
 
 export const attendancePayrollPeriodLabels = {

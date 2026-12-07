@@ -3,6 +3,7 @@ import type {
   PayrollAttendanceItemKind,
 } from '#/db/schema/payroll/payroll-attendance.schema'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
+import type { FixedRestDayBasis, RateRules } from './rates/payroll-rates.rules'
 import type { SalaryTerm } from './salary.types'
 
 export type AttendancePayrollFlag =
@@ -72,6 +73,10 @@ export type AttendancePayrollItem = {
   formula: {
     monthlySalaryMinor?: number
     workingDays?: number
+    /** Planned seconds of every scheduled working day in the month; the hourly rest-day bonus divisor. */
+    scheduledMonthSeconds?: number
+    /** Set to `hour` when a fixed-salary rest-day bonus is priced per hour worked. */
+    restDayBasis?: FixedRestDayBasis
     hourlyRateMinor?: number
     multiplierPercent?: number
     allowanceMinutes?: number
@@ -103,7 +108,7 @@ export type FixedProrationSegment = {
 }
 
 export type AttendancePayrollBreakdown = {
-  /** Closed working-day seconds in the 10:00-21:00 standard band (1.0x). */
+  /** Closed working-day seconds in the daytime band (base rate). Band edges come from the month's rate rules. */
   standardSeconds: number
   /** Earned amount in integer tetri for standard working-day work (hourly daytime 1.0x, fixed monthly/prorated base, or combined for mixed; null when unconfigured or fixed base needs confirmation). */
   standardAmountMinor: number | null
@@ -113,16 +118,16 @@ export type AttendancePayrollBreakdown = {
   scheduledShiftDays: number
   /** Total scheduled shift seconds across employed scheduled working days in the month. */
   scheduledShiftSeconds: number
-  /** Working-day evening band (21:00-00:00, +10% for hourly). */
+  /** Working-day evening band; its premium comes from the month's rate rules. */
   eveningSeconds: number
   eveningAmountMinor: number
-  /** Working-day night band (00:00-10:00, +30% for hourly). */
+  /** Working-day night band; its premium comes from the month's rate rules. */
   nightSeconds: number
   nightAmountMinor: number
-  /** Rest-day (day_off) worked seconds and earned amount (+30% hourly and/or fixed automatic rest-day bonus). */
+  /** Rest-day (day_off) worked seconds and earned amount (hourly rest-day premium and/or fixed automatic rest-day bonus). */
   restDaySeconds: number
   restDayAmountMinor: number
-  /** GPS job visit payable seconds (including 20m allowance) and earned amount (+30% hourly). */
+  /** GPS job visit payable seconds (including the daily allowance) and earned amount at the GPS rate. */
   gpsSeconds: number
   gpsAmountMinor: number
   /** Detected GPS conflict zone seconds awaiting HR review (held out of worked/earned totals until decided). */
@@ -209,6 +214,8 @@ export type EmployeeAttendancePayrollEvaluation = {
   /** Unresolved items blocking the adjustments/bonus stage. */
   adjustmentsNeedsReviewCount: number
   items: AttendancePayrollItem[]
+  /** Rate rules in force for this earning month; labels and formulas use them instead of fixed values. */
+  rates: RateRules
 }
 
 export type AttendancePayrollReviewRow = {
@@ -239,6 +246,8 @@ export type AttendancePayrollReviewDirectory = {
   total: number
   pageSize: number
   canReview: boolean
+  /** Rate rules in force for the selected earning month. */
+  rates: RateRules
 }
 
 export type AttendancePayrollEmployeeDetail =

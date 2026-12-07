@@ -95,7 +95,7 @@ export function EmployeeRestDayPolicyCard({
                   : 'გამორთულია'}
               </Badge>
             ) : isHourly ? (
-              <Badge variant="green">+30% (ავტომატური)</Badge>
+              <Badge variant="green">დანამატი ავტომატურია</Badge>
             ) : null}
           </div>
         ) : null}
@@ -345,11 +345,11 @@ function RestDayPolicyForm({
                 >
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <FieldLabel htmlFor="rest-day-auto-bonus">
-                      დასვენების დღის ავტომატური ბონუსი (+30%)
+                      დასვენების დღის ავტომატური ბონუსი
                     </FieldLabel>
                     <FieldDescription className="text-xs">
-                      დასვენების დღეს მუშაობაზე დაემატება დღიური განაკვეთი ×
-                      1.30.
+                      დასვენების დღეს მუშაობაზე ბონუსი დაირიცხება ანაზღაურების
+                      წესებში მითითებული გამოთვლით და კოეფიციენტით.
                     </FieldDescription>
                   </div>
                   <Switch

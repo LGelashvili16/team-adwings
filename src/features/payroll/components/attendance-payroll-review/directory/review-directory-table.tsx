@@ -58,6 +58,7 @@ export function ReviewDirectoryTable({
       rows: directory.records,
       activeWeek,
       period,
+      rates: directory.rates,
       onOpen: onOpenEmployee,
     }),
     getRowId: (record) => record.userId,

@@ -38,7 +38,7 @@ import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import { evaluatePresenceFix } from '../gps-geofence.rules'
 import type { EmployeeGpsZoneVisit } from '../gps-visit.types'
-import type { GpsJobVisitPayrollInput } from '#/features/payroll/attendance-payroll.rules'
+import type { GpsJobVisitPayrollInput } from '#/features/payroll/attendance-payroll/evaluation.types'
 import type { PayrollTransaction } from '#/features/payroll/server/payroll-settings.repository.server'
 
 type GpsPresenceTx = Parameters<Parameters<typeof db.transaction>[0]>[0]

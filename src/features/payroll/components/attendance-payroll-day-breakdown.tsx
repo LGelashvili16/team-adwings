@@ -20,7 +20,11 @@ import { Separator } from '#/components/ui/separator'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import { formatGeorgianWeekdayDate } from '../attendance-payroll.calendar'
 import { formatSalary } from '../salary.presentation'
+import { hourlyBandDetails } from '../attendance-payroll.presentation'
+import { formatMinutes } from '../rates/payroll-rates.presentation'
+import { premiumLabel } from '../rates/payroll-rates.rules'
 import type { AttendancePayrollDailySummary } from '../attendance-payroll.types'
+import type { RateRules } from '../rates/payroll-rates.rules'
 
 export type BreakdownRowData = {
   key: string
@@ -37,8 +41,10 @@ export type BreakdownRowData = {
 export function buildDailyBreakdownRows(
   day: AttendancePayrollDailySummary,
   salaryKind: 'monthly' | 'hourly' | null,
+  rates: RateRules,
   includeEmptyBaseBands = false,
 ): BreakdownRowData[] {
+  const bands = hourlyBandDetails(rates)
   const hasSalary = salaryKind !== null
   const isRestDay = day.scheduleKind === 'day_off'
   const rows: BreakdownRowData[] = []
@@ -68,27 +74,27 @@ export function buildDailyBreakdownRows(
 
   pushWorkingBand(
     'standard',
-    'სტანდარტული',
-    '10:00-21:00',
-    '1.0x',
+    bands.daytime.title,
+    bands.daytime.window,
+    bands.daytime.rateLabel,
     'outline',
     day.standardSeconds,
     day.standardAmountMinor,
   )
   pushWorkingBand(
     'evening',
-    'საღამო',
-    '21:00-00:00',
-    '+10%',
+    bands.evening.title,
+    bands.evening.window,
+    bands.evening.rateLabel,
     'secondary',
     day.eveningSeconds,
     day.eveningAmountMinor,
   )
   pushWorkingBand(
     'night',
-    'ღამე',
-    '00:00-10:00',
-    '+30%',
+    bands.night.title,
+    bands.night.window,
+    bands.night.rateLabel,
     'secondary',
     day.nightSeconds,
     day.nightAmountMinor,
@@ -104,7 +110,11 @@ export function buildDailyBreakdownRows(
       key: 'rest_day',
       title: 'დასვენების დღე',
       window: 'არასამუშაო დღე',
-      rateLabel: '+30%',
+      // Fixed salaries earn the rest-day bonus; hourly pay uses the rest-day premium.
+      rateLabel:
+        salaryKind === 'monthly'
+          ? premiumLabel(rates.fixedRestDayBonusPercent)
+          : bands.rest_day.rateLabel,
       badgeVariant: 'blue',
       seconds: day.restDaySeconds,
       amountMinor: hasSalary ? day.restDayAmountMinor : null,
@@ -117,8 +127,11 @@ export function buildDailyBreakdownRows(
     rows.push({
       key: 'gps',
       title: 'GPS ობიექტი',
-      window: pendingGps > 0 && day.gpsSeconds === 0 ? 'გადასამოწმებელია' : '+20 წთ',
-      rateLabel: '+30%',
+      window:
+        pendingGps > 0 && day.gpsSeconds === 0
+          ? 'გადასამოწმებელია'
+          : `+${formatMinutes(rates.gpsAllowanceMinutes)}`,
+      rateLabel: bands.gps_job.rateLabel,
       badgeVariant: 'purple',
       seconds: day.gpsSeconds > 0 ? day.gpsSeconds : pendingGps,
       amountMinor:
@@ -199,7 +212,7 @@ export function DayBreakdownRows({
               >
                 {row.amountMinor !== null
                   ? formatSalary({ amountMinor: row.amountMinor })
-                  : row.note ?? '-'}
+                  : (row.note ?? '-')}
               </span>
             </div>
           </li>
@@ -222,7 +235,7 @@ export function DayBreakdownRows({
             <span className="min-w-20 text-right font-semibold text-foreground">
               {totalAmountMinor !== null && totalAmountMinor !== undefined
                 ? formatSalary({ amountMinor: totalAmountMinor })
-                : totalNote ?? '-'}
+                : (totalNote ?? '-')}
             </span>
           </div>
         </div>
@@ -236,11 +249,13 @@ export function WeeklyDayBreakdownPopover({
   employeeName,
   salaryKind,
   day,
+  rates,
   onOpenSheetForDate,
 }: {
   employeeName: string
   salaryKind: 'monthly' | 'hourly' | null
   day: AttendancePayrollDailySummary
+  rates: RateRules
   onOpenSheetForDate: (date: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -251,7 +266,7 @@ export function WeeklyDayBreakdownPopover({
     day.nightSeconds > 0 ||
     isRestWorked ||
     day.gpsSeconds > 0
-  const rows = buildDailyBreakdownRows(day, salaryKind, true)
+  const rows = buildDailyBreakdownRows(day, salaryKind, rates, true)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -290,12 +305,12 @@ export function WeeklyDayBreakdownPopover({
           <div className="flex flex-wrap items-center gap-1 leading-3.5">
             {day.eveningSeconds > 0 ? (
               <span className="text-[10px] font-medium text-muted-foreground tabular-nums">
-                +10%
+                {premiumLabel(rates.eveningPercent)}
               </span>
             ) : null}
             {day.nightSeconds > 0 ? (
               <span className="text-[10px] font-medium text-muted-foreground tabular-nums">
-                +30%
+                {premiumLabel(rates.nightPercent)}
               </span>
             ) : null}
             {isRestWorked ? (

@@ -77,6 +77,33 @@ Migration `0056_employee_employment_periods.sql` adds period/audit tables and th
 
 The private `readEmploymentEligibility(tx, input)` service reads at most 366 calendar dates and returns a revision and confirmed overlapping intervals, or an explicit `unknown` state when no authoritative periods exist. The caller must authorize the employee and use its own consistent transaction. Confirmed dates are supplied by HR; legacy completeness is never inferred from the account. Payment preparation rejects unknown eligibility and revalidates employment before publication; automatic daily earnings reconciliation remains deferred. Employment periods alone do not determine payable days, prove absence or authorize a deduction.
 
+## Configurable pay rates
+
+`/manage/payroll/rates`, titled `ანაზღაურების წესები`, holds the company-wide attendance pay rules that were fixed in code until 2026-12-07:
+
+- Three daily bands (daytime, evening and night) whose start times are adjustable on a 15-minute grid. The bands always run in that order and cover the whole day, so a night band may cross midnight. Daytime is always paid at the base rate.
+- Evening, night and hourly rest-day premiums, the fixed-salary rest-day bonus percentage and its calculation method, the GPS premium and its once-per-job-per-day allowance.
+- Two internal review limits: extra daytime time allowed beyond the schedule and the short rest-day shift threshold. They raise review flags only and never change an amount.
+
+Percentages are of the base rate (100-300%). The non-stacking priority stays fixed: GPS, then rest day, then the daily band.
+
+Every save is an append-only `payroll_rate_policy` event (migration `0082_payroll_rate_policy.sql`) with the actor, an optional reason (5-500 characters when given), the time and a start month. An empty reason stores a default Georgian note, so every audit row still explains itself. A change applies from the first day of its company-local earning month. The page defaults to next month so one payslip never mixes two rate sets. The current month can be chosen only while it has no published payment. A scheduled change can be cancelled, with an optional reason, until its month has a published payment; the cancellation is another event, so history is never rewritten. For a month, the latest active change starting on or before it applies, with the higher version winning a same-month tie. Months without any change use the original rules (`DEFAULT_PAYROLL_RATE_RULES`), so existing calculations and HR review decisions stay valid. A changed GPS or fixed-bonus percentage is added to the item source hash only when it differs from the default, so earlier decisions are flagged as stale only when the rate behind them really changed.
+
+### Fixed-salary rest-day bonus method
+
+The bonus applies only to employees whose effective-dated `autoRestDayBonusEnabled` switch is on, for any closed attendance on a scheduled rest day. The rates page offers two methods, and the method is part of the dated rule set, so it changes only from its start month:
+
+- **სრული დღე** (`day`, the original and default method): monthly salary divided by the month's scheduled working days, times the bonus percentage, for any amount of work that day. It counts automatically. HR or an administrator can still approve, adjust or void it, and a shift shorter than the short-shift threshold is flagged for review.
+- **ნამუშევარი საათები** (`hour`): the hourly rate is the monthly salary divided by the month's scheduled hours, rounded half-up to whole tetri. The bonus is that rate times the hours worked on the rest day times the bonus percentage, priced like hourly pay. Like hourly pay, sessions are split at local midnight: an overnight session that starts on a rest day earns the bonus only until midnight when the next day is a working day, and a session that starts the evening before a rest day earns it from midnight on. An open session started on the rest day proposes 0 GEL with an incomplete-attendance flag until it closes. For example, 2,100 GEL with 189 scheduled hours gives 11.11 GEL per hour, so 3 hours at 130% propose 43.33 GEL. Each bonus is a proposal: it stays out of every total and the monthly bonus column until a user with `payroll.attendance.review` (HR, administrators and owners) approves or adjusts it on `/manage/payroll/review`. If the attendance or salary behind an approved bonus changes, the decision becomes stale and the bonus is held again. A scheduled day without usable hours flags the divisor for review. The short-shift flag is not raised, because short work is already paid less.
+
+Versions saved before the method existed have no `fixedRestDayBasis` and are read as `day`. Per-day bonuses keep their original source hashes; hour-based bonuses add the method, the month's scheduled seconds and the percentage to their hash.
+
+Reads require `manage.access` with `payroll.read.all` or `payroll.configure`; saving and cancelling require `payroll.configure`, rechecked from the stored account inside the locked transaction. Writes are serialized by an advisory lock and an expected-version check. The page shows the rules in force, scheduled changes, a live preview of every changed value with a 20 GEL/hour example, and a paginated history. `/manage/payroll/review` reads the same month-specific rules for its band headers, breakdowns and rules popover, and each calculated item keeps the multiplier it was priced with.
+
+Employees see the rules that affect their own pay type on `/payroll`, together with a notice for an already scheduled change. Hourly employees see the bands, premiums and GPS rule; fixed-salary employees see the rest-day bonus. Review limits, authors and reasons stay internal.
+
+Per-employee overrides are not implemented. The rules are stored as one validated `RateRules` object, so a later override table can reuse the same shape and effective month and be resolved before the company timeline.
+
 ## Salary workspace and assignment
 
 Every signed-in employee has `ხელფასი` at `/payroll`. It shows the current agreed monthly amount or hourly rate, next scheduled change, paginated rate history and published payroll by earning month. The calendar-month filter and pagination run on the server.

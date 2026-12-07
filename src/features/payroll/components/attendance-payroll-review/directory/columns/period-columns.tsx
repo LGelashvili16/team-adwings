@@ -1,5 +1,9 @@
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
+import { hourlyBandDetails } from '#/features/payroll/attendance-payroll.presentation'
+import { formatMinutes } from '#/features/payroll/rates/payroll-rates.presentation'
+import { premiumLabel } from '#/features/payroll/rates/payroll-rates.rules'
+import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import type {
   AttendancePayrollPeriod,
   AttendancePayrollReviewRow,
@@ -64,19 +68,32 @@ function GpsCell({ row }: { row: AttendancePayrollReviewRow }) {
   )
 }
 
+/** Rest-day pay differs by salary type; show both only when they differ. */
+function restDaySubtitle(rates: RateRules) {
+  const hourly = premiumLabel(rates.hourlyRestDayPercent)
+  const fixed = premiumLabel(rates.fixedRestDayBonusPercent)
+  return hourly === fixed ? hourly : `საათ. ${hourly} · ფიქს. ${fixed}`
+}
+
 /** Pay band columns for a whole month or a half-month period. */
 export function buildPeriodColumns({
   period,
+  rates,
   showGps,
 }: {
   period: AttendancePayrollPeriod
+  rates: RateRules
   showGps: boolean
 }) {
+  const bands = hourlyBandDetails(rates)
   const columns = [
     reviewColumnHelper.display({
       id: 'standard',
       header: () => (
-        <TwoLineHeader title="სტანდარტული" subtitle="10:00-21:00 · 1.0x" />
+        <TwoLineHeader
+          title="სტანდარტული"
+          subtitle={`${bands.daytime.window} · ${bands.daytime.rateLabel}`}
+        />
       ),
       cell: ({ row: { original: row } }) => (
         <AmountCell
@@ -95,7 +112,10 @@ export function buildPeriodColumns({
     reviewColumnHelper.display({
       id: 'evening',
       header: () => (
-        <TwoLineHeader title="საღამო (+10%)" subtitle="21:00-00:00" />
+        <TwoLineHeader
+          title={`საღამო (${bands.evening.rateLabel})`}
+          subtitle={bands.evening.window}
+        />
       ),
       cell: ({ row: { original: row } }) => (
         <AmountCell
@@ -107,7 +127,10 @@ export function buildPeriodColumns({
     reviewColumnHelper.display({
       id: 'night',
       header: () => (
-        <TwoLineHeader title="ღამე (+30%)" subtitle="00:00-10:00" />
+        <TwoLineHeader
+          title={`ღამე (${bands.night.rateLabel})`}
+          subtitle={bands.night.window}
+        />
       ),
       cell: ({ row: { original: row } }) => (
         <AmountCell
@@ -118,7 +141,12 @@ export function buildPeriodColumns({
     }),
     reviewColumnHelper.display({
       id: 'restDay',
-      header: () => <TwoLineHeader title="დასვენების დღე" subtitle="+30%" />,
+      header: () => (
+        <TwoLineHeader
+          title="დასვენების დღე"
+          subtitle={restDaySubtitle(rates)}
+        />
+      ),
       cell: ({ row: { original: row } }) => (
         <AmountCell
           amountMinor={premiumAmount(row, row.breakdown.restDayAmountMinor)}
@@ -139,7 +167,12 @@ export function buildPeriodColumns({
     columns.push(
       reviewColumnHelper.display({
         id: 'gps',
-        header: () => <TwoLineHeader title="GPS (+30%)" subtitle="+20 წთ" />,
+        header: () => (
+          <TwoLineHeader
+            title={`GPS (${bands.gps_job.rateLabel})`}
+            subtitle={`+${formatMinutes(rates.gpsAllowanceMinutes)}`}
+          />
+        ),
         cell: ({ row }) => <GpsCell row={row.original} />,
       }),
     )

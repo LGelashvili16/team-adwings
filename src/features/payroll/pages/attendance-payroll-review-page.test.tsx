@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AnchorHTMLAttributes } from 'react'
+import { DEFAULT_PAYROLL_RATE_RULES } from '../rates/payroll-rates.rules'
 import { AttendancePayrollReviewPage } from './attendance-payroll-review-page'
 
 type ReviewTestSearch = {
@@ -81,6 +82,7 @@ describe('AttendancePayrollReviewPage', () => {
       ok: true,
       value: {
         month: '2026-11',
+        rates: DEFAULT_PAYROLL_RATE_RULES,
         period: 'all',
         week: null,
         records: [
@@ -231,6 +233,7 @@ describe('AttendancePayrollReviewPage', () => {
       ok: true,
       value: {
         month: '2026-11',
+        rates: DEFAULT_PAYROLL_RATE_RULES,
         period: 'all',
         week: 2,
         records: [
@@ -352,6 +355,7 @@ describe('AttendancePayrollReviewPage', () => {
       ok: true,
       value: {
         month: '2026-11',
+        rates: DEFAULT_PAYROLL_RATE_RULES,
         period: 'all',
         week: null,
         records: [
@@ -401,6 +405,7 @@ describe('AttendancePayrollReviewPage', () => {
         employeeId: 'e-2',
         employeeName: 'Demetrius Boyle',
         month: '2026-11',
+        rates: DEFAULT_PAYROLL_RATE_RULES,
         timezone: 'Asia/Tbilisi',
         salary: {
           version: 1,
@@ -627,6 +632,7 @@ describe('AttendancePayrollReviewPage', () => {
       ok: true,
       value: {
         month: '2026-11',
+        rates: DEFAULT_PAYROLL_RATE_RULES,
         period: 'all',
         week: null,
         total: 1,
@@ -677,6 +683,7 @@ describe('AttendancePayrollReviewPage', () => {
         employeeId: 'e-gps',
         employeeName: 'ლუკა მაისურაძე',
         month: '2026-11',
+        rates: DEFAULT_PAYROLL_RATE_RULES,
         timezone: 'Asia/Tbilisi',
         salary: {
           version: 1,
@@ -813,6 +820,7 @@ describe('AttendancePayrollReviewPage', () => {
       ok: true,
       value: {
         month: '2026-11',
+        rates: DEFAULT_PAYROLL_RATE_RULES,
         period: 'all',
         week: 2,
         total: 2,
@@ -950,6 +958,7 @@ describe('AttendancePayrollReviewPage', () => {
             employeeId: 'e-fixed',
             employeeName: 'Lado Gelashvili',
             month: '2026-11',
+            rates: DEFAULT_PAYROLL_RATE_RULES,
             timezone: 'Asia/Tbilisi',
             salary: {
               version: 1,
@@ -1034,6 +1043,7 @@ describe('AttendancePayrollReviewPage', () => {
           employeeId: 'e-hourly',
           employeeName: 'Demetrius Boyle',
           month: '2026-11',
+          rates: DEFAULT_PAYROLL_RATE_RULES,
           timezone: 'Asia/Tbilisi',
           salary: {
             version: 1,

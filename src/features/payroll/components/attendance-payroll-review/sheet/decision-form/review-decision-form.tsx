@@ -31,7 +31,11 @@ import type {
   DecisionFormValues,
   ReviewDecisionTarget,
 } from '../hooks/use-attendance-payroll-decision'
-import { decisionActionLabels } from '../item-card/review-item.presentation'
+import {
+  decisionActionLabels,
+  itemMultiplierPercent,
+} from '../item-card/review-item.presentation'
+import { DEFAULT_PAYROLL_RATE_RULES } from '#/features/payroll/rates/payroll-rates.rules'
 import { DecimalInputField } from '#/features/payroll/components/shared/decimal-input-field'
 
 /** Missing scheduled days carry no money, so they can only be resolved. */
@@ -138,7 +142,14 @@ export function ReviewDecisionForm({
                 </Select>
                 {isGpsConflict ? (
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    {gpsConflictActionDescriptions[field.state.value]}
+                    {
+                      gpsConflictActionDescriptions(
+                        itemMultiplierPercent(
+                          item,
+                          DEFAULT_PAYROLL_RATE_RULES.gpsPercent,
+                        ),
+                      )[field.state.value]
+                    }
                   </p>
                 ) : null}
               </Field>

@@ -12,6 +12,7 @@ import type {
   AttendancePayrollItem,
 } from '#/features/payroll/attendance-payroll.types'
 import { DayBreakdownRows } from '#/features/payroll/components/attendance-payroll-day-breakdown'
+import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import { ReviewDecisionForm } from '../decision-form/review-decision-form'
 import {
   ReviewEntryCard,
@@ -34,6 +35,7 @@ import {
 export function ReviewItemCard({
   target,
   timezone,
+  rates,
   item,
   daySummary,
   dayGpsVisits,
@@ -46,6 +48,8 @@ export function ReviewItemCard({
 }: {
   target: ReviewDecisionTarget
   timezone: string
+  /** Rules that apply to the reviewed month, for band windows. */
+  rates: RateRules
   item: AttendancePayrollItem
   daySummary: AttendancePayrollDailySummary | null
   dayGpsVisits: readonly EmployeeGpsZoneVisit[]
@@ -58,7 +62,7 @@ export function ReviewItemCard({
 }) {
   const status = attendancePayrollStatusPresentation[item.reviewStatus]
   const display = resolveReviewItemDisplay(item)
-  const breakdownRows = buildReviewItemBreakdownRows(item, display)
+  const breakdownRows = buildReviewItemBreakdownRows(item, display, rates)
   const subtitle = reviewItemSubtitle(item)
   const carvedGpsSeconds = item.formula.carvedGpsSeconds ?? 0
   const showHourlyGpsNote =

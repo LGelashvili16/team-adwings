@@ -9,6 +9,11 @@ import type {
   AttendancePayrollReviewStatus,
 } from '#/features/payroll/attendance-payroll.types'
 import type { BreakdownRowData } from '#/features/payroll/components/attendance-payroll-day-breakdown'
+import {
+  DEFAULT_PAYROLL_RATE_RULES,
+  premiumLabel,
+} from '#/features/payroll/rates/payroll-rates.rules'
+import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 
 export function reviewCardBorderClass(
   status: AttendancePayrollReviewStatus,
@@ -27,10 +32,20 @@ export function reviewCardBorderClass(
   }
 }
 
+/** The premium an item was calculated with. Items keep their own multiplier, so old months read correctly. */
+export function itemMultiplierPercent(
+  item: AttendancePayrollItem,
+  fallbackPercent: number,
+) {
+  return item.formula.multiplierPercent ?? fallbackPercent
+}
+
 /** GPS conflicts use wording that explains what each HR choice does to the overlapping manual time. */
 export function decisionActionLabels(item: AttendancePayrollItem) {
   return item.itemKind === 'gps_conflict'
-    ? gpsConflictActionLabels
+    ? gpsConflictActionLabels(
+        itemMultiplierPercent(item, DEFAULT_PAYROLL_RATE_RULES.gpsPercent),
+      )
     : attendancePayrollActionLabels
 }
 
@@ -53,8 +68,11 @@ export function reviewItemSubtitle(item: AttendancePayrollItem): string | null {
 }
 
 export type ReviewItemDisplay = {
-  /** An undecided GPS conflict is held out of totals, so its calculated values are shown muted instead. */
-  isPendingGpsConflict: boolean
+  /**
+   * An undecided GPS conflict or hour-based rest-day bonus is held out of totals until HR decides,
+   * so its calculated values are shown muted instead.
+   */
+  isHeldForApproval: boolean
   isOverridden: boolean
   isVoided: boolean
   isFlagged: boolean
@@ -65,22 +83,23 @@ export type ReviewItemDisplay = {
 export function resolveReviewItemDisplay(
   item: AttendancePayrollItem,
 ): ReviewItemDisplay {
-  const isPendingGpsConflict =
-    item.itemKind === 'gps_conflict' && item.reviewStatus === 'needs_review'
+  const isHeldForApproval =
+    item.reviewStatus === 'needs_review' &&
+    (item.itemKind === 'gps_conflict' ||
+      (item.itemKind === 'fixed_rest_day_bonus' &&
+        item.formula.restDayBasis === 'hour'))
   return {
-    isPendingGpsConflict,
+    isHeldForApproval,
     isOverridden:
       item.reviewStatus === 'overridden' &&
       item.calculatedAmountMinor !== null &&
       item.calculatedAmountMinor !== item.effectiveAmountMinor,
     isVoided: item.reviewStatus === 'voided',
     isFlagged: item.reviewStatus === 'needs_review',
-    amountMinor: isPendingGpsConflict
+    amountMinor: isHeldForApproval
       ? item.calculatedAmountMinor
       : item.effectiveAmountMinor,
-    seconds: isPendingGpsConflict
-      ? item.calculatedSeconds
-      : item.effectiveSeconds,
+    seconds: isHeldForApproval ? item.calculatedSeconds : item.effectiveSeconds,
   }
 }
 
@@ -88,15 +107,17 @@ export function resolveReviewItemDisplay(
 export function buildReviewItemBreakdownRows(
   item: AttendancePayrollItem,
   display: ReviewItemDisplay,
+  rates: RateRules,
 ): BreakdownRowData[] {
   if (item.formula.segments?.length) {
+    const bands = hourlyBandDetails(rates)
     return item.formula.segments.map((segment, index) => {
-      const band = hourlyBandDetails[segment.band]
+      const band = bands[segment.band]
       return {
         key: `${segment.band}-${index}`,
         title: band.title,
         window: band.window,
-        rateLabel: band.rateLabel,
+        rateLabel: premiumLabel(segment.multiplierPercent),
         badgeVariant: band.badgeVariant,
         seconds: segment.seconds,
         amountMinor: segment.amountMinor,
@@ -108,11 +129,17 @@ export function buildReviewItemBreakdownRows(
       {
         key: 'fixed_rest_day_bonus',
         title: 'დასვენების დღის ბონუსი',
-        window: 'არასამუშაო დღე',
-        rateLabel: '+30%',
+        window:
+          item.formula.restDayBasis === 'hour'
+            ? 'ნამუშევარი საათები'
+            : 'არასამუშაო დღე',
+        rateLabel: premiumLabel(
+          itemMultiplierPercent(item, rates.fixedRestDayBonusPercent),
+        ),
         badgeVariant: 'blue',
         seconds: display.seconds ?? 0,
         amountMinor: display.amountMinor,
+        muted: display.isHeldForApproval,
       },
     ]
   }
@@ -125,14 +152,14 @@ export function buildReviewItemBreakdownRows(
         window:
           allowanceMinutes > 0
             ? `+${allowanceMinutes} წთ დანამატი`
-            : display.isPendingGpsConflict
+            : display.isHeldForApproval
               ? 'კონფლიქტის გადამოწმება'
               : 'ობიექტზე დრო',
-        rateLabel: '+30%',
+        rateLabel: premiumLabel(itemMultiplierPercent(item, rates.gpsPercent)),
         badgeVariant: 'purple',
         seconds: display.seconds ?? 0,
         amountMinor: display.amountMinor,
-        muted: display.isPendingGpsConflict,
+        muted: display.isHeldForApproval,
       },
     ]
   }
