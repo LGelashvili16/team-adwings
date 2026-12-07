@@ -3,11 +3,21 @@ import { createServer } from 'vite'
 import { expect, test } from 'vitest'
 
 test('cold server function IDs resolve while unknown exports remain invalid', async () => {
-  // A private cache keeps this server from sharing or rebuilding the running dev server's
-  // dependency cache, which made the test wait on that optimizer and time out.
+  // The test only transforms server modules, so browser dependency bundling is turned off. Its
+  // background work (all Base UI subpaths are prebundled) outlasted the timeout under full-suite
+  // load. The private cache also keeps it away from a running dev server's cache.
   const server = await createServer({
     server: { middlewareMode: true },
     cacheDir: 'node_modules/.vite/server-fn-dev-test',
+    plugins: [
+      {
+        name: 'disable-dependency-optimizer',
+        // Inline options would be merged with vite.config.ts, so its include list is cleared here.
+        config(config) {
+          config.optimizeDeps = { noDiscovery: true, include: [] }
+        },
+      },
+    ],
   })
   const validate = (feature: string, name: string) => {
     const id = Buffer.from(
