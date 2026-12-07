@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  scheduleCheckoutCutoff,
   elapsedSeconds,
   formatAttendanceDuration,
   formatAttendanceDateTime,
@@ -54,5 +55,49 @@ it('returns complete Monday to Sunday weeks across month and year boundaries', (
   expect(attendanceWeek('2027-01-01')).toEqual({
     start: '2026-12-28',
     end: '2027-01-03',
+  })
+})
+
+describe('scheduleCheckoutCutoff', () => {
+  const scheduledEnd = new Date('2026-11-05T15:00:00Z')
+  const startedAt = new Date('2026-11-05T06:00:00Z')
+  it('adds the allowance to the scheduled end for a fixed monthly salary', () => {
+    expect(
+      scheduleCheckoutCutoff({
+        salaryKind: 'monthly',
+        scheduledEnd,
+        startedAt,
+        graceMinutes: 30,
+      })?.toISOString(),
+    ).toBe('2026-11-05T15:30:00.000Z')
+  })
+  it('keeps only the hour limit for hourly, unknown salaries and unscheduled days', () => {
+    for (const salaryKind of ['hourly', null] as const)
+      expect(
+        scheduleCheckoutCutoff({
+          salaryKind,
+          scheduledEnd,
+          startedAt,
+          graceMinutes: 30,
+        }),
+      ).toBeNull()
+    expect(
+      scheduleCheckoutCutoff({
+        salaryKind: 'monthly',
+        scheduledEnd: null,
+        startedAt,
+        graceMinutes: 30,
+      }),
+    ).toBeNull()
+  })
+  it('keeps only the hour limit for a clock-in at or after the cutoff', () => {
+    expect(
+      scheduleCheckoutCutoff({
+        salaryKind: 'monthly',
+        scheduledEnd,
+        startedAt: new Date('2026-11-05T15:30:00Z'),
+        graceMinutes: 30,
+      }),
+    ).toBeNull()
   })
 })

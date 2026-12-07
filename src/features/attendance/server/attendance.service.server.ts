@@ -6,15 +6,19 @@ import {
 } from '#/features/scheduling/server/scheduling.service.server'
 import { readApprovedLeaveForAttendance } from '#/features/leave/server/leave.service.server'
 import { readEmployeeRestDayPolicyOnDate } from '#/features/payroll/server/rest-day-policy.repository.server'
+import { readSalaryKindOnDate } from '#/features/payroll/server/salary-kind.server'
 import {
   checkInSchema,
   checkOutSchema,
   attendanceCorrectionsSchema,
   employeeSessionListSchema,
 } from '../attendance.schemas'
-import { startOfWorkWeek } from '../attendance.rules'
+import { scheduleCheckoutCutoff, startOfWorkWeek } from '../attendance.rules'
 import * as repository from './attendance.repository.server'
-import { sessionSettingSnapshot } from './attendance-session-settings.server'
+import {
+  fixedSalaryCheckoutGraceMinutes,
+  sessionSettingSnapshot,
+} from './attendance-session-settings.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AttendanceOverview } from '../attendance.types'
 import {
@@ -129,6 +133,7 @@ export async function getAttendanceOverview(
             endedAt: open.endedAt?.toISOString() ?? null,
             expectedEndAt: open.expectedEndAt.toISOString(),
             expectedStartAt: open.expectedStartAt.toISOString(),
+            scheduleCutoffAt: open.scheduleCutoffAt?.toISOString() ?? null,
           }
         : null,
       today: recent.find((day) => day.date === workday.date) ?? null,
@@ -173,6 +178,7 @@ export async function readEmployeeDaySessions(
         originalStartedAt: row.originalStartedAt?.toISOString() ?? null,
         originalEndedAt: row.originalEndedAt?.toISOString() ?? null,
         autoClosedAt: row.autoClosedAt?.toISOString() ?? null,
+        scheduleClosedAt: row.scheduleClosedAt?.toISOString() ?? null,
       })),
     }
   })
@@ -281,6 +287,14 @@ export async function checkIn(
       throw new AttendanceWorkflowError(
         'დღეს სამუშაო განრიგი არ არის განსაზღვრული.',
       )
+    const scheduleCutoffAt = scheduleCheckoutCutoff({
+      salaryKind: nonWorkingDay
+        ? null
+        : await readSalaryKindOnDate(tx, employeeId, workday.date),
+      scheduledEnd: nonWorkingDay ? null : new Date(workday.endsAt!),
+      startedAt: now,
+      graceMinutes: await fixedSalaryCheckoutGraceMinutes(tx),
+    })
     const created = await repository.insertSession(tx, {
       employeeId,
       requestId: result.data.requestId,
@@ -293,6 +307,7 @@ export async function checkIn(
       expectedEndAt: nonWorkingDay ? now : new Date(workday.endsAt!),
       startedAt: now,
       originalStartedAt: now,
+      scheduleCutoffAt,
       ...(await sessionSettingSnapshot(tx)),
     })
     if (!created)
@@ -358,7 +373,10 @@ export async function checkOut(
         'ღია სამუშაო ჩანაწერი ვერ მოიძებნა. განაახლეთ გვერდი.',
       )
     const now = security.remoteClockCheckedAt ?? new Date()
-    if (await repository.automaticCheckoutDue(tx, open.startedAt, now))
+    if (
+      (open.scheduleCutoffAt && open.scheduleCutoffAt <= now) ||
+      (await repository.automaticCheckoutDue(tx, open.startedAt, now))
+    )
       throw new AttendanceWorkflowError(
         'სესიის ავტომატური დასრულება მიმდინარეობს. განაახლეთ გვერდი.',
       )

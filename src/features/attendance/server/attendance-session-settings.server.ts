@@ -4,6 +4,7 @@ import type { db } from '#/db'
 import {
   DEFAULT_AUTO_CLOSE_HOURS,
   DEFAULT_EARLY_START_GRACE_MINUTES,
+  DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
   DEFAULT_LATE_START_GRACE_MINUTES,
 } from '../attendance.rules'
 
@@ -34,5 +35,19 @@ export async function sessionSettingSnapshot(tx: SettingReader) {
       lateStartGraceMinutes: DEFAULT_LATE_START_GRACE_MINUTES,
       earlyStartGraceMinutes: DEFAULT_EARLY_START_GRACE_MINUTES,
     }
+  )
+}
+
+/** Allowance after the scheduled end used to compute a fixed-salary clock-in's schedule cutoff. */
+export async function fixedSalaryCheckoutGraceMinutes(tx: SettingReader) {
+  return (
+    (
+      await tx
+        .select({
+          minutes: attendanceSetting.fixedSalaryCheckoutGraceMinutes,
+        })
+        .from(attendanceSetting)
+        .limit(1)
+    ).at(0)?.minutes ?? DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES
   )
 }

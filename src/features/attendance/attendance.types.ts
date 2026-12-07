@@ -14,6 +14,8 @@ export type WorkingSession = {
   /** Start grace minutes copied from the attendance setting at check-in. */
   lateStartGraceMinutes: number
   earlyStartGraceMinutes: number
+  /** Fixed-salary automatic checkout instant captured at check-in; null when only the hour limit applies. */
+  scheduleCutoffAt?: string | null
 }
 export type AttendanceDay = {
   date: string
@@ -45,6 +47,8 @@ export type ReviewSession = WorkingSession & {
   originalStartedAt: string | null
   originalEndedAt: string | null
   autoClosedAt: string | null
+  /** Instant the server ended the session at its fixed-salary schedule cutoff; no review needed. */
+  scheduleClosedAt: string | null
   canReview: boolean
   canCorrect: boolean
 }

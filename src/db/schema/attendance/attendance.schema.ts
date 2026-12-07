@@ -48,8 +48,12 @@ export const attendanceSession = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     /** Effective checkout; an automatic cutoff is provisional until reviewed. */
     endedAt: timestamp('ended_at', { withTimezone: true }),
-    /** Cutoff instant when the server automatically closed a forgotten session. */
+    /** Cutoff instant when the server automatically closed a forgotten session at the consecutive hour limit; such a checkout is provisional and needs review. */
     autoClosedAt: timestamp('auto_closed_at', { withTimezone: true }),
+    /** Earlier automatic checkout instant captured at clock-in: scheduled end plus the fixed-salary allowance. Set only for a clock-in on a scheduled workday while the employee's salary agreement is fixed monthly and before that instant; null means only the hour limit applies. */
+    scheduleCutoffAt: timestamp('schedule_cutoff_at', { withTimezone: true }),
+    /** Instant when the server closed the session at scheduleCutoffAt. An expected checkout, so unlike autoClosedAt it does not ask for review; null when the employee or a manager ended it. */
+    scheduleClosedAt: timestamp('schedule_closed_at', { withTimezone: true }),
     /** Original server punch retained when a manager corrects the effective interval. */
     originalStartedAt: timestamp('original_started_at', { withTimezone: true }),
     /** Original checkout remains null when a manager resolves a forgotten checkout. */
@@ -107,5 +111,15 @@ export const attendanceSession = pgTable(
       'attendance_expected_interval_valid',
       sql`${table.expectedEndAt} >= ${table.expectedStartAt}`,
     ),
+    check(
+      'attendance_schedule_close_valid',
+      sql`${table.scheduleClosedAt} is null or ${table.scheduleCutoffAt} is not null`,
+    ),
+    // The background task looks up open sessions whose schedule cutoff has passed.
+    index('attendance_open_schedule_cutoff')
+      .on(table.scheduleCutoffAt)
+      .where(
+        sql`${table.endedAt} is null and ${table.scheduleCutoffAt} is not null`,
+      ),
   ],
 )

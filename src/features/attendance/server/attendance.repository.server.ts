@@ -64,6 +64,7 @@ export async function employeeDaySessions(
       originalStartedAt: attendanceSession.originalStartedAt,
       originalEndedAt: attendanceSession.originalEndedAt,
       autoClosedAt: attendanceSession.autoClosedAt,
+      scheduleClosedAt: attendanceSession.scheduleClosedAt,
       gpsVisitId: attendanceSession.gpsVisitId,
       reviewState: attendanceSession.reviewState,
       // Qualify the correlated ID explicitly: single-table Drizzle projections otherwise unqualify column references.
@@ -158,6 +159,7 @@ const sessionProjection = {
   maxOpenHours: attendanceSession.maxOpenHours,
   lateStartGraceMinutes: attendanceSession.lateStartGraceMinutes,
   earlyStartGraceMinutes: attendanceSession.earlyStartGraceMinutes,
+  scheduleCutoffAt: attendanceSession.scheduleCutoffAt,
 }
 export async function latestSession(
   tx: AttendanceTransaction,

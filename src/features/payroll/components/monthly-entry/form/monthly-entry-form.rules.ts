@@ -231,15 +231,24 @@ export function sectionForInvalidField(
 }
 
 /** Live month total for the current draft, or null while the draft is invalid. */
-export function previewMonthlyTotalMinor({
-  values,
-  source,
-  paidBase,
-}: {
+type MonthlyPreviewInput = {
   values: MonthlyEntryFormValues
   source: MonthlySource
   paidBase: number | null
-}): number | null {
+}
+
+export function previewMonthlyTotalMinor(
+  input: MonthlyPreviewInput,
+): number | null {
+  return previewMonthlyTotals(input)?.totalMinor ?? null
+}
+
+/** Live salary and adjustment subtotals of the draft; null while it is invalid. */
+export function previewMonthlyTotals({
+  values,
+  source,
+  paidBase,
+}: MonthlyPreviewInput) {
   const parsed = monthlyFormSchema.safeParse(values)
   if (!parsed.success) return null
   const base =
@@ -252,11 +261,14 @@ export function previewMonthlyTotalMinor({
             source.salary.amountMinor,
             salaryToMinor(values.hours) * 36,
           ))
-  return monthlyTotals(
-    base,
-    values.adjustments.map((adjustment) => ({
-      ...adjustment,
-      amountMinor: salaryToMinor(adjustment.amount),
-    })),
-  ).totalMinor
+  return {
+    baseMinor: base,
+    ...monthlyTotals(
+      base,
+      values.adjustments.map((adjustment) => ({
+        ...adjustment,
+        amountMinor: salaryToMinor(adjustment.amount),
+      })),
+    ),
+  }
 }

@@ -603,6 +603,13 @@
       "when": 1796652868098,
       "tag": "0085_compensation_with_final_salary",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796655080821,
+      "tag": "0086_fixed_salary_schedule_checkout",
+      "breakpoints": true
     }
   ]
 }

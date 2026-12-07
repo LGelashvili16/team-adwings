@@ -82,6 +82,7 @@ export async function listAttendanceForReview(
           originalStartedAt: session.originalStartedAt?.toISOString() ?? null,
           originalEndedAt: session.originalEndedAt?.toISOString() ?? null,
           autoClosedAt: session.autoClosedAt?.toISOString() ?? null,
+          scheduleClosedAt: session.scheduleClosedAt?.toISOString() ?? null,
           reviewState: session.reviewState,
           revision: session.revision,
           approvedOutsideSeconds: session.approvedOutsideSeconds,

@@ -33,6 +33,7 @@ import {
 } from '../attendance.rules'
 import {
   autoClosedSessionBadge,
+  scheduleClosedSessionLabel,
   formatAttendanceDate,
 } from '../attendance.presentation'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
@@ -172,18 +173,23 @@ export function EmployeeSessionSheet({
                         {session.gpsVisitId ? (
                           <Badge variant="secondary">ავტომატური GPS</Badge>
                         ) : null}
-                        {session.autoClosedAt ? (
-                          (() => {
-                            const autoClosed = autoClosedSessionBadge(
-                              session.reviewState,
-                            )
-                            return (
-                              <Badge variant={autoClosed.variant}>
-                                {autoClosed.label}
-                              </Badge>
-                            )
-                          })()
+                        {session.scheduleClosedAt ? (
+                          <Badge variant="secondary">
+                            {scheduleClosedSessionLabel}
+                          </Badge>
                         ) : null}
+                        {session.autoClosedAt
+                          ? (() => {
+                              const autoClosed = autoClosedSessionBadge(
+                                session.reviewState,
+                              )
+                              return (
+                                <Badge variant={autoClosed.variant}>
+                                  {autoClosed.label}
+                                </Badge>
+                              )
+                            })()
+                          : null}
                         {session.corrected ? (
                           <Badge variant="secondary">შესწორებულია</Badge>
                         ) : null}
@@ -254,7 +260,8 @@ export function EmployeeSessionSheet({
                             : (session.endedBy ??
                               (session.gpsVisitId
                                 ? 'GPS სისტემა'
-                                : session.autoClosedAt
+                                : session.autoClosedAt ||
+                                    session.scheduleClosedAt
                                   ? 'სისტემა'
                                   : 'ისტორიული ჩანაწერი'))
                         return (

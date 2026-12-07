@@ -17,6 +17,8 @@ import {
   digestCandidates,
   openCandidates,
   saveDigestReceipts,
+  scheduleCloseSessions,
+  scheduleCloseWarnings,
 } from './attendance-reminder.repository.server'
 
 /** A forgotten checkout on the final day remains provisional and reviewable. */
@@ -28,7 +30,7 @@ export async function closeAttendanceAtDeparture(
   const automaticCutoff = sessionAutomaticCutoffSql(
     sql`${attendanceSession.startedAt}`,
   )
-  const end = sql`greatest(${attendanceSession.startedAt}, least(${cutoff.toISOString()}::timestamptz, ${automaticCutoff}))`
+  const end = sql`greatest(${attendanceSession.startedAt}, least(${cutoff.toISOString()}::timestamptz, ${automaticCutoff}, coalesce(${attendanceSession.scheduleCutoffAt}, ${automaticCutoff})))`
   const closed = await tx
     .update(attendanceSession)
     .set({
@@ -84,6 +86,23 @@ export function runAttendanceReminders(now = new Date()) {
           subjectUserId: row.subject,
         })
       }
+      const scheduleClosed = await scheduleCloseSessions(tx, instant)
+      for (const row of scheduleClosed)
+        notify(
+          row,
+          'სამუშაო სესია ავტომატურად დასრულდა',
+          `სამუშაო დღე: ${formatGeorgianDate(row.date)}. სესია განრიგით დადგენილ დროს, ${row.time}-ზე დასრულდა. თუ კვლავ მუშაობთ, ხელახლა დააფიქსირეთ შესვლა.`,
+          { clockReminder: true },
+        )
+      if (scheduleClosed.length)
+        await signalRealtime(tx, { topic: 'attendance' })
+      for (const row of await scheduleCloseWarnings(tx, instant))
+        notify(
+          row,
+          'სამუშაო სესია მალე დასრულდება',
+          `სამუშაო სესია ${row.time}-ზე ავტომატურად დასრულდება. თუ კვლავ მუშაობთ, დასრულების შემდეგ ხელახლა დააფიქსირეთ შესვლა.`,
+          { clockReminder: true },
+        )
       const autoClosed = await autoCloseSessions(tx, instant)
       for (const row of autoClosed)
         notify(

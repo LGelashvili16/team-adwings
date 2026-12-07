@@ -14,6 +14,7 @@ vi.mock('#/features/attendance/attendance.functions', () => ({
     value: {
       setting: {
         maxOpenHours: 14,
+        fixedSalaryCheckoutGraceMinutes: 30,
         lateStartGraceMinutes: 15,
         earlyStartGraceMinutes: 5,
         revision: 0,
@@ -130,13 +131,16 @@ describe('work schedule page states', () => {
     await user.type(allowance, '6')
     await user.click(screen.getByRole('tab', { name: 'დასწრების წესები' }))
     const limitField = await screen.findByRole('spinbutton', {
-      name: 'ავტომატური სამუშაოს დასრულება (საათი)',
+      name: 'საათობრივი ხელფასი: უწყვეტი სესიის ზღვარი (საათი)',
     })
     expect(limitField).toBeVisible()
     expect(
-      screen.getByText(
-        /უწყვეტად მითითებულ საათებს მიაღწევს \(ნაგულისხმევად 14 საათი\)/,
-      ),
+      screen.getByRole('spinbutton', {
+        name: 'ფიქსირებული ხელფასი: დასაშვები დრო სამუშაო დღის დასრულების შემდეგ (წუთი)',
+      }),
+    ).toHaveValue(30)
+    expect(
+      screen.getByText(/წესი აირჩევა სამუშაო დღეს მოქმედი ხელფასის ტიპით/),
     ).toBeVisible()
     expect(screen.queryByText('დასწრების განმხილველი')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('ცვლილების მიზეზი')).not.toBeInTheDocument()
@@ -145,7 +149,11 @@ describe('work schedule page states', () => {
     )
     await waitFor(() =>
       expect(saveLimit).toHaveBeenCalledWith({
-        data: { maxOpenHours: 14, revision: 0 },
+        data: {
+          maxOpenHours: 14,
+          fixedSalaryCheckoutGraceMinutes: 30,
+          revision: 0,
+        },
       }),
     )
     const lateGrace = screen.getByRole('spinbutton', {

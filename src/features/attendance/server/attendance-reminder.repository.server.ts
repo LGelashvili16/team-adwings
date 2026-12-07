@@ -17,6 +17,8 @@ type Candidate = {
   key: string
 }
 type AutoCloseCandidate = Candidate & { limitHours: number }
+/** Company-local wall time (HH:MI) of the schedule cutoff, for the notification text. */
+type ScheduleCloseCandidate = Candidate & { time: string }
 type DigestCandidate = Candidate & { session: string; revision: number }
 const limit = 64
 const activeEmployees = sql`select e.id, e.user_id from employee e join "user" u on u.id=e.user_id
@@ -139,6 +141,8 @@ export async function autoCloseSessions(
       where s.ended_at is null
         and (e.departure_effective_at is null or e.departure_effective_at > ${instant}::timestamptz)
         and s.started_at + make_interval(hours => cfg.limit_hours) <= ${instant}::timestamptz
+        -- An earlier schedule cutoff belongs to scheduleCloseSessions.
+        and (s.schedule_cutoff_at is null or s.schedule_cutoff_at >= s.started_at + make_interval(hours => cfg.limit_hours))
       order by s.started_at,s.id limit ${limit} for update of s skip locked
     ), closed as (
       update attendance_session s set ended_at=due.cutoff,
@@ -153,6 +157,58 @@ export async function autoCloseSessions(
         select active.user_id recipient from (${activeEmployees}) active where active.id=e.id
         union select reviewer.recipient from (${reviewers}) reviewer where reviewer.employee_id=e.id
       ) r`)
+  ).rows
+}
+
+/**
+ * Close a bounded batch of fixed-salary sessions at their schedule cutoff
+ * (scheduled end plus the allowance). This is an expected checkout, so it does
+ * not set auto_closed_at or ask for review, and only the employee is notified.
+ * Sessions left open during an outage are closed at the cutoff, not later.
+ */
+export async function scheduleCloseSessions(
+  tx: AttendanceTransaction,
+  instant: string,
+) {
+  const limitHours = configuredAutoCloseHoursSql()
+  return (
+    await tx.execute<ScheduleCloseCandidate>(sql`with due as (
+      select s.id, s.schedule_cutoff_at as cutoff
+      from attendance_session s join employee e on e.id=s.employee_id
+      where s.ended_at is null and s.schedule_cutoff_at is not null
+        and s.schedule_cutoff_at <= ${instant}::timestamptz
+        and s.schedule_cutoff_at > s.started_at
+        and s.schedule_cutoff_at < s.started_at + make_interval(hours => (${limitHours})::int)
+        and (e.departure_effective_at is null or e.departure_effective_at > ${instant}::timestamptz)
+      order by s.schedule_cutoff_at,s.id limit ${limit} for update of s skip locked
+    ), closed as (
+      update attendance_session s set ended_at=due.cutoff,
+        original_ended_at=due.cutoff, schedule_closed_at=due.cutoff,
+        revision=s.revision+1
+      from due where s.id=due.id and s.ended_at is null
+      returning s.id,s.employee_id,s.work_date,s.schedule_cutoff_at,s.timezone
+    ) select e.user_id subject, e.user_id recipient, c.work_date::text date,
+      'schedule-checkout:'||c.id as key,
+      to_char(c.schedule_cutoff_at at time zone c.timezone, 'HH24:MI') as time
+      from closed c join employee e on e.id=c.employee_id`)
+  ).rows
+}
+
+/** Tells the employee 15 minutes ahead that a schedule cutoff will end their session. */
+export async function scheduleCloseWarnings(
+  tx: AttendanceTransaction,
+  instant: string,
+) {
+  return (
+    await tx.execute<ScheduleCloseCandidate>(sql`with c as (
+      select e.user_id subject,e.user_id recipient,s.work_date::text date,
+        'schedule-checkout-warning:'||s.id as key,
+        to_char(s.schedule_cutoff_at at time zone s.timezone, 'HH24:MI') as time
+      from attendance_session s join (${activeEmployees}) e on e.id=s.employee_id
+      where s.ended_at is null and s.schedule_cutoff_at is not null
+        and s.schedule_cutoff_at - interval '15 minutes' <= ${instant}::timestamptz
+        and s.schedule_cutoff_at > ${instant}::timestamptz
+    ) select * from c where ${undelivered} order by key limit ${limit}`)
   ).rows
 }
 
