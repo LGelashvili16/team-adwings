@@ -4,6 +4,7 @@ import {
   useTable,
 } from '@tanstack/react-table'
 import { useMemo } from 'react'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import { IconArrowsSort } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
@@ -42,6 +43,7 @@ export function AnnouncementsTable({
   showStatus?: boolean
   showContent?: boolean
 }) {
+  const tapGuard = useRowTapGuard()
   const columns = useMemo(
     () =>
       helper.columns([
@@ -180,6 +182,7 @@ export function AnnouncementsTable({
             key={row.id}
             className="cursor-pointer"
             onMouseEnter={() => onPrefetch?.(row.original.id)}
+            {...tapGuard.rowPointerProps}
             onClick={(event) => {
               if (
                 event.defaultPrevented ||
@@ -189,7 +192,8 @@ export function AnnouncementsTable({
                 event.altKey ||
                 window.getSelection()?.toString() ||
                 (event.target instanceof Element &&
-                  event.target.closest('button, a, input, select, textarea'))
+                  event.target.closest('button, a, input, select, textarea')) ||
+                tapGuard.isScrollGesture()
               ) {
                 return
               }

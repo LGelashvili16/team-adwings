@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   createColumnHelper,
@@ -36,6 +37,7 @@ export function ComplaintTable({
   search: ComplaintSearch
 }) {
   const navigate = useNavigate()
+  const tapGuard = useRowTapGuard()
   const columns = useMemo(
     () =>
       helper.columns([
@@ -158,6 +160,7 @@ export function ComplaintTable({
           <TableRow
             key={row.id}
             className="cursor-pointer transition-colors focus-within:bg-muted/50"
+            {...tapGuard.rowPointerProps}
             onClick={(event) => {
               if (
                 event.defaultPrevented ||
@@ -170,7 +173,8 @@ export function ComplaintTable({
                 (event.target instanceof Element &&
                   event.target.closest(
                     'a, button, input, textarea, select, [role="button"], [role="link"], [contenteditable="true"]',
-                  ))
+                  )) ||
+                tapGuard.isScrollGesture()
               )
                 return
               void navigate({

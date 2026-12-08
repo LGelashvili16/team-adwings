@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import {
   createColumnHelper,
   tableFeatures,
@@ -53,6 +54,7 @@ export function MonthlyTable({
     onRemove: (entry: MonthlyDirectoryRow) => void
   }
 }) {
+  const tapGuard = useRowTapGuard()
   const columns = useMemo(
     () =>
       helper.columns([
@@ -340,13 +342,15 @@ export function MonthlyTable({
                 ? undefined
                 : 'cursor-pointer transition-colors focus-within:bg-muted/50'
             }
+            {...(adjustmentsOnly ? {} : tapGuard.rowPointerProps)}
             onClick={
               adjustmentsOnly
                 ? undefined
                 : (event) => {
                     if (
-                      event.target instanceof Element &&
-                      event.target.closest('button')
+                      (event.target instanceof Element &&
+                        event.target.closest('button')) ||
+                      tapGuard.isScrollGesture()
                     )
                       return
                     onOpen(

@@ -23,6 +23,7 @@ import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
 import type { NotificationItem } from '../notifications.types'
 import { useIsMobile } from '#/hooks/use-mobile'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 
 export function NotificationList({
@@ -46,6 +47,7 @@ export function NotificationList({
   variant?: 'popover' | 'page'
 }) {
   const isMobile = useIsMobile()
+  const tapGuard = useRowTapGuard()
 
   return (
     <ul
@@ -135,8 +137,10 @@ export function NotificationList({
                 >
                   {linkTarget ? (
                     // The stretched link makes the whole card one target while the action buttons stay above it.
+                    // The tap guard sits on the link, not the item, so those buttons are never affected.
                     <Link
                       {...linkTarget}
+                      {...tapGuard.linkRowProps}
                       onClick={() => onOpen?.(item)}
                       className="rounded-sm underline-offset-4 after:absolute after:inset-0 after:rounded-[inherit] group-hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
