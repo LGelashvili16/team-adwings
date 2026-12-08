@@ -116,6 +116,30 @@ export async function insertDeliveries(
   return inserted
 }
 
+/** Removes a deleted announcement's alert from every inbox and refreshes each affected bell. */
+export async function withdrawAnnouncement(
+  tx: NotificationTransaction,
+  announcementId: string,
+) {
+  const withdrawn = await tx
+    .update(notification)
+    .set({ deletedAt: sql`now()` })
+    .where(
+      and(
+        eq(notification.announcementId, announcementId),
+        isNull(notification.deletedAt),
+      ),
+    )
+    .returning({ recipientId: notification.recipientId })
+  await signalRealtimeBatch(
+    tx,
+    withdrawn.map(({ recipientId }) => ({
+      topic: 'notifications',
+      recipientId,
+    })),
+  )
+}
+
 export function announcementRecipients(
   tx: NotificationTransaction,
   id: string,

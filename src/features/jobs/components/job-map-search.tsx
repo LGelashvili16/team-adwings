@@ -46,8 +46,8 @@ export function JobMapSearch({
           ref={trigger}
           variant="outline-solid"
           depth="raised"
-          size="icon"
-          className="job-map-search-trigger"
+          size="icon-lg"
+          className="job-map-search-trigger md:size-control-touch"
           inert={!model.minimized}
           aria-hidden={!model.minimized || undefined}
           aria-expanded={!model.minimized}
@@ -80,10 +80,10 @@ export function JobMapSearch({
                   მდებარეობის ან სამუშაოს ძიება
                 </FieldLabel>
                 <div ref={anchor}>
-                  <InputGroup className="h-control-md bg-background shadow-popover dark:bg-background">
-                    <InputGroupAddon>
+                  <InputGroup className="h-control-lg rounded-xl bg-background shadow-popover md:h-control-touch dark:bg-background">
+                    <InputGroupAddon className="pl-3">
                       <IconSearch
-                        className="size-icon-sm md:size-icon-md"
+                        className="size-icon-md md:size-icon-lg"
                         aria-hidden="true"
                       />
                     </InputGroupAddon>
@@ -92,7 +92,7 @@ export function JobMapSearch({
                       id="job-map-search"
                       role="combobox"
                       aria-autocomplete="list"
-                      className="placeholder:text-xs md:placeholder:text-sm"
+                      className="text-sm placeholder:text-sm md:text-base md:placeholder:text-base"
                       placeholder="ქუჩა, მისამართი ან სამუშაო"
                       value={field.state.value}
                       onChange={(event) => {
@@ -132,7 +132,7 @@ export function JobMapSearch({
                     />
                     <InputGroupAddon
                       align="inline-end"
-                      className="gap-1 pr-1 has-[>button]:mr-0"
+                      className="gap-1 pr-1.5 has-[>button]:mr-0"
                     >
                       {model.value ? (
                         <Button
@@ -140,7 +140,7 @@ export function JobMapSearch({
                           variant="secondary"
                           depth="raised"
                           size="icon-xs"
-                          className="size-7"
+                          className="size-7 md:size-8"
                           aria-label="რუკის ძიების გასუფთავება"
                           onClick={() => {
                             field.handleChange('')
@@ -155,7 +155,7 @@ export function JobMapSearch({
                         variant="secondary"
                         depth="raised"
                         size="icon-xs"
-                        className="size-7"
+                        className="size-7 md:size-8"
                         aria-label="რუკის ძიების ჩაკეცვა"
                         title="ძიების ჩაკეცვა"
                         onClick={() => {

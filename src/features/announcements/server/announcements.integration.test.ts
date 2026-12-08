@@ -405,6 +405,76 @@ describe.runIf(process.env.RUN_ANNOUNCEMENTS_DB_TESTS === '1')(
         }),
       ).rejects.toThrow()
     })
+    it('lets any current manager delete an announcement for everyone exactly once', async () => {
+      const inbox = await service.publishAnnouncement(hr, input())
+      const modal = await service.publishAnnouncement(hr, input(true))
+      expect((await service.announcementRealtimeState(first)).unreadCount).toBe(
+        2,
+      )
+      await expect(
+        service.deleteAnnouncement(null, { id: inbox.id }),
+      ).rejects.toThrow()
+      await expect(
+        service.deleteAnnouncement({ ...first, roles: ['admin'] }, inbox),
+      ).rejects.toThrow()
+      await expect(
+        service.deleteAnnouncement(platform, { id: 'invalid' }),
+      ).rejects.toThrow()
+
+      // Administrators may delete another manager's publication; concurrent requests succeed once.
+      const attempts = await Promise.allSettled([
+        service.deleteAnnouncement(platform, { id: inbox.id }),
+        service.deleteAnnouncement(hr, { id: inbox.id }),
+      ])
+      expect(
+        attempts.filter((attempt) => attempt.status === 'fulfilled'),
+      ).toHaveLength(1)
+      await expect(
+        service.deleteAnnouncement(platform, { id: inbox.id }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+      await service.deleteAnnouncement(platform, { id: modal.id })
+
+      for (const reader of [first, second, hr, platform])
+        expect((await service.listAnnouncements(reader, {})).total).toBe(0)
+      await expect(
+        service.getAnnouncement(first, { id: inbox.id }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+      await expect(
+        service.acknowledgeAnnouncement(first, {
+          id: modal.id,
+          action: 'read',
+        }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+      expect(await pendingModal(first, currentLogin)).toBeNull()
+      expect((await service.announcementRealtimeState(first)).unreadCount).toBe(
+        0,
+      )
+      const retained = await sql().query(
+        `SELECT count(*)::int AS count, bool_and(deleted_at IS NOT NULL AND deleted_by_id IS NOT NULL) AS attributed,
+          (SELECT count(*)::int FROM announcement_recipient) AS recipients,
+          (SELECT count(*)::int FROM notification WHERE deleted_at IS NULL) AS visible_alerts,
+          (SELECT count(*)::int FROM notification) AS alerts
+        FROM announcement`,
+      )
+      expect(retained.rows[0]).toEqual({
+        count: 2,
+        attributed: true,
+        recipients: 6,
+        visible_alerts: 0,
+        alerts: 3,
+      })
+    })
+    it('rechecks the deletion grant from the database', async () => {
+      const publication = await service.publishAnnouncement(hr, input())
+      await sql().query('UPDATE "user" SET roles = $1 WHERE id = $2', [
+        'employee',
+        hr.id,
+      ])
+      await expect(
+        service.deleteAnnouncement(hr, publication),
+      ).rejects.toThrow()
+      expect((await service.listAnnouncements(first, {})).total).toBe(1)
+    })
     it('publishes and delivers exactly once under concurrent retries', async () => {
       const data = input()
       const results = await Promise.all([

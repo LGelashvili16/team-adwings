@@ -13,7 +13,11 @@ import {
 import { uuidv7PrimaryKey } from '../_shared/columns'
 import { user } from '../auth/auth.schema'
 
-/** One immutable company announcement, published immediately by an authorized HR or platform account. */
+/**
+ * One company announcement, published immediately by an authorized HR or platform account.
+ * Content is immutable. Withdrawal is a soft delete: the row and its acknowledgements are kept,
+ * but every directory, modal, unread and inbox query hides it for all users.
+ */
 export const announcement = pgTable(
   'announcement',
   {
@@ -35,6 +39,12 @@ export const announcement = pgTable(
     publishedAt: timestamp('published_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
+    /** UTC instant an HR or platform account deleted the announcement for everyone; null while it is visible. */
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    /** Account that deleted the announcement, kept for accountability; null while it is visible. */
+    deletedById: text('deleted_by_id').references(() => user.id, {
+      onDelete: 'restrict',
+    }),
   },
   (table) => [
     uniqueIndex('announcement_author_request').on(
@@ -49,6 +59,11 @@ export const announcement = pgTable(
     check(
       'announcement_body_length',
       sql`length(trim(${table.body})) between 1 and 10000`,
+    ),
+    // Deletion always records both the instant and the responsible account.
+    check(
+      'announcement_deletion_complete',
+      sql`(${table.deletedAt} is null) = (${table.deletedById} is null)`,
     ),
   ],
 )

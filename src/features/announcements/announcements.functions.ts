@@ -10,11 +10,13 @@ import {
   acknowledgeAnnouncementSchema,
   announcementLookupSchema,
   announcementSearchSchema,
+  deleteAnnouncementSchema,
   publishAnnouncementSchema,
 } from './announcements.schemas'
 import {
   acknowledgeAnnouncement,
   AnnouncementError,
+  deleteAnnouncement,
   getAnnouncement,
   getLoginAnnouncement,
   listAnnouncements,
@@ -64,6 +66,12 @@ export const createAnnouncement = createServerFn({ method: 'POST' })
   .validator(publishAnnouncementSchema)
   .handler(({ context, data }) =>
     safely(() => publishAnnouncement(context.actor, data)),
+  )
+export const removeAnnouncement = createServerFn({ method: 'POST' })
+  .middleware([permissionsMiddleware('announcements.manage')])
+  .validator(deleteAnnouncementSchema)
+  .handler(({ context, data }) =>
+    safely(() => deleteAnnouncement(context.actor, data)),
   )
 export const markAnnouncement = createServerFn({ method: 'POST' })
   .middleware([authenticatedMiddleware])

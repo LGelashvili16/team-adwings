@@ -1,8 +1,10 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import type { AnchorHTMLAttributes } from 'react'
 import type * as ReactRouter from '@tanstack/react-router'
+import { ModalProvider } from '#/providers/modal-provider'
 import { AnnouncementsPage } from './announcements-page'
 
 vi.mock('#/db', async () => ({
@@ -12,6 +14,12 @@ vi.mock('#/db', async () => ({
 }))
 
 const listTotal = vi.hoisted(() => ({ value: 1 }))
+const api = vi.hoisted(() => ({
+  remove: vi.fn(),
+  success: vi.fn(),
+  error: vi.fn(),
+}))
+vi.mock('sonner', () => ({ toast: { success: api.success, error: api.error } }))
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof ReactRouter>()),
   Link: ({
@@ -55,6 +63,7 @@ vi.mock('../announcements.functions', () => ({
   getPendingAnnouncement: vi.fn(),
   createAnnouncement: vi.fn(),
   markAnnouncement: vi.fn(),
+  removeAnnouncement: api.remove,
 }))
 function page(
   manage: boolean,
@@ -63,16 +72,20 @@ function page(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
+  const onSearch = vi.fn()
   render(
     <QueryClientProvider client={client}>
-      <AnnouncementsPage
-        manage={manage}
-        actorId="worker"
-        search={search}
-        onSearch={vi.fn()}
-      />
+      <ModalProvider>
+        <AnnouncementsPage
+          manage={manage}
+          actorId="worker"
+          search={search}
+          onSearch={onSearch}
+        />
+      </ModalProvider>
     </QueryClientProvider>,
   )
+  return { onSearch }
 }
 
 it('renders the employee table without the delivery column', async () => {
@@ -113,6 +126,62 @@ it('keeps publishing and delivery details in the management table', async () => 
   ).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'ახალი განცხადება' })).toBeVisible()
   expect(screen.queryByRole('article')).not.toBeInTheDocument()
+})
+
+it('offers deletion only in the management table', async () => {
+  page(false)
+  await screen.findByRole('table')
+  expect(
+    screen.queryByRole('button', { name: 'წაშლა: კომპანიის სიახლე' }),
+  ).not.toBeInTheDocument()
+})
+
+it('deletes an announcement for everyone after confirmation', async () => {
+  const user = userEvent.setup()
+  api.remove.mockResolvedValueOnce({
+    ok: true,
+    value: { id: '019aac01-0000-7000-8000-000000000001' },
+  })
+  page(true)
+  await user.click(
+    await screen.findByRole('button', { name: 'წაშლა: კომპანიის სიახლე' }),
+  )
+  const dialog = await screen.findByRole('dialog', {
+    name: 'განცხადების წაშლა',
+  })
+  expect(dialog).toHaveTextContent('ყველა მომხმარებლისთვის')
+  expect(api.remove).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'წაშლა' }))
+  await waitFor(() =>
+    expect(api.remove).toHaveBeenCalledWith({
+      data: { id: '019aac01-0000-7000-8000-000000000001' },
+    }),
+  )
+  await waitFor(() =>
+    expect(api.success).toHaveBeenCalledWith(
+      'განცხადება წაიშალა ყველა მომხმარებლისთვის.',
+    ),
+  )
+})
+
+it('keeps the confirmation open with a Georgian error when deletion fails', async () => {
+  const user = userEvent.setup()
+  api.remove.mockResolvedValueOnce({
+    ok: false,
+    message: 'განცხადება ვერ მოიძებნა ან უკვე წაშლილია.',
+  })
+  page(true)
+  await user.click(
+    await screen.findByRole('button', { name: 'წაშლა: კომპანიის სიახლე' }),
+  )
+  await user.click(await screen.findByRole('button', { name: 'წაშლა' }))
+  expect(
+    await screen.findByText('განცხადება ვერ მოიძებნა ან უკვე წაშლილია.', {
+      selector: '[role="dialog"] *',
+    }),
+  ).toBeVisible()
+  expect(api.error).toHaveBeenCalledOnce()
+  expect(api.success).not.toHaveBeenCalled()
 })
 
 it('preserves announcement filters when navigating between pages', async () => {

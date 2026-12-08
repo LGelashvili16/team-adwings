@@ -6,11 +6,13 @@ import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import {
   acknowledgeAnnouncementNotification,
   deliverAnnouncementNotifications,
+  withdrawAnnouncementNotifications,
 } from '#/features/notifications/server/notifications.service.server'
 import {
   acknowledgeAnnouncementSchema,
   announcementLookupSchema,
   announcementSearchSchema,
+  deleteAnnouncementSchema,
   publishAnnouncementSchema,
 } from '../announcements.schemas'
 import * as repository from './announcements.repository.server'
@@ -110,6 +112,24 @@ export async function publishAnnouncement(actor: Actor | null, input: unknown) {
       })
     await signalRealtime(tx, { topic: 'announcements', subjectId: created.id })
     return created
+  })
+}
+/**
+ * Deletes an announcement for everyone. Any current announcements manager may delete any
+ * publication, not only their own. The grant is rechecked from persistence in the same
+ * transaction as the conditional write, so a revoked grant or a concurrent deletion cannot succeed.
+ */
+export async function deleteAnnouncement(actor: Actor | null, input: unknown) {
+  const { id } = deleteAnnouncementSchema.parse(input)
+  return repository.transact(async (tx) => {
+    const actorId = await authorized(tx, actor, true)
+    const deleted = await repository.markDeleted(tx, actorId, id)
+    if (!deleted)
+      throw new AnnouncementError('განცხადება ვერ მოიძებნა ან უკვე წაშლილია.')
+    await withdrawAnnouncementNotifications(tx, id)
+    // A broadcast without a subject refreshes every reader's list, unread dot and modal queue.
+    await signalRealtime(tx, { topic: 'announcements' })
+    return deleted
   })
 }
 export async function acknowledgeAnnouncement(

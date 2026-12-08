@@ -93,6 +93,8 @@ export async function currentAccount(
       .for('share', { of: user })
   ).at(0)
 }
+// Deleted announcements disappear for every reader, including the author and managers.
+const visible = isNull(announcement.deletedAt)
 const summary = {
   id: announcement.id,
   title: announcement.title,
@@ -117,6 +119,7 @@ export async function list(
 ) {
   const term = `%${input.q.replace(/[\\%_]/g, '\\$&')}%`
   const where = and(
+    visible,
     input.q
       ? or(ilike(announcement.title, term), ilike(announcement.body, term))
       : undefined,
@@ -164,7 +167,7 @@ export async function detail(
         })
         .from(announcement)
         .leftJoin(announcementRecipient, recipientJoin(actorId))
-        .where(eq(announcement.id, id))
+        .where(and(eq(announcement.id, id), visible))
         .limit(1)
     ).at(0) ?? null
   )
@@ -175,6 +178,7 @@ export async function nextLogin(
   loginAt: Date,
 ) {
   const where = and(
+    visible,
     eq(announcement.showOnLogin, true),
     ne(announcement.authorId, actorId),
     isNull(announcementRecipient.readAt),
@@ -261,6 +265,7 @@ export async function unreadCount(
         eq(announcementRecipient.userId, actorId),
         isNull(announcementRecipient.readAt),
         ne(announcement.authorId, actorId),
+        visible,
       ),
     )
   return result.value
@@ -281,6 +286,27 @@ export async function deliveredPublication(
       })
       .from(announcement)
       .innerJoin(announcementRecipient, recipientJoin(actorId))
-      .where(and(eq(announcement.id, id), isNull(announcementRecipient.readAt)))
+      .where(
+        and(
+          eq(announcement.id, id),
+          isNull(announcementRecipient.readAt),
+          visible,
+        ),
+      )
+  ).at(0)
+}
+
+/** Conditional write: concurrent deletions of the same announcement succeed only once. */
+export async function markDeleted(
+  tx: AnnouncementTransaction,
+  actorId: string,
+  id: string,
+) {
+  return (
+    await tx
+      .update(announcement)
+      .set({ deletedAt: sql`now()`, deletedById: actorId })
+      .where(and(eq(announcement.id, id), visible))
+      .returning({ id: announcement.id })
   ).at(0)
 }

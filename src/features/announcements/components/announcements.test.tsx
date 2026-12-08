@@ -289,7 +289,7 @@ describe('announcement delivery', () => {
     ).toBeVisible()
     expect(screen.getByText(value.body)).toBeVisible()
   })
-  it('validates required publication fields and sends the selected delivery mode', async () => {
+  it('validates required publication fields, defaults to modal delivery and sends the selected mode', async () => {
     const user = userEvent.setup()
     const published = vi.fn()
     render(<PublishAnnouncementSheet actorId="hr" onPublished={published} />, {
@@ -304,14 +304,19 @@ describe('announcement delivery', () => {
       value.title,
     )
     await user.type(screen.getByRole('textbox', { name: 'ტექსტი' }), value.body)
-    await user.click(screen.getByRole('switch', { name: 'ფანჯარაში ჩვენება' }))
+    const modalSwitch = screen.getByRole('switch', {
+      name: 'ფანჯარაში ჩვენება',
+    })
+    expect(modalSwitch).toBeChecked()
+    await user.click(modalSwitch)
+    expect(modalSwitch).not.toBeChecked()
     await user.click(screen.getByRole('button', { name: 'გამოქვეყნება' }))
     await waitFor(() => expect(published).toHaveBeenCalledOnce())
     expect(api.create).toHaveBeenCalledWith({
       data: {
         title: value.title,
         body: value.body,
-        showOnLogin: true,
+        showOnLogin: false,
         requestId: expect.any(String),
       },
     })

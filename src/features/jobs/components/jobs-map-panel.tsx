@@ -164,7 +164,7 @@ export function JobsMapPanel({
             >
               {/* The wrapper spans the map width and would otherwise swallow taps on the
                   map tools toggle beneath it; only the search controls take pointer input. */}
-              <div className="pointer-events-none absolute top-3 right-14 left-3 z-20 max-w-sm md:top-4 md:right-32 md:left-4">
+              <div className="pointer-events-none absolute top-3 right-14 left-3 z-20 max-w-md md:top-4 md:right-32 md:left-4 md:max-w-lg">
                 <JobMapSearch
                   model={model}
                   onLocation={(result) => {

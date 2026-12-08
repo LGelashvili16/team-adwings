@@ -9,7 +9,10 @@ export const Route = createFileRoute('/_authenticated/manage/announcements')({
   beforeLoad: () =>
     requirePagePermission({ data: { permission: 'announcements.manage' } }),
   head: () =>
-    pageHead('განცხადებების მართვა', 'კომპანიის განცხადებების გამოქვეყნება.'),
+    pageHead(
+      'განცხადებების მართვა',
+      'კომპანიის განცხადებების გამოქვეყნება და წაშლა.',
+    ),
   component: Page,
 })
 function Page() {
