@@ -1,0 +1,58 @@
+# Private Photon address-search server for the jobs map, with Georgia data only.
+# Independent Compose project: starting, stopping or updating Photon never
+# restarts the web app, the database or the GPS receiver.
+# Setup and monthly data updates: docs/photon-geocoder.md
+name: team-adwings-photon
+services:
+  photon:
+    image: eclipse-temurin:21-jre-noble
+    restart: unless-stopped
+    # Unprivileged user; the import script gives this user the data files.
+    user: '10001:10001'
+    working_dir: /photon
+    # Georgia's index is small. Raise -Xmx and mem_limit together if the log
+    # shows OutOfMemoryError and the VPS has room.
+    command:
+      [
+        java,
+        '-Xmx512m',
+        -jar,
+        /photon/photon-1.3.0.jar,
+        serve,
+        -data-dir,
+        /photon,
+        -listen-ip,
+        0.0.0.0,
+        -listen-port,
+        '2322',
+      ]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    cpus: 1
+    stop_grace_period: 30s
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:2322/status]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    volumes:
+      - photon_data:/photon
+    # No "ports:" section: only containers on the app's private network can connect.
+    networks: [app_backend]
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: '2'
+
+volumes:
+  photon_data:
+    external: true
+    name: team-adwings-photon-data
+
+networks:
+  app_backend:
+    external: true
+    name: ${PHOTON_APP_NETWORK:-team-adwings_backend}

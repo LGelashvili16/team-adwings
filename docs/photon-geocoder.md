@@ -1,348 +1,235 @@
-# Self-hosted Photon address search
+# Address search: our own Photon, with Geoapify as backup
 
-Status: **planned, not set up yet.** This guide explains how to run our own
-[Photon](https://github.com/komoot/photon) server on the VPS so map address
-search no longer depends on the free public server at `photon.komoot.io`.
-Nothing in this guide has been run on the VPS yet. Run the read-only checks in
-[Before you start](#before-you-start-check-the-vps) first and confirm the
-values marked "confirm" before changing anything.
+Status: **code ready, VPS not set up yet.** This guide sets up our own
+[Photon](https://github.com/komoot/photon) server on the VPS with Georgia data
+only, and optionally adds [Geoapify](https://www.geoapify.com/) as an automatic
+backup. Follow the steps in order. Each step says **where** to run it.
 
-## What Photon does in Team Adwings today
+## Why
 
-Photon turns text into places (search) and map points into street names
-(reverse lookup). It uses OpenStreetMap data.
+Map address search used the free public server `photon.komoot.io`. In
+December 2026 it answered with errors or took over 100 seconds, so the app
+gave up after its 8 second limit and search found nothing. The public server
+has no uptime guarantee.
 
-| Feature                                             | Uses Photon? | What happens when Photon is down                                                      |
-| --------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------- |
-| Map search, "streets and addresses" group           | Yes          | The search shows "address search is temporarily unavailable". Job results still work. |
-| Address suggestion when starting a job from the map | Yes          | The address field stays empty with an orange warning. The user types the address.     |
-| Saving or editing a job                             | No           | Not affected. The typed address field is saved.                                       |
+## How it works now
 
-Only the web server talks to Photon, never the browser. The code is in
-`src/server/integrations/geocoding.server.ts`. It reads two settings:
+Only the web server talks to the address services, never the browser. The code
+is in `src/server/integrations/`:
 
-- `GEOCODING_BASE_URL`: the Photon address. When it is not set, the code uses
-  `https://photon.komoot.io`.
-- `GEOCODING_ENABLED`: `true` by default. `false` turns address search off.
+| File                           | Purpose                                                      |
+| ------------------------------ | ------------------------------------------------------------ |
+| `geocoding.server.ts`          | Reads the settings below and decides which services to ask.  |
+| `geocoding-photon.server.ts`   | Talks to Photon (ours or the public one).                    |
+| `geocoding-geoapify.server.ts` | Talks to Geoapify.                                           |
+| `geocoding-http.server.ts`     | Shared request limits: 8 second timeout, size limit, errors. |
 
-**Current production state:** `compose.vps.yaml` does not pass either setting
-into the web containers, so production always uses the public
-`https://photon.komoot.io`. That server has no uptime guarantee, and in
-December 2026 it accepted connections but stopped answering searches.
-[Step 7](#step-7-connect-the-web-app) describes the small repository change
-needed to point the app at our own server.
+The app asks the **main** service first. Only if it gives no answer at all
+(down, timeout or error) does it ask the **backup** service. Both languages
+(Georgian and English) always come from the same service. The search popup
+credits whichever service answered.
 
-## What we will add
+Settings, read by the web containers:
 
-```text
-Browser
-  -> Nginx on the VPS (HTTPS)
-  -> Caddy "edge" container
-  -> active web container ("blue" or "green")
-  -> http://photon:2322 over the private Docker network team-adwings_backend
-  -> Photon container (new, no public port)
-```
+| Setting                       | Values                       | Default                    | Meaning                                                          |
+| ----------------------------- | ---------------------------- | -------------------------- | ---------------------------------------------------------------- |
+| `GEOCODING_ENABLED`           | `true`, `false`              | `true`                     | `false` turns address search off. Jobs and the map keep working. |
+| `GEOCODING_PROVIDER`          | `photon`, `geoapify`         | `photon`                   | The main service.                                                |
+| `GEOCODING_BASE_URL`          | Photon address               | `https://photon.komoot.io` | Our own Photon is `http://photon:2322`.                          |
+| `GEOCODING_FALLBACK_PROVIDER` | `none`, `photon`, `geoapify` | `none`                     | The backup service. Must differ from the main one.               |
+| `GEOAPIFY_API_KEY`            | private key                  | empty                      | Needed only when Geoapify is the main or backup service. Secret. |
 
-| Item                | Value                                                                                                      |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Compose project     | `team-adwings-photon`, separate from the web app and GPS, so starting or updating it never restarts them   |
-| Service             | `photon`, container `team-adwings-photon-photon-1`                                                         |
-| Docker image        | `eclipse-temurin:21-jre-noble`, the official Java 21 runtime (Photon needs Java 21 or newer)               |
-| Photon program      | `photon-1.3.0.jar` from the official [GitHub release](https://github.com/komoot/photon/releases/tag/1.3.0) |
-| Map data            | Georgia only, `photon-dump-georgia-1.0-latest.jsonl.zst` (about 30 MB) from GraphHopper, rebuilt weekly    |
-| Data storage        | Docker volume `team-adwings-photon-data`, mounted at `/photon`                                             |
-| Network             | Joins the existing `team-adwings_backend` network. No port is published to the internet.                   |
-| Address for the app | `http://photon:2322`                                                                                       |
+If a setting is invalid (for example Geoapify chosen without a key), address
+search turns off and the web container log names the wrong setting. It never
+prints the key.
 
-Why not a ready-made Photon Docker image? Georgia has no prebuilt Photon
-database. Its data comes only as a JSON file that must be imported once. The
-popular community image `rtuszik/photon-docker` supports that only in a mode
-its README calls experimental. Running the official Photon release on the
-official Java image is plain, pinned to one version, and easy to check.
+Search results are kept in the database for 7 days, so repeated searches do
+not ask any service again.
 
-Files we will create on the VPS, in `/var/www/team-adwings` next to the GPS
-files:
+## Memory and CPU
 
-| File                  | Purpose                                                                      |
-| --------------------- | ---------------------------------------------------------------------------- |
-| `compose.photon.yaml` | Runs the Photon server.                                                      |
-| `photon-import.sh`    | Downloads Photon and the Georgia data, checks both, builds the search index. |
+Measured on a test run with the real Georgia data (December 2026):
 
-Later these two files can be committed to the repository like
-`compose.gps.yaml`. Neither file contains secrets. Photon needs no password or
-API key because only containers on the private network can reach it.
+| Item                 | Value                                        |
+| -------------------- | -------------------------------------------- |
+| Download             | About 30 MB of data and a 94 MB program file |
+| Search index on disk | About 170 MB                                 |
+| Memory while running | About 270 MB. Hard limit: 1 GB (`mem_limit`) |
+| CPU while idle       | About 1%. Limited to 1 of the 2 CPU cores    |
+| Search speed         | 0.1 to 0.4 seconds                           |
+| One-time index build | A few minutes, up to about 1 GB of memory    |
 
-## Before you start: check the VPS
+The VPS has 3.7 GB of memory with about 1.7 GB in use, plus 4 GB of swap.
+Photon fits next to the web app and the Next.js app. **Do not build the index
+(Step 4) while the Next.js app is building**, because both need memory at the
+same time. Running Photon during a Next.js build is fine.
 
-Log in to the VPS the same way as for GPS releases (`ssh lado@<vps>`), then
-switch to the deployment account. All commands in this guide run on the VPS as
-`team-adwings-deploy` unless a step says otherwise.
+## Where commands run
+
+You will use three places. Each step names one of them.
+
+- **Windows PowerShell**: on your PC, in the project folder
+  `C:\Users\Ryzen\Desktop\team-adwings`.
+- **VPS as lado**: after `ssh lado@<vps>`. The prompt looks like
+  `lado@adwings:~$`.
+- **VPS as deploy**: after switching with `sudo -iu team-adwings-deploy`. The
+  prompt shows `team-adwings-deploy@...`. Run `cd /var/www/team-adwings` first.
+
+Lines starting with `#` are comments. You can paste them; the shell ignores
+them.
+
+## Step 1: check the VPS (read only)
+
+**Where: VPS as deploy.** Log in and switch user:
 
 ```bash
+ssh lado@<vps>
 sudo -iu team-adwings-deploy
 cd /var/www/team-adwings
 ```
 
-These commands only read information. They print no passwords.
+These commands only read information:
 
 ```bash
-# Memory, CPU and free disk space. Photon for Georgia should need about 2 GB RAM
-# and a few GB of disk; confirm there is room next to PostgreSQL and the web app.
+# Memory and free disk space. Expect at least 1 GB of memory "available"
+# and at least 1 GB free disk.
 free -h
-nproc
-df -h /var/lib/docker /var/www/team-adwings
+df -h /var/lib/docker
 
-# The private network the web app and database use. Expect team-adwings_backend.
-docker network ls --filter name=team-adwings
+# The private network the web app uses. Expect: team-adwings_backend
+docker network ls --filter name=team-adwings --format '{{.Name}}'
 
-# Running containers and their memory use right now.
-docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
-
-# Active web slot (blue or green) and the Photon address it uses now.
-# An empty line means the setting is not passed, so the public server is used.
-slot=$(sed -n 's/^# slot=//p' .deploy/caddy/Caddyfile); echo "Active slot: $slot"
-docker exec "team-adwings-$slot-1" printenv GEOCODING_BASE_URL
-
-# Can the VPS download the program and the map data? Both should print 200.
-curl -sS -o /dev/null -w '%{http_code}\n' -I https://download1.graphhopper.com/public/europe/georgia/photon-dump-georgia-1.0-latest.jsonl.zst
+# Can the VPS download Photon and the Georgia data? Both should print 200.
 curl -sSL -o /dev/null -w '%{http_code}\n' -I https://github.com/komoot/photon/releases/download/1.3.0/photon-1.3.0.jar
+curl -sS -o /dev/null -w '%{http_code}\n' -I https://download1.graphhopper.com/public/europe/georgia/photon-dump-georgia-1.0-latest.jsonl.zst
 
-# Nothing named photon exists yet.
+# Nothing named photon exists yet. Both should print nothing.
 docker ps -a --filter name=photon --format '{{.Names}}'
-docker volume ls --filter name=photon
+docker volume ls --filter name=photon --format '{{.Name}}'
 ```
 
-Values to confirm before continuing:
+If the network name is different, tell me before continuing. If a download
+check does not print `200`, the VPS cannot reach that site.
 
-- **Free memory.** Photon is limited to 2 GB below. If the VPS has less than
-  about 2 GB free, lower `mem_limit` and the `-Xmx` value together, for example
-  `1g` and `-Xmx512m`.
-- **Network name.** If it is not `team-adwings_backend`, use the printed name in
-  `compose.photon.yaml`.
-- **Downloads.** If either download check does not print `200`, the VPS cannot
-  reach that site. Download the files on another computer and upload them with
-  `scp` instead, then adjust the import script.
+Type `exit` twice to leave the VPS.
 
-## Step 1: create the Compose file
+## Step 2: upload the two Photon files
 
-Run on the VPS as `team-adwings-deploy` in `/var/www/team-adwings`. This writes
-the file exactly as shown.
+The repository contains both files:
+
+- `compose.photon.yaml`: runs the Photon server.
+- `docker/photon/photon-import.sh`: downloads Photon and the Georgia data,
+  checks their fingerprints, and builds the search index.
+
+**Where: Windows PowerShell.** Make sure you are on the branch with these
+files, then upload them to your home folder on the VPS:
+
+```powershell
+cd C:\Users\Ryzen\Desktop\team-adwings
+$vps = Read-Host 'VPS hostname or IP'
+scp compose.photon.yaml docker/photon/photon-import.sh "lado@${vps}:/home/lado/"
+ssh "lado@$vps"
+```
+
+**Where: VPS as lado.** Copy them into the deployment folder with the right
+owner, then switch to the deploy user:
 
 ```bash
-cd /var/www/team-adwings
-cat > compose.photon.yaml <<'EOF'
-# Independent project: starting, stopping or updating Photon never restarts
-# the web app, the database or the GPS receiver.
-name: team-adwings-photon
-services:
-  photon:
-    image: eclipse-temurin:21-jre-noble
-    restart: unless-stopped
-    # Runs as an unprivileged user. The import step gives this user the data.
-    user: '10001:10001'
-    working_dir: /photon
-    command:
-      [
-        java,
-        -Xmx1g,
-        -jar,
-        /photon/photon-1.3.0.jar,
-        serve,
-        -data-dir,
-        /photon,
-        -listen-ip,
-        0.0.0.0,
-        -listen-port,
-        '2322',
-      ]
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    mem_limit: 2g
-    cpus: 1
-    stop_grace_period: 30s
-    healthcheck:
-      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:2322/status]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 120s
-    volumes:
-      - photon_data:/photon
-    # No "ports:" section: only containers on the private network can connect.
-    networks: [app_backend]
-    logging:
-      driver: json-file
-      options:
-        max-size: 5m
-        max-file: '2'
-
-volumes:
-  photon_data:
-    external: true
-    name: team-adwings-photon-data
-
-networks:
-  app_backend:
-    external: true
-    name: team-adwings_backend
-EOF
-chmod 0640 compose.photon.yaml
+sudo install -o team-adwings-deploy -g "$(id -gn team-adwings-deploy)" -m 0640 \
+  /home/lado/compose.photon.yaml /home/lado/photon-import.sh \
+  /var/www/team-adwings/ &&
+  rm /home/lado/compose.photon.yaml /home/lado/photon-import.sh &&
+  sudo -iu team-adwings-deploy
 ```
 
-## Step 2: create the import script
+## Step 3: create the data volume
 
-The script runs inside a temporary container, not on the VPS itself, so it
-installs nothing on the host. It:
-
-1. downloads `photon-1.3.0.jar` once and checks its SHA-256 fingerprint
-   published by GitHub,
-2. downloads the latest Georgia data and checks its MD5 fingerprint published
-   next to it,
-3. builds a new search index in `/photon/next/photon_data`,
-4. gives the files to user `10001`, which runs the server.
-
-It never touches the index the server is currently using.
-
-```bash
-cd /var/www/team-adwings
-cat > photon-import.sh <<'EOF'
-#!/usr/bin/env bash
-# Builds a fresh Georgia index in /photon/next. The running server keeps using
-# /photon/photon_data until the index is switched over.
-set -euo pipefail
-
-PHOTON_VERSION=1.3.0
-PHOTON_SHA256=a89707c0045e4807b2a1180e132e68e108d998709f48b6c94b98a6e281f571a5
-DUMP_URL=https://download1.graphhopper.com/public/europe/georgia/photon-dump-georgia-1.0-latest.jsonl.zst
-
-echo 'Installing the zstd unpacker inside this temporary container...'
-apt-get update -qq
-apt-get install -y -qq --no-install-recommends zstd >/dev/null
-
-cd /photon
-jar="photon-$PHOTON_VERSION.jar"
-if [ ! -f "$jar" ]; then
-  echo "Downloading $jar..."
-  curl -fL --retry 3 -o "$jar.part" \
-    "https://github.com/komoot/photon/releases/download/$PHOTON_VERSION/$jar"
-  echo "$PHOTON_SHA256  $jar.part" | sha256sum -c -
-  mv "$jar.part" "$jar"
-fi
-
-rm -rf next
-mkdir next
-echo 'Downloading the Georgia data...'
-curl -fL --retry 3 -o next/georgia.jsonl.zst "$DUMP_URL"
-curl -fL --retry 3 -o next/georgia.md5 "$DUMP_URL.md5"
-echo "$(cut -d' ' -f1 next/georgia.md5)  next/georgia.jsonl.zst" | md5sum -c -
-
-echo 'Building the search index. This can take several minutes...'
-zstd --stdout -d next/georgia.jsonl.zst |
-  java -Xmx1g -jar "$jar" import -import-file - -data-dir /photon/next
-
-rm -f next/georgia.jsonl.zst next/georgia.md5
-chown -R 10001:10001 /photon
-echo 'New index ready in /photon/next/photon_data'
-EOF
-chmod 0640 photon-import.sh
-```
-
-When Photon releases a new version, update `PHOTON_VERSION` and
-`PHOTON_SHA256` from the release page together, and the `.jar` name in
-`compose.photon.yaml`. Use the `1.0-latest` Georgia data with Photon 1.x.
-
-## Step 3: create the volume and build the first index
+**Where: VPS as deploy.**
 
 ```bash
 cd /var/www/team-adwings
 docker volume create team-adwings-photon-data
+```
 
+## Step 4: build the search index
+
+**Where: VPS as deploy.** Make sure the Next.js app is not building right now.
+This runs inside a temporary container that is deleted afterwards, so nothing
+is installed on the VPS itself. It takes a few minutes.
+
+```bash
+cd /var/www/team-adwings
 docker run --rm \
   -v team-adwings-photon-data:/photon \
   -v "$PWD/photon-import.sh:/photon-import.sh:ro" \
   eclipse-temurin:21-jre-noble bash /photon-import.sh
 ```
 
-The import container uses Docker's normal network to download files. It is
-removed when it finishes. Expect `OK` twice (the two fingerprint checks) and
-`New index ready` at the end. If either check fails, stop: the download was
-damaged or changed, and nothing is switched over.
+What to expect: two lines ending in `OK` (the fingerprint checks), a lot of
+log lines, and at the end `New index ready in /photon/next/photon_data`. If a
+fingerprint check says `FAILED`, stop: the download was damaged or changed.
 
-Move the new index into place. This is the first install, so there is no old
-index yet.
+Move the new index into place (first install only):
 
 ```bash
 docker run --rm -v team-adwings-photon-data:/photon eclipse-temurin:21-jre-noble \
   bash -c 'mv /photon/next/photon_data /photon/photon_data && ls -la /photon'
 ```
 
-## Step 4: start Photon
+## Step 5: start Photon and test it
+
+**Where: VPS as deploy.**
 
 ```bash
 cd /var/www/team-adwings
 photon=(docker compose -p team-adwings-photon -f compose.photon.yaml)
-
 "${photon[@]}" config --quiet
 "${photon[@]}" up -d
-"${photon[@]}" logs -f --tail 50
 ```
 
-Wait until the log says the server has started and is listening on port
-`2322`, then press `Ctrl+C` to stop following the log. Photon keeps running.
-Check its status:
+The first line saves the long command in a short name, `photon`. If you log
+out, run that line again before using `"${photon[@]}"`.
+
+Wait about 30 seconds, then check it:
 
 ```bash
 "${photon[@]}" ps
 "${photon[@]}" exec photon curl -fsS http://127.0.0.1:2322/status
 ```
 
-`ps` should show `healthy` after up to two minutes. The status answer is a
-short JSON text with `"status":"Ok"` and the date of the map data.
+`ps` should show `healthy` (it can say `starting` for up to two minutes). The
+status answer looks like `{"status":"Ok","import_date":"...","version":"1.3.0"}`.
 
-## Step 5: try searches on the VPS
-
-These commands run `curl` inside the Photon container, so they work even
-though Photon has no public port. `--data-urlencode` makes Georgian text safe
-in the address.
+Try real searches. These run inside the Photon container, because Photon has
+no public port:
 
 ```bash
-# Place or street in Georgian. These are the same parameters the app sends.
+# A street in Georgian. Expect "შოთა რუსთაველის გამზირი" and "თბილისი".
 "${photon[@]}" exec photon curl -fsS -G http://127.0.0.1:2322/api \
   --data-urlencode 'q=რუსთაველის გამზირი' \
-  -d lang=default -d limit=5 -d countrycode=GE -d bbox=39.9,41,46.8,43.7
+  -d lang=default -d limit=3 -d countrycode=GE -d bbox=39.9,41,46.8,43.7
 
-# The same search in English.
+# The same street in English.
 "${photon[@]}" exec photon curl -fsS -G http://127.0.0.1:2322/api \
   --data-urlencode 'q=Rustaveli Avenue' -d lang=en -d limit=3
 
-# A place, not a street.
-"${photon[@]}" exec photon curl -fsS -G http://127.0.0.1:2322/api \
-  --data-urlencode 'q=თბილისი მოლი' -d limit=3
-
-# Reverse lookup: which street is at this point in central Tbilisi?
+# Which street is at this point in central Tbilisi?
 "${photon[@]}" exec photon curl -fsS -G http://127.0.0.1:2322/reverse \
-  -d lat=41.6971 -d lon=44.7989 -d limit=1 -d layer=house -d layer=street
+  -d lat=41.6971 -d lon=44.7989 -d limit=2 -d layer=house -d layer=street
 ```
 
-Each answer is GeoJSON. Look for `"features":[...]` with `name`, `street`,
-`city` and `"countrycode":"GE"`. An empty `features` list means no match. An
-error about `lang=default` means this Photon version no longer accepts that
-value, which the app sends; report it before connecting the app.
+Each answer is long JSON text. Look for `"name":"..."` and
+`"countrycode":"GE"`. An empty `"features":[]` means no match.
 
-Useful search parameters:
+Check memory use:
 
-| Parameter             | Meaning                                                                         |
-| --------------------- | ------------------------------------------------------------------------------- |
-| `q`                   | The text to search for. Required for `/api`.                                    |
-| `lang`                | `en` for English names. Without it, local (Georgian) names are returned.        |
-| `limit`               | Maximum number of results.                                                      |
-| `countrycode`, `bbox` | Keep results inside Georgia.                                                    |
-| `lat`, `lon`          | On `/api`, prefer results near this point. On `/reverse`, the point to look up. |
-| `layer`               | Result type, for example `house`, `street`, `city`.                             |
-| `radius`              | `/reverse` only. Search distance in kilometres.                                 |
+```bash
+docker stats --no-stream team-adwings-photon-photon-1
+```
 
-Now check that the web app can reach Photon over the private network. This
-runs Node inside the active web container and prints the status answer.
+Expect around 250 to 400 MB out of 1 GB.
+
+Finally, check that the web app can reach Photon over the private network:
 
 ```bash
 slot=$(sed -n 's/^# slot=//p' .deploy/caddy/Caddyfile)
@@ -350,79 +237,137 @@ docker exec "team-adwings-$slot-1" node -e \
   "fetch('http://photon:2322/status').then(r=>r.text()).then(console.log)"
 ```
 
-## Step 6: optional, open Photon from your own computer
+It should print the same status text as before. Photon is now running, but the
+app does not use it yet.
 
-Skip this unless you want to try searches in a browser on your Windows PC.
-Add one line under the `photon` service in `compose.photon.yaml`. It publishes
-the port only on the VPS's own loopback address, never to the internet:
+## Step 6: point the app at Photon
 
-```yaml
-ports: ['127.0.0.1:2322:2322']
+**Where: VPS as deploy.** Add the setting to the private `.env.docker`. This
+command adds the line only if it is not there already:
+
+```bash
+cd /var/www/team-adwings
+grep -q '^GEOCODING_BASE_URL=' .env.docker ||
+  echo 'GEOCODING_BASE_URL=http://photon:2322' >> .env.docker
+grep '^GEOCODING' .env.docker
 ```
 
-Apply it with `"${photon[@]}" up -d`. Then, in PowerShell on your PC, open an
-SSH tunnel and keep that window open:
+The last command should print `GEOCODING_BASE_URL=http://photon:2322`. If it
+prints a different address, open the file with `nano .env.docker` and fix that
+line (save with `Ctrl+O`, `Enter`, then `Ctrl+X`).
 
-```powershell
-ssh -N -L 2322:127.0.0.1:2322 lado@<vps>
+The web containers read this file only when a release starts them, so the next
+step deploys.
+
+## Step 7: deploy the code
+
+The code change has safe defaults: without the `.env.docker` line, the app
+keeps using the public server exactly as before.
+
+**Where: Windows PowerShell or GitHub.** Merge this change into `main` (through
+a pull request as usual). **Team Adwings production deployment** starts
+automatically. Wait until it finishes.
+
+**Where: VPS as deploy.** Check that the new web container uses our Photon:
+
+```bash
+cd /var/www/team-adwings
+slot=$(sed -n 's/^# slot=//p' .deploy/caddy/Caddyfile)
+docker exec "team-adwings-$slot-1" printenv GEOCODING_BASE_URL GEOCODING_PROVIDER GEOCODING_FALLBACK_PROVIDER
 ```
 
-While the tunnel is open, `http://localhost:2322/api?q=tbilisi&limit=3` works
-in your browser. For local development you can also set
-`GEOCODING_BASE_URL=http://localhost:2322` in your local `.env`.
+Expect `http://photon:2322`, `photon` and `none`.
 
-## Step 7: connect the web app
+**Where: browser.** Open the jobs map on `https://team.adwings.ge`, search for
+a street such as `რუსთაველი`, and check that results appear with
+"OpenStreetMap · Photon" at the bottom. Right-click the map to start a job and
+check the suggested address.
 
-This step needs a repository change that has **not been made yet**. The web
-containers only receive settings listed in `compose.vps.yaml`, and the
-geocoding settings are missing there.
+## Step 8 (optional): add Geoapify as backup
 
-1. In the repository, add these two lines to the `app-env` block in
-   `compose.vps.yaml`. The defaults keep today's behavior until the VPS
-   setting exists:
+Do this if you want search to keep working while Photon is down, for example
+during the monthly update or if Photon runs out of memory.
 
-   ```yaml
-   GEOCODING_BASE_URL: ${GEOCODING_BASE_URL:-https://photon.komoot.io}
-   GEOCODING_ENABLED: ${GEOCODING_ENABLED:-true}
-   ```
+About Geoapify's free plan (checked December 2026):
 
-2. On the VPS, add one line to the private `.env.docker`. Edit it with an
-   editor (`nano .env.docker`) or append it:
+- 3,000 lookups per day, up to 5 per second. One search uses up to 2 lookups
+  (Georgian and English), and only when Photon fails and the result is not
+  already saved.
+- Commercial use is allowed. A visible "Geoapify" link is required; the app
+  shows it automatically when Geoapify answered.
+- Geoapify's terms page is stricter than its pricing page about commercial use
+  on the free plan ("with some limitations, in the production phase"), and
+  neither page says how long results may be stored. The app stores results for
+  7 days. If this matters to you, ask Geoapify support before relying on it.
 
-   ```bash
-   cd /var/www/team-adwings
-   grep -q '^GEOCODING_BASE_URL=' .env.docker ||
-     echo 'GEOCODING_BASE_URL=http://photon:2322' >> .env.docker
-   ```
+**Where: browser.** Create a free account at
+[myprojects.geoapify.com](https://myprojects.geoapify.com/), create a project,
+and copy its API key. Treat the key like a password: do not paste it into
+chats, tickets or the repository.
 
-3. Merge the change to `main` and let **Team Adwings production deployment**
-   finish. The new web slot starts with the setting.
+**Where: VPS as deploy.** Open the private settings file:
 
-4. Check it:
+```bash
+cd /var/www/team-adwings
+nano .env.docker
+```
 
-   ```bash
-   slot=$(sed -n 's/^# slot=//p' .deploy/caddy/Caddyfile)
-   docker exec "team-adwings-$slot-1" printenv GEOCODING_BASE_URL
-   ```
+Add these two lines at the end, with your real key after the `=`:
 
-   It should print `http://photon:2322`. Then open the jobs map on
-   `https://team.adwings.ge`, search for a street, and right-click the map to
-   start a job and see the suggested address.
+```dotenv
+GEOCODING_FALLBACK_PROVIDER=geoapify
+GEOAPIFY_API_KEY=paste-your-key-here
+```
 
-Saved search results stay in the app's database cache for seven days, so a
-search done earlier may still come from the public server's old answers.
+Save with `Ctrl+O`, `Enter`, then `Ctrl+X`. Check the file permissions stay
+private (expect `600`):
 
-## Step 8: monthly data update
+```bash
+stat -c '%a %U' .env.docker
+```
 
-Streets change slowly; updating once a month is enough. The search stays
-available while the new index is built. It is unavailable for about a minute
-during the switch. Saving jobs is never affected.
+**Where: GitHub.** Restart the web app so it reads the new settings: open the
+repository's **Actions** tab, choose **Team Adwings production deployment**,
+click **Run workflow**, choose `main`, and run it.
+
+**Where: VPS as deploy.** Check the setting (this does not print the key):
+
+```bash
+slot=$(sed -n 's/^# slot=//p' .deploy/caddy/Caddyfile)
+docker exec "team-adwings-$slot-1" printenv GEOCODING_FALLBACK_PROVIDER
+docker exec "team-adwings-$slot-1" sh -c 'test -n "$GEOAPIFY_API_KEY" && echo "key is set"'
+```
+
+To try the backup, stop Photon for a moment (Step "Turning things off"
+below), search for a new street on the map, and look for "Geoapify" at the
+bottom of the results. Start Photon again afterwards.
+
+## Switching services later
+
+All switches are `.env.docker` changes followed by **Run workflow** as in
+Step 8. No code change is needed.
+
+| Goal                                  | Lines in `.env.docker`                                                                                             |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Our Photon only (Step 6)              | `GEOCODING_BASE_URL=http://photon:2322`                                                                            |
+| Our Photon, Geoapify as backup        | the line above, plus `GEOCODING_FALLBACK_PROVIDER=geoapify` and `GEOAPIFY_API_KEY=...`                             |
+| Geoapify only (for example, VPS full) | `GEOCODING_PROVIDER=geoapify`, `GEOAPIFY_API_KEY=...`, and remove `GEOCODING_FALLBACK_PROVIDER` if present         |
+| Geoapify first, our Photon as backup  | `GEOCODING_PROVIDER=geoapify`, `GEOAPIFY_API_KEY=...`, `GEOCODING_FALLBACK_PROVIDER=photon`, and the base URL line |
+| Address search off                    | `GEOCODING_ENABLED=false`                                                                                          |
+
+## Monthly data update
+
+Streets change slowly; once a month is enough. Search is unavailable for about
+a minute during the switch (or answered by Geoapify, if set up). Saving jobs is
+never affected. Do not run this while the Next.js app is building.
+
+**Where: VPS as deploy.**
 
 ```bash
 cd /var/www/team-adwings
 photon=(docker compose -p team-adwings-photon -f compose.photon.yaml)
 
-# 1. Build a new index next to the live one.
+# 1. Build a new index next to the live one. Photon keeps serving meanwhile.
 docker run --rm \
   -v team-adwings-photon-data:/photon \
   -v "$PWD/photon-import.sh:/photon-import.sh:ro" \
@@ -435,11 +380,12 @@ docker run --rm -v team-adwings-photon-data:/photon eclipse-temurin:21-jre-noble
     mv /photon/next/photon_data /photon/photon_data'
 "${photon[@]}" up -d
 
-# 3. Check it, then try a search from Step 5.
+# 3. After about 30 seconds, check it and try a search from Step 5.
 "${photon[@]}" exec photon curl -fsS http://127.0.0.1:2322/status
 ```
 
-If the new index does not work, switch back:
+The status shows the new `import_date`. If the new index does not work, go
+back to the old one:
 
 ```bash
 "${photon[@]}" stop photon
@@ -448,14 +394,21 @@ docker run --rm -v team-adwings-photon-data:/photon eclipse-temurin:21-jre-noble
 "${photon[@]}" up -d
 ```
 
-## Turning it off or going back to the public server
+When a new Photon version comes out, update `PHOTON_VERSION` and
+`PHOTON_SHA256` in `docker/photon/photon-import.sh` (the SHA-256 is on the
+GitHub release page) and the `.jar` name in `compose.photon.yaml`, then upload
+both files again as in Step 2.
 
-- **Use the public server again:** remove the `GEOCODING_BASE_URL` line from
-  `.env.docker` and deploy again. Photon can keep running unused.
-- **Turn address search off:** set `GEOCODING_ENABLED=false` in `.env.docker`
-  and deploy again (after Step 7's repository change). Jobs, the map and job
-  search keep working.
-- **Remove Photon completely:** first stop the app from using it, then:
+## Turning things off
+
+**Where: VPS as deploy.**
+
+- **Stop Photon for a while:** `"${photon[@]}" stop photon`. Start again with
+  `"${photon[@]}" up -d`. While it is stopped, search uses Geoapify if
+  configured, otherwise it shows "address search is temporarily unavailable".
+- **Go back to the public server:** remove the `GEOCODING_BASE_URL` line from
+  `.env.docker` and run the workflow again.
+- **Remove Photon completely:** first point the app elsewhere as above, then:
 
   ```bash
   "${photon[@]}" down
@@ -465,23 +418,16 @@ docker run --rm -v team-adwings-photon-data:/photon eclipse-temurin:21-jre-noble
 
 ## Troubleshooting
 
-| Problem                                                    | What to check                                                                                                          |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Container keeps restarting                                 | `"${photon[@]}" logs --tail 100`. "photon_data" not found means Step 3's move did not run.                             |
-| Log mentions `OutOfMemoryError` or the container is killed | Raise `mem_limit` and `-Xmx` together if the VPS has room. `docker stats` shows current use.                           |
-| Log mentions `vm.max_map_count`                            | The built-in search engine wants a kernel setting. Report the exact log line before changing kernel settings.          |
-| `Permission denied` under `/photon`                        | Re-run the `chown -R 10001:10001 /photon` part with a temporary container, as in Step 3.                               |
-| The web container cannot resolve `photon`                  | Photon is not on the same network. Compare `docker network ls` with `name:` under `networks` in `compose.photon.yaml`. |
-| The map search still fails                                 | Step 7 check prints the wrong address, or the app's one-minute outage pause is active. Wait a minute and try again.    |
-
-## Later improvements, not needed now
-
-- Commit `compose.photon.yaml` and `photon-import.sh` to the repository and
-  add them to the VPS reference documents.
-- Schedule the monthly update with a cron job on the VPS.
-- The app spaces Photon requests 1.1 seconds apart to respect the public
-  server's rules. With our own server this can be shortened in code, so the
-  Georgian and English lookups of one search finish faster.
+| Problem                                                  | What to check                                                                                                             |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Photon keeps restarting                                  | `"${photon[@]}" logs --tail 100`. "photon_data" not found means the move in Step 4 did not run.                           |
+| Log shows `OutOfMemoryError`, or the container is killed | Raise `-Xmx512m` and `mem_limit: 1g` together in `compose.photon.yaml` (for example `-Xmx768m` and `1536m`).              |
+| Log mentions `vm.max_map_count`                          | Photon's built-in search engine wants a kernel setting. Send me the exact log line before changing kernel settings.       |
+| `Permission denied` under `/photon`                      | Run Step 4 again; its last part gives the files to the Photon user.                                                       |
+| The web container cannot reach `photon`                  | Photon is on a different network. Compare `docker network ls` with the `name:` under `networks` in `compose.photon.yaml`. |
+| Search still fails after Step 7                          | Check the `printenv` output in Step 7. After a failure the app pauses lookups for one minute; wait and try again.         |
+| Web log says "geocoding settings are invalid"            | The log names the wrong setting. Fix it in `.env.docker` and run the workflow again.                                      |
+| A street search returns an old answer                    | Results are kept for 7 days. A new search text asks the service again.                                                    |
 
 ## Sources
 
@@ -490,8 +436,10 @@ docker run --rm -v team-adwings-photon-data:/photon eclipse-temurin:21-jre-noble
 - [Photon 1.3.0 release](https://github.com/komoot/photon/releases/tag/1.3.0),
   `photon-1.3.0.jar` and its SHA-256.
 - [GraphHopper Georgia downloads](https://download1.graphhopper.com/public/europe/georgia/),
-  Georgia JSON data and MD5 file, rebuilt weekly.
+  Georgia data and MD5 file, rebuilt weekly.
 - [Eclipse Temurin image](https://hub.docker.com/_/eclipse-temurin), the
-  `21-jre-noble` Java runtime based on Ubuntu 24.04, which includes `curl`.
-- [rtuszik/photon-docker](https://github.com/rtuszik/photon-docker), the
-  community image considered and not used.
+  `21-jre-noble` Java runtime, which includes `curl`.
+- [Geoapify forward](https://apidocs.geoapify.com/docs/geocoding/forward-geocoding/)
+  and [reverse](https://apidocs.geoapify.com/docs/geocoding/reverse-geocoding/)
+  geocoding, [pricing](https://www.geoapify.com/pricing/) and
+  [terms](https://www.geoapify.com/term-and-conditions/).

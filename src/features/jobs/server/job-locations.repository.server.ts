@@ -68,8 +68,16 @@ export async function pauseLocationRequests(provider: string) {
       },
     })
 }
-/** Reserve before waiting, then release the DB connection. A full queue fails quickly instead of building unbounded work. */
-export async function reserveLocationRequest(provider: string) {
+/**
+ * Reserve before waiting, then release the DB connection. A full queue fails
+ * quickly instead of building unbounded work. `intervalMs` is the provider's
+ * minimum spacing between requests; 0 still honors an outage pause.
+ */
+export async function reserveLocationRequest(
+  provider: string,
+  intervalMs: number,
+) {
+  const spacing = sql`make_interval(secs => ${intervalMs / 1000}::double precision)`
   return db.transaction(async (tx) => {
     await tx
       .insert(jobGeocodingGate)
@@ -79,7 +87,7 @@ export async function reserveLocationRequest(provider: string) {
       await tx
         .update(jobGeocodingGate)
         .set({
-          nextRequestAt: sql`greatest(${jobGeocodingGate.nextRequestAt}, clock_timestamp()) + interval '1100 milliseconds'`,
+          nextRequestAt: sql`greatest(${jobGeocodingGate.nextRequestAt}, clock_timestamp()) + ${spacing}`,
         })
         .where(
           and(
@@ -88,7 +96,7 @@ export async function reserveLocationRequest(provider: string) {
           ),
         )
         .returning({
-          waitMs: sql<number>`greatest(0, extract(epoch from (${jobGeocodingGate.nextRequestAt} - interval '1100 milliseconds' - clock_timestamp())) * 1000)::integer`,
+          waitMs: sql<number>`greatest(0, extract(epoch from (${jobGeocodingGate.nextRequestAt} - ${spacing} - clock_timestamp())) * 1000)::integer`,
         })
     ).at(0)
     return reservation?.waitMs ?? null

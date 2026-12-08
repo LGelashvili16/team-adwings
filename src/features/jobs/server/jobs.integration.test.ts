@@ -23,9 +23,15 @@ const geocoder = vi.hoisted(() => ({ enabled: false, request: vi.fn() }))
 vi.mock('#/server/integrations/geocoding.server', () => ({
   geocodingConfiguration: () => ({
     enabled: geocoder.enabled,
-    baseUrl: 'https://geocoder.test',
+    providers: [
+      {
+        name: 'photon',
+        identity: 'https://geocoder.test',
+        requestIntervalMs: 0,
+        lookup: geocoder.request,
+      },
+    ],
   }),
-  requestGeocoding: geocoder.request,
   GeocodingUnavailableError: class extends Error {},
 }))
 const enabled = process.env.RUN_JOBS_DB_TESTS === '1'
@@ -181,20 +187,22 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       )
     }
   })
-  it('filters assignment candidates by validated roles and literal search without changing eligibility', async () => {
+  it('filters assignment candidates by validated roles and literal search, keeping sales managers opt-in', async () => {
     await sql().query(`UPDATE "user" SET roles='employee' WHERE id=$1`, [
       other.id,
     ])
     try {
-      expect(
+      const candidateIds = async (roles?: Array<string>) =>
         (
           await service.listJobAssignmentCandidates(manager, {
             kind: 'employees',
             q: '',
             page: 1,
+            ...(roles ? { roles } : {}),
           })
-        ).items.map((person) => person.id),
-      ).toEqual([worker.id])
+        ).items.map((person) => person.id)
+      // Every field role is offered by default; only sales managers are opt-in.
+      expect(await candidateIds()).toEqual([worker.id, other.id])
       expect(
         (
           await service.listJobAssignmentCandidates(manager, {
@@ -233,6 +241,11 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
           roles: ['admin'],
         }),
       ).rejects.toThrow('მოთხოვნა არასწორია')
+      await sql().query(`UPDATE "user" SET roles='sales_manager' WHERE id=$1`, [
+        other.id,
+      ])
+      expect(await candidateIds()).toEqual([worker.id])
+      expect(await candidateIds(['sales_manager'])).toEqual([other.id])
     } finally {
       await sql().query(
         `UPDATE "user" SET roles='production_specialist' WHERE id=$1`,
@@ -1942,11 +1955,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     )
     expect(geocoder.request).not.toHaveBeenCalled()
     geocoder.request.mockImplementation(
-      (
-        _base: string,
-        _request: unknown,
-        language: string,
-      ): Promise<Array<LocationFeature>> =>
+      (_request: unknown, language: string): Promise<Array<LocationFeature>> =>
         Promise.resolve([
           {
             sourceId: 'W:123',
@@ -2009,7 +2018,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     const repository = await import('./job-locations.repository.server')
     const waits = await Promise.all(
       Array.from({ length: 3 }, () =>
-        repository.reserveLocationRequest('test-provider'),
+        repository.reserveLocationRequest('test-provider', 1100),
       ),
     )
     const ordered = waits.filter((wait) => wait !== null).sort((a, b) => a - b)
@@ -2020,10 +2029,19 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     await sql().query(
       "UPDATE job_geocoding_gate SET next_request_at = clock_timestamp() + interval '1 minute' WHERE provider = 'test-provider'",
     )
-    expect(await repository.reserveLocationRequest('test-provider')).toBeNull()
+    expect(
+      await repository.reserveLocationRequest('test-provider', 1100),
+    ).toBeNull()
+    // A provider without spacing never waits, but still honors an outage pause.
+    expect(
+      await Promise.all([
+        repository.reserveLocationRequest('unspaced-provider', 0),
+        repository.reserveLocationRequest('unspaced-provider', 0),
+      ]),
+    ).toEqual([0, 0])
     await repository.pauseLocationRequests('outage-provider')
     expect(
-      await repository.reserveLocationRequest('outage-provider'),
+      await repository.reserveLocationRequest('outage-provider', 0),
     ).toBeNull()
   })
   it('notifies selected roles for status changes and applies changes to the policy immediately', async () => {

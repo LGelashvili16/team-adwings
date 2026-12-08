@@ -27,4 +27,6 @@ export const resolvedLocationSchema = z.object({
   labelEn: z.string().max(300).nullable(),
   streetNameKa: z.string().max(300).nullable(),
   streetNameEn: z.string().max(300).nullable(),
+  /** Service that found this place; selects the attribution shown with the results. */
+  source: z.enum(['photon', 'geoapify']),
 })

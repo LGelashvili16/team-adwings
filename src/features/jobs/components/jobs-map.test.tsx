@@ -171,6 +171,7 @@ it('refocuses deliberate repeat selections and preserves focus across dialog rem
       labelEn: 'Tbilisi',
       streetNameKa: null,
       streetNameEn: null,
+      source: 'photon' as const,
     },
   }
   const view = render(<JobsMap {...props} />)

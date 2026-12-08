@@ -16,6 +16,13 @@ x-web: &web
     SMTP_USER: ${SMTP_USER:-}
     SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     EMAIL_FROM: ${EMAIL_FROM:-}
+    # Address search. Defaults keep the public Photon server until .env.docker
+    # points at our own instance; see docs/photon-geocoder.md.
+    GEOCODING_ENABLED: ${GEOCODING_ENABLED:-true}
+    GEOCODING_PROVIDER: ${GEOCODING_PROVIDER:-photon}
+    GEOCODING_BASE_URL: ${GEOCODING_BASE_URL:-https://photon.komoot.io}
+    GEOCODING_FALLBACK_PROVIDER: ${GEOCODING_FALLBACK_PROVIDER:-none}
+    GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
   healthcheck:
     test:
       [

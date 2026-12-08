@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react'
+import type { ReactNode } from 'react'
 import './job-map-search.css'
 import { IconSearch, IconMinus, IconX } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
@@ -15,6 +16,33 @@ import type {
   JobMapSearchModel,
   MapSearchItem,
 } from '../hooks/use-job-map-search'
+
+/** Credit for the address service; Geoapify's free plan requires a visible link. */
+const addressSourceLinks: Record<
+  ResolvedLocation['source'],
+  { href: string; label: string }
+> = {
+  photon: { href: 'https://photon.komoot.io', label: 'Photon' },
+  geoapify: { href: 'https://www.geoapify.com/', label: 'Geoapify' },
+}
+function AttributionLink({
+  href,
+  children,
+}: {
+  href: string
+  children: ReactNode
+}) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="underline underline-offset-2"
+    >
+      {children}
+    </a>
+  )
+}
 
 export function JobMapSearch({
   model,
@@ -219,23 +247,17 @@ export function JobMapSearch({
         ) : null}
         <p className="border-t bg-muted/30 px-3.5 py-2 text-xs text-muted-foreground">
           მისამართები:{' '}
-          <a
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2"
-          >
+          <AttributionLink href="https://www.openstreetmap.org/copyright">
             © OpenStreetMap
-          </a>{' '}
-          ·{' '}
-          <a
-            href="https://photon.komoot.io"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2"
-          >
-            Photon
-          </a>
+          </AttributionLink>
+          {model.addressSources.map((source) => (
+            <span key={source}>
+              {' · '}
+              <AttributionLink href={addressSourceLinks[source].href}>
+                {addressSourceLinks[source].label}
+              </AttributionLink>
+            </span>
+          ))}
         </p>
       </PopoverContent>
     </Popover>
