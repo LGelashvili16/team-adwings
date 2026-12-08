@@ -22,6 +22,6 @@ export const jobGeocodingCache = pgTable(
 export const jobGeocodingGate = pgTable('job_geocoding_gate', {
   /** SHA-256 of the configured geocoder origin. */
   provider: text('provider').primaryKey(),
-  /** UTC instant of the next reservable provider request; reservations are spaced 1.1 seconds apart. */
+  /** UTC instant of the next reservable provider request; reservations are spaced 1.1 seconds apart, and a provider outage pushes it about a minute ahead so lookups fail fast meanwhile. */
   nextRequestAt: timestamp('next_request_at', { withTimezone: true }).notNull(),
 })

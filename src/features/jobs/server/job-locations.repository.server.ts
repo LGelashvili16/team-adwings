@@ -48,6 +48,26 @@ export async function writeLocationCache(
     )
   `)
 }
+/**
+ * Circuit breaker on the shared gate: after a provider outage, push the next
+ * reservable instant forward so every app process fails fast for about a
+ * minute instead of each lookup waiting for its own timeout. Reservations are
+ * refused while the instant is more than 5 seconds away (see below).
+ */
+export async function pauseLocationRequests(provider: string) {
+  await db
+    .insert(jobGeocodingGate)
+    .values({
+      provider,
+      nextRequestAt: sql`clock_timestamp() + interval '60 seconds'`,
+    })
+    .onConflictDoUpdate({
+      target: jobGeocodingGate.provider,
+      set: {
+        nextRequestAt: sql`greatest(${jobGeocodingGate.nextRequestAt}, clock_timestamp() + interval '60 seconds')`,
+      },
+    })
+}
 /** Reserve before waiting, then release the DB connection. A full queue fails quickly instead of building unbounded work. */
 export async function reserveLocationRequest(provider: string) {
   return db.transaction(async (tx) => {

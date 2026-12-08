@@ -123,12 +123,7 @@ export function JobEditor({
           toast.error(result.message)
           return
         }
-        toast.success(
-          (job ? 'სამუშაო განახლებულია.' : 'სამუშაო დამატებულია.') +
-            (result.value.streetNamesAvailable === false
-              ? ' ქუჩის ზოგიერთი სახელი ვერ მოიძებნა; მითითებული მისამართი შენახულია.'
-              : ''),
-        )
+        toast.success(job ? 'სამუშაო განახლებულია.' : 'სამუშაო დამატებულია.')
         void client.invalidateQueries({ queryKey: jobsKeys.all(actorId) })
         onSaved(result.value.id)
       } catch {

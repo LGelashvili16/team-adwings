@@ -21,6 +21,7 @@ import { JobWorkflowError } from '../jobs.rules'
 import { assertJobManager, requireJobActor } from './jobs.policy.server'
 import { transactJobs } from './jobs.repository.server'
 import {
+  pauseLocationRequests,
   readLocationCache,
   reserveLocationRequest,
   writeLocationCache,
@@ -46,10 +47,20 @@ async function features(request: GeocodingRequest, language: 'default' | 'en') {
   )
   const cached = locationFeaturesSchema.safeParse(await readLocationCache(key))
   if (cached.success) return cached.data
-  const wait = await reserveLocationRequest(hash(config.baseUrl))
+  const provider = hash(config.baseUrl)
+  const wait = await reserveLocationRequest(provider)
   if (wait === null) throw new GeocodingUnavailableError()
   if (wait > 0) await delay(wait)
-  const response = await requestGeocoding(config.baseUrl, request, language)
+  let response: Array<LocationFeature>
+  try {
+    response = await requestGeocoding(config.baseUrl, request, language)
+  } catch (error) {
+    // Without this pause, the second language lookup and every following
+    // search or pin preview would each wait for the full provider timeout.
+    if (error instanceof GeocodingUnavailableError && error.providerFailure)
+      await pauseLocationRequests(provider)
+    throw error
+  }
   const allowed = response.filter(
     (item) => item.countryCode === 'GE' && isLocationInGeorgia(item),
   )
@@ -145,7 +156,7 @@ export async function searchJobLocations(
     )
   }
 }
-/** Called after current-manager authorization and outside the job write transaction. Never fabricates a missing translation. */
+/** Pin address preview only; saving a job never calls the geocoder. Never fabricates a missing translation. */
 export async function resolveJobStreet(
   input: unknown,
 ): Promise<ResolvedLocation | null> {

@@ -13,6 +13,12 @@ const mocks = vi.hoisted(() => ({
   reserve: vi.fn(),
   read: vi.fn(),
   write: vi.fn(),
+  pause: vi.fn(),
+  GeocodingUnavailableError: class extends Error {
+    constructor(readonly providerFailure = false) {
+      super('Geocoding unavailable')
+    }
+  },
 }))
 vi.mock('@tanstack/react-start/server-only', () => ({}))
 vi.mock('#/server/integrations/geocoding.server', () => ({
@@ -21,12 +27,13 @@ vi.mock('#/server/integrations/geocoding.server', () => ({
     baseUrl: 'https://geocoder.test',
   }),
   requestGeocoding: mocks.request,
-  GeocodingUnavailableError: class extends Error {},
+  GeocodingUnavailableError: mocks.GeocodingUnavailableError,
 }))
 vi.mock('./job-locations.repository.server', () => ({
   readLocationCache: mocks.read,
   writeLocationCache: mocks.write,
   reserveLocationRequest: mocks.reserve,
+  pauseLocationRequests: mocks.pause,
 }))
 vi.mock('./jobs.repository.server', () => ({
   transactJobs: (fn: (tx: unknown) => unknown) => fn({}),
@@ -222,5 +229,25 @@ describe('job location lookup', () => {
     await expect(searchJobLocations(actor, { q: 'Tbilisi' })).rejects.toThrow(
       'დროებით მიუწვდომელია',
     )
+  })
+  it('pauses the shared gate after a provider outage so the next lookup fails fast', async () => {
+    mocks.request.mockRejectedValueOnce(
+      new mocks.GeocodingUnavailableError(true),
+    )
+    // The paused gate refuses the English lookup without another request.
+    mocks.reserve.mockResolvedValueOnce(0).mockResolvedValueOnce(null)
+    expect(
+      await resolveJobStreet({ longitude: 44.8, latitude: 41.7 }),
+    ).toBeNull()
+    expect(mocks.pause).toHaveBeenCalledTimes(1)
+    expect(mocks.request).toHaveBeenCalledTimes(1)
+  })
+  it('does not pause the gate for a single malformed provider response', async () => {
+    mocks.request
+      .mockRejectedValueOnce(new mocks.GeocodingUnavailableError(false))
+      .mockResolvedValueOnce([feature])
+    await searchJobLocations(actor, { q: 'Tbilisi' })
+    expect(mocks.pause).not.toHaveBeenCalled()
+    expect(mocks.request).toHaveBeenCalledTimes(2)
   })
 })

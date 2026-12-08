@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { requestGeocoding } from './geocoding.server'
+import { GeocodingUnavailableError, requestGeocoding } from './geocoding.server'
 
 vi.mock('@tanstack/react-start/server-only', () => ({}))
 const response = {
@@ -139,5 +139,33 @@ describe('Photon adapter', () => {
         ),
       ).rejects.toThrow()
     expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+  it('marks timeouts, network errors and 429/5xx answers as provider failures', async () => {
+    const search = () =>
+      requestGeocoding(
+        'https://geocoder.test',
+        { kind: 'search', q: 'Tbilisi' },
+        'en',
+      )
+    const failure = async () => {
+      const error = await search().catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(GeocodingUnavailableError)
+      return (error as GeocodingUnavailableError).providerFailure
+    }
+    const fetcher = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockResolvedValueOnce(new Response('', { status: 429 }))
+      .mockResolvedValueOnce(new Response('', { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ type: 'Unexpected' }))
+    vi.stubGlobal('fetch', fetcher)
+    expect(await failure()).toBe(true)
+    expect(await failure()).toBe(true)
+    expect(await failure()).toBe(true)
+    expect(await failure()).toBe(true)
+    expect(await failure()).toBe(false)
+    expect(await failure()).toBe(false)
   })
 })

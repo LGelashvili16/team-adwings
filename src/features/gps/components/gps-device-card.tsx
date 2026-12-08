@@ -12,6 +12,11 @@ import { Badge } from '#/components/ui/badge'
 import { Button, buttonVariants } from '#/components/ui/button'
 import { Card } from '#/components/ui/card'
 import { Separator } from '#/components/ui/separator'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '#/components/ui/tooltip'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 import { cn } from '#/lib/utils'
 import { formatGpsFixAge, isGpsFixStale } from '../gps.rules'
@@ -91,14 +96,25 @@ export function GpsDeviceCard({
                 </dd>
               </div>
               {device.position?.satellites != null && (
-                <div className="flex items-center gap-1 tabular-nums">
-                  <IconSatellite
-                    className="size-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <dt className="sr-only">თანამგზავრები</dt>
-                  <dd>{device.position.satellites}</dd>
-                </div>
+                <Tooltip>
+                  {/* The card is already a button, so the trigger renders as
+                      the existing div instead of a nested button. */}
+                  <TooltipTrigger
+                    render={
+                      <div className="flex cursor-help items-center gap-1 tabular-nums" />
+                    }
+                  >
+                    <IconSatellite
+                      className="size-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <dt className="sr-only">თანამგზავრები</dt>
+                    <dd>{device.position.satellites}</dd>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    თანამგზავრები: {device.position.satellites}
+                  </TooltipContent>
+                </Tooltip>
               )}
             </div>
 

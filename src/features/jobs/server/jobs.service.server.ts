@@ -34,8 +34,6 @@ import * as assignments from './job-assignments.repository.server'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { parseRoles } from '#/lib/authorization/permissions'
 import { canJoinProductionTeam } from '#/features/teams/teams.rules'
-import { resolveJobStreet } from './job-locations.service.server'
-import type { ResolvedLocation } from '../job-locations.types'
 import type { Actor } from '#/lib/authorization/actor'
 import type { JobDetail, JobsWorkspace, JobAssignments } from '../jobs.types'
 import { formatJobDay } from '../jobs.dates'
@@ -285,10 +283,8 @@ export async function acknowledgeCompanyJob(
 }
 export async function createCompanyJob(actor: Actor | null, input: unknown) {
   const data = validateInput(createJobSchema, input)
-  await repository.transactJobs(async (tx) => {
-    assertJobManager(await requireJobActor(tx, actor))
-  })
-  const location = hasJobCoordinates(data) ? await resolveJobStreet(data) : null
+  // Saving never waits on the geocoder: the required, validated address field
+  // is the job's address. Derived street names stay empty for new jobs.
   return repository.transactJobs(async (tx) => {
     const current = await requireJobActor(tx, actor, true)
     assertJobManager(current)
@@ -302,7 +298,6 @@ export async function createCompanyJob(actor: Actor | null, input: unknown) {
       latitude: data.latitude,
       requestId: data.requestId,
       createdBy: current.id,
-      ...locationFields(location),
     })
     if (record.inserted) {
       await signalRealtime(tx, { topic: 'jobs', subjectId: record.id })
@@ -319,12 +314,7 @@ export async function createCompanyJob(actor: Actor | null, input: unknown) {
         body: 'ახალი სამუშაო ხელმისაწვდომია. დეტალების სანახავად გახსენით სამუშაო.',
       })
     }
-    return {
-      id: record.id,
-      streetNamesAvailable:
-        !hasJobCoordinates(data) ||
-        Boolean(location?.streetNameKa && location.streetNameEn),
-    }
+    return { id: record.id }
   })
 }
 async function currentJob(
@@ -342,20 +332,6 @@ async function currentJob(
 }
 export async function editCompanyJob(actor: Actor | null, input: unknown) {
   const data = validateInput(editJobSchema, input)
-  const before = await repository.transactJobs(async (tx) => {
-    const current = await requireJobActor(tx, actor)
-    const record = await currentJob(tx, data.id, data.version)
-    assertJobEditor(current, record)
-    if (record.status === 'completed' || record.status === 'rejected')
-      throw new JobWorkflowError('რედაქტირებამდე სამუშაო თავიდან დაგეგმეთ.')
-    return record
-  })
-  const needsLookup =
-    before.longitude !== data.longitude ||
-    before.latitude !== data.latitude ||
-    !before.locationResolvedAt
-  const location =
-    needsLookup && hasJobCoordinates(data) ? await resolveJobStreet(data) : null
   return repository.transactJobs(async (tx) => {
     const current = await requireJobActor(tx, actor, true)
     const record = await currentJob(tx, data.id, data.version)
@@ -368,15 +344,11 @@ export async function editCompanyJob(actor: Actor | null, input: unknown) {
       record.notes !== data.notes ||
       record.longitude !== data.longitude ||
       record.latitude !== data.latitude
+    const moved =
+      record.longitude !== data.longitude || record.latitude !== data.latitude
     const changed =
       materialChange || record.title !== data.title || record.kind !== data.kind
-    if (!changed && !needsLookup)
-      return {
-        id: record.id,
-        streetNamesAvailable:
-          !hasJobCoordinates(data) ||
-          Boolean(record.streetNameKa && record.streetNameEn),
-      }
+    if (!changed) return { id: record.id }
     await repository.updateJob(tx, record.id, {
       title: data.title,
       notes: data.notes,
@@ -388,7 +360,9 @@ export async function editCompanyJob(actor: Actor | null, input: unknown) {
       longitude: data.longitude,
       latitude: data.latitude,
       version: record.version + 1,
-      ...(needsLookup ? locationFields(location) : {}),
+      // Street names derived from an earlier pin no longer describe a moved
+      // or removed position. No lookup runs here, so they are cleared.
+      ...(moved ? clearedLocationFields : {}),
     })
     await repository.appendJobEvent(tx, {
       jobId: record.id,
@@ -397,31 +371,21 @@ export async function editCompanyJob(actor: Actor | null, input: unknown) {
       status: record.status,
     })
     await signalRealtime(tx, { topic: 'jobs', subjectId: record.id })
-    if (changed)
-      await notifyJobEvent(tx, current, {
-        eventKey: `job:${record.id}:${record.version + 1}:edited`,
-        jobId: record.id,
-        title: 'სამუშაოს დეტალები შეიცვალა',
-        body: 'გადაამოწმეთ სამუშაოს მისამართი, ვადა და ინსტრუქცია.',
-      })
-    return {
-      id: record.id,
-      streetNamesAvailable:
-        !hasJobCoordinates(data) ||
-        (needsLookup
-          ? Boolean(location?.streetNameKa && location.streetNameEn)
-          : Boolean(record.streetNameKa && record.streetNameEn)),
-    }
+    await notifyJobEvent(tx, current, {
+      eventKey: `job:${record.id}:${record.version + 1}:edited`,
+      jobId: record.id,
+      title: 'სამუშაოს დეტალები შეიცვალა',
+      body: 'გადაამოწმეთ სამუშაოს მისამართი, ვადა და ინსტრუქცია.',
+    })
+    return { id: record.id }
   })
 }
-function locationFields(location: ResolvedLocation | null) {
-  return {
-    streetNameKa: location?.streetNameKa ?? null,
-    streetNameEn: location?.streetNameEn ?? null,
-    locationLabelKa: location?.labelKa ?? null,
-    locationLabelEn: location?.labelEn ?? null,
-    locationResolvedAt: location ? new Date() : null,
-  }
+const clearedLocationFields = {
+  streetNameKa: null,
+  streetNameEn: null,
+  locationLabelKa: null,
+  locationLabelEn: null,
+  locationResolvedAt: null,
 }
 export async function transitionCompanyJob(
   actor: Actor | null,

@@ -1821,7 +1821,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     await transition(id, 'rejected', platformAdmin, 'ობიექტი დაკეტილია')
     expect((await detail(id)).status).toBe('rejected')
   })
-  it('persists both street names, searches either language, caches lookups and clears stale names on relocation failure', async () => {
+  it('previews pin addresses, saves the entered address without lookups and clears stale street names when a pin moves', async () => {
     const { suggestCompanyJobAddress } =
       await import('./job-locations.service.server')
     geocoder.enabled = true
@@ -1853,22 +1853,36 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect(await suggestCompanyJobAddress(manager, fields)).toBe(
       'უნივერსიტეტის ქუჩა, თბილისი',
     )
+    expect(geocoder.request).toHaveBeenCalledTimes(2)
+    // Saving uses the validated address field and never calls the geocoder.
     const first = await createPin()
     await createPin()
     expect(geocoder.request).toHaveBeenCalledTimes(2)
     const saved = await detail(first.id)
-    expect(saved.streetNameKa).toBe('უნივერსიტეტის ქუჩა')
-    expect(saved.streetNameEn).toBe('University Street')
-    expect(saved.locationResolvedAt).toEqual(expect.any(String))
+    expect(saved.address).toBe(fields.address)
+    expect(saved.streetNameKa).toBeNull()
+    expect(saved.streetNameEn).toBeNull()
+    expect(saved.locationResolvedAt).toBeNull()
+    // Jobs saved before this change keep their stored names and stay searchable by them.
+    await sql().query(
+      `UPDATE job SET street_name_ka='უნივერსიტეტის ქუჩა', street_name_en='University Street', location_resolved_at=now() WHERE id=$1`,
+      [first.id],
+    )
     for (const q of ['უნივერსიტეტის', 'University Street'])
       expect(
         (await service.listCompanyJobs(worker, { ...search, q })).total,
-      ).toBe(2)
-    geocoder.request.mockRejectedValue(new Error('Provider unavailable'))
+      ).toBe(1)
     await service.editCompanyJob(manager, {
       ...fields,
       id: first.id,
       version: 1,
+      notes: 'მხოლოდ შენიშვნა შეიცვალა',
+    })
+    expect((await detail(first.id)).streetNameKa).toBe('უნივერსიტეტის ქუჩა')
+    await service.editCompanyJob(manager, {
+      ...fields,
+      id: first.id,
+      version: 2,
       longitude: 44.81,
       address: 'ხელით მითითებული მისამართი',
     })
@@ -1877,6 +1891,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect(moved.streetNameEn).toBeNull()
     expect(moved.locationResolvedAt).toBeNull()
     expect(moved.address).toBe('ხელით მითითებული მისამართი')
+    expect(geocoder.request).toHaveBeenCalledTimes(2)
   })
   it('reserves provider requests globally and bounds the queue', async () => {
     const repository = await import('./job-locations.repository.server')
@@ -1894,6 +1909,10 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       "UPDATE job_geocoding_gate SET next_request_at = clock_timestamp() + interval '1 minute' WHERE provider = 'test-provider'",
     )
     expect(await repository.reserveLocationRequest('test-provider')).toBeNull()
+    await repository.pauseLocationRequests('outage-provider')
+    expect(
+      await repository.reserveLocationRequest('outage-provider'),
+    ).toBeNull()
   })
   it('notifies selected roles for status changes and applies changes to the policy immediately', async () => {
     const settings =
