@@ -12,6 +12,8 @@ Each team picker row shows its current eligible member count, including zero for
 
 Saving a crew sends a personal in-app notification to each employee added to or removed from the saved crew, including employees added through team selection. These alerts are independent of the configured general job-notification roles. Unchanged members receive no personal assignment alert, and unsaved drafts and no-op saves send none. The notification links to the job and identifies it and the actor. Active-account and employment checks and actor self-notification suppression still apply. Personal alerts take precedence over a generic job-update alert for the same recipient and revision. Assignment changes, audit records, notifications and live inbox signals commit or roll back together.
 
+Accounts that can assign crews can also choose employees and a GPS device while creating a job. The ახალი სამუშაო dialog adds a სამუშაოზე დამატება section after the instructions, with the shared GPS picker and an employee picker in a popover. Team selection remains in the assignment dialog. Other job managers, such as sales managers, see no crew section; the server rejects a crew sent by an account without assignment rights. The job, its crew and GPS reference, a creation event and a separate assignment-history entry commit in one transaction. Creation retries return the original job without reapplying the crew. Employees chosen during creation receive the same personal სამუშაოზე დაგამატეს notification under the creation event.
+
 ## Implementation sequence
 
 1. Add `job_employee` with a composite primary key and an employee/job lookup index, plus nullable job team/device foreign keys. Extend immutable job events with before/after assignment snapshots.

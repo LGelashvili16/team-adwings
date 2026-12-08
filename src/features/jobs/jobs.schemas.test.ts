@@ -273,3 +273,25 @@ describe('job boundary validation', () => {
         expect(issue.message).toMatch(/[ა-ჰ]/)
   })
 })
+it('defaults a new job to no crew and validates a chosen crew', () => {
+  expect(createJobSchema.parse({ ...fields, requestId: id })).toMatchObject({
+    employeeIds: [],
+    gpsDeviceId: null,
+  })
+  expect(
+    createJobSchema.parse({
+      ...fields,
+      requestId: id,
+      employeeIds: ['worker'],
+      gpsDeviceId: id,
+    }),
+  ).toMatchObject({ employeeIds: ['worker'], gpsDeviceId: id })
+  for (const crew of [
+    { employeeIds: ['worker', 'worker'] },
+    { employeeIds: [''] },
+    { gpsDeviceId: 'gps' },
+  ])
+    expect(
+      createJobSchema.safeParse({ ...fields, requestId: id, ...crew }).success,
+    ).toBe(false)
+})

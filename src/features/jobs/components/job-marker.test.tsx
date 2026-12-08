@@ -166,7 +166,7 @@ it('shows tomorrow and unread indicators without replacing the category or workf
       createdAt: '2026-11-24T09:59:00Z',
     })
     expect(marker).toHaveAccessibleName(
-      'ბინის აზომვა, აზომვა, დაგეგმილი, ვადა ხვალ, ახალი',
+      'ბინის აზომვა, აზომვა, დაგეგმილი, ვადამდე 1 დღე, ახალი',
     )
     expect(screen.getByText('ახალი')).toBeVisible()
   } finally {

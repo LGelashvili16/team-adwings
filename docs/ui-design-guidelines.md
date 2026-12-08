@@ -1,6 +1,6 @@
 # Team Adwings UI and design guidelines
 
-Status: required project instructions. Version: 104. Last updated: 2026-12-02.
+Status: required project instructions. Version: 105. Last updated: 2026-12-08.
 
 Read this guide before designing, implementing, changing, or reviewing application UI. Apply it alongside `AGENTS.md`, feature rules, and the installed library versions. This is a living standard, not a claim that every existing screen already complies.
 
@@ -654,6 +654,8 @@ Both the jobs map details panel and list detail Sheet use the same assignment Ca
 
 ## Production teams
 
+When an account with assignment rights creates a job, the ახალი სამუშაო dialog ends with a bordered სამუშაოზე დამატება group below the instructions. It shows the shared GPS device picker first, then the შემსრულებლები count with a raised დამატება action opening the employee picker in a popover. Selected people use the same removable crew rows as the assignment dialog. Omit team selection and hide the group from managers without assignment rights and when editing.
+
 Use the jobs map for future crew locations. `/manage/teams` owns team names, specialist rosters, optional leaders and deactivation. Transfers explicitly identify the previous team and preserve history. Teams with members must be emptied before deactivation. Device configuration and GPS tracking are separate workflows.
 
 Version 70 (2026-11-17): Added the authorized production-team management workflow and navigation.
@@ -676,7 +678,7 @@ Version 76 (2026-11-17): Preserve the teams directory while an editor loads. Tea
 
 ## Job pin attention indicators
 
-Unfinished jobs due tomorrow in Asia/Tbilisi show a separate crimson calendar marker, with ვადა ხვალ in the map legend. Overdue job pins show a red exclamation mark in the same position. Use the same icon in the legend and on overdue badges in cards, the list and job details. Keep category colors and workflow status markers visible. New jobs retain a vivid red (#dc2626) ახალი badge with white text, matching across pins, cards, table titles and the legend, per account until that account successfully opens details. List cards and table titles show the same unread badge. The jobs sidebar red dot follows any unread job across the full authorized scope, independently of current filters or notification-role subscriptions. Persist receipts server-side and refresh all tabs through the existing jobs live topic. Queries, loaders, prefetches and context menus never acknowledge a job. Historical jobs before this feature are excluded; new jobs are unread for every authorized account until viewed.
+Unfinished jobs due tomorrow in Asia/Tbilisi show a separate crimson calendar marker, with ვადამდე 1 დღე in the map legend. Overdue job pins show a red exclamation mark in the same position. Use the same icon in the legend and on overdue badges in cards, the list and job details. Keep category colors and workflow status markers visible. New jobs retain a vivid red (#dc2626) ახალი badge with white text, matching across pins, cards, table titles and the legend, per account until that account successfully opens details. List cards and table titles show the same unread badge. The jobs sidebar red dot follows any unread job across the full authorized scope, independently of current filters or notification-role subscriptions. Persist receipts server-side and refresh all tabs through the existing jobs live topic. Queries, loaders, prefetches and context menus never acknowledge a job. Historical jobs before this feature are excluded; new jobs are unread for every authorized account until viewed.
 
 Pulse the whole new pin with a subtle 2.5-second scale/opacity animation for the first five minutes after creation. Scale around the pointed tip so its map anchor stays stationary. Stop after acknowledgement and keep the pin static for reduced motion. Place the new tag 28px above the pin body, leaving a small clear gap above the deadline indicator. When job pins overlap at any zoom, draw the selected job above all other jobs, then jobs with both new and deadline indicators, new jobs, jobs with a deadline indicator and ordinary jobs. Apply priority to the outer MapLibre marker container so neighboring pins cannot cover these indicators. Unread labels continue after the pulse expires. Avoid replaying a full five-minute pulse on reload.
 
@@ -687,3 +689,5 @@ Version 102 (2026-12-02): Standardized mobile filter controls across Jobs and up
 Version 103 (2026-12-02): Standardized default control height globally to `h-9` (36px) across `Button`, `Input`, `InputGroup`, `SelectTrigger`, `Pagination`, and `ContextMenuItem`, reserving `size="lg"` (`h-10`, 40px) for prominent actions and `h-11` (44px) for hero CTAs.
 
 Version 104 (2026-12-02): Matched `TabsList size="page"` mobile trigger height to the standardized 36px (`h-9`) button height while keeping compact horizontal mobile padding, 12px text, and 14px icons.
+
+Version 105 (2026-12-08): Job creation includes a სამუშაოზე დამატება group for GPS and employee selection when the creator can assign crews.

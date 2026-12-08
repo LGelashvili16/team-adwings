@@ -70,7 +70,7 @@ export function JobMarker({
   const deadlineLabel = indicators.isOverdue
     ? ', ვადაგადაცილებული'
     : indicators.dueTomorrow
-      ? ', ვადა ხვალ'
+      ? ', ვადამდე 1 დღე'
       : ''
   const indicatorLabel = `${deadlineLabel}${indicators.isNew ? ', ახალი' : ''}`
   return (

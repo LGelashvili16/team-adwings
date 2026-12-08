@@ -60,6 +60,35 @@ function assertAssignmentManager(actor: Actor) {
 function assignmentHistoryNote(crew: JobAssignments) {
   return `შემსრულებლები: ${crew.employees.length}\nGPS: ${crew.gpsDevice?.name ?? 'არ არის მითითებული'}`
 }
+/** Locks and rechecks the chosen device and people so a concurrent deactivation cannot slip into a saved crew. */
+async function assertAssignableCrew(
+  tx: repository.JobsTransaction,
+  crew: { employeeIds: Array<string>; gpsDeviceId: string | null },
+) {
+  if (
+    crew.gpsDeviceId &&
+    !(await assignments.assignmentDevice(tx, crew.gpsDeviceId))?.enabled
+  )
+    throw new JobWorkflowError('აირჩიეთ მოქმედი GPS მოწყობილობა.')
+  // A stable lock order avoids deadlocks between concurrent crew saves.
+  for (const id of [...crew.employeeIds].sort()) {
+    const { identity, person } = await repository.currentIdentity(tx, id, true)
+    if (
+      !identity ||
+      identity.state !== 'active' ||
+      person?.status !== 'active' ||
+      !canJoinProductionTeam(parseRoles(identity.roles))
+    )
+      throw new JobWorkflowError(
+        'აირჩიეთ მოქმედი თანამშრომლები დასაშვები როლით.',
+      )
+  }
+}
+const emptyAssignments: JobAssignments = {
+  employees: [],
+  team: null,
+  gpsDevice: null,
+}
 export async function listJobAssignmentCandidates(
   actor: Actor | null,
   input: unknown,
@@ -118,27 +147,7 @@ export async function saveCompanyJobAssignments(
           'გუნდი შეიცვალა. ხელახლა აირჩიეთ გუნდი და გადაამოწმეთ თანამშრომლები.',
         )
     }
-    if (
-      data.gpsDeviceId &&
-      !(await assignments.assignmentDevice(tx, data.gpsDeviceId))?.enabled
-    )
-      throw new JobWorkflowError('აირჩიეთ მოქმედი GPS მოწყობილობა.')
-    for (const id of [...data.employeeIds].sort()) {
-      const { identity, person } = await repository.currentIdentity(
-        tx,
-        id,
-        true,
-      )
-      if (
-        !identity ||
-        identity.state !== 'active' ||
-        person?.status !== 'active' ||
-        !canJoinProductionTeam(parseRoles(identity.roles))
-      )
-        throw new JobWorkflowError(
-          'აირჩიეთ მოქმედი თანამშრომლები დასაშვები როლით.',
-        )
-    }
+    await assertAssignableCrew(tx, data)
     if (
       record.teamId === data.teamId &&
       record.gpsDeviceId === data.gpsDeviceId &&
@@ -288,6 +297,13 @@ export async function createCompanyJob(actor: Actor | null, input: unknown) {
   return repository.transactJobs(async (tx) => {
     const current = await requireJobActor(tx, actor, true)
     assertJobManager(current)
+    const hasCrew = data.employeeIds.length > 0 || data.gpsDeviceId !== null
+    // Creating a job stays available to every manager; choosing its crew
+    // still requires the separate assignment grant.
+    if (hasCrew) {
+      assertAssignmentManager(current)
+      await assertAssignableCrew(tx, data)
+    }
     const record = await repository.insertJob(tx, {
       title: data.title,
       notes: data.notes,
@@ -296,24 +312,43 @@ export async function createCompanyJob(actor: Actor | null, input: unknown) {
       deadline: data.deadline,
       longitude: data.longitude,
       latitude: data.latitude,
+      gpsDeviceId: data.gpsDeviceId,
       requestId: data.requestId,
       createdBy: current.id,
     })
-    if (record.inserted) {
-      await signalRealtime(tx, { topic: 'jobs', subjectId: record.id })
+    // A retried request returns the original job without reapplying its crew.
+    if (!record.inserted) return { id: record.id }
+    await repository.appendJobEvent(tx, {
+      jobId: record.id,
+      actorId: current.id,
+      action: 'created',
+      status: 'pending',
+    })
+    let assignmentChange:
+      { before: JobAssignments; after: JobAssignments } | undefined
+    if (hasCrew) {
+      await assignments.replaceEmployees(tx, record.id, data.employeeIds)
+      const after = await assignments.readAssignments(tx, record.id)
+      assignmentChange = { before: emptyAssignments, after }
+      // A separate entry keeps the initial crew visible in history and audits.
       await repository.appendJobEvent(tx, {
         jobId: record.id,
         actorId: current.id,
-        action: 'created',
+        action: 'assignments_changed',
         status: 'pending',
-      })
-      await notifyJobEvent(tx, current, {
-        jobId: record.id,
-        eventKey: `job:${record.id}:created`,
-        title: 'ახალი სამუშაო დაემატა',
-        body: 'ახალი სამუშაო ხელმისაწვდომია. დეტალების სანახავად გახსენით სამუშაო.',
+        assignmentChange,
+        note: assignmentHistoryNote(after),
       })
     }
+    await signalRealtime(tx, { topic: 'jobs', subjectId: record.id })
+    // The creation event also tells newly added employees that they were assigned.
+    await notifyJobEvent(tx, current, {
+      jobId: record.id,
+      eventKey: `job:${record.id}:created`,
+      title: 'ახალი სამუშაო დაემატა',
+      body: 'ახალი სამუშაო ხელმისაწვდომია. დეტალების სანახავად გახსენით სამუშაო.',
+      assignmentChange,
+    })
     return { id: record.id }
   })
 }

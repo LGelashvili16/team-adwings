@@ -21,6 +21,8 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  FieldLegend,
+  FieldSet,
 } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
 import {
@@ -49,8 +51,13 @@ import { jobKinds } from '../jobs.presentation'
 import { jobAddressQueryOptions, jobsKeys } from '../jobs.queries'
 import { JobConflictReview } from './job-conflict-review'
 import { JobDeadlinePicker } from './job-deadline-picker'
+import { JobCrewDeviceField, JobCrewEmployeesField } from './job-editor-crew'
 import type { z } from 'zod'
 import type { JobDetail, JobKind } from '../jobs.types'
+
+// Typed empty defaults widen the form values beyond literal [] and null.
+const noCrewEmployees: Array<string> = []
+const noCrewDevice: string | null = null
 
 export function JobEditor({
   actorId,
@@ -58,6 +65,7 @@ export function JobEditor({
   position,
   suggestedAddress,
   suggestedKind,
+  canAssign = false,
   onClose,
   onSaved,
 }: {
@@ -66,6 +74,8 @@ export function JobEditor({
   position?: { longitude: number; latitude: number }
   suggestedAddress?: string
   suggestedKind?: JobKind
+  /** Shows crew fields while creating; existing jobs use the assignment dialog. */
+  canAssign?: boolean
   onClose: () => void
   onSaved: (id: string) => void
 }) {
@@ -80,15 +90,24 @@ export function JobEditor({
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const [version, setVersion] = useState(job?.version)
+  const showCrew = !job && canAssign
   const mutation = useMutation({
-    mutationFn: (
-      fields: z.infer<typeof jobFieldsSchema> & { deadline: string },
-    ) =>
+    mutationFn: ({
+      employeeIds,
+      gpsDeviceId,
+      ...fields
+    }: z.infer<typeof jobFieldsSchema> &
+      Pick<
+        z.infer<typeof jobEditorSchema>,
+        'deadline' | 'employeeIds' | 'gpsDeviceId'
+      >) =>
       job
         ? editJob({
             data: { ...fields, id: job.id, version: version ?? job.version },
           })
-        : createJob({ data: { ...fields, requestId } }),
+        : createJob({
+            data: { ...fields, employeeIds, gpsDeviceId, requestId },
+          }),
     retry: false,
   })
   const form = useForm({
@@ -103,6 +122,8 @@ export function JobEditor({
       hasCoordinates: Boolean(
         position || (job?.longitude != null && job.latitude != null),
       ),
+      employeeIds: noCrewEmployees,
+      gpsDeviceId: noCrewDevice,
     } satisfies z.infer<typeof jobEditorSchema>,
     validationLogic: revalidateLogic({
       mode: 'submit',
@@ -116,6 +137,8 @@ export function JobEditor({
         const result = await mutation.mutateAsync({
           ...jobFieldsSchema.parse(value),
           deadline: value.deadline,
+          employeeIds: showCrew ? value.employeeIds : [],
+          gpsDeviceId: showCrew ? value.gpsDeviceId : null,
         })
         if (!result.ok) {
           setError(result.message)
@@ -539,6 +562,33 @@ export function JobEditor({
                   </Field>
                 )}
               </form.Field>
+              {showCrew ? (
+                <FieldSet className="gap-3 rounded-xl border bg-muted/30 p-3 md:gap-4 md:p-4">
+                  <FieldLegend variant="label" className="mb-0">
+                    სამუშაოზე დამატება
+                  </FieldLegend>
+                  <form.Field name="gpsDeviceId">
+                    {(field) => (
+                      <JobCrewDeviceField
+                        actorId={actorId}
+                        disabled={mutation.isPending}
+                        errors={field.state.meta.errors}
+                        onChange={field.handleChange}
+                      />
+                    )}
+                  </form.Field>
+                  <form.Field name="employeeIds">
+                    {(field) => (
+                      <JobCrewEmployeesField
+                        actorId={actorId}
+                        disabled={mutation.isPending}
+                        errors={field.state.meta.errors}
+                        onChange={field.handleChange}
+                      />
+                    )}
+                  </form.Field>
+                </FieldSet>
+              ) : null}
             </FieldGroup>
             <form.Subscribe selector={(state) => state.errors}>
               {(errors) =>

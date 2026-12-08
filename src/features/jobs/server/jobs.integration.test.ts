@@ -678,6 +678,105 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect((await detail(id)).version).toBe(1)
     expect((await detail(id)).assignments.employees).toEqual([])
   })
+  it('creates a job with its initial crew and GPS device atomically and requires assignment rights', async () => {
+    const [device] = (
+      await sql().query(
+        "INSERT INTO gps_device (name, reported_id) VALUES ('შექმნის GPS', '009876543212') RETURNING id",
+      )
+    ).rows
+    const crew = { employeeIds: [worker.id, other.id], gpsDeviceId: device.id }
+    try {
+      await sql().query('UPDATE gps_device SET enabled=false WHERE id=$1', [
+        device.id,
+      ])
+      const disabledRequest = randomUUID()
+      await expect(
+        createPin({ ...crew, requestId: disabledRequest }),
+      ).rejects.toThrow('მოქმედი GPS')
+      await sql().query('UPDATE gps_device SET enabled=true WHERE id=$1', [
+        device.id,
+      ])
+      await expect(
+        createPin({ employeeIds: [ordinaryEmployee.id] }),
+      ).rejects.toThrow('დასაშვები როლით')
+      // Sales managers may create jobs, but choosing a crew needs jobs.assign.
+      await sql().query(`UPDATE "user" SET roles='sales_manager' WHERE id=$1`, [
+        production.id,
+      ])
+      const deniedRequest = randomUUID()
+      try {
+        await expect(
+          service.createCompanyJob(production, {
+            ...fields,
+            ...crew,
+            requestId: deniedRequest,
+          }),
+        ).rejects.toThrow('წვდომა')
+        await expect(
+          service.createCompanyJob(production, {
+            ...fields,
+            requestId: randomUUID(),
+          }),
+        ).resolves.toEqual({ id: expect.any(String) })
+      } finally {
+        await sql().query(
+          `UPDATE "user" SET roles='production_specialist' WHERE id=$1`,
+          [production.id],
+        )
+      }
+      expect(
+        (
+          await sql().query(
+            'SELECT id FROM job WHERE request_id = ANY($1::uuid[])',
+            [[disabledRequest, deniedRequest]],
+          )
+        ).rows,
+      ).toEqual([])
+      const requestId = randomUUID()
+      const { id } = await createPin({ ...crew, requestId })
+      // A retry returns the same job without duplicating its crew or history.
+      expect(await createPin({ ...crew, requestId })).toEqual({ id })
+      const record = await detail(id)
+      expect(record).toMatchObject({
+        version: 1,
+        status: 'pending',
+        assigneeId: null,
+        assignments: {
+          team: null,
+          gpsDevice: { id: device.id, name: 'შექმნის GPS' },
+          employees: expect.arrayContaining([
+            expect.objectContaining({ id: worker.id }),
+            expect.objectContaining({ id: other.id }),
+          ]),
+        },
+      })
+      expect(record.assignments.employees).toHaveLength(2)
+      expect(
+        record.history.map(({ action, note }) => ({ action, note })),
+      ).toEqual([
+        {
+          action: 'assignments_changed',
+          note: 'შემსრულებლები: 2\nGPS: შექმნის GPS',
+        },
+        { action: 'created', note: '' },
+      ])
+      const personal = (
+        await sql().query(
+          "SELECT recipient_id FROM notification WHERE event_key=$1 AND title='სამუშაოზე დაგამატეს' ORDER BY recipient_id",
+          [`job:${id}:created`],
+        )
+      ).rows
+      expect(personal.map((row) => row.recipient_id)).toEqual(
+        [worker.id, other.id].sort(),
+      )
+    } finally {
+      await sql().query(
+        'UPDATE job SET gps_device_id=NULL WHERE gps_device_id=$1',
+        [device.id],
+      )
+      await sql().query('DELETE FROM gps_device WHERE id=$1', [device.id])
+    }
+  })
   it('rolls back assignments and their revision when audit persistence fails', async () => {
     const { id } = await createPin()
     await sql().query(
@@ -1060,13 +1159,10 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       requestId: randomUUID(),
     })
     expect((await detail(createdByAdmin.id)).createdBy).toBe(platformAdmin.id)
-    await sql().query(
-      'UPDATE "user" SET permission_overrides=$1 WHERE id=$2',
-      [
-        JSON.stringify({ allow: [], deny: ['jobs.manage'] }),
-        platformAdmin.id,
-      ],
-    )
+    await sql().query('UPDATE "user" SET permission_overrides=$1 WHERE id=$2', [
+      JSON.stringify({ allow: [], deny: ['jobs.manage'] }),
+      platformAdmin.id,
+    ])
     try {
       await expect(
         service.createCompanyJob(platformAdmin, {

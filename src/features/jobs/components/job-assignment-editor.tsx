@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  IconCheck,
   IconChevronDown,
   IconGps,
   IconUserPlus,
@@ -45,6 +44,7 @@ import { canAssignJobs } from '../jobs.rules'
 import { jobAssignmentFieldsSchema } from '../jobs.schemas'
 import { JobAssignmentPicker } from './job-assignment-picker'
 import { JobAssignedEmployees } from './job-assigned-employees'
+import { JobGpsDeviceSelect } from './job-gps-device-select'
 import { JobConflictReview } from './job-conflict-review'
 import type { z } from 'zod'
 import type { Actor } from '#/lib/authorization/actor'
@@ -67,7 +67,6 @@ export function JobAssignmentEditor({
   const [team, setTeam] = useState(job.assignments.team)
   const [device, setDevice] = useState(job.assignments.gpsDevice)
   const [teamOpen, setTeamOpen] = useState(false)
-  const [deviceOpen, setDeviceOpen] = useState(false)
   const [version, setVersion] = useState(job.version)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
@@ -192,78 +191,16 @@ export function JobAssignmentEditor({
                       >
                         GPS მოწყობილობა
                       </FieldLabel>
-                      <div className="flex gap-control-gap">
-                        <Popover open={deviceOpen} onOpenChange={setDeviceOpen}>
-                          <PopoverTrigger
-                            render={
-                              <Button
-                                id={`${fieldId}-device`}
-                                type="button"
-                                variant="outline"
-                                depth="raised"
-                                disabled={pending}
-                                data-selected={device ? true : undefined}
-                                className="h-auto min-h-control-md min-w-0 flex-1 justify-start whitespace-normal text-left data-selected:border-primary/40 data-selected:bg-primary/8 data-selected:py-2 data-selected:hover:bg-primary/12"
-                              />
-                            }
-                          >
-                            {device ? (
-                              <span
-                                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
-                                aria-hidden="true"
-                              >
-                                <IconGps />
-                              </span>
-                            ) : (
-                              <IconGps aria-hidden="true" />
-                            )}
-                            <span className="min-w-0 flex-1 break-words">
-                              {device?.name ?? 'მოწყობილობის არჩევა'}
-                            </span>
-                            {device ? (
-                              <Badge variant="green">
-                                <IconCheck aria-hidden="true" />
-                                არჩეულია
-                              </Badge>
-                            ) : null}
-                            <IconChevronDown aria-hidden="true" />
-                          </PopoverTrigger>
-                          <PopoverContent
-                            className="w-80 max-w-[calc(100vw-3rem)]"
-                            align="start"
-                          >
-                            {deviceOpen ? (
-                              <JobAssignmentPicker
-                                actorId={actor.id}
-                                kind="devices"
-                                selected={device ? [device.id] : []}
-                                disabled={pending}
-                                onSelect={(person) => {
-                                  setDevice(person)
-                                  field.handleChange(person.id)
-                                  setDeviceOpen(false)
-                                }}
-                              />
-                            ) : null}
-                          </PopoverContent>
-                        </Popover>
-                        {device ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            depth="raised"
-                            size="icon"
-                            aria-label="GPS მოწყობილობის მოხსნა"
-                            disabled={pending}
-                            onClick={() => {
-                              setDevice(null)
-                              field.handleChange(null)
-                            }}
-                          >
-                            <IconX aria-hidden="true" />
-                          </Button>
-                        ) : null}
-                      </div>
+                      <JobGpsDeviceSelect
+                        actorId={actor.id}
+                        id={`${fieldId}-device`}
+                        device={device}
+                        disabled={pending}
+                        onChange={(next) => {
+                          setDevice(next)
+                          field.handleChange(next?.id ?? null)
+                        }}
+                      />
                       <FieldError errors={field.state.meta.errors} />
                     </Field>
                   )}
@@ -376,17 +313,16 @@ export function JobAssignmentEditor({
                                     className="w-80 max-w-[calc(100vw-3rem)]"
                                     align="start"
                                   >
-                                    {teamOpen ? (
-                                      <JobAssignmentPicker
-                                        actorId={actor.id}
-                                        kind="teams"
-                                        selected={team ? [team.id] : []}
-                                        disabled={pending}
-                                        onSelect={(person) =>
-                                          void selectTeam(person)
-                                        }
-                                      />
-                                    ) : null}
+                                    {/* The popup unmounts after closing; a condition here would empty it mid-fade. */}
+                                    <JobAssignmentPicker
+                                      actorId={actor.id}
+                                      kind="teams"
+                                      selected={team ? [team.id] : []}
+                                      disabled={pending}
+                                      onSelect={(person) =>
+                                        void selectTeam(person)
+                                      }
+                                    />
                                   </PopoverContent>
                                 </Popover>
                                 {team ? (

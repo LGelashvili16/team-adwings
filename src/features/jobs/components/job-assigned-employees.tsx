@@ -3,23 +3,23 @@ import { Button } from '#/components/ui/button'
 import { JobPersonAvatar } from './job-person-avatar'
 import type { JobAssignmentPerson } from '../jobs.types'
 
-/** The crew draft inside the assignment dialog, styled to stand apart from the candidate list. */
+/** The crew draft inside the assignment and job creation dialogs, styled to stand apart from the candidate list. */
 export function JobAssignedEmployees({
   people,
   disabled,
+  emptyHint = 'შემსრულებლები ჯერ არ არიან დამატებული. აირჩიეთ ქვემოთ სიიდან.',
   onRemove,
 }: {
   people: Array<JobAssignmentPerson>
   disabled: boolean
+  emptyHint?: string
   onRemove: (person: JobAssignmentPerson) => void
 }) {
   if (!people.length) {
     return (
       <div className="flex items-center gap-control-gap rounded-xl border border-dashed px-3 py-4 text-muted-foreground md:px-4">
         <IconUserPlus className="size-icon-md shrink-0" aria-hidden="true" />
-        <p className="text-caption md:text-sm">
-          შემსრულებლები ჯერ არ არიან დამატებული. აირჩიეთ ქვემოთ სიიდან.
-        </p>
+        <p className="text-caption md:text-sm">{emptyHint}</p>
       </div>
     )
   }
