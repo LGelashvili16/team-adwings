@@ -14,7 +14,7 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet'
 import { DataPagination } from '#/components/common/data-pagination'
-import { canManageJobs } from '../jobs.rules'
+import { canAssignJobs, canManageJobs } from '../jobs.rules'
 import { jobQueryOptions, jobsQueryOptions } from '../jobs.queries'
 import { jobsPageSize } from '../jobs.schemas'
 import { JobsFilters } from './jobs-filters'
@@ -107,6 +107,7 @@ export function JobsWorkspace({
   const editorDialog = editor ? (
     <JobEditor
       actorId={actor.id}
+      canAssign={canAssignJobs(actor)}
       position={editor === 'new' ? undefined : editor}
       suggestedAddress={editor === 'new' ? undefined : editor.address}
       suggestedKind={editor === 'new' ? undefined : editor.kind}

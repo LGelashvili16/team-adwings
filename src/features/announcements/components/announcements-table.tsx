@@ -4,9 +4,11 @@ import {
   useTable,
 } from '@tanstack/react-table'
 import { useMemo } from 'react'
-import { IconArrowsSort } from '@tabler/icons-react'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
+import { IconArrowsSort, IconTrash } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
+import { Spinner } from '#/components/ui/spinner'
 import {
   Table,
   TableBody,
@@ -31,6 +33,8 @@ export function AnnouncementsTable({
   showAuthor = false,
   showStatus = true,
   showContent = false,
+  onDelete,
+  deletingIds = [],
 }: {
   items: Array<AnnouncementListItem>
   sort: 'newest' | 'oldest'
@@ -41,7 +45,11 @@ export function AnnouncementsTable({
   showAuthor?: boolean
   showStatus?: boolean
   showContent?: boolean
+  /** Shown only to announcement managers; removes the announcement for every user after confirmation. */
+  onDelete?: (item: AnnouncementListItem) => void
+  deletingIds?: Array<string>
 }) {
+  const tapGuard = useRowTapGuard()
   const columns = useMemo(
     () =>
       helper.columns([
@@ -131,6 +139,37 @@ export function AnnouncementsTable({
               }),
             ]
           : []),
+        ...(onDelete
+          ? [
+              helper.display({
+                id: 'actions',
+                header: () => <span className="sr-only">მოქმედებები</span>,
+                cell: ({ row }) => {
+                  const deleting = deletingIds.includes(row.original.id)
+                  return (
+                    <div className="flex justify-end">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="rounded-lg text-muted-foreground hover:bg-destructive/12 hover:text-destructive"
+                        disabled={deleting}
+                        aria-busy={deleting}
+                        aria-label={`წაშლა: ${row.original.title}`}
+                        title="წაშლა"
+                        onClick={() => onDelete(row.original)}
+                      >
+                        {deleting ? (
+                          <Spinner aria-hidden="true" />
+                        ) : (
+                          <IconTrash aria-hidden="true" />
+                        )}
+                      </Button>
+                    </div>
+                  )
+                },
+              }),
+            ]
+          : []),
       ]),
     [
       onOpen,
@@ -140,6 +179,8 @@ export function AnnouncementsTable({
       showAuthor,
       showStatus,
       showContent,
+      onDelete,
+      deletingIds,
     ],
   )
   const table = useTable({
@@ -159,6 +200,7 @@ export function AnnouncementsTable({
                 className={cn(
                   'h-10 px-3 text-xs md:h-11 md:px-4 md:text-sm',
                   header.column.id === 'readAt' && 'text-right',
+                  header.column.id === 'actions' && 'w-14',
                 )}
                 aria-sort={
                   header.column.id === 'publishedAt'
@@ -180,6 +222,7 @@ export function AnnouncementsTable({
             key={row.id}
             className="cursor-pointer"
             onMouseEnter={() => onPrefetch?.(row.original.id)}
+            {...tapGuard.rowPointerProps}
             onClick={(event) => {
               if (
                 event.defaultPrevented ||
@@ -189,7 +232,8 @@ export function AnnouncementsTable({
                 event.altKey ||
                 window.getSelection()?.toString() ||
                 (event.target instanceof Element &&
-                  event.target.closest('button, a, input, select, textarea'))
+                  event.target.closest('button, a, input, select, textarea')) ||
+                tapGuard.isScrollGesture()
               ) {
                 return
               }

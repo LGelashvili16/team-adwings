@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-table'
 import { IconChevronRight } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import {
   Table,
   TableBody,
@@ -110,6 +111,7 @@ export function SalaryDirectoryTable({
 }: {
   records: SalaryEmployee[]
 }) {
+  const tapGuard = useRowTapGuard()
   const table = useTable({
     features,
     columns,
@@ -141,6 +143,7 @@ export function SalaryDirectoryTable({
           <TableRow
             key={row.id}
             className="relative cursor-pointer transition-colors"
+            {...tapGuard.linkRowProps}
           >
             {row.getAllCells().map((cell) => (
               <TableCell

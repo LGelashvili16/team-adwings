@@ -56,4 +56,5 @@ export const announcementLookupSchema = z.object(
 export const acknowledgeAnnouncementSchema = announcementLookupSchema.extend({
   action: z.enum(['dismiss', 'read'], { error: 'მოქმედება არასწორია.' }),
 })
+export const deleteAnnouncementSchema = announcementLookupSchema
 export type AnnouncementSearch = z.infer<typeof announcementSearchSchema>

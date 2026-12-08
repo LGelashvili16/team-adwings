@@ -5,12 +5,14 @@ import { db } from '#/db'
 import {
   complaint,
   complaintActivity,
+  complaintRead,
   employee,
   notification,
   user,
 } from '#/db/schema'
 import { hasPermission } from '#/lib/authorization/permissions'
 import type { ComplaintSearch } from '../complaints.schemas'
+import { complaintUnreadState } from '../complaints.rules'
 import type { ComplaintScope } from '../complaints.rules'
 
 export type ComplaintTransaction = Parameters<
@@ -60,6 +62,22 @@ export function visibleScope(actor: ComplaintScope, review: boolean) {
     ? (reviewScope ?? sql`false`)
     : eq(complaint.requesterId, actor.id)
 }
+/** Joins only the reading account's own receipt; other accounts' read state is never exposed. */
+function ownReceipt(actorId: string) {
+  return and(
+    eq(complaintRead.complaintId, complaint.id),
+    eq(complaintRead.userId, actorId),
+  )
+}
+/**
+ * SQL form of complaintUnreadState without the status rule: greatest() ignores nulls,
+ * and a complaint with neither a receipt nor a baseline compares as -1, so it is unread.
+ */
+const unreadForReader = sql<boolean>`coalesce(greatest(${complaintRead.readRevision}, ${complaint.readBaselineRevision}), -1) < ${complaint.revision}`
+const activeStatus = or(
+  eq(complaint.status, 'new'),
+  eq(complaint.status, 'in_review'),
+)
 export async function list(
   tx: ComplaintTransaction,
   actor: ComplaintScope,
@@ -88,10 +106,14 @@ export async function list(
       requesterName: requester.name,
       requesterImage: requester.image,
       assigneeName: assignee.name,
+      revision: complaint.revision,
+      readRevision: complaintRead.readRevision,
+      readBaselineRevision: complaint.readBaselineRevision,
     })
     .from(complaint)
     .innerJoin(requester, eq(requester.id, complaint.requesterId))
     .leftJoin(assignee, eq(assignee.id, complaint.assigneeId))
+    .leftJoin(complaintRead, ownReceipt(actor.id))
     .where(where)
     .orderBy(direction(complaint.createdAt), direction(complaint.id))
     .limit(20)
@@ -102,10 +124,19 @@ export async function list(
     .innerJoin(requester, eq(requester.id, complaint.requesterId))
     .where(where)
   return {
-    items: items.map((item) => ({
-      ...item,
-      createdAt: item.createdAt.toISOString(),
-    })),
+    items: items.map(
+      ({ revision, readRevision, readBaselineRevision, ...item }) => ({
+        ...item,
+        createdAt: item.createdAt.toISOString(),
+        unread: complaintUnreadState({
+          revision,
+          readRevision,
+          readBaselineRevision,
+          status: item.status,
+          review,
+        }),
+      }),
+    ),
     total: summary.total,
     pageSize: 20,
   }
@@ -134,15 +165,37 @@ export async function names(
       people.find((person) => person.id === item.assigneeId)?.name ?? null,
   }
 }
+/** The reading account's receipt revision, or null when it has never opened the complaint. */
+export async function receiptRevision(
+  tx: ComplaintTransaction,
+  userId: string,
+  complaintId: string,
+) {
+  const rows = await tx
+    .select({ readRevision: complaintRead.readRevision })
+    .from(complaintRead)
+    .where(
+      and(
+        eq(complaintRead.userId, userId),
+        eq(complaintRead.complaintId, complaintId),
+      ),
+    )
+  return rows.at(0)?.readRevision ?? null
+}
 export async function activity(
   tx: ComplaintTransaction,
   id: string,
   page: number,
+  reader: { readerId: string; seenRevision: number },
 ) {
   const items = await tx
     .select({
       id: complaintActivity.id,
       actorName: user.name,
+      /** Whether the reading account wrote this entry; the actor ID itself is not exposed. */
+      own: sql<boolean>`${complaintActivity.actorId} = ${reader.readerId}`,
+      /** Written by someone else after the reader's last acknowledged revision. */
+      unread: sql<boolean>`${complaintActivity.actorId} <> ${reader.readerId} and ${complaintActivity.revision} > ${reader.seenRevision}`,
       action: complaintActivity.action,
       body: complaintActivity.body,
       previousStatus: complaintActivity.previousStatus,
@@ -257,7 +310,7 @@ export async function update(
   id: string,
   value: Pick<Partial<typeof complaint.$inferInsert>, 'status' | 'assigneeId'>,
 ) {
-  await tx
+  const [updated] = await tx
     .update(complaint)
     .set({
       ...value,
@@ -265,27 +318,64 @@ export async function update(
       updatedAt: sql`now()`,
     })
     .where(eq(complaint.id, id))
+    .returning({ revision: complaint.revision })
+  return updated.revision
+}
+/**
+ * Raises this account's receipt to the given revision; never lowers it, so a stale tab
+ * cannot restore unread state. Returns whether the stored receipt changed.
+ */
+export async function advanceRead(
+  tx: ComplaintTransaction,
+  userId: string,
+  complaintId: string,
+  revision: number,
+) {
+  const rows = await tx
+    .insert(complaintRead)
+    .values({ userId, complaintId, readRevision: revision })
+    .onConflictDoUpdate({
+      target: [complaintRead.userId, complaintRead.complaintId],
+      set: { readRevision: sql`excluded.read_revision`, updatedAt: sql`now()` },
+      setWhere: sql`${complaintRead.readRevision} < excluded.read_revision`,
+    })
+    .returning({ userId: complaintRead.userId })
+  return rows.length > 0
 }
 
-/** The management dot tracks unread active work; completed complaints remain in inbox history. */
-export async function unreadReviewCount(
+/**
+ * The management dot follows the same per-account receipts as the review rows, across the
+ * full authorized scope and independent of list filters. Completed complaints and the
+ * reviewer's own complaints are excluded; the latter light the personal dot instead.
+ */
+export async function hasUnreadReview(
   tx: ComplaintTransaction,
   actor: ComplaintScope,
 ) {
-  const [summary] = await tx
-    .select({ total: count() })
-    .from(notification)
-    .innerJoin(complaint, eq(complaint.id, notification.complaintId))
+  const rows = await tx
+    .select({ id: complaint.id })
+    .from(complaint)
+    .leftJoin(complaintRead, ownReceipt(actor.id))
     .where(
       and(
-        eq(notification.recipientId, actor.id),
-        isNull(notification.seenAt),
-        or(eq(complaint.status, 'new'), eq(complaint.status, 'in_review')),
         visibleScope(actor, true),
+        activeStatus,
         sql`${complaint.requesterId} <> ${actor.id}`,
+        unreadForReader,
       ),
     )
-  return summary.total
+    .limit(1)
+  return rows.length > 0
+}
+/** The personal dot shows reviewer activity on the requester's own complaints, in any status. */
+export async function hasUnreadOwn(tx: ComplaintTransaction, actorId: string) {
+  const rows = await tx
+    .select({ id: complaint.id })
+    .from(complaint)
+    .leftJoin(complaintRead, ownReceipt(actorId))
+    .where(and(eq(complaint.requesterId, actorId), unreadForReader))
+    .limit(1)
+  return rows.length > 0
 }
 
 /** Only the latest committed activity may produce a transient alert; actor-created changes have no self delivery. */

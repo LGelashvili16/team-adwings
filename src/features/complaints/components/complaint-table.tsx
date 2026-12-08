@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   createColumnHelper,
@@ -23,6 +24,7 @@ import {
   complaintStatusLabels,
   complaintStatusVariants,
 } from '../complaints.presentation'
+import { ComplaintUnreadDot, ComplaintUnreadLabel } from './complaint-unread'
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, ComplaintItem>()
@@ -36,6 +38,7 @@ export function ComplaintTable({
   search: ComplaintSearch
 }) {
   const navigate = useNavigate()
+  const tapGuard = useRowTapGuard()
   const columns = useMemo(
     () =>
       helper.columns([
@@ -57,7 +60,13 @@ export function ComplaintTable({
                     .join('')
                     .toLocaleUpperCase('ka')}
                 </AvatarFallback>
+                {info.row.original.unread ? (
+                  <ComplaintUnreadDot kind={info.row.original.unread} />
+                ) : null}
               </Avatar>
+              {info.row.original.unread ? (
+                <ComplaintUnreadLabel kind={info.row.original.unread} />
+              ) : null}
               <span className="font-medium whitespace-nowrap">
                 {info.getValue()}
               </span>
@@ -158,6 +167,7 @@ export function ComplaintTable({
           <TableRow
             key={row.id}
             className="cursor-pointer transition-colors focus-within:bg-muted/50"
+            {...tapGuard.rowPointerProps}
             onClick={(event) => {
               if (
                 event.defaultPrevented ||
@@ -170,7 +180,8 @@ export function ComplaintTable({
                 (event.target instanceof Element &&
                   event.target.closest(
                     'a, button, input, textarea, select, [role="button"], [role="link"], [contenteditable="true"]',
-                  ))
+                  )) ||
+                tapGuard.isScrollGesture()
               )
                 return
               void navigate({

@@ -1,137 +1,136 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
-import { reverseLookupRadiusMetres } from '#/features/jobs/job-locations.rules'
+import { requestGeoapify } from './geocoding-geoapify.server'
+import { requestPhoton } from './geocoding-photon.server'
 import type {
   GeocodingRequest,
   LocationFeature,
 } from '#/features/jobs/job-locations.types'
 
-export class GeocodingUnavailableError extends Error {}
-const configSchema = z.object({
-  GEOCODING_ENABLED: z.enum(['true', 'false']).default('true'),
-  GEOCODING_BASE_URL: z
-    .url()
-    .refine((value) => {
-      const url = new URL(value)
-      return (
-        ['https:', 'http:'].includes(url.protocol) &&
-        !url.username &&
-        !url.password &&
-        !url.search &&
-        !url.hash
-      )
-    })
-    .default('https://photon.komoot.io'),
-})
-export function geocodingConfiguration() {
-  const config = configSchema.parse({
-    GEOCODING_ENABLED: process.env.GEOCODING_ENABLED,
-    GEOCODING_BASE_URL: process.env.GEOCODING_BASE_URL,
+export { GeocodingUnavailableError } from './geocoding-http.server'
+
+export type GeocodingProviderName = 'photon' | 'geoapify'
+export interface GeocodingProvider {
+  /** Which adapter answers; also selects the attribution shown to users. */
+  name: GeocodingProviderName
+  /** Non-secret identity for cache keys and the shared request gate. Never contains an API key. */
+  identity: string
+  /** Minimum spacing between requests to this provider, shared by all app processes. */
+  requestIntervalMs: number
+  lookup: (
+    request: GeocodingRequest,
+    language: 'default' | 'en',
+  ) => Promise<Array<LocationFeature>>
+}
+
+const publicPhotonHost = 'photon.komoot.io'
+const providerNameSchema = z.enum(['photon', 'geoapify'])
+const configSchema = z
+  .object({
+    GEOCODING_ENABLED: z.enum(['true', 'false']).default('true'),
+    GEOCODING_PROVIDER: providerNameSchema.default('photon'),
+    GEOCODING_FALLBACK_PROVIDER: z
+      .enum(['none', ...providerNameSchema.options])
+      .default('none'),
+    GEOCODING_BASE_URL: z
+      .url()
+      .refine((value) => {
+        const url = new URL(value)
+        return (
+          ['https:', 'http:'].includes(url.protocol) &&
+          !url.username &&
+          !url.password &&
+          !url.search &&
+          !url.hash
+        )
+      })
+      .default(`https://${publicPhotonHost}`),
+    GEOAPIFY_API_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{16,128}$/)
+      .optional(),
   })
+  .refine(
+    (config) =>
+      config.GEOCODING_FALLBACK_PROVIDER !== config.GEOCODING_PROVIDER,
+    { path: ['GEOCODING_FALLBACK_PROVIDER'] },
+  )
+  .refine(
+    (config) =>
+      Boolean(config.GEOAPIFY_API_KEY) ||
+      (config.GEOCODING_PROVIDER !== 'geoapify' &&
+        config.GEOCODING_FALLBACK_PROVIDER !== 'geoapify'),
+    { path: ['GEOAPIFY_API_KEY'] },
+  )
+type GeocodingConfig = z.infer<typeof configSchema>
+
+function photonProvider(baseUrl: string): GeocodingProvider {
+  const origin = baseUrl.replace(/\/$/, '')
+  return {
+    name: 'photon',
+    // The origin alone keeps cache entries written before provider selection valid.
+    identity: origin,
+    // The public demo server asks for about one request per second. Our own
+    // private instance needs no spacing.
+    requestIntervalMs: new URL(origin).hostname === publicPhotonHost ? 1100 : 0,
+    lookup: (request, language) => requestPhoton(origin, request, language),
+  }
+}
+function geoapifyProvider(apiKey: string): GeocodingProvider {
+  return {
+    name: 'geoapify',
+    identity: 'geoapify:v1',
+    // The free plan allows 5 requests per second.
+    requestIntervalMs: 250,
+    lookup: (request, language) => requestGeoapify(apiKey, request, language),
+  }
+}
+function createProvider(name: GeocodingProviderName, config: GeocodingConfig) {
+  if (name === 'photon') return photonProvider(config.GEOCODING_BASE_URL)
+  // The schema guarantees a key whenever Geoapify is selected.
+  return config.GEOAPIFY_API_KEY
+    ? geoapifyProvider(config.GEOAPIFY_API_KEY)
+    : null
+}
+
+let reportedInvalidConfiguration = false
+/**
+ * Reads the provider order from the environment on each lookup. The fallback
+ * answers only when the main provider returned nothing at all. Invalid
+ * settings turn address search off instead of breaking job pages; only the
+ * names of the invalid settings are logged, never their values.
+ */
+export function geocodingConfiguration(): {
+  enabled: boolean
+  providers: Array<GeocodingProvider>
+} {
+  // Compose passes unset optional settings as empty strings.
+  const read = (name: string) => process.env[name] || undefined
+  const parsed = configSchema.safeParse({
+    GEOCODING_ENABLED: read('GEOCODING_ENABLED'),
+    GEOCODING_PROVIDER: read('GEOCODING_PROVIDER'),
+    GEOCODING_FALLBACK_PROVIDER: read('GEOCODING_FALLBACK_PROVIDER'),
+    GEOCODING_BASE_URL: read('GEOCODING_BASE_URL'),
+    GEOAPIFY_API_KEY: read('GEOAPIFY_API_KEY'),
+  })
+  if (!parsed.success) {
+    if (!reportedInvalidConfiguration) {
+      reportedInvalidConfiguration = true
+      const settings = parsed.error.issues.map((issue) => issue.path.join('.'))
+      console.error(
+        `Address search is off because these geocoding settings are invalid: ${[...new Set(settings)].join(', ')}`,
+      )
+    }
+    return { enabled: false, providers: [] }
+  }
+  const config = parsed.data
+  const names: Array<GeocodingProviderName> = [config.GEOCODING_PROVIDER]
+  if (config.GEOCODING_FALLBACK_PROVIDER !== 'none')
+    names.push(config.GEOCODING_FALLBACK_PROVIDER)
   return {
     enabled: config.GEOCODING_ENABLED === 'true',
-    baseUrl: config.GEOCODING_BASE_URL.replace(/\/$/, ''),
-  }
-}
-const text = z.string().max(300).optional().default('')
-const responseSchema = z.object({
-  type: z.literal('FeatureCollection'),
-  features: z
-    .array(
-      z.object({
-        type: z.literal('Feature'),
-        geometry: z.object({
-          type: z.literal('Point'),
-          coordinates: z.tuple([
-            z.number().finite().min(-180).max(180),
-            z.number().finite().min(-85).max(85),
-          ]),
-        }),
-        properties: z.object({
-          osm_type: z.enum(['N', 'W', 'R']),
-          osm_id: z.number().int().positive(),
-          name: text,
-          street: text,
-          city: text,
-          housenumber: z.string().max(40).optional().default(''),
-          countrycode: z.string().length(2),
-          type: z.string().max(60).optional(),
-          osm_key: z.string().max(60).optional(),
-        }),
-      }),
-    )
-    .max(10),
-})
-
-async function readBoundedJson(response: Response): Promise<unknown> {
-  if (!response.body) throw new GeocodingUnavailableError()
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let size = 0
-  let body = ''
-  try {
-    for (;;) {
-      const { value, done } = await reader.read()
-      if (done) break
-      size += value.byteLength
-      if (size > 256_000) {
-        await reader.cancel()
-        throw new GeocodingUnavailableError()
-      }
-      body += decoder.decode(value, { stream: true })
-    }
-    return JSON.parse(body + decoder.decode())
-  } finally {
-    reader.releaseLock()
-  }
-}
-
-/** Fixed server-configured origin only. No client URL, private notes or employee identity reaches the provider. */
-export async function requestGeocoding(
-  baseUrl: string,
-  request: GeocodingRequest,
-  language: 'default' | 'en',
-): Promise<Array<LocationFeature>> {
-  const url = new URL(
-    `${baseUrl}/${request.kind === 'search' ? 'api' : 'reverse'}`,
-  )
-  url.searchParams.set('lang', language)
-  url.searchParams.set('limit', '5')
-  if (request.kind === 'search') {
-    url.searchParams.set('q', request.q)
-    url.searchParams.set('countrycode', 'GE')
-    url.searchParams.set('bbox', '39.9,41,46.8,43.7')
-  } else {
-    url.searchParams.set('lon', String(request.longitude))
-    url.searchParams.set('lat', String(request.latitude))
-    url.searchParams.append('layer', 'house')
-    url.searchParams.append('layer', 'street')
-    url.searchParams.set('radius', String(reverseLookupRadiusMetres / 1000))
-    url.searchParams.set('distance_sort', 'true')
-  }
-  try {
-    const response = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'team-adwings/1.0 (company job map; Photon geocoding)',
-      },
-      signal: AbortSignal.timeout(8000),
-      redirect: 'error',
-    })
-    if (!response.ok) throw new GeocodingUnavailableError()
-    const data = responseSchema.parse(await readBoundedJson(response))
-    return data.features.map(({ geometry, properties: item }) => ({
-      sourceId: `${item.osm_type}:${item.osm_id}`,
-      longitude: geometry.coordinates[0],
-      latitude: geometry.coordinates[1],
-      name: item.name,
-      street: item.street,
-      city: item.city,
-      houseNumber: item.housenumber,
-      countryCode: item.countrycode.toUpperCase(),
-      isStreet: item.type === 'street' || item.osm_key === 'highway',
-    }))
-  } catch {
-    throw new GeocodingUnavailableError()
+    providers: names
+      .map((name) => createProvider(name, config))
+      .filter((provider) => provider !== null),
   }
 }

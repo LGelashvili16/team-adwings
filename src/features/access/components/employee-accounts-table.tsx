@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { IconChevronRight } from '@tabler/icons-react'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import {
   Table,
   TableBody,
@@ -21,6 +22,7 @@ export function EmployeeAccountsTable({
   records: Array<EmployeeAccountSummary>
   actorId: string
 }) {
+  const tapGuard = useRowTapGuard()
   return (
     <Table>
       <TableHeader className="bg-muted/40">
@@ -49,6 +51,7 @@ export function EmployeeAccountsTable({
             <TableRow
               key={record.userId}
               className="relative cursor-pointer transition-colors"
+              {...tapGuard.linkRowProps}
             >
               <TableCell className="py-2.5 pl-4 text-xs md:py-3.5 md:pl-5 md:text-sm">
                 <div className="flex items-center gap-2.5 md:gap-3">

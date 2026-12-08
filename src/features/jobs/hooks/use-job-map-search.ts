@@ -73,6 +73,14 @@ export function useJobMapSearch(
         location,
       })
     }
+  // Attribution follows the service that actually answered this search.
+  const addressSources = [
+    ...new Set(
+      locations.flatMap((item) =>
+        item.type === 'location' ? [item.location.source] : [],
+      ),
+    ),
+  ]
   const work: Array<MapSearchItem> =
     ready && query.length >= 2
       ? (jobs.data?.items ?? [])
@@ -89,6 +97,7 @@ export function useJobMapSearch(
     minimized,
     setMinimized,
     locations,
+    addressSources,
     work,
     items: [...locations, ...work],
     addressLoading: query.length >= 3 && (!ready || addresses.isFetching),

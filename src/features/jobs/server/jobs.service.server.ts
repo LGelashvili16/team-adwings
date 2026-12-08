@@ -34,8 +34,6 @@ import * as assignments from './job-assignments.repository.server'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { parseRoles } from '#/lib/authorization/permissions'
 import { canJoinProductionTeam } from '#/features/teams/teams.rules'
-import { resolveJobStreet } from './job-locations.service.server'
-import type { ResolvedLocation } from '../job-locations.types'
 import type { Actor } from '#/lib/authorization/actor'
 import type { JobDetail, JobsWorkspace, JobAssignments } from '../jobs.types'
 import { formatJobDay } from '../jobs.dates'
@@ -61,6 +59,35 @@ function assertAssignmentManager(actor: Actor) {
 }
 function assignmentHistoryNote(crew: JobAssignments) {
   return `შემსრულებლები: ${crew.employees.length}\nGPS: ${crew.gpsDevice?.name ?? 'არ არის მითითებული'}`
+}
+/** Locks and rechecks the chosen device and people so a concurrent deactivation cannot slip into a saved crew. */
+async function assertAssignableCrew(
+  tx: repository.JobsTransaction,
+  crew: { employeeIds: Array<string>; gpsDeviceId: string | null },
+) {
+  if (
+    crew.gpsDeviceId &&
+    !(await assignments.assignmentDevice(tx, crew.gpsDeviceId))?.enabled
+  )
+    throw new JobWorkflowError('აირჩიეთ მოქმედი GPS მოწყობილობა.')
+  // A stable lock order avoids deadlocks between concurrent crew saves.
+  for (const id of [...crew.employeeIds].sort()) {
+    const { identity, person } = await repository.currentIdentity(tx, id, true)
+    if (
+      !identity ||
+      identity.state !== 'active' ||
+      person?.status !== 'active' ||
+      !canJoinProductionTeam(parseRoles(identity.roles))
+    )
+      throw new JobWorkflowError(
+        'აირჩიეთ მოქმედი თანამშრომლები დასაშვები როლით.',
+      )
+  }
+}
+const emptyAssignments: JobAssignments = {
+  employees: [],
+  team: null,
+  gpsDevice: null,
 }
 export async function listJobAssignmentCandidates(
   actor: Actor | null,
@@ -120,27 +147,7 @@ export async function saveCompanyJobAssignments(
           'გუნდი შეიცვალა. ხელახლა აირჩიეთ გუნდი და გადაამოწმეთ თანამშრომლები.',
         )
     }
-    if (
-      data.gpsDeviceId &&
-      !(await assignments.assignmentDevice(tx, data.gpsDeviceId))?.enabled
-    )
-      throw new JobWorkflowError('აირჩიეთ მოქმედი GPS მოწყობილობა.')
-    for (const id of [...data.employeeIds].sort()) {
-      const { identity, person } = await repository.currentIdentity(
-        tx,
-        id,
-        true,
-      )
-      if (
-        !identity ||
-        identity.state !== 'active' ||
-        person?.status !== 'active' ||
-        !canJoinProductionTeam(parseRoles(identity.roles))
-      )
-        throw new JobWorkflowError(
-          'აირჩიეთ მოქმედი თანამშრომლები დასაშვები როლით.',
-        )
-    }
+    await assertAssignableCrew(tx, data)
     if (
       record.teamId === data.teamId &&
       record.gpsDeviceId === data.gpsDeviceId &&
@@ -285,13 +292,18 @@ export async function acknowledgeCompanyJob(
 }
 export async function createCompanyJob(actor: Actor | null, input: unknown) {
   const data = validateInput(createJobSchema, input)
-  await repository.transactJobs(async (tx) => {
-    assertJobManager(await requireJobActor(tx, actor))
-  })
-  const location = hasJobCoordinates(data) ? await resolveJobStreet(data) : null
+  // Saving never waits on the geocoder: the required, validated address field
+  // is the job's address. Derived street names stay empty for new jobs.
   return repository.transactJobs(async (tx) => {
     const current = await requireJobActor(tx, actor, true)
     assertJobManager(current)
+    const hasCrew = data.employeeIds.length > 0 || data.gpsDeviceId !== null
+    // Creating a job stays available to every manager; choosing its crew
+    // still requires the separate assignment grant.
+    if (hasCrew) {
+      assertAssignmentManager(current)
+      await assertAssignableCrew(tx, data)
+    }
     const record = await repository.insertJob(tx, {
       title: data.title,
       notes: data.notes,
@@ -300,31 +312,44 @@ export async function createCompanyJob(actor: Actor | null, input: unknown) {
       deadline: data.deadline,
       longitude: data.longitude,
       latitude: data.latitude,
+      gpsDeviceId: data.gpsDeviceId,
       requestId: data.requestId,
       createdBy: current.id,
-      ...locationFields(location),
     })
-    if (record.inserted) {
-      await signalRealtime(tx, { topic: 'jobs', subjectId: record.id })
+    // A retried request returns the original job without reapplying its crew.
+    if (!record.inserted) return { id: record.id }
+    await repository.appendJobEvent(tx, {
+      jobId: record.id,
+      actorId: current.id,
+      action: 'created',
+      status: 'pending',
+    })
+    let assignmentChange:
+      { before: JobAssignments; after: JobAssignments } | undefined
+    if (hasCrew) {
+      await assignments.replaceEmployees(tx, record.id, data.employeeIds)
+      const after = await assignments.readAssignments(tx, record.id)
+      assignmentChange = { before: emptyAssignments, after }
+      // A separate entry keeps the initial crew visible in history and audits.
       await repository.appendJobEvent(tx, {
         jobId: record.id,
         actorId: current.id,
-        action: 'created',
+        action: 'assignments_changed',
         status: 'pending',
-      })
-      await notifyJobEvent(tx, current, {
-        jobId: record.id,
-        eventKey: `job:${record.id}:created`,
-        title: 'ახალი სამუშაო დაემატა',
-        body: 'ახალი სამუშაო ხელმისაწვდომია. დეტალების სანახავად გახსენით სამუშაო.',
+        assignmentChange,
+        note: assignmentHistoryNote(after),
       })
     }
-    return {
-      id: record.id,
-      streetNamesAvailable:
-        !hasJobCoordinates(data) ||
-        Boolean(location?.streetNameKa && location.streetNameEn),
-    }
+    await signalRealtime(tx, { topic: 'jobs', subjectId: record.id })
+    // The creation event also tells newly added employees that they were assigned.
+    await notifyJobEvent(tx, current, {
+      jobId: record.id,
+      eventKey: `job:${record.id}:created`,
+      title: 'ახალი სამუშაო დაემატა',
+      body: 'ახალი სამუშაო ხელმისაწვდომია. დეტალების სანახავად გახსენით სამუშაო.',
+      assignmentChange,
+    })
+    return { id: record.id }
   })
 }
 async function currentJob(
@@ -342,20 +367,6 @@ async function currentJob(
 }
 export async function editCompanyJob(actor: Actor | null, input: unknown) {
   const data = validateInput(editJobSchema, input)
-  const before = await repository.transactJobs(async (tx) => {
-    const current = await requireJobActor(tx, actor)
-    const record = await currentJob(tx, data.id, data.version)
-    assertJobEditor(current, record)
-    if (record.status === 'completed' || record.status === 'rejected')
-      throw new JobWorkflowError('რედაქტირებამდე სამუშაო თავიდან დაგეგმეთ.')
-    return record
-  })
-  const needsLookup =
-    before.longitude !== data.longitude ||
-    before.latitude !== data.latitude ||
-    !before.locationResolvedAt
-  const location =
-    needsLookup && hasJobCoordinates(data) ? await resolveJobStreet(data) : null
   return repository.transactJobs(async (tx) => {
     const current = await requireJobActor(tx, actor, true)
     const record = await currentJob(tx, data.id, data.version)
@@ -368,15 +379,11 @@ export async function editCompanyJob(actor: Actor | null, input: unknown) {
       record.notes !== data.notes ||
       record.longitude !== data.longitude ||
       record.latitude !== data.latitude
+    const moved =
+      record.longitude !== data.longitude || record.latitude !== data.latitude
     const changed =
       materialChange || record.title !== data.title || record.kind !== data.kind
-    if (!changed && !needsLookup)
-      return {
-        id: record.id,
-        streetNamesAvailable:
-          !hasJobCoordinates(data) ||
-          Boolean(record.streetNameKa && record.streetNameEn),
-      }
+    if (!changed) return { id: record.id }
     await repository.updateJob(tx, record.id, {
       title: data.title,
       notes: data.notes,
@@ -388,7 +395,9 @@ export async function editCompanyJob(actor: Actor | null, input: unknown) {
       longitude: data.longitude,
       latitude: data.latitude,
       version: record.version + 1,
-      ...(needsLookup ? locationFields(location) : {}),
+      // Street names derived from an earlier pin no longer describe a moved
+      // or removed position. No lookup runs here, so they are cleared.
+      ...(moved ? clearedLocationFields : {}),
     })
     await repository.appendJobEvent(tx, {
       jobId: record.id,
@@ -397,31 +406,21 @@ export async function editCompanyJob(actor: Actor | null, input: unknown) {
       status: record.status,
     })
     await signalRealtime(tx, { topic: 'jobs', subjectId: record.id })
-    if (changed)
-      await notifyJobEvent(tx, current, {
-        eventKey: `job:${record.id}:${record.version + 1}:edited`,
-        jobId: record.id,
-        title: 'სამუშაოს დეტალები შეიცვალა',
-        body: 'გადაამოწმეთ სამუშაოს მისამართი, ვადა და ინსტრუქცია.',
-      })
-    return {
-      id: record.id,
-      streetNamesAvailable:
-        !hasJobCoordinates(data) ||
-        (needsLookup
-          ? Boolean(location?.streetNameKa && location.streetNameEn)
-          : Boolean(record.streetNameKa && record.streetNameEn)),
-    }
+    await notifyJobEvent(tx, current, {
+      eventKey: `job:${record.id}:${record.version + 1}:edited`,
+      jobId: record.id,
+      title: 'სამუშაოს დეტალები შეიცვალა',
+      body: 'გადაამოწმეთ სამუშაოს მისამართი, ვადა და ინსტრუქცია.',
+    })
+    return { id: record.id }
   })
 }
-function locationFields(location: ResolvedLocation | null) {
-  return {
-    streetNameKa: location?.streetNameKa ?? null,
-    streetNameEn: location?.streetNameEn ?? null,
-    locationLabelKa: location?.labelKa ?? null,
-    locationLabelEn: location?.labelEn ?? null,
-    locationResolvedAt: location ? new Date() : null,
-  }
+const clearedLocationFields = {
+  streetNameKa: null,
+  streetNameEn: null,
+  locationLabelKa: null,
+  locationLabelEn: null,
+  locationResolvedAt: null,
 }
 export async function transitionCompanyJob(
   actor: Actor | null,

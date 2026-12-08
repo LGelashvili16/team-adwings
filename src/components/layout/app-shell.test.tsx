@@ -28,7 +28,10 @@ vi.mock('#/features/announcements/hooks/use-announcement-realtime', () => ({
   useAnnouncementRealtime: () => ({ hasUnreadAnnouncements: false }),
 }))
 vi.mock('#/features/complaints/hooks/use-complaint-realtime', () => ({
-  useComplaintRealtime: () => ({ hasUnreadComplaints: false }),
+  useComplaintRealtime: () => ({
+    hasUnreadComplaints: false,
+    hasUnreadOwnComplaints: false,
+  }),
 }))
 vi.mock('#/features/attendance-security/hooks/use-device-realtime', () => ({
   useDeviceRealtime: () => ({ hasPendingDeviceRequests: false }),

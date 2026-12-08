@@ -4,7 +4,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 import {
   geocodingConfiguration,
   GeocodingUnavailableError,
-  requestGeocoding,
 } from '#/server/integrations/geocoding.server'
 import {
   locationFeaturesSchema,
@@ -21,11 +20,16 @@ import { JobWorkflowError } from '../jobs.rules'
 import { assertJobManager, requireJobActor } from './jobs.policy.server'
 import { transactJobs } from './jobs.repository.server'
 import {
+  pauseLocationRequests,
   readLocationCache,
   reserveLocationRequest,
   writeLocationCache,
 } from './job-locations.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
+import type {
+  GeocodingProvider,
+  GeocodingProviderName,
+} from '#/server/integrations/geocoding.server'
 import type {
   GeocodingRequest,
   LocationFeature,
@@ -33,23 +37,35 @@ import type {
 } from '../job-locations.types'
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
-async function features(request: GeocodingRequest, language: 'default' | 'en') {
-  const config = geocodingConfiguration()
-  if (!config.enabled) throw new GeocodingUnavailableError()
+async function features(
+  provider: GeocodingProvider,
+  request: GeocodingRequest,
+  language: 'default' | 'en',
+) {
   const key = hash(
     JSON.stringify([
       request.kind === 'reverse' ? 2 : 1,
-      config.baseUrl,
+      provider.identity,
       request,
       language,
     ]),
   )
   const cached = locationFeaturesSchema.safeParse(await readLocationCache(key))
   if (cached.success) return cached.data
-  const wait = await reserveLocationRequest(hash(config.baseUrl))
+  const gate = hash(provider.identity)
+  const wait = await reserveLocationRequest(gate, provider.requestIntervalMs)
   if (wait === null) throw new GeocodingUnavailableError()
   if (wait > 0) await delay(wait)
-  const response = await requestGeocoding(config.baseUrl, request, language)
+  let response: Array<LocationFeature>
+  try {
+    response = await provider.lookup(request, language)
+  } catch (error) {
+    // Without this pause, the second language lookup and every following
+    // search or pin preview would each wait for the full provider timeout.
+    if (error instanceof GeocodingUnavailableError && error.providerFailure)
+      await pauseLocationRequests(gate)
+    throw error
+  }
   const allowed = response.filter(
     (item) => item.countryCode === 'GE' && isLocationInGeorgia(item),
   )
@@ -72,6 +88,7 @@ const label = (item: LocationFeature) =>
     .join(', ')
     .slice(0, 300)
 function merge(
+  source: GeocodingProviderName,
   local: Array<LocationFeature>,
   translated: Array<LocationFeature>,
 ): Array<ResolvedLocation> {
@@ -95,25 +112,42 @@ function merge(
         labelEn: en ? english(label(en)) : null,
         streetNameKa: ka ? georgian(locationStreetName(ka)) : null,
         streetNameEn: en ? english(locationStreetName(en)) : null,
+        source,
       }
     })
     .filter((item) => item.labelKa || item.labelEn)
 }
-async function findLocations(request: GeocodingRequest) {
+/** Both languages from one provider, or null when that provider answered neither. */
+async function lookupLanguages(
+  provider: GeocodingProvider,
+  request: GeocodingRequest,
+) {
   const results: Array<Array<LocationFeature> | null> = []
   // A missing language must not discard names already returned by the other lookup.
   for (const language of ['default', 'en'] as const) {
     try {
-      results.push(await features(request, language))
+      results.push(await features(provider, request, language))
     } catch {
       results.push(null)
     }
   }
-  if (results.every((result) => result === null))
-    throw new GeocodingUnavailableError()
-  const local = results[0] ?? []
-  const translated = results[1] ?? []
-  if (request.kind === 'reverse') {
+  if (results.every((result) => result === null)) return null
+  return { local: results[0] ?? [], translated: results[1] ?? [] }
+}
+/**
+ * Asks the main provider, then the optional fallback only if the main one
+ * answered neither language. Both languages always come from the same
+ * provider, because source identities are only comparable within one provider.
+ */
+async function findLocations(request: GeocodingRequest) {
+  const config = geocodingConfiguration()
+  if (!config.enabled) throw new GeocodingUnavailableError()
+  for (const provider of config.providers) {
+    const found = await lookupLanguages(provider, request)
+    if (!found) continue
+    const { local, translated } = found
+    if (request.kind === 'search')
+      return merge(provider.name, local, translated)
     const selected = selectReverseLocation(request, [...local, ...translated])
     if (!selected) return []
     const selectedFeatures = (items: Array<LocationFeature>) =>
@@ -124,9 +158,13 @@ async function findLocations(request: GeocodingRequest) {
             Boolean(locationStreetName(item)),
         )
         .map((item) => reverseAddressFeature(item, selected.includeHouseNumber))
-    return merge(selectedFeatures(local), selectedFeatures(translated))
+    return merge(
+      provider.name,
+      selectedFeatures(local),
+      selectedFeatures(translated),
+    )
   }
-  return merge(local, translated)
+  throw new GeocodingUnavailableError()
 }
 export async function searchJobLocations(
   actor: Actor | null,
@@ -145,7 +183,7 @@ export async function searchJobLocations(
     )
   }
 }
-/** Called after current-manager authorization and outside the job write transaction. Never fabricates a missing translation. */
+/** Pin address preview only; saving a job never calls the geocoder. Never fabricates a missing translation. */
 export async function resolveJobStreet(
   input: unknown,
 ): Promise<ResolvedLocation | null> {

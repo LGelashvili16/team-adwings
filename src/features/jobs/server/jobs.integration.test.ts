@@ -23,14 +23,27 @@ const geocoder = vi.hoisted(() => ({ enabled: false, request: vi.fn() }))
 vi.mock('#/server/integrations/geocoding.server', () => ({
   geocodingConfiguration: () => ({
     enabled: geocoder.enabled,
-    baseUrl: 'https://geocoder.test',
+    providers: [
+      {
+        name: 'photon',
+        identity: 'https://geocoder.test',
+        requestIntervalMs: 0,
+        lookup: geocoder.request,
+      },
+    ],
   }),
-  requestGeocoding: geocoder.request,
   GeocodingUnavailableError: class extends Error {},
 }))
 const enabled = process.env.RUN_JOBS_DB_TESTS === '1'
 const originalUrl = process.env.DATABASE_URL
 const databaseName = `team_adwings_jobs_test_${randomBytes(8).toString('hex')}`
+// PostgreSQL refuses to TRUNCATE a table unless every table referencing it is
+// truncated in the same statement. GPS geofence presence and visits (0077)
+// reference job, and visit crews reference visits. This suite never writes
+// them, but they must be listed. Kept explicit rather than CASCADE so a new
+// table referencing jobs fails loudly instead of being cleared silently.
+const jobTablesTruncate =
+  'TRUNCATE gps_job_visit_crew, gps_job_visit, gps_job_presence, job_employee, job_read, job_event, job'
 let admin: pg.Client | undefined
 let connection: pg.Client | undefined
 let database: typeof Database | undefined
@@ -174,20 +187,22 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       )
     }
   })
-  it('filters assignment candidates by validated roles and literal search without changing eligibility', async () => {
+  it('filters assignment candidates by validated roles and literal search, keeping sales managers opt-in', async () => {
     await sql().query(`UPDATE "user" SET roles='employee' WHERE id=$1`, [
       other.id,
     ])
     try {
-      expect(
+      const candidateIds = async (roles?: Array<string>) =>
         (
           await service.listJobAssignmentCandidates(manager, {
             kind: 'employees',
             q: '',
             page: 1,
+            ...(roles ? { roles } : {}),
           })
-        ).items.map((person) => person.id),
-      ).toEqual([worker.id])
+        ).items.map((person) => person.id)
+      // Every field role is offered by default; only sales managers are opt-in.
+      expect(await candidateIds()).toEqual([worker.id, other.id])
       expect(
         (
           await service.listJobAssignmentCandidates(manager, {
@@ -226,6 +241,11 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
           roles: ['admin'],
         }),
       ).rejects.toThrow('მოთხოვნა არასწორია')
+      await sql().query(`UPDATE "user" SET roles='sales_manager' WHERE id=$1`, [
+        other.id,
+      ])
+      expect(await candidateIds()).toEqual([worker.id])
+      expect(await candidateIds(['sales_manager'])).toEqual([other.id])
     } finally {
       await sql().query(
         `UPDATE "user" SET roles='production_specialist' WHERE id=$1`,
@@ -678,6 +698,105 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect((await detail(id)).version).toBe(1)
     expect((await detail(id)).assignments.employees).toEqual([])
   })
+  it('creates a job with its initial crew and GPS device atomically and requires assignment rights', async () => {
+    const [device] = (
+      await sql().query(
+        "INSERT INTO gps_device (name, reported_id) VALUES ('შექმნის GPS', '009876543212') RETURNING id",
+      )
+    ).rows
+    const crew = { employeeIds: [worker.id, other.id], gpsDeviceId: device.id }
+    try {
+      await sql().query('UPDATE gps_device SET enabled=false WHERE id=$1', [
+        device.id,
+      ])
+      const disabledRequest = randomUUID()
+      await expect(
+        createPin({ ...crew, requestId: disabledRequest }),
+      ).rejects.toThrow('მოქმედი GPS')
+      await sql().query('UPDATE gps_device SET enabled=true WHERE id=$1', [
+        device.id,
+      ])
+      await expect(
+        createPin({ employeeIds: [ordinaryEmployee.id] }),
+      ).rejects.toThrow('დასაშვები როლით')
+      // Sales managers may create jobs, but choosing a crew needs jobs.assign.
+      await sql().query(`UPDATE "user" SET roles='sales_manager' WHERE id=$1`, [
+        production.id,
+      ])
+      const deniedRequest = randomUUID()
+      try {
+        await expect(
+          service.createCompanyJob(production, {
+            ...fields,
+            ...crew,
+            requestId: deniedRequest,
+          }),
+        ).rejects.toThrow('წვდომა')
+        await expect(
+          service.createCompanyJob(production, {
+            ...fields,
+            requestId: randomUUID(),
+          }),
+        ).resolves.toEqual({ id: expect.any(String) })
+      } finally {
+        await sql().query(
+          `UPDATE "user" SET roles='production_specialist' WHERE id=$1`,
+          [production.id],
+        )
+      }
+      expect(
+        (
+          await sql().query(
+            'SELECT id FROM job WHERE request_id = ANY($1::uuid[])',
+            [[disabledRequest, deniedRequest]],
+          )
+        ).rows,
+      ).toEqual([])
+      const requestId = randomUUID()
+      const { id } = await createPin({ ...crew, requestId })
+      // A retry returns the same job without duplicating its crew or history.
+      expect(await createPin({ ...crew, requestId })).toEqual({ id })
+      const record = await detail(id)
+      expect(record).toMatchObject({
+        version: 1,
+        status: 'pending',
+        assigneeId: null,
+        assignments: {
+          team: null,
+          gpsDevice: { id: device.id, name: 'შექმნის GPS' },
+          employees: expect.arrayContaining([
+            expect.objectContaining({ id: worker.id }),
+            expect.objectContaining({ id: other.id }),
+          ]),
+        },
+      })
+      expect(record.assignments.employees).toHaveLength(2)
+      expect(
+        record.history.map(({ action, note }) => ({ action, note })),
+      ).toEqual([
+        {
+          action: 'assignments_changed',
+          note: 'შემსრულებლები: 2\nGPS: შექმნის GPS',
+        },
+        { action: 'created', note: '' },
+      ])
+      const personal = (
+        await sql().query(
+          "SELECT recipient_id FROM notification WHERE event_key=$1 AND title='სამუშაოზე დაგამატეს' ORDER BY recipient_id",
+          [`job:${id}:created`],
+        )
+      ).rows
+      expect(personal.map((row) => row.recipient_id)).toEqual(
+        [worker.id, other.id].sort(),
+      )
+    } finally {
+      await sql().query(
+        'UPDATE job SET gps_device_id=NULL WHERE gps_device_id=$1',
+        [device.id],
+      )
+      await sql().query('DELETE FROM gps_device WHERE id=$1', [device.id])
+    }
+  })
   it('rolls back assignments and their revision when audit persistence fails', async () => {
     const { id } = await createPin()
     await sql().query(
@@ -1013,7 +1132,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
   }, 30_000)
   beforeEach(async () => {
     await sql().query('TRUNCATE job_geofence_setting')
-    await sql().query('TRUNCATE job_employee, job_read, job_event, job')
+    await sql().query(jobTablesTruncate)
     await sql().query(
       'TRUNCATE notification, notification_policy, notification_policy_audit',
     )
@@ -1060,13 +1179,10 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       requestId: randomUUID(),
     })
     expect((await detail(createdByAdmin.id)).createdBy).toBe(platformAdmin.id)
-    await sql().query(
-      'UPDATE "user" SET permission_overrides=$1 WHERE id=$2',
-      [
-        JSON.stringify({ allow: [], deny: ['jobs.manage'] }),
-        platformAdmin.id,
-      ],
-    )
+    await sql().query('UPDATE "user" SET permission_overrides=$1 WHERE id=$2', [
+      JSON.stringify({ allow: [], deny: ['jobs.manage'] }),
+      platformAdmin.id,
+    ])
     try {
       await expect(
         service.createCompanyJob(platformAdmin, {
@@ -1473,6 +1589,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     const { id } = await createPin()
     expect(await service.getCompanyJobGeofenceSettings(worker)).toEqual({
       diameter: 200,
+      autoAttendanceEnabled: false,
       version: 0,
     })
     await expect(service.getCompanyJobGeofenceSettings(null)).rejects.toThrow()
@@ -1484,7 +1601,8 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         diameter: 32768,
       }),
     ).rejects.toThrow('მოთხოვნა არასწორია')
-    const setting = { diameter: 350, version: 1 }
+    // Saving only a diameter keeps the current auto attendance flag (off).
+    const setting = { diameter: 350, autoAttendanceEnabled: false, version: 1 }
     expect(
       await Promise.all([
         service.saveCompanyJobGeofenceSettings(platformAdmin, {
@@ -1502,10 +1620,17 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect(
       (
         await sql().query(
-          'SELECT version, diameter, actor_id FROM job_geofence_setting',
+          'SELECT version, diameter, auto_attendance_enabled, actor_id FROM job_geofence_setting',
         )
       ).rows,
-    ).toEqual([{ ...setting, actor_id: platformAdmin.id }])
+    ).toEqual([
+      {
+        version: setting.version,
+        diameter: setting.diameter,
+        auto_attendance_enabled: setting.autoAttendanceEnabled,
+        actor_id: platformAdmin.id,
+      },
+    ])
   })
   it('keeps legacy diameters on edit and clears them when removing the mapped location', async () => {
     const { id } = await createPin()
@@ -1821,7 +1946,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     await transition(id, 'rejected', platformAdmin, 'ობიექტი დაკეტილია')
     expect((await detail(id)).status).toBe('rejected')
   })
-  it('persists both street names, searches either language, caches lookups and clears stale names on relocation failure', async () => {
+  it('previews pin addresses, saves the entered address without lookups and clears stale street names when a pin moves', async () => {
     const { suggestCompanyJobAddress } =
       await import('./job-locations.service.server')
     geocoder.enabled = true
@@ -1830,11 +1955,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     )
     expect(geocoder.request).not.toHaveBeenCalled()
     geocoder.request.mockImplementation(
-      (
-        _base: string,
-        _request: unknown,
-        language: string,
-      ): Promise<Array<LocationFeature>> =>
+      (_request: unknown, language: string): Promise<Array<LocationFeature>> =>
         Promise.resolve([
           {
             sourceId: 'W:123',
@@ -1853,22 +1974,36 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect(await suggestCompanyJobAddress(manager, fields)).toBe(
       'უნივერსიტეტის ქუჩა, თბილისი',
     )
+    expect(geocoder.request).toHaveBeenCalledTimes(2)
+    // Saving uses the validated address field and never calls the geocoder.
     const first = await createPin()
     await createPin()
     expect(geocoder.request).toHaveBeenCalledTimes(2)
     const saved = await detail(first.id)
-    expect(saved.streetNameKa).toBe('უნივერსიტეტის ქუჩა')
-    expect(saved.streetNameEn).toBe('University Street')
-    expect(saved.locationResolvedAt).toEqual(expect.any(String))
+    expect(saved.address).toBe(fields.address)
+    expect(saved.streetNameKa).toBeNull()
+    expect(saved.streetNameEn).toBeNull()
+    expect(saved.locationResolvedAt).toBeNull()
+    // Jobs saved before this change keep their stored names and stay searchable by them.
+    await sql().query(
+      `UPDATE job SET street_name_ka='უნივერსიტეტის ქუჩა', street_name_en='University Street', location_resolved_at=now() WHERE id=$1`,
+      [first.id],
+    )
     for (const q of ['უნივერსიტეტის', 'University Street'])
       expect(
         (await service.listCompanyJobs(worker, { ...search, q })).total,
-      ).toBe(2)
-    geocoder.request.mockRejectedValue(new Error('Provider unavailable'))
+      ).toBe(1)
     await service.editCompanyJob(manager, {
       ...fields,
       id: first.id,
       version: 1,
+      notes: 'მხოლოდ შენიშვნა შეიცვალა',
+    })
+    expect((await detail(first.id)).streetNameKa).toBe('უნივერსიტეტის ქუჩა')
+    await service.editCompanyJob(manager, {
+      ...fields,
+      id: first.id,
+      version: 2,
       longitude: 44.81,
       address: 'ხელით მითითებული მისამართი',
     })
@@ -1877,12 +2012,13 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect(moved.streetNameEn).toBeNull()
     expect(moved.locationResolvedAt).toBeNull()
     expect(moved.address).toBe('ხელით მითითებული მისამართი')
+    expect(geocoder.request).toHaveBeenCalledTimes(2)
   })
   it('reserves provider requests globally and bounds the queue', async () => {
     const repository = await import('./job-locations.repository.server')
     const waits = await Promise.all(
       Array.from({ length: 3 }, () =>
-        repository.reserveLocationRequest('test-provider'),
+        repository.reserveLocationRequest('test-provider', 1100),
       ),
     )
     const ordered = waits.filter((wait) => wait !== null).sort((a, b) => a - b)
@@ -1893,7 +2029,20 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     await sql().query(
       "UPDATE job_geocoding_gate SET next_request_at = clock_timestamp() + interval '1 minute' WHERE provider = 'test-provider'",
     )
-    expect(await repository.reserveLocationRequest('test-provider')).toBeNull()
+    expect(
+      await repository.reserveLocationRequest('test-provider', 1100),
+    ).toBeNull()
+    // A provider without spacing never waits, but still honors an outage pause.
+    expect(
+      await Promise.all([
+        repository.reserveLocationRequest('unspaced-provider', 0),
+        repository.reserveLocationRequest('unspaced-provider', 0),
+      ]),
+    ).toEqual([0, 0])
+    await repository.pauseLocationRequests('outage-provider')
+    expect(
+      await repository.reserveLocationRequest('outage-provider', 0),
+    ).toBeNull()
   })
   it('notifies selected roles for status changes and applies changes to the policy immediately', async () => {
     const settings =
@@ -2031,9 +2180,8 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       ).toEqual(recipients.map((recipient) => recipient.id).sort())
     } finally {
       await Promise.all(readers.map((reader) => reader.cancel()))
-      await sql().query(
-        'TRUNCATE job_employee, job_read, job_event, job, notification',
-      )
+      await sql().query(jobTablesTruncate)
+      await sql().query('TRUNCATE notification')
       await sql().query('DELETE FROM "user" WHERE id=$1', [sales.id])
     }
   }, 15_000)

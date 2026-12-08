@@ -7,6 +7,7 @@ import {
   complaintAssignSchema,
   complaintDetailSchema,
   complaintListSchema,
+  complaintReadSchema,
   complaintReplySchema,
   complaintReviewersSchema,
   complaintStatusChangeSchema,
@@ -20,6 +21,7 @@ import {
   ComplaintWorkflowError,
   createComplaint,
   listComplaints,
+  markComplaintRead,
   replyToComplaint,
 } from './server/complaints.service.server'
 
@@ -79,4 +81,11 @@ export const getComplaintReviewers = createServerFn({ method: 'GET' })
   .validator(complaintReviewersSchema)
   .handler(({ context, data }) =>
     safely(() => complaintReviewers(context.actor, data)),
+  )
+// Acknowledgement writes per-account state, so it is a POST sent only by the mounted detail sheet.
+export const acknowledgeComplaint = createServerFn({ method: 'POST' })
+  .middleware([authenticatedMiddleware])
+  .validator(complaintReadSchema)
+  .handler(({ context, data }) =>
+    safely(() => markComplaintRead(context.actor, data)),
   )

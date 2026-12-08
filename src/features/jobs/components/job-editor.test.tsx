@@ -14,6 +14,7 @@ const functions = vi.hoisted(() => ({
   changeJobStatus: vi.fn(),
   readJob: vi.fn(),
   readJobs: vi.fn(),
+  readJobAssignmentCandidates: vi.fn(),
   suggestJobAddress: vi.fn(),
 }))
 vi.mock('../jobs.functions', () => functions)
@@ -717,5 +718,112 @@ describe('job forms and conflict recovery', () => {
     expect(
       screen.getByRole('button', { name: 'სამუშაოს უარყოფა' }),
     ).toBeDisabled()
+  })
+})
+describe('crew selection while creating a job', () => {
+  const crewMember = {
+    id: 'crew-member',
+    name: 'ნინო ბერიძე',
+    jobTitle: 'მემონტაჟე',
+  }
+  const deviceId = '019a365d-37cc-7a5c-bfe1-1e0752235b69'
+  beforeEach(() => {
+    vi.resetAllMocks()
+    functions.readJobAssignmentCandidates.mockImplementation(
+      ({ data }: { data: { kind: string } }) =>
+        Promise.resolve({
+          ok: true,
+          value: {
+            items:
+              data.kind === 'devices'
+                ? [{ id: deviceId, name: 'მანქანის GPS', jobTitle: null }]
+                : [crewMember],
+            total: 1,
+          },
+        }),
+    )
+  })
+  it('submits the chosen employees and GPS device with the new job', async () => {
+    functions.createJob.mockResolvedValue({ ok: true, value: { id: job.id } })
+    provider(
+      <JobEditor
+        actorId={actor.id}
+        canAssign
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+    const user = userEvent.setup()
+    await user.type(
+      screen.getByRole('textbox', { name: 'სათაური' }),
+      'მონტაჟი ვაკეში',
+    )
+    await user.type(screen.getByRole('textbox', { name: 'მისამართი' }), 'ვაკე')
+    await selectDeadline()
+    await user.click(screen.getByRole('button', { name: 'GPS მოწყობილობა' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'მანქანის GPS არჩევა' }),
+    )
+    // The trigger keeps its field label as its name and shows the choice inside.
+    expect(
+      screen.getByRole('button', { name: 'GPS მოწყობილობა' }),
+    ).toHaveTextContent('მანქანის GPS')
+    await user.click(
+      screen.getByRole('button', { name: 'შემსრულებლის დამატება' }),
+    )
+    await user.click(
+      await screen.findByRole('button', {
+        name: `${crewMember.name} დამატება`,
+      }),
+    )
+    await user.keyboard('{Escape}')
+    expect(
+      screen.getByRole('button', { name: `${crewMember.name} ამოღება` }),
+    ).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'სამუშაოს დამატება' }))
+    await waitFor(() => expect(functions.createJob).toHaveBeenCalledOnce())
+    expect(functions.createJob.mock.calls[0][0].data).toMatchObject({
+      employeeIds: [crewMember.id],
+      gpsDeviceId: deviceId,
+    })
+  })
+  it('omits crew fields without assignment rights and when editing', async () => {
+    functions.createJob.mockResolvedValue({ ok: true, value: { id: job.id } })
+    const { unmount } = provider(
+      <JobEditor actorId={actor.id} onClose={vi.fn()} onSaved={vi.fn()} />,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'GPS მოწყობილობა' }),
+    ).not.toBeInTheDocument()
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'სათაური' }),
+      'აზომვა',
+    )
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'მისამართი' }),
+      'ვაკე',
+    )
+    await selectDeadline()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'სამუშაოს დამატება' }),
+    )
+    await waitFor(() => expect(functions.createJob).toHaveBeenCalledOnce())
+    expect(functions.createJob.mock.calls[0][0].data).toMatchObject({
+      employeeIds: [],
+      gpsDeviceId: null,
+    })
+    unmount()
+    provider(
+      <JobEditor
+        actorId={actor.id}
+        job={job}
+        canAssign
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'შემსრულებლის დამატება' }),
+    ).not.toBeInTheDocument()
   })
 })

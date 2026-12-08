@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { georgiaLocationError, isLocationInGeorgia } from './jobs.geography'
 import { jobsMonthRange } from './jobs.dates'
 import { teamRoleFilterSchema } from '#/features/teams/teams.schemas'
+import { teamMemberRoles } from '#/features/teams/teams.rules'
 
 const jobDateSchema = z.iso
   .date({ error: 'თარიღი არასწორია.' })
@@ -65,6 +66,31 @@ export const jobLocationSchema = z
     message: georgiaLocationError,
   })
 
+const jobEmployeeIdsSchema = z
+  .array(
+    z
+      .string({ error: 'თანამშრომელი არასწორია.' })
+      .min(1, 'აირჩიეთ თანამშრომელი.')
+      .max(256, 'იდენტიფიკატორი ძალიან გრძელია.'),
+    { error: 'თანამშრომლების სია არასწორია.' },
+  )
+  .max(200, 'შეგიძლიათ დაამატოთ მაქსიმუმ 200 თანამშრომელი.')
+  .refine(
+    (ids) => new Set(ids).size === ids.length,
+    'თანამშრომელი სიაში მეორდება.',
+  )
+const jobGpsDeviceIdSchema = z
+  .uuid({ error: 'GPS მოწყობილობა არასწორია.' })
+  .nullable()
+/**
+ * Optional crew chosen while creating a job. Omitted values mean no crew, so
+ * managers without assignment rights keep the same create contract.
+ */
+const jobCreationCrewSchema = z.object({
+  employeeIds: jobEmployeeIdsSchema.default([]),
+  gpsDeviceId: jobGpsDeviceIdSchema.default(null),
+})
+
 export const jobFieldsSchema = z
   .object({
     longitude: jobLocationSchema.shape.longitude.nullable().default(null),
@@ -114,6 +140,9 @@ export const jobEditorSchema = jobFieldsSchema
     latitude: jobLocationSchema.shape.latitude.nullable(),
     hasCoordinates: z.boolean({ error: 'მდებარეობის არჩევანი არასწორია.' }),
     deadline: requiredJobDeadlineSchema,
+    // Only the create flow submits crew fields; edits use the assignment dialog.
+    employeeIds: jobEmployeeIdsSchema,
+    gpsDeviceId: jobGpsDeviceIdSchema,
   })
   .superRefine((value, context) => {
     if (!value.hasCoordinates) return
@@ -130,6 +159,7 @@ export const jobEditorSchema = jobFieldsSchema
 export const createJobSchema = jobFieldsSchema.safeExtend({
   deadline: requiredJobDeadlineSchema,
   requestId: z.uuid({ error: 'მოთხოვნა არასწორია.' }),
+  ...jobCreationCrewSchema.shape,
 })
 export const editJobSchema = jobFieldsSchema.safeExtend({
   id: jobIdSchema,
@@ -139,29 +169,24 @@ export const editJobSchema = jobFieldsSchema.safeExtend({
 })
 export const jobLookupSchema = z.object({ id: jobIdSchema })
 export const jobAssignmentFieldsSchema = z.object({
-  employeeIds: z
-    .array(
-      z
-        .string({ error: 'თანამშრომელი არასწორია.' })
-        .min(1, 'აირჩიეთ თანამშრომელი.')
-        .max(256, 'იდენტიფიკატორი ძალიან გრძელია.'),
-      { error: 'თანამშრომლების სია არასწორია.' },
-    )
-    .max(200, 'შეგიძლიათ დაამატოთ მაქსიმუმ 200 თანამშრომელი.')
-    .refine(
-      (ids) => new Set(ids).size === ids.length,
-      'თანამშრომელი სიაში მეორდება.',
-    ),
+  employeeIds: jobEmployeeIdsSchema,
   teamId: z.uuid({ error: 'გუნდი არასწორია.' }).nullable(),
   teamVersion: versionSchema.nullable(),
-  gpsDeviceId: z.uuid({ error: 'GPS მოწყობილობა არასწორია.' }).nullable(),
+  gpsDeviceId: jobGpsDeviceIdSchema,
 })
 export const jobAssignmentsSchema = jobAssignmentFieldsSchema.extend({
   id: jobIdSchema,
   version: versionSchema,
 })
+/**
+ * Crew candidates start with every field role visible. Sales managers rarely
+ * work on site, so they are opt-in through the role filter.
+ */
+export const defaultJobAssignmentRoles = teamMemberRoles.filter(
+  (role) => role !== 'sales_manager',
+)
 export const jobAssignmentSearchSchema = z.object({
-  roles: teamRoleFilterSchema.default(['production_specialist']),
+  roles: teamRoleFilterSchema.default(defaultJobAssignmentRoles),
   kind: z.enum(['employees', 'teams', 'devices'], {
     error: 'არჩევანის ტიპი არასწორია.',
   }),

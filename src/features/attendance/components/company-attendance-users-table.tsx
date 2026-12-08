@@ -2,6 +2,7 @@ import { format } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 import { useMemo } from 'react'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   createColumnHelper,
@@ -142,6 +143,7 @@ export function CompanyAttendanceUsersTable({
   canSortAttendance?: boolean
 }) {
   const navigate = useNavigate()
+  const tapGuard = useRowTapGuard()
   const sort = (search.sort ?? 'name-asc').replace('code-', 'username-')
   const isHistoricalDay = Boolean(
     selectedDate && today && selectedDate !== today,
@@ -514,6 +516,7 @@ export function CompanyAttendanceUsersTable({
           <TableRow
             key={row.id}
             className="group/row cursor-pointer transition-colors hover:bg-muted/40 focus-within:bg-muted/50"
+            {...tapGuard.rowPointerProps}
             onClick={(event) => {
               if (
                 event.defaultPrevented ||
@@ -526,7 +529,8 @@ export function CompanyAttendanceUsersTable({
                 (event.target instanceof Element &&
                   event.target.closest(
                     'a, button, input, textarea, select, [role="button"], [role="link"], [contenteditable="true"]',
-                  ))
+                  )) ||
+                tapGuard.isScrollGesture()
               )
                 return
               void navigate({

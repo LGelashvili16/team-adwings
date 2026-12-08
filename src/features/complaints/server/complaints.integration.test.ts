@@ -209,18 +209,23 @@ describe.runIf(process.env.RUN_COMPLAINTS_DB_TESTS === '1')(
       ).rejects.toThrow()
       expect((await service.complaintDetail(hr, { id })).revision).toBe(0)
     })
-    it('persists unread management state and reconciles read/unread notifications without replaying alerts', async () => {
+    it('keeps the management dot on per-account receipts, independent of bell read state', async () => {
       const { id } = await service.createComplaint(employee, input())
+      const state = { changed: false, hasUnreadOwnComplaints: false }
       expect(await service.complaintRealtimeState(hr)).toEqual({
-        changed: false,
+        ...state,
         hasUnreadComplaints: true,
       })
       expect(await service.complaintRealtimeState(platformAdmin)).toEqual({
-        changed: false,
+        ...state,
         hasUnreadComplaints: true,
       })
       expect(await service.complaintRealtimeState(supervisor)).toEqual({
-        changed: false,
+        ...state,
+        hasUnreadComplaints: false,
+      })
+      expect(await service.complaintRealtimeState(employee)).toEqual({
+        ...state,
         hasUnreadComplaints: false,
       })
       const inbox =
@@ -230,23 +235,196 @@ describe.runIf(process.env.RUN_COMPLAINTS_DB_TESTS === '1')(
         to: '/manage/complaints',
         search: { complaintId: id },
       })
+      // Reading the bell entry does not open the complaint, so the row and dot stay unread.
       await inbox.markOwnNotificationsSeen(hr, { ids: [own.items[0].id] })
-      expect(await service.complaintRealtimeState(hr)).toEqual({
-        changed: false,
-        hasUnreadComplaints: false,
-      })
+      expect(
+        (await service.complaintRealtimeState(hr))?.hasUnreadComplaints,
+      ).toBe(true)
       expect(await service.complaintRealtimeState(hr, id)).not.toHaveProperty(
         'notification',
       )
       await inbox.markOwnNotificationsUnseen(hr, { ids: [own.items[0].id] })
+      // Opening the detail acknowledges the receipt and that complaint's bell entries for hr only.
+      await service.markComplaintRead(hr, { id, revision: 0 })
       expect(await service.complaintRealtimeState(hr)).toEqual({
-        changed: false,
-        hasUnreadComplaints: true,
+        ...state,
+        hasUnreadComplaints: false,
       })
+      expect(
+        (await inbox.listOwnNotifications(hr, { limit: 5, offset: 0 }))
+          .unseenCount,
+      ).toBe(0)
       expect(await service.complaintRealtimeState(platformAdmin)).toEqual({
-        changed: false,
+        ...state,
         hasUnreadComplaints: true,
       })
+    })
+    it('tracks new complaints and new comments per account without self-unread or list acknowledgement', async () => {
+      const { id } = await service.createComplaint(employee, input())
+      const row = async (actor: Actor, review: boolean) =>
+        (await service.listComplaints(actor, { review })).items.find(
+          (item) => item.id === id,
+        )?.unread
+      const own = async (actor: Actor) =>
+        (await service.complaintRealtimeState(actor))?.hasUnreadOwnComplaints
+      const receipt = async (actor: Actor) =>
+        (
+          await sql().query(
+            'SELECT read_revision FROM complaint_read WHERE user_id=$1 AND complaint_id=$2',
+            [actor.id, id],
+          )
+        ).rows.at(0)?.read_revision as number | undefined
+      expect(await row(employee, false)).toBeNull()
+      expect(await own(employee)).toBe(false)
+      // Repeated list reads and detail reads never acknowledge.
+      expect(await row(hr, true)).toBe('complaint')
+      await service.complaintDetail(hr, { id })
+      expect(await row(hr, true)).toBe('complaint')
+      expect(await receipt(hr)).toBeUndefined()
+      // An employee reply before the reviewer opens it keeps the stronger new-complaint state.
+      await service.replyToComplaint(employee, {
+        id,
+        submissionId: randomUUID(),
+        body: 'დამატებითი ინფორმაცია',
+      })
+      expect(await row(hr, true)).toBe('complaint')
+      expect(await row(employee, false)).toBeNull()
+      await service.markComplaintRead(hr, { id, revision: 1 })
+      expect(await row(hr, true)).toBeNull()
+      expect(await row(platformAdmin, true)).toBe('complaint')
+      await service.replyToComplaint(employee, {
+        id,
+        submissionId: randomUUID(),
+        body: 'კიდევ ერთი კომენტარი',
+      })
+      expect(await row(hr, true)).toBe('activity')
+      expect(
+        (await service.complaintRealtimeState(hr))?.hasUnreadComplaints,
+      ).toBe(true)
+      // Detail flags only entries by others after the reader's receipt, and loading it
+      // does not acknowledge anything.
+      const unreadEntries = async (actor: Actor) =>
+        (await service.complaintDetail(actor, { id })).activity.items
+          .filter((entry) => entry.unread)
+          .map((entry) => entry.body)
+      expect(await unreadEntries(hr)).toEqual(['კიდევ ერთი კომენტარი'])
+      expect(await unreadEntries(hr)).toEqual(['კიდევ ერთი კომენტარი'])
+      expect(await unreadEntries(employee)).toEqual([])
+      expect(
+        (
+          await sql().query(
+            'SELECT revision FROM complaint_activity WHERE complaint_id=$1 ORDER BY revision',
+            [id],
+          )
+        ).rows.map((value: { revision: number }) => value.revision),
+      ).toEqual([0, 1, 2])
+      // A reviewer cannot leave a new complaint "new" with a plain comment.
+      await expect(
+        service.replyToComplaint(hr, {
+          id,
+          submissionId: randomUUID(),
+          body: 'მხოლოდ კომენტარი',
+        }),
+      ).rejects.toThrow('ახალ საჩივარზე პასუხისთვის აირჩიეთ ახალი სტატუსი.')
+      // The reviewer's own change is never unread for that reviewer, even from a stale receipt.
+      await service.changeComplaintStatus(hr, {
+        id,
+        revision: 2,
+        status: 'in_review',
+        reason: 'ინფორმაცია მიღებულია',
+      })
+      expect(await row(hr, true)).toBeNull()
+      expect(await receipt(hr)).toBe(3)
+      expect(await row(employee, false)).toBe('activity')
+      expect(await own(employee)).toBe(true)
+      expect(await unreadEntries(employee)).toEqual(['ინფორმაცია მიღებულია'])
+      // The server clamps the client revision and never lowers a receipt.
+      await service.markComplaintRead(employee, { id, revision: 99 })
+      expect(await receipt(employee)).toBe(3)
+      await service.markComplaintRead(employee, { id, revision: 0 })
+      expect(await receipt(employee)).toBe(3)
+      expect(await own(employee)).toBe(false)
+      expect(await unreadEntries(employee)).toEqual([])
+      // A completed complaint leaves the review queue but informs the requester.
+      await service.changeComplaintStatus(hr, {
+        id,
+        revision: 3,
+        status: 'closed',
+        reason: 'დასრულებულია',
+      })
+      expect(await row(platformAdmin, true)).toBeNull()
+      expect(
+        (await service.complaintRealtimeState(platformAdmin))
+          ?.hasUnreadComplaints,
+      ).toBe(false)
+      expect(await row(employee, false)).toBe('activity')
+      expect(await own(employee)).toBe(true)
+      // Out-of-scope accounts cannot create receipts or learn about the record.
+      for (const outsider of [other, supervisor])
+        await expect(
+          service.markComplaintRead(outsider, { id, revision: 4 }),
+        ).rejects.toThrow()
+      expect(await receipt(other)).toBeUndefined()
+      expect(await receipt(supervisor)).toBeUndefined()
+      await expect(
+        service.markComplaintRead(employee, { id, revision: -1 }),
+      ).rejects.toThrow()
+      await expect(
+        service.markComplaintRead(null, { id, revision: 1 }),
+      ).rejects.toThrow()
+    })
+    it('resolves a new complaint directly with an employee-visible explanation', async () => {
+      const { id } = await service.createComplaint(employee, input())
+      await service.changeComplaintStatus(hr, {
+        id,
+        revision: 0,
+        status: 'resolved',
+        reason: 'შეკეთდა',
+      })
+      const resolved = await service.complaintDetail(employee, { id })
+      expect(resolved.status).toBe('resolved')
+      expect(resolved.activity.items[0]).toMatchObject({
+        action: 'status_changed',
+        previousStatus: 'new',
+        nextStatus: 'resolved',
+        body: 'შეკეთდა',
+        own: false,
+      })
+      expect(resolved.activity.items[1]).toMatchObject({
+        action: 'created',
+        own: true,
+      })
+      expect(resolved.activity.items[0]).not.toHaveProperty('actorId')
+      expect(
+        (await service.complaintDetail(hr, { id })).activity.items[0].own,
+      ).toBe(true)
+      await expect(
+        service.changeComplaintStatus(hr, {
+          id,
+          revision: 1,
+          status: 'closed',
+          reason: 'დახურვა',
+        }),
+      ).rejects.toThrow()
+    })
+    it('treats complaints from before read tracking as read up to their baseline', async () => {
+      const { id } = await service.createComplaint(employee, input())
+      await sql().query(
+        'UPDATE complaint SET read_baseline_revision=revision WHERE id=$1',
+        [id],
+      )
+      const row = async () =>
+        (await service.listComplaints(hr, { review: true })).items[0].unread
+      expect(await row()).toBeNull()
+      expect(
+        (await service.complaintRealtimeState(hr))?.hasUnreadComplaints,
+      ).toBe(false)
+      await service.replyToComplaint(employee, {
+        id,
+        submissionId: randomUUID(),
+        body: 'ახალი კომენტარი',
+      })
+      expect(await row()).toBe('activity')
     })
     it('excludes closed and resolved complaints from the management dot while retaining unread inbox history', async () => {
       const first = await service.createComplaint(employee, input())
@@ -438,6 +616,12 @@ describe.runIf(process.env.RUN_COMPLAINTS_DB_TESTS === '1')(
       expect(
         (await service.listComplaints(platformAdmin, { review: true })).total,
       ).toBe(1)
+      await service.changeComplaintStatus(platformAdmin, {
+        id,
+        revision: 1,
+        status: 'in_review',
+        reason: 'განხილვის დაწყება',
+      })
       const reply = {
         id,
         submissionId: randomUUID(),
@@ -451,10 +635,10 @@ describe.runIf(process.env.RUN_COMPLAINTS_DB_TESTS === '1')(
       expect(
         detail.activity.items.filter((entry) => entry.action === 'reply'),
       ).toHaveLength(1)
-      expect(detail.revision).toBe(2)
+      expect(detail.revision).toBe(3)
       await service.assignComplaint(hr, {
         id,
-        revision: 2,
+        revision: 3,
         assigneeId: hr.id,
         reason: 'HR აგრძელებს განხილვას',
       })

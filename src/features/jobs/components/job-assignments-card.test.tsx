@@ -223,14 +223,18 @@ it('applies role filters immediately and keeps employee additions explicit', asy
     screen.getByRole('button', { name: 'შემსრულებლების დამატება' }),
   )
   await user.click(
-    await screen.findByRole('button', { name: 'როლების ფილტრი, არჩეულია 1' }),
+    await screen.findByRole('button', { name: 'როლების ფილტრი, არჩეულია 3' }),
   )
+  for (const name of [
+    'წარმოების სპეციალისტი',
+    'თანამშრომელი',
+    'წარმოების უფროსი',
+  ])
+    expect(screen.getByRole('checkbox', { name })).toBeChecked()
   expect(
-    screen.getByRole('checkbox', {
-      name: 'წარმოების სპეციალისტი',
-    }),
-  ).toBeChecked()
-  await user.click(screen.getByRole('checkbox', { name: 'თანამშრომელი' }))
+    screen.getByRole('checkbox', { name: 'გაყიდვების მენეჯერი' }),
+  ).not.toBeChecked()
+  await user.click(screen.getByRole('checkbox', { name: 'წარმოების უფროსი' }))
   await user.click(
     screen.getByRole('checkbox', {
       name: 'წარმოების სპეციალისტი',
@@ -248,8 +252,11 @@ it('applies role filters immediately and keeps employee additions explicit', asy
     screen.getByRole('button', { name: `${second.name} დამატება` }),
   )
   expect(
-    screen.getByRole('button', { name: `${second.name} დამატებულია` }),
-  ).toBeDisabled()
+    screen.queryByRole('button', { name: `${second.name} დამატება` }),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.getByRole('button', { name: `${second.name} ამოღება` }),
+  ).toBeVisible()
   expect(api.saveJobAssignments).not.toHaveBeenCalled()
 })
 it('retains the draft on a stale revision and requires review before retrying', async () => {

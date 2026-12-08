@@ -18,6 +18,7 @@ export function AppSelect({
   onBlur,
   required,
   triggerClassName,
+  describedBy,
 }: {
   id: string
   value: string
@@ -28,6 +29,8 @@ export function AppSelect({
   onBlur?: () => void
   required?: boolean
   triggerClassName?: string
+  /** Extra description element IDs, read after the field's own error message. */
+  describedBy?: string
 }) {
   return (
     <Select
@@ -45,7 +48,9 @@ export function AppSelect({
       <SelectTrigger
         id={id}
         aria-invalid={invalid}
-        aria-describedby={`${id}-error`}
+        aria-describedby={
+          describedBy ? `${id}-error ${describedBy}` : `${id}-error`
+        }
         className={cn(
           'w-full dark:shadow-control-raised dark:active:shadow-control-pressed',
           triggerClassName,

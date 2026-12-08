@@ -108,6 +108,13 @@ export async function deliverAnnouncementNotifications(
   }
   return inserted
 }
+/** Announcement deletion owns the transaction; inbox alerts disappear together with the announcement. */
+export function withdrawAnnouncementNotifications(
+  tx: NotificationTransaction,
+  id: string,
+) {
+  return repository.withdrawAnnouncement(tx, id)
+}
 /** Explicit announcement reading also clears that recipient's corresponding inbox alert. */
 export async function acknowledgeAnnouncementNotification(
   tx: NotificationTransaction,

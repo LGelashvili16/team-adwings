@@ -33,6 +33,7 @@ const location = {
   labelEn: 'University Street, Tbilisi',
   streetNameKa: 'უნივერსიტეტის ქუჩა',
   streetNameEn: 'University Street',
+  source: 'photon' as const,
 }
 const job = {
   id: '01958d45-a01f-7000-8000-000000000001',
@@ -120,6 +121,12 @@ it('waits 500ms, groups addresses before jobs, deduplicates street segments and 
   expect(options).toHaveLength(2)
   expect(options[0]).toHaveTextContent('University Street')
   expect(options[1]).toHaveTextContent(job.title)
+  // Attribution names the service that answered, not every configured one.
+  const results = screen.getByRole('dialog', { name: 'რუკის ძიების შედეგები' })
+  expect(within(results).getByRole('link', { name: 'Photon' })).toBeVisible()
+  expect(
+    within(results).queryByRole('link', { name: 'Geoapify' }),
+  ).not.toBeInTheDocument()
   await user.keyboard('{ArrowDown}{Enter}')
   expect(calls.selectLocation).toHaveBeenCalledWith(location)
 })

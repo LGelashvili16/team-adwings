@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useTable } from '@tanstack/react-table'
 import { cn } from 'cn'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import {
   Empty,
   EmptyContent,
@@ -51,6 +52,7 @@ export function ReviewDirectoryTable({
   resultsId: string
   onOpenEmployee: OpenEmployeeSheet
 }) {
+  const tapGuard = useRowTapGuard()
   const table = useTable({
     features: reviewTableFeatures,
     data: directory.records,
@@ -102,8 +104,12 @@ export function ReviewDirectoryTable({
                 <TableRow
                   key={row.id}
                   className="cursor-pointer transition-colors focus-within:bg-muted/50"
+                  {...tapGuard.rowPointerProps}
                   onClick={(event) => {
-                    if (!isInteractiveTarget(event.target)) {
+                    if (
+                      !isInteractiveTarget(event.target) &&
+                      !tapGuard.isScrollGesture()
+                    ) {
                       onOpenEmployee(row.original)
                     }
                   }}

@@ -29,14 +29,12 @@ import { Badge } from '#/components/ui/badge'
 import { useMapLongPress } from '../hooks/use-map-long-press'
 import { JobStatusBadge } from './job-status-badge'
 import { JobKindBadge } from './job-kind-badge'
+import { JobPinShape, jobPinPath } from './job-pin-shape'
 import { formatJobDay } from '../jobs.dates'
 import { JobActionDialog, JobActions } from './job-actions'
 import type { JobAction } from './job-actions'
 import type { Actor } from '#/lib/authorization/actor'
 import type { JobMarker as Marker } from '../jobs.types'
-
-const jobPinPath =
-  'M22 1C8 1 1 8 1 22c0 10 4 16 12 20 4 2 7 6 9 9 2-3 5-7 9-9 8-4 12-10 12-20C43 8 36 1 22 1Z'
 
 export function JobMarker({
   pin,
@@ -70,7 +68,7 @@ export function JobMarker({
   const deadlineLabel = indicators.isOverdue
     ? ', ვადაგადაცილებული'
     : indicators.dueTomorrow
-      ? ', ვადა ხვალ'
+      ? ', ვადამდე 1 დღე'
       : ''
   const indicatorLabel = `${deadlineLabel}${indicators.isNew ? ', ახალი' : ''}`
   return (
@@ -102,11 +100,7 @@ export function JobMarker({
               if (!open) onSelect(pin.id)
             }}
           >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 44 52"
-              className="job-pin-shape absolute inset-x-0 top-0 size-full overflow-visible drop-shadow-md"
-            >
+            <JobPinShape fill={markerStyle.backgroundColor}>
               <g
                 fill="none"
                 strokeLinejoin="round"
@@ -128,14 +122,7 @@ export function JobMarker({
                   strokeWidth="6"
                 />
               </g>
-              <path
-                d={jobPinPath}
-                fill={markerStyle.backgroundColor}
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              />
-            </svg>
+            </JobPinShape>
             {indicators.isNew ? (
               <Badge
                 variant="red-vivid"

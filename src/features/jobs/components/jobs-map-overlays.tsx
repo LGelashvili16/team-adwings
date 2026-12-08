@@ -162,7 +162,7 @@ export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
               <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-badge-crimson text-badge-crimson-foreground">
                 <IconCalendarDue className="size-icon-xs" aria-hidden="true" />
               </span>
-              ვადა ხვალ
+              ვადამდე 1 დღე
             </span>
             <span className={legendChipClass}>
               <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-badge-red-vivid text-badge-red-vivid-foreground">

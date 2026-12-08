@@ -1,6 +1,14 @@
 .job-map-search {
+  /* Matches the input height so the collapsed reveal lines up with the search button. */
+  --job-map-search-size: var(--control-lg);
   position: relative;
   pointer-events: none;
+}
+
+@media (width >= 48rem) {
+  .job-map-search {
+    --job-map-search-size: var(--control-touch);
+  }
 }
 
 .job-map-search-trigger {
@@ -26,7 +34,8 @@
 
 .job-map-search[data-collapsed='true'] .job-map-search-panel {
   clip-path: inset(
-    -0.5rem calc(100% - var(--control-md)) -0.5rem -0.5rem round 0.75rem
+    -0.5rem calc(100% - var(--job-map-search-size)) -0.5rem -0.5rem round
+      0.75rem
   );
   pointer-events: none;
   opacity: 0;

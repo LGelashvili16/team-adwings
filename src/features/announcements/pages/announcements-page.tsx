@@ -1,10 +1,13 @@
+import { useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { IconSpeakerphone } from '@tabler/icons-react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
+import { ConfirmModalContent } from '#/components/common/confirm-modal-content'
 import { DataPagination } from '#/components/common/data-pagination'
+import { useModal } from '#/hooks/use-modal'
 import { Skeleton } from '#/components/ui/skeleton'
 import {
   Empty,
@@ -21,6 +24,7 @@ import { AnnouncementFilters } from '../components/announcement-filters'
 import { AnnouncementsTable } from '../components/announcements-table'
 import { AnnouncementDialog } from '../components/announcement-dialog'
 import { PublishAnnouncementSheet } from '../components/publish-announcement-sheet'
+import { useDeleteAnnouncement } from '../hooks/use-delete-announcement'
 import type { AnnouncementSearch } from '../announcements.schemas'
 import type { AnnouncementListItem } from '../announcements.types'
 
@@ -66,6 +70,52 @@ export function AnnouncementsPage({
       ...announcementDetailQuery(actorId, id),
       staleTime: 30_000,
     })
+  }
+  const deleteAnnouncement = useDeleteAnnouncement(actorId)
+  const { openModal } = useModal()
+  const submittingDelete = useRef(false)
+  const requestDelete = (item: AnnouncementListItem) => {
+    openModal(
+      <ConfirmModalContent
+        confirmLabel="წაშლა"
+        confirmVariant="destructive"
+        submitting={submittingDelete}
+        body={
+          <div className="rounded-xl border border-border/70 bg-muted/25 px-4 py-3">
+            <p className="text-sm font-medium wrap-anywhere text-foreground">
+              {item.title}
+            </p>
+            <p className="text-caption mt-1 line-clamp-3 wrap-anywhere">
+              {item.body}
+            </p>
+          </div>
+        }
+        onConfirm={async () => {
+          const remainingOnPage = (query.data?.items.length ?? 0) - 1
+          await deleteAnnouncement.mutateAsync(item.id)
+          // Step back when the last row of a later page disappears, and close a reader for the deleted item.
+          if (
+            (search.page > 1 && remainingOnPage < 1) ||
+            search.announcementId === item.id
+          )
+            onSearch({
+              ...search,
+              page:
+                search.page > 1 && remainingOnPage < 1
+                  ? search.page - 1
+                  : search.page,
+              announcementId: undefined,
+            })
+          return true
+        }}
+      />,
+      {
+        title: 'განცხადების წაშლა',
+        description:
+          'განცხადება წაიშლება ყველა მომხმარებლისთვის, მათ შორის შეტყობინებებიდან, და აღარ აღდგება.',
+        canClose: () => !submittingDelete.current,
+      },
+    )
   }
   const changeSort = () =>
     onSearch({
@@ -134,6 +184,8 @@ export function AnnouncementsPage({
                 onSort={changeSort}
                 onOpen={(id) => onSearch({ ...search, announcementId: id })}
                 onPrefetch={prefetch}
+                onDelete={manage ? requestDelete : undefined}
+                deletingIds={deleteAnnouncement.pendingIds}
               />
             ) : (
               <div className="p-3.5 md:p-5">

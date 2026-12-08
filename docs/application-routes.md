@@ -63,14 +63,14 @@ The dashboard and personal attendance overview display the signed-in employee's 
 
 Remaining page shells are intentional unfinished workflows, not implemented duplicates. They are retained without broadening permissions or pretending the workflow works:
 
-| Routes                                                                                                              | Unavailable workflow                                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `/auth/verify-email`, `/auth/mfa`                                                                                   | Email verification and MFA.                                                                                              |
-| `/attendance/corrections`                                                                                           | Redirects to personal attendance. Correction history is available there.                                                 |
-| `/admin/settings/leave`                                                                                             | Vacation configuration.                                                                                                  |
-| `/admin/invitations`                                                                                                | Invitation management. Role assignment and per-user exceptions are implemented in the separate account-access workflow.  |
-| `/admin/settings/company`, `/admin/settings/approvals`, `/admin/settings/security`, `/admin/settings/notifications` | Company information, approval policy, security policy, and notification configuration.                                   |
-| `/admin/locations`, `/admin/integrations`, `/admin/audit-log`                                                       | Location management, integrations, and audit-log browsing. Persisting audit events does not implement a browsing screen. |
+| Routes                                                                                   | Unavailable workflow                                                                                                    |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `/auth/verify-email`, `/auth/mfa`                                                        | Email verification and MFA.                                                                                             |
+| `/attendance/corrections`                                                                | Redirects to personal attendance. Correction history is available there.                                                |
+| `/admin/settings/leave`                                                                  | Vacation configuration.                                                                                                 |
+| `/admin/invitations`                                                                     | Invitation management. Role assignment and per-user exceptions are implemented in the separate account-access workflow. |
+| `/admin/settings/approvals`, `/admin/settings/security`, `/admin/settings/notifications` | Approval policy, security policy, and notification configuration.                                                       |
+| `/admin/locations`                                                                       | Location management.                                                                                                    |
 
 ## Employee management relocation (2026-11-09)
 
@@ -84,7 +84,9 @@ Company attendance, per-employee history, company timesheets, and attendance rul
 
 ## Platform administration (2026-11-09)
 
-`/admin/access` is the working platform account directory. It includes identities without employee profiles and supports role changes, individual allow/deny exceptions, suspension/restoration, and revoking sessions. Owner and self-account protections remain. `/admin/roles` shows the real role permission matrix. `/admin/settings/notifications` selects the recipient roles for all job notifications, including creation, detail edits and status changes. Operational roles, administrators and owners are selected by default; selecting no roles disables job notifications. Active users in any selected role receive one notification per event. Administrators and owners also receive their own actions in the inbox, with the existing action toast; other actors remain excluded. This preference grants no job permissions. Changes require `notifications.configure` and are audited. Job visibility and live list/map refresh remain independent of this notification setting. `/admin/audit-log`, `/admin/settings/security`, `/admin/settings/company`, and `/admin/integrations` contain explicit Georgian lists of planned work, with a planned badge and no simulated controls. Existing guards and page metadata remain in force. The sidebar exposes exactly these platform pages under administration; HR operations remain under management.
+`/admin/access` is the working platform account directory. It includes identities without employee profiles and supports role changes, individual allow/deny exceptions, suspension/restoration, and revoking sessions. Owner and self-account protections remain. `/admin/roles` shows the real role permission matrix. `/admin/settings/notifications` selects the recipient roles for all job notifications, including creation, detail edits and status changes. Operational roles, administrators and owners are selected by default; selecting no roles disables job notifications. Active users in any selected role receive one notification per event. Administrators and owners also receive their own actions in the inbox, with the existing action toast; other actors remain excluded. This preference grants no job permissions. Changes require `notifications.configure` and are audited. Job visibility and live list/map refresh remain independent of this notification setting. `/admin/settings/security` contains an explicit Georgian list of planned work, with a planned badge and no simulated controls. Existing guards and page metadata remain in force. The sidebar exposes exactly these platform pages under administration; HR operations remain under management.
+
+The company settings (`/admin/settings/company`), integrations (`/admin/integrations`) and audit-log browsing (`/admin/audit-log`) placeholder pages were removed on 2026-12-08 because they are not needed currently. Their permissions (`company.configure`, `integrations.manage`, `audit.read`) remain in the vocabulary so stored role grants and exceptions stay valid. Audit events are still persisted.
 
 ## Database migration
 
@@ -94,44 +96,41 @@ Role grants are validated identifiers assigned server-side. Authorized employee 
 
 ## Pages
 
-| URL                             | Feature module     | Page                               | Access                                                                                                 |
-| ------------------------------- | ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `/auth/login`                   | `auth`             | შესვლა                             | Public; no private domain data                                                                         |
-| `/auth/register`                | `auth`             | ანგარიშის გააქტიურება              | Public; valid single-use administrator-issued code required                                            |
-| `/auth/forgot-password`         | `auth`             | პაროლის აღდგენა                    | Public; no private domain data                                                                         |
-| `/auth/reset-password`          | `auth`             | ახალი პაროლი                       | Public; no private domain data                                                                         |
-| `/auth/verify-email`            | `auth`             | ელფოსტის დადასტურება               | Public; no private domain data                                                                         |
-| `/auth/mfa`                     | `auth`             | დამატებითი დადასტურება             | Public; no private domain data                                                                         |
-| `/dashboard`                    | `dashboard`        | მთავარი გვერდი                     | Authenticated account                                                                                  |
-| `/attendance`                   | `attendance`       | დასწრება                           | Authenticated account                                                                                  |
-| `/attendance/corrections`       | `attendance`       | Redirect to `/attendance`          | Authenticated account                                                                                  |
-| `/timesheets`                   | `timesheets`       | სამუშაო საათები                    | Authenticated account                                                                                  |
-| `/timesheets/$timesheetId`      | `timesheets`       | საათების დეტალები                  | Authenticated account                                                                                  |
-| `/schedule`                     | `scheduling`       | ჩემი განრიგი                       | Authenticated account                                                                                  |
-| `/jobs`                         | `jobs`             | სამუშაოების რუკა                   | Authenticated account                                                                                  |
-| `/leave`                        | `leave`            | შვებულება და არყოფნა               | Authenticated account                                                                                  |
-| `/notifications`                | `notifications`    | შეტყობინებები                      | Authenticated account                                                                                  |
-| `/settings/profile`             | `account`          | ჩემი პროფილი                       | Authenticated account                                                                                  |
-| `/settings/security`            | `account`          | ანგარიშის უსაფრთხოება              | Authenticated account                                                                                  |
-| `/manage/schedule`              | `scheduling`       | სამუშაო განრიგი                    | `attendance.configure` plus the authenticated parent                                                   |
-| `/manage/gps`                   | `gps`              | GPS მოწყობილობები                  | `gps.read` plus management access. Registry updates also require `gps.manage`.                         |
-| `/manage/gps/$deviceId`         | `gps`              | მდებარეობის ისტორია                | `gps.read` plus management access. Device summary, route map, and recorded fixes.                      |
-| `/manage/employees`             | `access`           | თანამშრომლები                      | `employees.manage` plus the management parent                                                          |
-| `/manage/employees/$employeeId` | `access`           | თანამშრომლის ანგარიში              | `employees.manage` plus the management parent                                                          |
-| `/manage/leave`                 | `leave`            | შვებულებები                        | `leave.review` plus the authenticated parent                                                           |
-| `/manage/attendance`            | `attendance`       | დასწრებები                         | Any of `attendance.read.all`, `attendance.read.team`, `timesheets.review.team`, plus management access |
-| `/manage/attendance/$userId`    | `attendance`       | თანამშრომლის დასწრებები და საათები | Any of `attendance.read.all`, `attendance.read.team`, `timesheets.review.team`, plus management access |
-| `/admin/invitations`            | `invitations`      | მოწვევები                          | `invitations.manage` plus the authenticated parent                                                     |
-| `/admin/access`                 | `access`           | მომხმარებლების წვდომა              | `users.manage` plus the admin parent                                                                   |
-| `/admin/roles`                  | `access`           | როლები და უფლებები                 | `roles.manage` plus the authenticated parent                                                           |
-| `/admin/settings/company`       | `company-settings` | კომპანიის პარამეტრები              | `company.configure` plus the authenticated parent                                                      |
-| `/admin/settings/approvals`     | `approvals`        | დადასტურების წესები                | `approvals.configure` plus the authenticated parent                                                    |
-| `/admin/settings/leave`         | `leave`            | შვებულების წესები                  | `leave.configure` plus the authenticated parent                                                        |
-| `/admin/settings/security`      | `access`           | უსაფრთხოების პოლიტიკა              | `security.configure` plus the authenticated parent                                                     |
-| `/admin/settings/notifications` | `notifications`    | შეტყობინებების პარამეტრები         | `notifications.configure` plus the authenticated parent                                                |
-| `/admin/locations`              | `locations`        | სამუშაო ადგილები                   | `locations.manage` plus the authenticated parent                                                       |
-| `/admin/integrations`           | `integrations`     | ინტეგრაციები                       | `integrations.manage` plus the authenticated parent                                                    |
-| `/admin/audit-log`              | `audit-log`        | მოქმედებების ჟურნალი               | `audit.read` plus the authenticated parent                                                             |
+| URL                             | Feature module  | Page                               | Access                                                                                                 |
+| ------------------------------- | --------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `/auth/login`                   | `auth`          | შესვლა                             | Public; no private domain data                                                                         |
+| `/auth/register`                | `auth`          | ანგარიშის გააქტიურება              | Public; valid single-use administrator-issued code required                                            |
+| `/auth/forgot-password`         | `auth`          | პაროლის აღდგენა                    | Public; no private domain data                                                                         |
+| `/auth/reset-password`          | `auth`          | ახალი პაროლი                       | Public; no private domain data                                                                         |
+| `/auth/verify-email`            | `auth`          | ელფოსტის დადასტურება               | Public; no private domain data                                                                         |
+| `/auth/mfa`                     | `auth`          | დამატებითი დადასტურება             | Public; no private domain data                                                                         |
+| `/dashboard`                    | `dashboard`     | მთავარი გვერდი                     | Authenticated account                                                                                  |
+| `/attendance`                   | `attendance`    | დასწრება                           | Authenticated account                                                                                  |
+| `/attendance/corrections`       | `attendance`    | Redirect to `/attendance`          | Authenticated account                                                                                  |
+| `/timesheets`                   | `timesheets`    | სამუშაო საათები                    | Authenticated account                                                                                  |
+| `/timesheets/$timesheetId`      | `timesheets`    | საათების დეტალები                  | Authenticated account                                                                                  |
+| `/schedule`                     | `scheduling`    | ჩემი განრიგი                       | Authenticated account                                                                                  |
+| `/jobs`                         | `jobs`          | სამუშაოების რუკა                   | Authenticated account                                                                                  |
+| `/leave`                        | `leave`         | შვებულება და არყოფნა               | Authenticated account                                                                                  |
+| `/notifications`                | `notifications` | შეტყობინებები                      | Authenticated account                                                                                  |
+| `/settings/profile`             | `account`       | ჩემი პროფილი                       | Authenticated account                                                                                  |
+| `/settings/security`            | `account`       | ანგარიშის უსაფრთხოება              | Authenticated account                                                                                  |
+| `/manage/schedule`              | `scheduling`    | სამუშაო განრიგი                    | `attendance.configure` plus the authenticated parent                                                   |
+| `/manage/gps`                   | `gps`           | GPS მოწყობილობები                  | `gps.read` plus management access. Registry updates also require `gps.manage`.                         |
+| `/manage/gps/$deviceId`         | `gps`           | მდებარეობის ისტორია                | `gps.read` plus management access. Device summary, route map, and recorded fixes.                      |
+| `/manage/employees`             | `access`        | თანამშრომლები                      | `employees.manage` plus the management parent                                                          |
+| `/manage/employees/$employeeId` | `access`        | თანამშრომლის ანგარიში              | `employees.manage` plus the management parent                                                          |
+| `/manage/leave`                 | `leave`         | შვებულებები                        | `leave.review` plus the authenticated parent                                                           |
+| `/manage/attendance`            | `attendance`    | დასწრებები                         | Any of `attendance.read.all`, `attendance.read.team`, `timesheets.review.team`, plus management access |
+| `/manage/attendance/$userId`    | `attendance`    | თანამშრომლის დასწრებები და საათები | Any of `attendance.read.all`, `attendance.read.team`, `timesheets.review.team`, plus management access |
+| `/admin/invitations`            | `invitations`   | მოწვევები                          | `invitations.manage` plus the authenticated parent                                                     |
+| `/admin/access`                 | `access`        | მომხმარებლების წვდომა              | `users.manage` plus the admin parent                                                                   |
+| `/admin/roles`                  | `access`        | როლები და უფლებები                 | `roles.manage` plus the authenticated parent                                                           |
+| `/admin/settings/approvals`     | `approvals`     | დადასტურების წესები                | `approvals.configure` plus the authenticated parent                                                    |
+| `/admin/settings/leave`         | `leave`         | შვებულების წესები                  | `leave.configure` plus the authenticated parent                                                        |
+| `/admin/settings/security`      | `access`        | უსაფრთხოების პოლიტიკა              | `security.configure` plus the authenticated parent                                                     |
+| `/admin/settings/notifications` | `notifications` | შეტყობინებების პარამეტრები         | `notifications.configure` plus the authenticated parent                                                |
+| `/admin/locations`              | `locations`     | სამუშაო ადგილები                   | `locations.manage` plus the authenticated parent                                                       |
 
 ## Application entry points
 

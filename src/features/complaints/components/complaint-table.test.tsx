@@ -26,6 +26,7 @@ const item: ComplaintItem = {
   requesterName: 'ანა მაისურაძე',
   requesterImage: null,
   assigneeName: null,
+  unread: null,
 }
 it.each([true, false])(
   'puts the complainant and avatar first while retaining the complaint link (review=%s)',
@@ -94,3 +95,42 @@ it('leaves title links, modified clicks, and text selection to their native beha
   selection.removeAllRanges()
   expect(navigate).not.toHaveBeenCalled()
 })
+
+it.each([
+  ['complaint', 'ახალი საჩივარი'],
+  ['activity', 'ახალი კომენტარი'],
+] as const)(
+  'marks %s rows with a labelled dot on the avatar corner without changing the title link name',
+  (unread, label) => {
+    const { container } = render(
+      <ComplaintTable
+        items={[
+          { ...item, unread },
+          { ...item, id: `${item.id}-read`, unread: null },
+        ]}
+        review
+        search={{}}
+      />,
+    )
+    const [unreadRow, readRow] = screen.getAllByRole('row').slice(1)
+    const firstCell = within(unreadRow).getAllByRole('cell')[0]
+    expect(firstCell).toHaveTextContent(label)
+    expect(
+      within(unreadRow).getByRole('link', { name: item.title }),
+    ).toBeInTheDocument()
+    const dot = container.querySelector('[data-complaint-unread]')
+    expect(dot).toHaveAttribute('data-slot', 'avatar-badge')
+    expect(dot).toHaveAttribute('data-complaint-unread', unread)
+    expect(dot).toHaveClass('top-0', 'right-0')
+    // The badge sits inside the decorative avatar; the separate label carries the meaning.
+    expect(dot?.closest('[data-slot="avatar"]')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    )
+    expect(firstCell).toContainElement(dot as HTMLElement)
+    expect(container.querySelectorAll('[data-complaint-unread]')).toHaveLength(
+      1,
+    )
+    expect(readRow).not.toHaveTextContent(label)
+  },
+)

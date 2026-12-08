@@ -20,6 +20,7 @@ export * from './jobs/job-geofence-setting.schema'
 export * from './leave/leave.schema'
 export * from './leave/day-off-allowance.schema'
 export * from './complaints/complaint.schema'
+export * from './complaints/complaint-read.schema'
 export * from './attendance/attendance-digest.schema'
 export * from './attendance/attendance-security.schema'
 

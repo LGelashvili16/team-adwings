@@ -32,6 +32,7 @@ function renderSidebar(
   hasUnreadNotifications = false,
   hasUnreadJobs = false,
   hasPendingDeviceRequests = false,
+  hasUnreadOwnComplaints = false,
 ) {
   return render(
     <SidebarProvider>
@@ -39,6 +40,7 @@ function renderSidebar(
       <AppSidebar
         hasUnreadAnnouncements={hasUnreadAnnouncements}
         hasUnreadComplaints={hasUnreadComplaints}
+        hasUnreadOwnComplaints={hasUnreadOwnComplaints}
         hasUnreadNotifications={hasUnreadNotifications}
         hasUnreadJobs={hasUnreadJobs}
         hasPendingDeviceRequests={hasPendingDeviceRequests}
@@ -445,13 +447,15 @@ describe('workspace navigation', () => {
       ).toHaveAttribute('href', '/manage/schedule')
       for (const name of ['ადმინისტრირების მიმოხილვა', 'მოწვევები'])
         expect(screen.queryByRole('link', { name })).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'როლები და უფლებები' }),
+      ).toBeInTheDocument()
       for (const name of [
-        'როლები და უფლებები',
         'კომპანიის პარამეტრები',
         'ინტეგრაციები',
         'მოქმედებების ჟურნალი',
       ])
-        expect(screen.getByRole('link', { name })).toBeInTheDocument()
+        expect(screen.queryByRole('link', { name })).not.toBeInTheDocument()
       expect(
         screen.getByRole('link', { name: 'მომხმარებლების წვდომა' }),
       ).toHaveAttribute('href', '/admin/access')
@@ -672,4 +676,31 @@ it('keeps workspace and management titles static on mobile', async () => {
   )
   expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   viewport.mobile = false
+})
+
+it('shows an accessible personal complaint dot for new reviewer activity', () => {
+  const { container, unmount } = renderSidebar(
+    'employee',
+    false,
+    undefined,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+  )
+  expect(
+    screen.getByRole('link', {
+      name: /საჩივრები.*ახალი კომენტარები საჩივრებზე/,
+    }),
+  ).toHaveAttribute('href', '/complaints')
+  expect(
+    container.querySelector('[data-slot="own-complaint-unread-dot"]'),
+  ).toHaveAttribute('aria-hidden', 'true')
+  unmount()
+  const read = renderSidebar('employee')
+  expect(
+    read.container.querySelector('[data-slot="own-complaint-unread-dot"]'),
+  ).not.toBeInTheDocument()
 })

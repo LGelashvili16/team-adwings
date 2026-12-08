@@ -41,7 +41,8 @@ export function PublishAnnouncementSheet({
   const operation = useRef<{ id: string; signature: string } | null>(null)
   const client = useQueryClient()
   const form = useForm({
-    defaultValues: { title: '', body: '', showOnLogin: false },
+    // New announcements open as a modal by default; publishers can switch to inbox-only delivery.
+    defaultValues: { title: '', body: '', showOnLogin: true },
     validators: { onSubmit: announcementFormSchema },
     onSubmit: async ({ value }) => {
       setError('')

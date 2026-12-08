@@ -35,6 +35,8 @@ export type JobSummary = {
   updatedAt: string
   isUnread?: boolean
   assignedEmployeeCount?: number
+  /** Attached GPS device name, null when none; only filled in job list results. */
+  gpsDeviceName?: string | null
 }
 export type JobMarker = Pick<JobSummary, 'id' | 'title' | 'kind' | 'status'> & {
   deadline?: string | null

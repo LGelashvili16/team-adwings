@@ -43,6 +43,8 @@ import { jobsKeys } from '../jobs.queries'
 import { canAssignJobs } from '../jobs.rules'
 import { jobAssignmentFieldsSchema } from '../jobs.schemas'
 import { JobAssignmentPicker } from './job-assignment-picker'
+import { JobAssignedEmployees } from './job-assigned-employees'
+import { JobGpsDeviceSelect } from './job-gps-device-select'
 import { JobConflictReview } from './job-conflict-review'
 import type { z } from 'zod'
 import type { Actor } from '#/lib/authorization/actor'
@@ -65,7 +67,6 @@ export function JobAssignmentEditor({
   const [team, setTeam] = useState(job.assignments.team)
   const [device, setDevice] = useState(job.assignments.gpsDevice)
   const [teamOpen, setTeamOpen] = useState(false)
-  const [deviceOpen, setDeviceOpen] = useState(false)
   const [version, setVersion] = useState(job.version)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
@@ -190,62 +191,16 @@ export function JobAssignmentEditor({
                       >
                         GPS მოწყობილობა
                       </FieldLabel>
-                      <div className="flex gap-control-gap">
-                        <Popover open={deviceOpen} onOpenChange={setDeviceOpen}>
-                          <PopoverTrigger
-                            render={
-                              <Button
-                                id={`${fieldId}-device`}
-                                type="button"
-                                variant="outline"
-                                depth="raised"
-                                disabled={pending}
-                                className="h-auto min-h-control-md min-w-0 flex-1 justify-start whitespace-normal text-left"
-                              />
-                            }
-                          >
-                            <IconGps aria-hidden="true" />
-                            <span className="min-w-0 flex-1 break-words">
-                              {device?.name ?? 'მოწყობილობის არჩევა'}
-                            </span>
-                            <IconChevronDown aria-hidden="true" />
-                          </PopoverTrigger>
-                          <PopoverContent
-                            className="w-80 max-w-[calc(100vw-3rem)]"
-                            align="start"
-                          >
-                            {deviceOpen ? (
-                              <JobAssignmentPicker
-                                actorId={actor.id}
-                                kind="devices"
-                                selected={device ? [device.id] : []}
-                                disabled={pending}
-                                onSelect={(person) => {
-                                  setDevice(person)
-                                  field.handleChange(person.id)
-                                  setDeviceOpen(false)
-                                }}
-                              />
-                            ) : null}
-                          </PopoverContent>
-                        </Popover>
-                        {device ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            depth="raised"
-                            size="icon"
-                            aria-label="GPS მოწყობილობის მოხსნა"
-                            disabled={pending}
-                            onClick={() => {
-                              setDevice(null)
-                              field.handleChange(null)
-                            }}
-                          >
-                            <IconX aria-hidden="true" />
-                          </Button>
-                        ) : null}
-                      </div>
+                      <JobGpsDeviceSelect
+                        actorId={actor.id}
+                        id={`${fieldId}-device`}
+                        device={device}
+                        disabled={pending}
+                        onChange={(next) => {
+                          setDevice(next)
+                          field.handleChange(next?.id ?? null)
+                        }}
+                      />
                       <FieldError errors={field.state.meta.errors} />
                     </Field>
                   )}
@@ -260,59 +215,29 @@ export function JobAssignmentEditor({
                       className="size-icon-md text-muted-foreground"
                       aria-hidden="true"
                     />
-                    დამატებული თანამშრომლები
+                    დამატებული შემსრულებლები
                   </span>
-                  <Badge variant="secondary">{people.length}</Badge>
+                  <Badge
+                    variant={people.length ? 'default' : 'secondary'}
+                    className="tabular-nums"
+                  >
+                    {people.length}
+                  </Badge>
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <form.Field name="employeeIds">
                   {(field) => (
                     <Field data-invalid={!field.state.meta.isValid}>
-                      <div className="max-h-52 overflow-y-auto">
-                        {people.length ? (
-                          <ul className="flex flex-col gap-2.5 md:gap-3">
-                            {people.map((person) => (
-                              <li
-                                key={person.id}
-                                className="flex items-center gap-2.5 md:gap-3"
-                              >
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-medium break-words md:text-sm">
-                                    {person.name}
-                                  </p>
-                                  {person.jobTitle ? (
-                                    <p className="text-caption break-words">
-                                      {person.jobTitle}
-                                    </p>
-                                  ) : null}
-                                </div>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  depth="raised"
-                                  size="icon-sm"
-                                  aria-label={`${person.name} ამოღება`}
-                                  disabled={pending}
-                                  onClick={() =>
-                                    changePeople(
-                                      people.filter(
-                                        (entry) => entry.id !== person.id,
-                                      ),
-                                    )
-                                  }
-                                >
-                                  <IconX aria-hidden="true" />
-                                </Button>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="text-caption md:text-sm">
-                            თანამშრომლები ჯერ არ არიან დამატებული.
-                          </p>
-                        )}
-                      </div>
+                      <JobAssignedEmployees
+                        people={people}
+                        disabled={pending}
+                        onRemove={(person) =>
+                          changePeople(
+                            people.filter((entry) => entry.id !== person.id),
+                          )
+                        }
+                      />
                       <FieldError errors={field.state.meta.errors} />
                     </Field>
                   )}
@@ -326,7 +251,7 @@ export function JobAssignmentEditor({
                     className="size-icon-md text-muted-foreground"
                     aria-hidden="true"
                   />
-                  თანამშრომლის დამატება
+                  შემსრულებლის დამატება
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -388,17 +313,16 @@ export function JobAssignmentEditor({
                                     className="w-80 max-w-[calc(100vw-3rem)]"
                                     align="start"
                                   >
-                                    {teamOpen ? (
-                                      <JobAssignmentPicker
-                                        actorId={actor.id}
-                                        kind="teams"
-                                        selected={team ? [team.id] : []}
-                                        disabled={pending}
-                                        onSelect={(person) =>
-                                          void selectTeam(person)
-                                        }
-                                      />
-                                    ) : null}
+                                    {/* The popup unmounts after closing; a condition here would empty it mid-fade. */}
+                                    <JobAssignmentPicker
+                                      actorId={actor.id}
+                                      kind="teams"
+                                      selected={team ? [team.id] : []}
+                                      disabled={pending}
+                                      onSelect={(person) =>
+                                        void selectTeam(person)
+                                      }
+                                    />
                                   </PopoverContent>
                                 </Popover>
                                 {team ? (
@@ -421,8 +345,8 @@ export function JobAssignmentEditor({
                               </div>
                               <p className="text-caption leading-relaxed">
                                 გუნდის არჩევა მის მოქმედ წევრებს სიაში ამატებს.
-                                თანამშრომლები ცალ-ცალკე შეცვალეთ. გუნდის მოხსნა
-                                თანამშრომლებს არ შლის.
+                                შემსრულებლები ცალ-ცალკე შეცვალეთ. გუნდის მოხსნა
+                                შემსრულებლებს არ შლის.
                               </p>
                               <FieldError errors={field.state.meta.errors} />
                             </Field>

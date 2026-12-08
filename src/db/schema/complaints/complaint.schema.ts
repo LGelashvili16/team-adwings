@@ -44,6 +44,14 @@ export const complaint = pgTable(
     }),
     /** Incremented atomically on assignment, replies and status changes. */
     revision: integer('revision').notNull().default(0),
+    /**
+     * Revision every account is treated as having read when it has no read receipt.
+     * Null for complaints created after per-account read tracking was introduced, so
+     * they stay new to each reviewer until that reviewer opens them. Complaints that
+     * existed before migration 0088 were backfilled to their revision at that time,
+     * so historical records do not all appear unread; later activity still does.
+     */
+    readBaselineRevision: integer('read_baseline_revision'),
     ...timestamps(),
   },
   (t) => [
@@ -88,6 +96,10 @@ export const complaint = pgTable(
     ),
     check('complaint_revision_valid', sql`${t.revision} >= 0`),
     check(
+      'complaint_read_baseline_valid',
+      sql`${t.readBaselineRevision} is null or ${t.readBaselineRevision} between 0 and ${t.revision}`,
+    ),
+    check(
       'complaint_no_self_assignment',
       sql`${t.assigneeId} is null or ${t.assigneeId} <> ${t.requesterId}`,
     ),
@@ -128,6 +140,12 @@ export const complaintActivity = pgTable(
     nextAssigneeId: text('next_assignee_id').references(() => user.id, {
       onDelete: 'restrict',
     }),
+    /**
+     * Complaint revision this entry produced: 0 for creation, then one higher for each
+     * reply, assignment or status change, written under the complaint row lock. Compared
+     * with an account's read receipt to mark entries that account has not seen yet.
+     */
+    revision: integer('revision').notNull(),
     /** Database timestamp paired with the ID for deterministic history pagination. */
     createdAt: createdAt(),
   },
@@ -137,6 +155,8 @@ export const complaintActivity = pgTable(
       t.actorId,
       t.submissionId,
     ),
+    uniqueIndex('complaint_activity_revision').on(t.complaintId, t.revision),
+    check('complaint_activity_revision_valid', sql`${t.revision} >= 0`),
     index('complaint_activity_recent').on(
       t.complaintId,
       t.createdAt.desc(),

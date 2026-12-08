@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react'
+import type { ReactNode } from 'react'
 import './job-map-search.css'
 import { IconSearch, IconMinus, IconX } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
@@ -15,6 +16,33 @@ import type {
   JobMapSearchModel,
   MapSearchItem,
 } from '../hooks/use-job-map-search'
+
+/** Credit for the address service; Geoapify's free plan requires a visible link. */
+const addressSourceLinks: Record<
+  ResolvedLocation['source'],
+  { href: string; label: string }
+> = {
+  photon: { href: 'https://photon.komoot.io', label: 'Photon' },
+  geoapify: { href: 'https://www.geoapify.com/', label: 'Geoapify' },
+}
+function AttributionLink({
+  href,
+  children,
+}: {
+  href: string
+  children: ReactNode
+}) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="underline underline-offset-2"
+    >
+      {children}
+    </a>
+  )
+}
 
 export function JobMapSearch({
   model,
@@ -46,8 +74,8 @@ export function JobMapSearch({
           ref={trigger}
           variant="outline-solid"
           depth="raised"
-          size="icon"
-          className="job-map-search-trigger"
+          size="icon-lg"
+          className="job-map-search-trigger md:size-control-touch"
           inert={!model.minimized}
           aria-hidden={!model.minimized || undefined}
           aria-expanded={!model.minimized}
@@ -80,10 +108,10 @@ export function JobMapSearch({
                   მდებარეობის ან სამუშაოს ძიება
                 </FieldLabel>
                 <div ref={anchor}>
-                  <InputGroup className="h-control-md bg-background shadow-popover dark:bg-background">
-                    <InputGroupAddon>
+                  <InputGroup className="h-control-lg rounded-xl bg-background shadow-popover md:h-control-touch dark:bg-background">
+                    <InputGroupAddon className="pl-3">
                       <IconSearch
-                        className="size-icon-sm md:size-icon-md"
+                        className="size-icon-md md:size-icon-lg"
                         aria-hidden="true"
                       />
                     </InputGroupAddon>
@@ -92,7 +120,7 @@ export function JobMapSearch({
                       id="job-map-search"
                       role="combobox"
                       aria-autocomplete="list"
-                      className="placeholder:text-xs md:placeholder:text-sm"
+                      className="text-sm placeholder:text-sm md:text-base md:placeholder:text-base"
                       placeholder="ქუჩა, მისამართი ან სამუშაო"
                       value={field.state.value}
                       onChange={(event) => {
@@ -132,7 +160,7 @@ export function JobMapSearch({
                     />
                     <InputGroupAddon
                       align="inline-end"
-                      className="gap-1 pr-1 has-[>button]:mr-0"
+                      className="gap-1 pr-1.5 has-[>button]:mr-0"
                     >
                       {model.value ? (
                         <Button
@@ -140,7 +168,7 @@ export function JobMapSearch({
                           variant="secondary"
                           depth="raised"
                           size="icon-xs"
-                          className="size-7"
+                          className="size-7 md:size-8"
                           aria-label="რუკის ძიების გასუფთავება"
                           onClick={() => {
                             field.handleChange('')
@@ -155,7 +183,7 @@ export function JobMapSearch({
                         variant="secondary"
                         depth="raised"
                         size="icon-xs"
-                        className="size-7"
+                        className="size-7 md:size-8"
                         aria-label="რუკის ძიების ჩაკეცვა"
                         title="ძიების ჩაკეცვა"
                         onClick={() => {
@@ -219,23 +247,17 @@ export function JobMapSearch({
         ) : null}
         <p className="border-t bg-muted/30 px-3.5 py-2 text-xs text-muted-foreground">
           მისამართები:{' '}
-          <a
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2"
-          >
+          <AttributionLink href="https://www.openstreetmap.org/copyright">
             © OpenStreetMap
-          </a>{' '}
-          ·{' '}
-          <a
-            href="https://photon.komoot.io"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2"
-          >
-            Photon
-          </a>
+          </AttributionLink>
+          {model.addressSources.map((source) => (
+            <span key={source}>
+              {' · '}
+              <AttributionLink href={addressSourceLinks[source].href}>
+                {addressSourceLinks[source].label}
+              </AttributionLink>
+            </span>
+          ))}
         </p>
       </PopoverContent>
     </Popover>

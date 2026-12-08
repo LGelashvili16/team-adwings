@@ -10,23 +10,48 @@ import type { Actor } from '#/lib/authorization/actor'
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
+  fallbackRequest: vi.fn(),
+  withFallback: false,
   reserve: vi.fn(),
   read: vi.fn(),
   write: vi.fn(),
+  pause: vi.fn(),
+  GeocodingUnavailableError: class extends Error {
+    constructor(readonly providerFailure = false) {
+      super('Geocoding unavailable')
+    }
+  },
 }))
 vi.mock('@tanstack/react-start/server-only', () => ({}))
 vi.mock('#/server/integrations/geocoding.server', () => ({
   geocodingConfiguration: () => ({
     enabled: true,
-    baseUrl: 'https://geocoder.test',
+    providers: [
+      {
+        name: 'photon',
+        identity: 'https://geocoder.test',
+        requestIntervalMs: 0,
+        lookup: mocks.request,
+      },
+      ...(mocks.withFallback
+        ? [
+            {
+              name: 'geoapify',
+              identity: 'geoapify:v1',
+              requestIntervalMs: 250,
+              lookup: mocks.fallbackRequest,
+            },
+          ]
+        : []),
+    ],
   }),
-  requestGeocoding: mocks.request,
-  GeocodingUnavailableError: class extends Error {},
+  GeocodingUnavailableError: mocks.GeocodingUnavailableError,
 }))
 vi.mock('./job-locations.repository.server', () => ({
   readLocationCache: mocks.read,
   writeLocationCache: mocks.write,
   reserveLocationRequest: mocks.reserve,
+  pauseLocationRequests: mocks.pause,
 }))
 vi.mock('./jobs.repository.server', () => ({
   transactJobs: (fn: (tx: unknown) => unknown) => fn({}),
@@ -60,6 +85,7 @@ const feature = {
 }
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.withFallback = false
   mocks.reserve.mockResolvedValue(0)
   mocks.read.mockResolvedValue(undefined)
 })
@@ -222,5 +248,63 @@ describe('job location lookup', () => {
     await expect(searchJobLocations(actor, { q: 'Tbilisi' })).rejects.toThrow(
       'დროებით მიუწვდომელია',
     )
+  })
+  it('pauses the shared gate after a provider outage so the next lookup fails fast', async () => {
+    mocks.request.mockRejectedValueOnce(
+      new mocks.GeocodingUnavailableError(true),
+    )
+    // The paused gate refuses the English lookup without another request.
+    mocks.reserve.mockResolvedValueOnce(0).mockResolvedValueOnce(null)
+    expect(
+      await resolveJobStreet({ longitude: 44.8, latitude: 41.7 }),
+    ).toBeNull()
+    expect(mocks.pause).toHaveBeenCalledTimes(1)
+    expect(mocks.request).toHaveBeenCalledTimes(1)
+  })
+  it('does not pause the gate for a single malformed provider response', async () => {
+    mocks.request
+      .mockRejectedValueOnce(new mocks.GeocodingUnavailableError(false))
+      .mockResolvedValueOnce([feature])
+    await searchJobLocations(actor, { q: 'Tbilisi' })
+    expect(mocks.pause).not.toHaveBeenCalled()
+    expect(mocks.request).toHaveBeenCalledTimes(2)
+  })
+  it('asks the fallback provider for both languages only when the main provider answered neither', async () => {
+    mocks.withFallback = true
+    mocks.request.mockRejectedValue(new mocks.GeocodingUnavailableError(true))
+    mocks.fallbackRequest
+      .mockResolvedValueOnce([{ ...feature, sourceId: 'G:abc' }])
+      .mockResolvedValueOnce([
+        {
+          ...feature,
+          sourceId: 'G:abc',
+          name: 'University Street',
+          city: 'Tbilisi',
+        },
+      ])
+    expect(await searchJobLocations(actor, { q: 'უნივერსიტეტის' })).toEqual([
+      expect.objectContaining({
+        labelKa: 'უნივერსიტეტის ქუჩა, თბილისი',
+        labelEn: 'University Street, Tbilisi',
+        source: 'geoapify',
+      }),
+    ])
+    expect(mocks.fallbackRequest.mock.calls.map((call) => call[1])).toEqual([
+      'default',
+      'en',
+    ])
+    // Each provider has its own request gate, so a Photon outage never blocks Geoapify.
+    expect(mocks.pause).toHaveBeenCalledTimes(2)
+    expect(mocks.reserve).toHaveBeenCalledWith(expect.any(String), 250)
+  })
+  it('keeps the main provider answer and never mixes providers when one language is missing', async () => {
+    mocks.withFallback = true
+    mocks.request
+      .mockResolvedValueOnce([feature])
+      .mockRejectedValueOnce(new mocks.GeocodingUnavailableError(false))
+    expect(await searchJobLocations(actor, { q: 'თბილისი' })).toEqual([
+      expect.objectContaining({ source: 'photon', streetNameEn: null }),
+    ])
+    expect(mocks.fallbackRequest).not.toHaveBeenCalled()
   })
 })

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   createColumnHelper,
@@ -32,6 +33,7 @@ export function JobsList({
   search: JobSearch
 }) {
   const navigate = useNavigate()
+  const tapGuard = useRowTapGuard()
   const columns = useMemo(
     () =>
       helper.columns([
@@ -86,7 +88,7 @@ export function JobsList({
           header: 'შემსრულებლები',
           cell: ({ row }) =>
             row.original.assignedEmployeeCount
-              ? `${row.original.assignedEmployeeCount} თანამშრომელი`
+              ? `${row.original.assignedEmployeeCount} შემსრულებელი`
               : 'არ არის დამატებული',
         }),
         helper.accessor('deadline', {
@@ -201,6 +203,7 @@ export function JobsList({
                 search.pin === row.original.id ? 'selected' : undefined
               }
               aria-selected={search.pin === row.original.id}
+              {...tapGuard.rowPointerProps}
               onClick={(event) => {
                 if (
                   event.defaultPrevented ||
@@ -213,7 +216,8 @@ export function JobsList({
                   (event.target instanceof Element &&
                     event.target.closest(
                       'a, button, input, textarea, select, [role="button"], [role="link"], [contenteditable="true"]',
-                    ))
+                    )) ||
+                  tapGuard.isScrollGesture()
                 )
                   return
                 void navigate({

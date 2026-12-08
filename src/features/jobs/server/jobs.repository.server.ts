@@ -21,6 +21,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { db } from '#/db'
 import {
   employee,
+  gpsDevice,
   job,
   jobEvent,
   jobRead,
@@ -260,9 +261,14 @@ export async function listJobs(
             ? [sql`${job.deadline} desc nulls last`, asc(job.id)]
             : [desc(job.createdAt), desc(job.id)]
   const items = await tx
-    .select({ ...summaryColumns, isUnread: unreadJob(actorId) })
+    .select({
+      ...summaryColumns,
+      isUnread: unreadJob(actorId),
+      gpsDeviceName: gpsDevice.name,
+    })
     .from(job)
     .leftJoin(assignee, eq(job.assigneeId, assignee.id))
+    .leftJoin(gpsDevice, eq(gpsDevice.id, job.gpsDeviceId))
     .where(where)
     .orderBy(...order)
     .limit(search.view === 'map' ? jobsMapLimit : jobsPageSize)

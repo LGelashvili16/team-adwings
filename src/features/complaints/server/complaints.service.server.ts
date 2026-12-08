@@ -14,6 +14,7 @@ import {
   complaintAssignSchema,
   complaintDetailSchema,
   complaintListSchema,
+  complaintReadSchema,
   complaintReplySchema,
   complaintReviewersSchema,
   complaintStatusChangeSchema,
@@ -63,8 +64,12 @@ async function publish(
   item: ScopedComplaint & { id: string },
   actorId: string,
   activityId: string,
+  revision: number,
 ) {
   await acknowledgeComplaintNotifications(tx, actorId, item.id)
+  // The actor's own change is never unread for them. The complaint row lock taken by
+  // the workflow makes this revision exact; everyone else's receipt stays behind it.
+  await repository.advanceRead(tx, actorId, item.id, revision)
   const recipients = new Set<string>([item.requesterId])
   for (const account of await repository.reviewerAccounts(tx)) {
     const scope = {
@@ -114,7 +119,14 @@ export async function complaintDetail(actor: Actor | null, input: unknown) {
         createdAt: item.createdAt.toISOString(),
         canManage: canManageComplaint(current, item),
         canAssign: canAssignComplaint(current, item),
-        activity: await repository.activity(tx, item.id, data.page ?? 1),
+        activity: await repository.activity(tx, item.id, data.page ?? 1, {
+          readerId: current.id,
+          // Read before this request's acknowledgement, so entries stay marked on first load.
+          seenRevision: Math.max(
+            (await repository.receiptRevision(tx, current.id, item.id)) ?? -1,
+            item.readBaselineRevision ?? -1,
+          ),
+        }),
       }
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -155,8 +167,9 @@ export async function createComplaint(actor: Actor | null, input: unknown) {
       actorId: current.id,
       action: 'created',
       body: 'საჩივარი რეგისტრირებულია.',
+      revision: 0,
     })
-    await publish(tx, item, current.id, activity.id)
+    await publish(tx, item, current.id, activity.id, item.revision)
     return { id: item.id }
   })
 }
@@ -182,15 +195,22 @@ export async function replyToComplaint(actor: Actor | null, input: unknown) {
       throw new ComplaintWorkflowError(
         'პასუხისთვის საჭიროა საჩივრის განხილვის განახლება.',
       )
+    // A reviewer's first answer starts the review, so it must be saved as a status
+    // change. Only the requester may comment while the complaint is still new.
+    if (item.status === 'new' && canManageComplaint(current, item))
+      throw new ComplaintWorkflowError(
+        'ახალ საჩივარზე პასუხისთვის აირჩიეთ ახალი სტატუსი.',
+      )
     const activity = await repository.append(tx, {
       complaintId: item.id,
       actorId: current.id,
       submissionId: data.submissionId,
       action: 'reply',
+      revision: item.revision + 1,
       body: data.body,
     })
-    await repository.update(tx, item.id, {})
-    await publish(tx, item, current.id, activity.id)
+    const revision = await repository.update(tx, item.id, {})
+    await publish(tx, item, current.id, activity.id, revision)
     return { id: item.id }
   })
 }
@@ -214,11 +234,14 @@ export async function changeComplaintStatus(
       actorId: current.id,
       action: 'status_changed',
       body: data.reason,
+      revision: item.revision + 1,
       previousStatus: item.status,
       nextStatus: data.status,
     })
-    await repository.update(tx, item.id, { status: data.status })
-    await publish(tx, item, current.id, activity.id)
+    const revision = await repository.update(tx, item.id, {
+      status: data.status,
+    })
+    await publish(tx, item, current.id, activity.id, revision)
     return { id: item.id }
   })
 }
@@ -246,16 +269,45 @@ export async function assignComplaint(actor: Actor | null, input: unknown) {
       actorId: current.id,
       action: 'assigned',
       body: `${people.assigneeName}: ${data.reason}`,
+      revision: item.revision + 1,
       previousAssigneeId: item.assigneeId,
       nextAssigneeId: target.id,
     })
-    await repository.update(tx, item.id, { assigneeId: target.id })
+    const revision = await repository.update(tx, item.id, {
+      assigneeId: target.id,
+    })
     if (item.assigneeId && item.assigneeId !== target.id)
       await signalRealtime(tx, {
         topic: 'complaints',
         recipientId: item.assigneeId,
       })
-    await publish(tx, updated, current.id, activity.id)
+    await publish(tx, updated, current.id, activity.id, revision)
+    return { id: item.id }
+  })
+}
+/**
+ * Explicitly opening the detail acknowledges it for this account only. The client reports
+ * the revision it displayed; the server clamps it to the stored revision, so a client can
+ * only mark what exists and never another account's state. List queries, loaders and
+ * prefetches never call this.
+ */
+export async function markComplaintRead(actor: Actor | null, input: unknown) {
+  const data = complaintReadSchema.parse(input)
+  return repository.transact(async (tx) => {
+    const current = await authorize(tx, actor)
+    const item = await accessible(tx, current, data.id)
+    const revision = Math.min(data.revision, item.revision)
+    const changed = await repository.advanceRead(
+      tx,
+      current.id,
+      item.id,
+      revision,
+    )
+    // Bell entries are cleared only when the newest activity was on screen.
+    if (revision === item.revision)
+      await acknowledgeComplaintNotifications(tx, current.id, item.id)
+    if (changed)
+      await signalRealtime(tx, { topic: 'complaints', recipientId: current.id })
     return { id: item.id }
   })
 }
@@ -281,8 +333,10 @@ export async function complaintRealtimeState(actor: Actor, subjectId?: string) {
     const current = await authorize(tx, actor)
     const hasUnreadComplaints =
       canReviewComplaints(current) &&
-      (await repository.unreadReviewCount(tx, current)) > 0
-    if (!subjectId) return { changed: false, hasUnreadComplaints }
+      (await repository.hasUnreadReview(tx, current))
+    const hasUnreadOwnComplaints = await repository.hasUnreadOwn(tx, current.id)
+    if (!subjectId)
+      return { changed: false, hasUnreadComplaints, hasUnreadOwnComplaints }
     const id = complaintDetailSchema.shape.id.parse(subjectId)
     const item = await repository.byId(tx, id)
     // An unassigned supervisor receives no signal revealing the record's existence.
@@ -292,6 +346,7 @@ export async function complaintRealtimeState(actor: Actor, subjectId?: string) {
       changed: true,
       id,
       hasUnreadComplaints,
+      hasUnreadOwnComplaints,
       ...(notification
         ? {
             notification: {
