@@ -159,7 +159,7 @@ export function JobMapSearchResults({
             : 'მისამართი ვერ მოიძებნა. სცადეთ ქალაქის სახელის დამატება.'
         }
       />
-      <Separator />
+      <Separator className="my-2" />
       <ResultGroup
         title="სამუშაოები"
         icon={IconBriefcase}

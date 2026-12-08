@@ -617,6 +617,20 @@
       "when": 1796750835552,
       "tag": "0087_announcement_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796754136936,
+      "tag": "0088_complaint_read_indicators",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796756133302,
+      "tag": "0089_complaint_activity_revision",
+      "breakpoints": true
     }
   ]
 }

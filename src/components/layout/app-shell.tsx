@@ -57,7 +57,9 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
   const hasUnreadNotifications =
     !notificationsSummary.isError &&
     (notificationsSummary.data?.unseenCount ?? 0) > 0
-  const { hasUnreadComplaints } = useComplaintRealtime(actor.id)
+  const { hasUnreadComplaints, hasUnreadOwnComplaints } = useComplaintRealtime(
+    actor.id,
+  )
   const { hasUnreadAnnouncements } = useAnnouncementRealtime(actor.id)
   const { hasPendingDeviceRequests } = useDeviceRealtime(actor.id)
   const router = useRouter()
@@ -98,6 +100,7 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
           actor={actor}
           hasUnreadAnnouncements={hasUnreadAnnouncements}
           hasUnreadComplaints={hasUnreadComplaints}
+          hasUnreadOwnComplaints={hasUnreadOwnComplaints}
           hasUnreadNotifications={hasUnreadNotifications}
           hasUnreadJobs={
             !unreadJobs.isError && Boolean(unreadJobs.data?.hasUnread)

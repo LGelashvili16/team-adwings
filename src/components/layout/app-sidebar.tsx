@@ -41,6 +41,7 @@ export function AppSidebar({
   footer,
   hasUnreadAnnouncements = false,
   hasUnreadComplaints = false,
+  hasUnreadOwnComplaints = false,
   hasUnreadNotifications = false,
   hasUnreadJobs = false,
   hasPendingDeviceRequests = false,
@@ -50,6 +51,7 @@ export function AppSidebar({
   footer?: ReactNode
   hasUnreadAnnouncements?: boolean
   hasUnreadComplaints?: boolean
+  hasUnreadOwnComplaints?: boolean
   hasUnreadNotifications?: boolean
   hasUnreadJobs?: boolean
   hasPendingDeviceRequests?: boolean
@@ -202,6 +204,18 @@ export function AppSidebar({
                           />
                           <span className="sr-only">
                             , წაუკითხავი საჩივრები
+                          </span>
+                        </>
+                      ) : null}
+                      {item.to === '/complaints' && hasUnreadOwnComplaints ? (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            data-slot="own-complaint-unread-dot"
+                            className="ml-auto size-2 shrink-0 rounded-full bg-destructive"
+                          />
+                          <span className="sr-only">
+                            , ახალი კომენტარები საჩივრებზე
                           </span>
                         </>
                       ) : null}

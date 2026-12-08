@@ -11,6 +11,7 @@ export function useComplaintRealtime(actorId: string) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const [hasUnreadComplaints, setHasUnreadComplaints] = useState(false)
+  const [hasUnreadOwnComplaints, setHasUnreadOwnComplaints] = useState(false)
   const [received] = useState(() => new Set<string>())
   useRealtimeEvents('complaints', (input) => {
     const parsed = complaintRealtimeSchema.safeParse(input)
@@ -20,8 +21,10 @@ export function useComplaintRealtime(actorId: string) {
       id,
       notification,
       hasUnreadComplaints: unread,
+      hasUnreadOwnComplaints: unreadOwn,
     } = parsed.data
     setHasUnreadComplaints(unread)
+    setHasUnreadOwnComplaints(unreadOwn)
     void client.invalidateQueries({ queryKey: complaintKeys.all(actorId) })
     if (!changed || !id || !notification || received.has(notification.id))
       return
@@ -43,5 +46,5 @@ export function useComplaintRealtime(actorId: string) {
       },
     })
   })
-  return { hasUnreadComplaints }
+  return { hasUnreadComplaints, hasUnreadOwnComplaints }
 }

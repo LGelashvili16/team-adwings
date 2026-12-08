@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { IconCheck, IconSend } from '@tabler/icons-react'
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
 import { useServerFn } from '@tanstack/react-start'
 import { useQueryClient } from '@tanstack/react-query'
 import { notificationKeys } from '#/features/notifications/notifications.queries'
@@ -9,6 +9,7 @@ import { Button } from '#/components/ui/button'
 import { Textarea } from '#/components/ui/textarea'
 import {
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -22,10 +23,14 @@ import {
   complaintStatusChangeSchema,
   complaintStatusSchema,
 } from '../complaints.schemas'
+import type { ComplaintStatus } from '../complaints.schemas'
 import { complaintKeys } from '../complaints.queries'
 import type { ComplaintDetail } from '../complaints.queries'
 import { canChangeComplaintStatus } from '../complaints.rules'
-import { complaintStatusLabels } from '../complaints.presentation'
+import {
+  complaintStatusChangeHint,
+  complaintStatusLabels,
+} from '../complaints.presentation'
 
 export function ComplaintReplyForm({
   item,
@@ -147,17 +152,22 @@ export function ComplaintReviewForm({
   const [submissionId, setSubmissionId] = useState<string>(() =>
     crypto.randomUUID(),
   )
-  const active = item.status === 'new' || item.status === 'in_review'
+  // Keeping the current status means "comment only", which is offered only while in
+  // review: a reviewer's first answer on a new complaint always starts or ends the review.
   const choices = complaintStatusSchema.options.filter(
     (status) =>
-      (active && status === item.status) ||
+      (item.status === 'in_review' && status === 'in_review') ||
       canChangeComplaintStatus(item.status, status),
   )
+  // Every state proposes review: a reviewer's first reply starts it, an in-review
+  // complaint keeps it (comment only) and a completed one is reopened.
+  const proposedStatus = 'in_review'
+  const defaultValues: { status: ComplaintStatus; reason: string } = {
+    status: proposedStatus,
+    reason: '',
+  }
   const form = useForm({
-    defaultValues: {
-      status: active ? item.status : ('in_review' as const),
-      reason: '',
-    },
+    defaultValues,
     validators: {
       onSubmit: complaintStatusChangeSchema.pick({
         status: true,
@@ -203,6 +213,14 @@ export function ComplaintReviewForm({
       }
     },
   })
+  const selectedStatus = useStore(form.store, (state) => state.values.status)
+  const submitting = useStore(form.store, (state) => state.isSubmitting)
+  // A comment does not depend on the revision (the server appends it as is), so live
+  // changes are simply adopted while only a comment is being written. A status change
+  // must be decided on current data, so it keeps the stale-revision guard below.
+  const commentOnly = selectedStatus === item.status
+  if (commentOnly && !submitting && item.revision > revision)
+    setRevision(item.revision)
   return (
     <form
       noValidate
@@ -214,44 +232,53 @@ export function ComplaintReviewForm({
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(pending) => (
           <FieldGroup className="gap-group-gap">
-            <div className="flex flex-wrap items-center justify-between gap-control-gap">
-              <FieldLabel htmlFor="complaint-status-change">სტატუსი</FieldLabel>
-              <form.Field name="status">
-                {(field) => (
-                  <Field
-                    className="w-full sm:w-48"
-                    data-invalid={!field.state.meta.isValid}
-                  >
-                    <AppSelect
-                      id="complaint-status-change"
-                      required
-                      triggerClassName="h-control-md w-full"
-                      value={field.state.value}
-                      disabled={pending}
-                      onBlur={field.handleBlur}
-                      invalid={!field.state.meta.isValid}
-                      onChange={(value) => {
-                        const parsed = complaintStatusSchema.safeParse(value)
-                        if (parsed.success) field.handleChange(parsed.data)
-                      }}
-                      items={choices.map((value) => ({
-                        value,
-                        label: complaintStatusLabels[value],
-                      }))}
-                    />
-                    <FieldError
-                      id="complaint-status-change-error"
-                      errors={field.state.meta.errors}
-                    />
-                  </Field>
-                )}
-              </form.Field>
-            </div>
+            <form.Field name="status">
+              {(field) => (
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-control-gap">
+                    <FieldLabel htmlFor="complaint-status-change">
+                      სტატუსი
+                    </FieldLabel>
+                    <Field
+                      className="w-full sm:w-48"
+                      data-invalid={!field.state.meta.isValid}
+                    >
+                      <AppSelect
+                        id="complaint-status-change"
+                        describedBy="complaint-status-change-hint"
+                        required
+                        triggerClassName="h-control-md w-full"
+                        value={field.state.value}
+                        disabled={pending}
+                        onBlur={field.handleBlur}
+                        invalid={!field.state.meta.isValid}
+                        onChange={(value) => {
+                          const parsed = complaintStatusSchema.safeParse(value)
+                          if (parsed.success) field.handleChange(parsed.data)
+                        }}
+                        items={choices.map((value) => ({
+                          value,
+                          label: complaintStatusLabels[value],
+                        }))}
+                      />
+                      <FieldError
+                        id="complaint-status-change-error"
+                        errors={field.state.meta.errors}
+                      />
+                    </Field>
+                  </div>
+                  <FieldDescription id="complaint-status-change-hint">
+                    {complaintStatusChangeHint(item.status, field.state.value)}
+                  </FieldDescription>
+                </div>
+              )}
+            </form.Field>
             {/* Own saves can reach SSE and the mutation response in either order. */}
-            {!pending && item.revision > revision ? (
+            {!pending && !commentOnly && item.revision > revision ? (
               <Alert variant="warning">
                 <AlertDescription>
-                  საჩივარი შეიცვალა. გადაამოწმეთ ახალი მონაცემები შენახვამდე.
+                  საჩივარში ახალი ცვლილებაა. გადახედეთ ისტორიას და შემდეგ
+                  შეინახეთ.
                 </AlertDescription>
                 <Button
                   type="button"
@@ -259,14 +286,13 @@ export function ComplaintReviewForm({
                   depth="raised"
                   onClick={() => {
                     setRevision(item.revision)
-                    form.setFieldValue(
-                      'status',
-                      active ? item.status : 'in_review',
-                    )
+                    // Keep the chosen status unless the change made it unavailable.
+                    if (!choices.includes(selectedStatus))
+                      form.setFieldValue('status', proposedStatus)
                     setError('')
                   }}
                 >
-                  განხილვის განახლება
+                  გასაგებია
                 </Button>
               </Alert>
             ) : null}
@@ -309,7 +335,9 @@ export function ComplaintReviewForm({
                 type="submit"
                 depth="raised"
                 className="w-full sm:w-auto"
-                disabled={pending || revision !== item.revision}
+                disabled={
+                  pending || (!commentOnly && revision !== item.revision)
+                }
                 aria-busy={pending}
               >
                 {pending ? (

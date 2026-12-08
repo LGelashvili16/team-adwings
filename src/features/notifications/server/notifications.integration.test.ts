@@ -405,7 +405,7 @@ describe.runIf(enabled)('notification inbox against PostgreSQL', () => {
     const activity = (
       await sql().query(
         `INSERT INTO complaint_activity
-      (complaint_id,actor_id,action,body) VALUES ($1,'inbox-b','created','ინფორმაცია') RETURNING id`,
+      (complaint_id,actor_id,action,body,revision) VALUES ($1,'inbox-b','created','ინფორმაცია',0) RETURNING id`,
         [complaint.id],
       )
     ).rows[0]

@@ -24,6 +24,7 @@ import {
   complaintStatusLabels,
   complaintStatusVariants,
 } from '../complaints.presentation'
+import { ComplaintUnreadDot, ComplaintUnreadLabel } from './complaint-unread'
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, ComplaintItem>()
@@ -59,7 +60,13 @@ export function ComplaintTable({
                     .join('')
                     .toLocaleUpperCase('ka')}
                 </AvatarFallback>
+                {info.row.original.unread ? (
+                  <ComplaintUnreadDot kind={info.row.original.unread} />
+                ) : null}
               </Avatar>
+              {info.row.original.unread ? (
+                <ComplaintUnreadLabel kind={info.row.original.unread} />
+              ) : null}
               <span className="font-medium whitespace-nowrap">
                 {info.getValue()}
               </span>

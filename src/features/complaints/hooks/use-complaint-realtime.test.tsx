@@ -79,7 +79,21 @@ it('shows a live complaint toast and exposes unread management state without rep
   act(() =>
     TestSource.source.send({ changed: false, hasUnreadComplaints: true }),
   )
-  expect(result.current).toEqual({ hasUnreadComplaints: true })
+  expect(result.current).toEqual({
+    hasUnreadComplaints: true,
+    hasUnreadOwnComplaints: false,
+  })
+  act(() =>
+    TestSource.source.send({
+      changed: false,
+      hasUnreadComplaints: false,
+      hasUnreadOwnComplaints: true,
+    }),
+  )
+  expect(result.current).toEqual({
+    hasUnreadComplaints: false,
+    hasUnreadOwnComplaints: true,
+  })
 })
 
 it('deduplicates live complaint toasts and never replays them from reconnect snapshots', () => {

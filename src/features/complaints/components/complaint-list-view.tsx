@@ -17,6 +17,7 @@ import { complaintKeys, complaintListOptions } from '../complaints.queries'
 import type { ComplaintSearch } from '../complaints.schemas'
 import { ComplaintSearch as Search } from './complaint-search'
 import { ComplaintTable } from './complaint-table'
+import { ComplaintUnreadLegend } from './complaint-unread'
 import { ComplaintCreateForm } from './complaint-create-form'
 import { ComplaintDetailView, ComplaintsLoading } from './complaint-detail-view'
 
@@ -121,7 +122,16 @@ export function ComplaintListView({
                   </div>
                 </div>
               )}
-              <div className="border-t px-3.5 py-3 md:px-5 md:py-4">
+              <div className="flex flex-col gap-3 border-t px-3.5 py-3 md:px-5 md:py-4">
+                <ComplaintUnreadLegend
+                  present={
+                    new Set(
+                      query.data.items.flatMap((item) =>
+                        item.unread ? [item.unread] : [],
+                      ),
+                    )
+                  }
+                />
                 <DataPagination
                   page={search.page ?? 1}
                   total={query.data.total}
@@ -160,15 +170,12 @@ export function ComplaintListView({
             {creating ? (
               <ComplaintCreateForm
                 onPendingChange={setSaving}
-                onSaved={(id) => {
+                onSaved={() => {
+                  // Return to the refreshed list; the new complaint is not opened automatically.
                   setCreating(false)
                   void client.invalidateQueries({
                     queryKey: complaintKeys.all(actorId),
                   })
-                  onChange(
-                    { ...search, complaintId: id, activityPage: 1 },
-                    false,
-                  )
                 }}
               />
             ) : null}
@@ -194,7 +201,10 @@ export function ComplaintListView({
           <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12 md:px-6">
             <SheetTitle className="text-section-title flex items-center gap-2.5">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <IconMessageReport className="size-icon-md" aria-hidden="true" />
+                <IconMessageReport
+                  className="size-icon-md"
+                  aria-hidden="true"
+                />
               </span>
               {review ? 'საჩივრის განხილვა' : 'საჩივრის დეტალები'}
             </SheetTitle>

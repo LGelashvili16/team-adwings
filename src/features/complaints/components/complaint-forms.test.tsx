@@ -133,7 +133,12 @@ it('preserves a reviewer draft when a live update changes the revision', async (
   )
   expect(screen.getByLabelText(/კომენტარი/)).toHaveValue('მიმდინარე ჩანაწერი')
   expect(screen.getByRole('button', { name: 'შენახვა' })).toBeDisabled()
-  await user.click(screen.getByRole('button', { name: 'განხილვის განახლება' }))
+  expect(
+    screen.getByText(
+      'საჩივარში ახალი ცვლილებაა. გადახედეთ ისტორიას და შემდეგ შეინახეთ.',
+    ),
+  ).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'გასაგებია' }))
   expect(screen.getByRole('button', { name: 'შენახვა' })).toBeEnabled()
 })
 
@@ -163,7 +168,13 @@ it('updates the next status choice after a confirmed review and live refetch', a
 it('keeps review to one status and one comment, and saves an unchanged status as a reply', async () => {
   const user = userEvent.setup()
   mocks.reply.mockResolvedValue({ ok: true, value: { id: detail.id } })
-  render(<ComplaintReviewForm item={detail} actorId="hr" />, { wrapper })
+  render(
+    <ComplaintReviewForm
+      item={{ ...detail, status: 'in_review', revision: 1 }}
+      actorId="hr"
+    />,
+    { wrapper },
+  )
   expect(screen.getAllByRole('textbox')).toHaveLength(1)
   expect(screen.getAllByRole('combobox')).toHaveLength(1)
   expect(screen.queryByLabelText('მოქმედება')).not.toBeInTheDocument()
@@ -172,6 +183,9 @@ it('keeps review to one status and one comment, and saves an unchanged status as
     screen.getByLabelText(/კომენტარი/),
     'განვიხილავთ თქვენს საჩივარს',
   )
+  expect(
+    screen.getByText('მხოლოდ კომენტარი დაემატება. სტატუსი არ შეიცვლება.'),
+  ).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'შენახვა' }))
   await waitFor(() => expect(mocks.reply).toHaveBeenCalledOnce())
   expect(mocks.reply.mock.calls[0][0].data).toMatchObject({
@@ -243,14 +257,14 @@ it.each([true, false])(
       )
     expect(
       screen.queryByText(
-        'საჩივარი შეიცვალა. გადაამოწმეთ ახალი მონაცემები შენახვამდე.',
+        'საჩივარში ახალი ცვლილებაა. გადახედეთ ისტორიას და შემდეგ შეინახეთ.',
       ),
     ).not.toBeInTheDocument()
     await act(async () => finish({ ok: true, value: { id: detail.id } }))
     await waitFor(() => expect(mocks.success).toHaveBeenCalledOnce())
     expect(
       screen.queryByText(
-        'საჩივარი შეიცვალა. გადაამოწმეთ ახალი მონაცემები შენახვამდე.',
+        'საჩივარში ახალი ცვლილებაა. გადახედეთ ისტორიას და შემდეგ შეინახეთ.',
       ),
     ).not.toBeInTheDocument()
     if (!liveFirst)
@@ -264,3 +278,93 @@ it.each([true, false])(
     expect(screen.getByRole('button', { name: 'შენახვა' })).toBeEnabled()
   },
 )
+
+it('proposes review for a new complaint, allows direct resolution and explains each outcome', async () => {
+  const user = userEvent.setup()
+  mocks.decide.mockResolvedValue({ ok: true, value: { id: detail.id } })
+  render(<ComplaintReviewForm item={detail} actorId="hr" />, { wrapper })
+  const status = screen.getByRole('combobox', { name: 'სტატუსი' })
+  expect(status).toHaveTextContent('განხილვაში')
+  const hint =
+    'საჩივარი განხილვაში გადავა და თანამშრომელი ნახავს თქვენს კომენტარს.'
+  expect(screen.getByText(hint)).toHaveAttribute(
+    'id',
+    'complaint-status-change-hint',
+  )
+  expect(status.getAttribute('aria-describedby')).toContain(
+    'complaint-status-change-hint',
+  )
+  await user.click(status)
+  expect(
+    (await screen.findAllByRole('option')).map((option) => option.textContent),
+  ).toEqual(['განხილვაში', 'მოგვარებული', 'დახურული'])
+  await user.click(screen.getByRole('option', { name: 'დახურული' }))
+  expect(
+    screen.getByText(/საჩივარი დაიხურება მოგვარების გარეშე/),
+  ).toBeInTheDocument()
+  await user.click(status)
+  await user.click(await screen.findByRole('option', { name: 'მოგვარებული' }))
+  expect(
+    screen.getByText('პრობლემა მოგვარებულია. კომენტარში აღწერეთ, რა გაკეთდა.'),
+  ).toBeInTheDocument()
+  await user.type(screen.getByLabelText(/კომენტარი/), 'შეკეთდა')
+  await user.click(screen.getByRole('button', { name: 'შენახვა' }))
+  await waitFor(() => expect(mocks.decide).toHaveBeenCalledOnce())
+  expect(mocks.decide.mock.calls[0][0].data).toMatchObject({
+    id: detail.id,
+    revision: 0,
+    status: 'resolved',
+    reason: 'შეკეთდა',
+  })
+  expect(mocks.reply).not.toHaveBeenCalled()
+})
+
+it('adopts live changes silently while only a comment is being written', async () => {
+  const user = userEvent.setup()
+  mocks.reply.mockResolvedValue({ ok: true, value: { id: detail.id } })
+  const reviewing = { ...detail, status: 'in_review' as const, revision: 1 }
+  const { rerender } = render(
+    <ComplaintReviewForm item={reviewing} actorId="hr" />,
+    { wrapper },
+  )
+  await user.type(screen.getByLabelText(/კომენტარი/), 'ახლავე გადავხედავ')
+  // An employee reply arrives while the reviewer is typing a comment.
+  rerender(
+    <ComplaintReviewForm item={{ ...reviewing, revision: 2 }} actorId="hr" />,
+  )
+  expect(
+    screen.queryByRole('button', { name: 'გასაგებია' }),
+  ).not.toBeInTheDocument()
+  expect(screen.getByLabelText(/კომენტარი/)).toHaveValue('ახლავე გადავხედავ')
+  // Choosing a status change after that does not warn about already visible data.
+  await user.click(screen.getByRole('combobox', { name: 'სტატუსი' }))
+  await user.click(await screen.findByRole('option', { name: 'მოგვარებული' }))
+  expect(
+    screen.queryByRole('button', { name: 'გასაგებია' }),
+  ).not.toBeInTheDocument()
+  await user.click(screen.getByRole('combobox', { name: 'სტატუსი' }))
+  await user.click(await screen.findByRole('option', { name: 'განხილვაში' }))
+  await user.click(screen.getByRole('button', { name: 'შენახვა' }))
+  await waitFor(() => expect(mocks.reply).toHaveBeenCalledOnce())
+  expect(mocks.decide).not.toHaveBeenCalled()
+})
+
+it('keeps the chosen status after acknowledging a live change when it is still allowed', async () => {
+  const user = userEvent.setup()
+  const reviewing = { ...detail, status: 'in_review' as const, revision: 1 }
+  const { rerender } = render(
+    <ComplaintReviewForm item={reviewing} actorId="hr" />,
+    { wrapper },
+  )
+  await user.click(screen.getByRole('combobox', { name: 'სტატუსი' }))
+  await user.click(await screen.findByRole('option', { name: 'მოგვარებული' }))
+  rerender(
+    <ComplaintReviewForm item={{ ...reviewing, revision: 2 }} actorId="hr" />,
+  )
+  expect(screen.getByRole('button', { name: 'შენახვა' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'გასაგებია' }))
+  expect(screen.getByRole('button', { name: 'შენახვა' })).toBeEnabled()
+  expect(screen.getByRole('combobox', { name: 'სტატუსი' })).toHaveTextContent(
+    'მოგვარებული',
+  )
+})

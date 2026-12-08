@@ -55,6 +55,10 @@ const revision = z
   .number({ error: 'ვერსია არასწორია.' })
   .int('ვერსია არასწორია.')
   .nonnegative('ვერსია არასწორია.')
+/** Revision the opened detail displayed; the server clamps it to the stored revision. */
+export const complaintReadSchema = z
+  .object({ id: complaintIdSchema, revision })
+  .strict()
 export const complaintReplySchema = z
   .object({
     id: complaintIdSchema,
@@ -88,6 +92,7 @@ export const complaintReviewersSchema = z.object({
 export const complaintRealtimeSchema = z.object({
   changed: z.boolean(),
   hasUnreadComplaints: z.boolean().optional().default(false),
+  hasUnreadOwnComplaints: z.boolean().optional().default(false),
   id: complaintIdSchema.optional(),
   notification: z.object({ id: z.uuid(), review: z.boolean() }).optional(),
 })

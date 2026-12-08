@@ -658,25 +658,18 @@ a {
 .pwa-install-border {
   --pwa-border-width: 1.5px;
   --pwa-border-base: color-mix(in srgb, var(--primary) 20%, var(--border));
-  --pwa-border-glow: color-mix(in srgb, var(--primary) 24%, transparent);
   position: relative;
   display: inline-flex;
   padding: var(--pwa-border-width);
   border-radius: calc(var(--radius-lg) + var(--pwa-border-width));
-  box-shadow:
-    0 8px 20px -6px rgb(0 0 0 / 18%),
-    0 0 0 1px color-mix(in srgb, var(--primary) 10%, transparent),
-    0 0 18px -4px var(--pwa-border-glow);
+  /* Neutral elevation only; the accent stays in the animated border, without a glow. */
+  box-shadow: 0 8px 20px -6px rgb(0 0 0 / 18%);
   transition: box-shadow 150ms ease;
 }
 
 .dark .pwa-install-border {
   --pwa-border-base: color-mix(in srgb, var(--primary) 26%, var(--border));
-  --pwa-border-glow: color-mix(in srgb, var(--primary) 30%, transparent);
-  box-shadow:
-    0 10px 24px -6px rgb(0 0 0 / 55%),
-    0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent),
-    0 0 22px -4px var(--pwa-border-glow);
+  box-shadow: 0 10px 24px -6px rgb(0 0 0 / 55%);
 }
 
 .pwa-install-border-track {
@@ -720,17 +713,11 @@ a {
 
 @media (hover: hover) and (pointer: fine) {
   .pwa-install-border:hover {
-    box-shadow:
-      0 10px 24px -6px rgb(0 0 0 / 22%),
-      0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent),
-      0 0 24px -3px color-mix(in srgb, var(--primary) 34%, transparent);
+    box-shadow: 0 10px 24px -6px rgb(0 0 0 / 22%);
   }
 
   .dark .pwa-install-border:hover {
-    box-shadow:
-      0 12px 28px -6px rgb(0 0 0 / 60%),
-      0 0 0 1px color-mix(in srgb, var(--primary) 24%, transparent),
-      0 0 28px -3px color-mix(in srgb, var(--primary) 40%, transparent);
+    box-shadow: 0 12px 28px -6px rgb(0 0 0 / 60%);
   }
 }
 
