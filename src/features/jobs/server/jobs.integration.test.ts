@@ -31,6 +31,13 @@ vi.mock('#/server/integrations/geocoding.server', () => ({
 const enabled = process.env.RUN_JOBS_DB_TESTS === '1'
 const originalUrl = process.env.DATABASE_URL
 const databaseName = `team_adwings_jobs_test_${randomBytes(8).toString('hex')}`
+// PostgreSQL refuses to TRUNCATE a table unless every table referencing it is
+// truncated in the same statement. GPS geofence presence and visits (0077)
+// reference job, and visit crews reference visits. This suite never writes
+// them, but they must be listed. Kept explicit rather than CASCADE so a new
+// table referencing jobs fails loudly instead of being cleared silently.
+const jobTablesTruncate =
+  'TRUNCATE gps_job_visit_crew, gps_job_visit, gps_job_presence, job_employee, job_read, job_event, job'
 let admin: pg.Client | undefined
 let connection: pg.Client | undefined
 let database: typeof Database | undefined
@@ -1112,7 +1119,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
   }, 30_000)
   beforeEach(async () => {
     await sql().query('TRUNCATE job_geofence_setting')
-    await sql().query('TRUNCATE job_employee, job_read, job_event, job')
+    await sql().query(jobTablesTruncate)
     await sql().query(
       'TRUNCATE notification, notification_policy, notification_policy_audit',
     )
@@ -1569,6 +1576,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     const { id } = await createPin()
     expect(await service.getCompanyJobGeofenceSettings(worker)).toEqual({
       diameter: 200,
+      autoAttendanceEnabled: false,
       version: 0,
     })
     await expect(service.getCompanyJobGeofenceSettings(null)).rejects.toThrow()
@@ -1580,7 +1588,8 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         diameter: 32768,
       }),
     ).rejects.toThrow('მოთხოვნა არასწორია')
-    const setting = { diameter: 350, version: 1 }
+    // Saving only a diameter keeps the current auto attendance flag (off).
+    const setting = { diameter: 350, autoAttendanceEnabled: false, version: 1 }
     expect(
       await Promise.all([
         service.saveCompanyJobGeofenceSettings(platformAdmin, {
@@ -1598,10 +1607,17 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect(
       (
         await sql().query(
-          'SELECT version, diameter, actor_id FROM job_geofence_setting',
+          'SELECT version, diameter, auto_attendance_enabled, actor_id FROM job_geofence_setting',
         )
       ).rows,
-    ).toEqual([{ ...setting, actor_id: platformAdmin.id }])
+    ).toEqual([
+      {
+        version: setting.version,
+        diameter: setting.diameter,
+        auto_attendance_enabled: setting.autoAttendanceEnabled,
+        actor_id: platformAdmin.id,
+      },
+    ])
   })
   it('keeps legacy diameters on edit and clears them when removing the mapped location', async () => {
     const { id } = await createPin()
@@ -2146,9 +2162,8 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       ).toEqual(recipients.map((recipient) => recipient.id).sort())
     } finally {
       await Promise.all(readers.map((reader) => reader.cancel()))
-      await sql().query(
-        'TRUNCATE job_employee, job_read, job_event, job, notification',
-      )
+      await sql().query(jobTablesTruncate)
+      await sql().query('TRUNCATE notification')
       await sql().query('DELETE FROM "user" WHERE id=$1', [sales.id])
     }
   }, 15_000)
