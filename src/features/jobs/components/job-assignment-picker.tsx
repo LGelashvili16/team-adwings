@@ -8,7 +8,6 @@ import {
   IconSearch,
   IconX,
 } from '@tabler/icons-react'
-import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Checkbox } from '#/components/ui/checkbox'
@@ -38,6 +37,7 @@ import { Spinner } from '#/components/ui/spinner'
 import { useDebouncedSearchDraft } from '#/hooks/use-debounced-search-draft'
 import { jobAssignmentCandidatesQueryOptions } from '../jobs.queries'
 import {
+  defaultJobAssignmentRoles,
   jobAssignmentSearchSchema,
   jobAssignmentFilterSchema,
 } from '../jobs.schemas'
@@ -45,9 +45,10 @@ import type { JobAssignmentSearch } from '../jobs.schemas'
 import { teamMemberRoles } from '#/features/teams/teams.rules'
 import { roleLabels } from '#/lib/authorization/permissions'
 import type { JobAssignmentPerson } from '../jobs.types'
+import { JobPersonAvatar } from './job-person-avatar'
 
 const labels = {
-  employees: 'თანამშრომლების ძიება',
+  employees: 'შემსრულებლების ძიება',
   teams: 'გუნდების ძიება',
   devices: 'GPS მოწყობილობების ძიება',
 }
@@ -73,9 +74,9 @@ export function JobAssignmentPicker({
       if (parsed.success) setQ(parsed.data)
     },
   })
-  const [roles, setRoles] = useState<JobAssignmentSearch['roles']>([
-    'production_specialist',
-  ])
+  const [roles, setRoles] = useState<JobAssignmentSearch['roles']>(
+    defaultJobAssignmentRoles,
+  )
   const form = useForm({
     defaultValues: { q: '', roles },
     validators: {
@@ -220,8 +221,8 @@ export function JobAssignmentPicker({
                         depth="raised"
                         disabled={disabled}
                         onClick={() => {
-                          field.handleChange(['production_specialist'])
-                          setRoles(['production_specialist'])
+                          field.handleChange(defaultJobAssignmentRoles)
+                          setRoles(defaultJobAssignmentRoles)
                         }}
                       >
                         ნაგულისხმევი
@@ -256,22 +257,15 @@ export function JobAssignmentPicker({
           <ul className="divide-y">
             {items.map((item) => {
               const picked = selected.includes(item.id)
+              const addedEmployee = picked && kind === 'employees'
               return (
                 <li
                   key={item.id}
-                  className="flex min-w-0 items-center gap-2.5 p-2.5 md:gap-3 md:p-3"
+                  data-selected={addedEmployee || undefined}
+                  className="flex min-w-0 items-center gap-2.5 p-2.5 transition-colors data-selected:bg-primary/8 md:gap-3 md:p-3"
                 >
                   {kind === 'employees' ? (
-                    <Avatar aria-hidden="true">
-                      <AvatarFallback>
-                        {item.name
-                          .trim()
-                          .split(/\s+/)
-                          .slice(0, 2)
-                          .map((part) => part[0])
-                          .join('')}
-                      </AvatarFallback>
-                    </Avatar>
+                    <JobPersonAvatar name={item.name} added={addedEmployee} />
                   ) : null}
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium break-words md:text-sm">
@@ -299,28 +293,29 @@ export function JobAssignmentPicker({
                       </p>
                     ) : null}
                   </div>
-                  <Button
-                    type="button"
-                    variant={
-                      picked && kind === 'employees' ? 'secondary' : 'outline'
-                    }
-                    depth="raised"
-                    size="sm"
-                    disabled={disabled || (picked && kind === 'employees')}
-                    aria-label={`${item.name} ${kind === 'employees' ? (picked ? 'დამატებულია' : 'დამატება') : 'არჩევა'}`}
-                    onClick={() => onSelect(item)}
-                  >
-                    {picked ? (
+                  {addedEmployee ? (
+                    <Badge variant="green">
                       <IconCheck aria-hidden="true" />
-                    ) : (
-                      <IconPlus aria-hidden="true" />
-                    )}{' '}
-                    {kind === 'employees'
-                      ? picked
-                        ? 'დამატებულია'
-                        : 'დამატება'
-                      : 'არჩევა'}
-                  </Button>
+                      დამატებულია
+                    </Badge>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      depth="raised"
+                      size="sm"
+                      disabled={disabled}
+                      aria-label={`${item.name} ${kind === 'employees' ? 'დამატება' : picked ? 'არჩეულია' : 'არჩევა'}`}
+                      onClick={() => onSelect(item)}
+                    >
+                      {picked ? (
+                        <IconCheck aria-hidden="true" />
+                      ) : (
+                        <IconPlus aria-hidden="true" />
+                      )}{' '}
+                      {kind === 'employees' ? 'დამატება' : 'არჩევა'}
+                    </Button>
+                  )}
                 </li>
               )
             })}

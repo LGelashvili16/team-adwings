@@ -88,7 +88,7 @@ export function JobsList({
           header: 'შემსრულებლები',
           cell: ({ row }) =>
             row.original.assignedEmployeeCount
-              ? `${row.original.assignedEmployeeCount} თანამშრომელი`
+              ? `${row.original.assignedEmployeeCount} შემსრულებელი`
               : 'არ არის დამატებული',
         }),
         helper.accessor('deadline', {

@@ -2,8 +2,11 @@ import { Link } from '@tanstack/react-router'
 import {
   IconCalendarDue,
   IconChevronRight,
+  IconGps,
+  IconLocationOff,
   IconMapPin,
   IconUser,
+  IconUserExclamation,
 } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
 import {
@@ -135,28 +138,52 @@ export function JobsCards({
                     </p>
                   ) : null}
                 </CardContent>
-                <CardFooter className="justify-between gap-2">
-                  <p className="text-caption flex min-w-0 items-center gap-1.5">
-                    <IconUser
-                      className="size-icon-sm shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span className="break-words">
-                      {job.assignedEmployeeCount
-                        ? `${job.assignedEmployeeCount} შემსრულებელი`
-                        : 'შემსრულებელი არ არის დამატებული'}
-                    </span>
-                  </p>
-                  <IconChevronRight
-                    className="size-icon-md shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                </CardFooter>
+                <JobCardAssignmentFooter job={job} />
               </Card>
             </Link>
           </li>
         )
       })}
     </ul>
+  )
+}
+
+/** Missing crew or GPS shows as compact warning pills so unprepared jobs stand out without crowding the card. */
+function JobCardAssignmentFooter({ job }: { job: JobSummary }) {
+  const missingCrew = !job.assignedEmployeeCount
+  const missingGps = job.gpsDeviceName === null
+  return (
+    <CardFooter className="items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
+        {missingCrew ? (
+          <Badge variant="orange">
+            <IconUserExclamation aria-hidden="true" />
+            შემსრულებლები არ არის
+          </Badge>
+        ) : (
+          <p className="text-caption flex min-w-0 items-center gap-1.5">
+            <IconUser className="size-icon-sm shrink-0" aria-hidden="true" />
+            <span className="break-words">
+              {job.assignedEmployeeCount} შემსრულებელი
+            </span>
+          </p>
+        )}
+        {missingGps ? (
+          <Badge variant="orange">
+            <IconLocationOff aria-hidden="true" />
+            GPS არ არის
+          </Badge>
+        ) : job.gpsDeviceName ? (
+          <p className="text-caption flex min-w-0 items-center gap-1.5">
+            <IconGps className="size-icon-sm shrink-0" aria-hidden="true" />
+            <span className="break-words">{job.gpsDeviceName}</span>
+          </p>
+        ) : null}
+      </div>
+      <IconChevronRight
+        className="size-icon-md shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
+    </CardFooter>
   )
 }

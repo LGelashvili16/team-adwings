@@ -1,6 +1,6 @@
 # Team Adwings VPS production reference
 
-Use this reference to provision or inventory Team Adwings on the VPS. It describes the Nginx deployment at `https://team.adwings.ge` using the repository configuration and previously observed host settings. Confirm the live release, port bindings, network, and database role before maintenance. The [VPS deployment runbook](vps-deployment.md) covers release procedures, and the [initial host setup](../docker/deploy/production-setup-7-step-guide.md) covers VPS and GitHub setup. Its Nginx examples use `beta.adwings.ge`. Use the production hostname and its certificate when configuring the live virtual host.
+Use this reference to provision or inventory Team Adwings on the VPS. It describes the Nginx deployment at `https://team.adwings.ge` using the repository configuration and previously observed host settings. Confirm the live release, port bindings, network, and database role before maintenance. The [VPS deployment runbook](vps-deployment.md) covers release procedures, the [self-hosted Photon guide](photon-geocoder.md) covers the planned private address-search service, and the [initial host setup](../docker/deploy/production-setup-7-step-guide.md) covers VPS and GitHub setup. Its Nginx examples use `beta.adwings.ge`. Use the production hostname and its certificate when configuring the live virtual host.
 
 ## Host, paths, and containers
 

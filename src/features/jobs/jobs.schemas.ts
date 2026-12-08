@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { georgiaLocationError, isLocationInGeorgia } from './jobs.geography'
 import { jobsMonthRange } from './jobs.dates'
 import { teamRoleFilterSchema } from '#/features/teams/teams.schemas'
+import { teamMemberRoles } from '#/features/teams/teams.rules'
 
 const jobDateSchema = z.iso
   .date({ error: 'თარიღი არასწორია.' })
@@ -160,8 +161,15 @@ export const jobAssignmentsSchema = jobAssignmentFieldsSchema.extend({
   id: jobIdSchema,
   version: versionSchema,
 })
+/**
+ * Crew candidates start with every field role visible. Sales managers rarely
+ * work on site, so they are opt-in through the role filter.
+ */
+export const defaultJobAssignmentRoles = teamMemberRoles.filter(
+  (role) => role !== 'sales_manager',
+)
 export const jobAssignmentSearchSchema = z.object({
-  roles: teamRoleFilterSchema.default(['production_specialist']),
+  roles: teamRoleFilterSchema.default(defaultJobAssignmentRoles),
   kind: z.enum(['employees', 'teams', 'devices'], {
     error: 'არჩევანის ტიპი არასწორია.',
   }),

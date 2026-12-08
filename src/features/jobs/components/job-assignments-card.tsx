@@ -1,11 +1,17 @@
 import { useState } from 'react'
-import { IconGps, IconUser } from '@tabler/icons-react'
-import { Avatar, AvatarFallback } from '#/components/ui/avatar'
+import {
+  IconGps,
+  IconLocationOff,
+  IconUser,
+  IconUserExclamation,
+} from '@tabler/icons-react'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { canAssignJobs } from '../jobs.rules'
 import { JobAssignmentEditor } from './job-assignment-editor'
+import { JobPersonAvatar } from './job-person-avatar'
 import type { Actor } from '#/lib/authorization/actor'
 import type { JobDetail } from '../jobs.types'
 
@@ -55,15 +61,14 @@ export function JobAssignmentsCard({
           {employees.length ? (
             <ul
               className="flex max-h-64 flex-col gap-2.5 overflow-y-auto md:gap-3"
-              aria-label="დამატებული თანამშრომლები"
+              aria-label="დამატებული შემსრულებლები"
             >
               {employees.map((person) => (
-                <li key={person.id} className="flex items-center gap-2.5 md:gap-3">
-                  <Avatar aria-hidden="true">
-                    <AvatarFallback>
-                      {person.name.trim().slice(0, 1)}
-                    </AvatarFallback>
-                  </Avatar>
+                <li
+                  key={person.id}
+                  className="flex items-center gap-2.5 md:gap-3"
+                >
+                  <JobPersonAvatar name={person.name} />
                   <div className="min-w-0">
                     <p className="text-xs font-medium break-words md:text-sm">
                       {person.name}
@@ -78,24 +83,34 @@ export function JobAssignmentsCard({
               ))}
             </ul>
           ) : (
-            <p className="text-caption md:text-sm">
-              თანამშრომლები ჯერ არ არიან დამატებული.
-            </p>
+            <Alert variant="warning">
+              <IconUserExclamation aria-hidden="true" />
+              <AlertDescription>
+                შემსრულებლები ჯერ არ არიან დამატებული.
+              </AlertDescription>
+            </Alert>
           )}
-          <dl className="flex flex-col gap-3 border-t pt-3 text-xs md:text-sm">
-            <div className="flex items-start gap-2">
-              <IconGps
-                className="mt-0.5 size-icon-sm shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <div className="min-w-0">
-                <dt className="text-caption">GPS მოწყობილობა</dt>
-                <dd className="break-words">
-                  {gpsDevice?.name ?? 'არ არის მითითებული'}
-                </dd>
+          {gpsDevice ? (
+            <dl className="flex flex-col gap-3 border-t pt-3 text-xs md:text-sm">
+              <div className="flex items-start gap-2">
+                <IconGps
+                  className="mt-0.5 size-icon-sm shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <dt className="text-caption">GPS მოწყობილობა</dt>
+                  <dd className="break-words">{gpsDevice.name}</dd>
+                </div>
               </div>
-            </div>
-          </dl>
+            </dl>
+          ) : (
+            <Alert variant="warning">
+              <IconLocationOff aria-hidden="true" />
+              <AlertDescription>
+                GPS მოწყობილობა ჯერ არ არის დამატებული.
+              </AlertDescription>
+            </Alert>
+          )}
         </CardContent>
       </Card>
       {editor ? (

@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  IconCheck,
   IconChevronDown,
   IconGps,
   IconUserPlus,
@@ -43,6 +44,7 @@ import { jobsKeys } from '../jobs.queries'
 import { canAssignJobs } from '../jobs.rules'
 import { jobAssignmentFieldsSchema } from '../jobs.schemas'
 import { JobAssignmentPicker } from './job-assignment-picker'
+import { JobAssignedEmployees } from './job-assigned-employees'
 import { JobConflictReview } from './job-conflict-review'
 import type { z } from 'zod'
 import type { Actor } from '#/lib/authorization/actor'
@@ -200,14 +202,30 @@ export function JobAssignmentEditor({
                                 variant="outline"
                                 depth="raised"
                                 disabled={pending}
-                                className="h-auto min-h-control-md min-w-0 flex-1 justify-start whitespace-normal text-left"
+                                data-selected={device ? true : undefined}
+                                className="h-auto min-h-control-md min-w-0 flex-1 justify-start whitespace-normal text-left data-selected:border-primary/40 data-selected:bg-primary/8 data-selected:py-2 data-selected:hover:bg-primary/12"
                               />
                             }
                           >
-                            <IconGps aria-hidden="true" />
+                            {device ? (
+                              <span
+                                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                                aria-hidden="true"
+                              >
+                                <IconGps />
+                              </span>
+                            ) : (
+                              <IconGps aria-hidden="true" />
+                            )}
                             <span className="min-w-0 flex-1 break-words">
                               {device?.name ?? 'მოწყობილობის არჩევა'}
                             </span>
+                            {device ? (
+                              <Badge variant="green">
+                                <IconCheck aria-hidden="true" />
+                                არჩეულია
+                              </Badge>
+                            ) : null}
                             <IconChevronDown aria-hidden="true" />
                           </PopoverTrigger>
                           <PopoverContent
@@ -260,59 +278,29 @@ export function JobAssignmentEditor({
                       className="size-icon-md text-muted-foreground"
                       aria-hidden="true"
                     />
-                    დამატებული თანამშრომლები
+                    დამატებული შემსრულებლები
                   </span>
-                  <Badge variant="secondary">{people.length}</Badge>
+                  <Badge
+                    variant={people.length ? 'default' : 'secondary'}
+                    className="tabular-nums"
+                  >
+                    {people.length}
+                  </Badge>
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <form.Field name="employeeIds">
                   {(field) => (
                     <Field data-invalid={!field.state.meta.isValid}>
-                      <div className="max-h-52 overflow-y-auto">
-                        {people.length ? (
-                          <ul className="flex flex-col gap-2.5 md:gap-3">
-                            {people.map((person) => (
-                              <li
-                                key={person.id}
-                                className="flex items-center gap-2.5 md:gap-3"
-                              >
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-medium break-words md:text-sm">
-                                    {person.name}
-                                  </p>
-                                  {person.jobTitle ? (
-                                    <p className="text-caption break-words">
-                                      {person.jobTitle}
-                                    </p>
-                                  ) : null}
-                                </div>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  depth="raised"
-                                  size="icon-sm"
-                                  aria-label={`${person.name} ამოღება`}
-                                  disabled={pending}
-                                  onClick={() =>
-                                    changePeople(
-                                      people.filter(
-                                        (entry) => entry.id !== person.id,
-                                      ),
-                                    )
-                                  }
-                                >
-                                  <IconX aria-hidden="true" />
-                                </Button>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="text-caption md:text-sm">
-                            თანამშრომლები ჯერ არ არიან დამატებული.
-                          </p>
-                        )}
-                      </div>
+                      <JobAssignedEmployees
+                        people={people}
+                        disabled={pending}
+                        onRemove={(person) =>
+                          changePeople(
+                            people.filter((entry) => entry.id !== person.id),
+                          )
+                        }
+                      />
                       <FieldError errors={field.state.meta.errors} />
                     </Field>
                   )}
@@ -326,7 +314,7 @@ export function JobAssignmentEditor({
                     className="size-icon-md text-muted-foreground"
                     aria-hidden="true"
                   />
-                  თანამშრომლის დამატება
+                  შემსრულებლის დამატება
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -421,8 +409,8 @@ export function JobAssignmentEditor({
                               </div>
                               <p className="text-caption leading-relaxed">
                                 გუნდის არჩევა მის მოქმედ წევრებს სიაში ამატებს.
-                                თანამშრომლები ცალ-ცალკე შეცვალეთ. გუნდის მოხსნა
-                                თანამშრომლებს არ შლის.
+                                შემსრულებლები ცალ-ცალკე შეცვალეთ. გუნდის მოხსნა
+                                შემსრულებლებს არ შლის.
                               </p>
                               <FieldError errors={field.state.meta.errors} />
                             </Field>
