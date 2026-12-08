@@ -5,6 +5,9 @@ Status: **code ready, VPS not set up yet.** This guide sets up our own
 only, and optionally adds [Geoapify](https://www.geoapify.com/) as an automatic
 backup. Follow the steps in order. Each step says **where** to run it.
 
+To run Photon on a development PC instead, follow
+[the local setup guide](photon-geocoder-local.md).
+
 ## Why
 
 Map address search used the free public server `photon.komoot.io`. In

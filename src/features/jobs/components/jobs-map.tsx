@@ -17,6 +17,7 @@ import { Card, CardContent } from '#/components/ui/card'
 import { cn } from '#/lib/utils'
 import { JobsMapMenu, MapContextLocation } from './jobs-map-menu'
 import { JobMarker as JobMapMarker } from './job-marker'
+import { JobPinShape } from './job-pin-shape'
 import { jobIndicators, jobMarkerPriority } from '../jobs.indicators'
 import { jobGeofenceRing } from '../jobs.geofence'
 import { defaultJobGeofenceDiameter } from '../jobs.schemas'
@@ -205,12 +206,16 @@ function MapFocus({
       />
       {location ? (
         <MapMarker longitude={location.longitude} latitude={location.latitude}>
+          {/* Same pin shape as job markers, so the tip marks the found point. */}
           <span
             role="img"
             aria-label={`ნაპოვნი მდებარეობა: ${location.labelKa ?? location.labelEn}`}
-            className="flex size-11 items-center justify-center rounded-2xl border-2 border-primary-foreground bg-primary text-primary-foreground shadow-md"
+            className="job-pin-trigger block text-primary-foreground"
           >
-            <IconMapPin className="size-6" aria-hidden="true" />
+            <span className="relative flex size-11 items-center justify-center">
+              <JobPinShape fill="var(--primary)" />
+              <IconMapPin className="relative size-6" aria-hidden="true" />
+            </span>
           </span>
         </MapMarker>
       ) : null}
