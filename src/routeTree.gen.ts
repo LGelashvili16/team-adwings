@@ -31,8 +31,6 @@ import { Route as AuthRegisterRouteImport } from './routes/auth/register'
 import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-password'
 import { Route as AuthVerifyEmailRouteImport } from './routes/auth/verify-email'
 import { Route as AuthenticatedAdminAccessRouteImport } from './routes/_authenticated/admin/access'
-import { Route as AuthenticatedAdminAuditLogRouteImport } from './routes/_authenticated/admin/audit-log'
-import { Route as AuthenticatedAdminIntegrationsRouteImport } from './routes/_authenticated/admin/integrations'
 import { Route as AuthenticatedAdminInvitationsRouteImport } from './routes/_authenticated/admin/invitations'
 import { Route as AuthenticatedAdminLocationsRouteImport } from './routes/_authenticated/admin/locations'
 import { Route as AuthenticatedAdminRolesRouteImport } from './routes/_authenticated/admin/roles'
@@ -57,7 +55,6 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiPayrollMonthlyPdfRouteImport } from './routes/api/payroll/monthly-pdf'
 import { Route as ApiPayrollMonthlyXlsxRouteImport } from './routes/api/payroll/monthly-xlsx'
 import { Route as AuthenticatedAdminSettingsApprovalsRouteImport } from './routes/_authenticated/admin/settings/approvals'
-import { Route as AuthenticatedAdminSettingsCompanyRouteImport } from './routes/_authenticated/admin/settings/company'
 import { Route as AuthenticatedAdminSettingsLeaveRouteImport } from './routes/_authenticated/admin/settings/leave'
 import { Route as AuthenticatedAdminSettingsNotificationsRouteImport } from './routes/_authenticated/admin/settings/notifications'
 import { Route as AuthenticatedAdminSettingsSecurityRouteImport } from './routes/_authenticated/admin/settings/security'
@@ -188,18 +185,6 @@ const AuthenticatedAdminAccessRoute =
   AuthenticatedAdminAccessRouteImport.update({
     id: '/access',
     path: '/access',
-    getParentRoute: () => AuthenticatedAdminRouteRoute,
-  } as any)
-const AuthenticatedAdminAuditLogRoute =
-  AuthenticatedAdminAuditLogRouteImport.update({
-    id: '/audit-log',
-    path: '/audit-log',
-    getParentRoute: () => AuthenticatedAdminRouteRoute,
-  } as any)
-const AuthenticatedAdminIntegrationsRoute =
-  AuthenticatedAdminIntegrationsRouteImport.update({
-    id: '/integrations',
-    path: '/integrations',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
 const AuthenticatedAdminInvitationsRoute =
@@ -340,12 +325,6 @@ const AuthenticatedAdminSettingsApprovalsRoute =
     path: '/settings/approvals',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
-const AuthenticatedAdminSettingsCompanyRoute =
-  AuthenticatedAdminSettingsCompanyRouteImport.update({
-    id: '/settings/company',
-    path: '/settings/company',
-    getParentRoute: () => AuthenticatedAdminRouteRoute,
-  } as any)
 const AuthenticatedAdminSettingsLeaveRoute =
   AuthenticatedAdminSettingsLeaveRouteImport.update({
     id: '/settings/leave',
@@ -472,8 +451,6 @@ export interface FileRoutesByFullPath {
   '/auth/verify-email': typeof AuthVerifyEmailRoute
   '/manage/attendance': typeof AuthenticatedManageAttendanceRouteRouteWithChildren
   '/admin/access': typeof AuthenticatedAdminAccessRoute
-  '/admin/audit-log': typeof AuthenticatedAdminAuditLogRoute
-  '/admin/integrations': typeof AuthenticatedAdminIntegrationsRoute
   '/admin/invitations': typeof AuthenticatedAdminInvitationsRoute
   '/admin/locations': typeof AuthenticatedAdminLocationsRoute
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
@@ -497,7 +474,6 @@ export interface FileRoutesByFullPath {
   '/jobs/': typeof AuthenticatedJobsIndexRoute
   '/timesheets/': typeof AuthenticatedTimesheetsIndexRoute
   '/admin/settings/approvals': typeof AuthenticatedAdminSettingsApprovalsRoute
-  '/admin/settings/company': typeof AuthenticatedAdminSettingsCompanyRoute
   '/admin/settings/leave': typeof AuthenticatedAdminSettingsLeaveRoute
   '/admin/settings/notifications': typeof AuthenticatedAdminSettingsNotificationsRoute
   '/admin/settings/security': typeof AuthenticatedAdminSettingsSecurityRoute
@@ -537,8 +513,6 @@ export interface FileRoutesByTo {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
   '/admin/access': typeof AuthenticatedAdminAccessRoute
-  '/admin/audit-log': typeof AuthenticatedAdminAuditLogRoute
-  '/admin/integrations': typeof AuthenticatedAdminIntegrationsRoute
   '/admin/invitations': typeof AuthenticatedAdminInvitationsRoute
   '/admin/locations': typeof AuthenticatedAdminLocationsRoute
   '/admin/roles': typeof AuthenticatedAdminRolesRoute
@@ -562,7 +536,6 @@ export interface FileRoutesByTo {
   '/jobs': typeof AuthenticatedJobsIndexRoute
   '/timesheets': typeof AuthenticatedTimesheetsIndexRoute
   '/admin/settings/approvals': typeof AuthenticatedAdminSettingsApprovalsRoute
-  '/admin/settings/company': typeof AuthenticatedAdminSettingsCompanyRoute
   '/admin/settings/leave': typeof AuthenticatedAdminSettingsLeaveRoute
   '/admin/settings/notifications': typeof AuthenticatedAdminSettingsNotificationsRoute
   '/admin/settings/security': typeof AuthenticatedAdminSettingsSecurityRoute
@@ -606,8 +579,6 @@ export interface FileRoutesById {
   '/auth/verify-email': typeof AuthVerifyEmailRoute
   '/_authenticated/manage/attendance': typeof AuthenticatedManageAttendanceRouteRouteWithChildren
   '/_authenticated/admin/access': typeof AuthenticatedAdminAccessRoute
-  '/_authenticated/admin/audit-log': typeof AuthenticatedAdminAuditLogRoute
-  '/_authenticated/admin/integrations': typeof AuthenticatedAdminIntegrationsRoute
   '/_authenticated/admin/invitations': typeof AuthenticatedAdminInvitationsRoute
   '/_authenticated/admin/locations': typeof AuthenticatedAdminLocationsRoute
   '/_authenticated/admin/roles': typeof AuthenticatedAdminRolesRoute
@@ -631,7 +602,6 @@ export interface FileRoutesById {
   '/_authenticated/jobs/': typeof AuthenticatedJobsIndexRoute
   '/_authenticated/timesheets/': typeof AuthenticatedTimesheetsIndexRoute
   '/_authenticated/admin/settings/approvals': typeof AuthenticatedAdminSettingsApprovalsRoute
-  '/_authenticated/admin/settings/company': typeof AuthenticatedAdminSettingsCompanyRoute
   '/_authenticated/admin/settings/leave': typeof AuthenticatedAdminSettingsLeaveRoute
   '/_authenticated/admin/settings/notifications': typeof AuthenticatedAdminSettingsNotificationsRoute
   '/_authenticated/admin/settings/security': typeof AuthenticatedAdminSettingsSecurityRoute
@@ -675,8 +645,6 @@ export interface FileRouteTypes {
     | '/auth/verify-email'
     | '/manage/attendance'
     | '/admin/access'
-    | '/admin/audit-log'
-    | '/admin/integrations'
     | '/admin/invitations'
     | '/admin/locations'
     | '/admin/roles'
@@ -700,7 +668,6 @@ export interface FileRouteTypes {
     | '/jobs/'
     | '/timesheets/'
     | '/admin/settings/approvals'
-    | '/admin/settings/company'
     | '/admin/settings/leave'
     | '/admin/settings/notifications'
     | '/admin/settings/security'
@@ -740,8 +707,6 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/auth/verify-email'
     | '/admin/access'
-    | '/admin/audit-log'
-    | '/admin/integrations'
     | '/admin/invitations'
     | '/admin/locations'
     | '/admin/roles'
@@ -765,7 +730,6 @@ export interface FileRouteTypes {
     | '/jobs'
     | '/timesheets'
     | '/admin/settings/approvals'
-    | '/admin/settings/company'
     | '/admin/settings/leave'
     | '/admin/settings/notifications'
     | '/admin/settings/security'
@@ -808,8 +772,6 @@ export interface FileRouteTypes {
     | '/auth/verify-email'
     | '/_authenticated/manage/attendance'
     | '/_authenticated/admin/access'
-    | '/_authenticated/admin/audit-log'
-    | '/_authenticated/admin/integrations'
     | '/_authenticated/admin/invitations'
     | '/_authenticated/admin/locations'
     | '/_authenticated/admin/roles'
@@ -833,7 +795,6 @@ export interface FileRouteTypes {
     | '/_authenticated/jobs/'
     | '/_authenticated/timesheets/'
     | '/_authenticated/admin/settings/approvals'
-    | '/_authenticated/admin/settings/company'
     | '/_authenticated/admin/settings/leave'
     | '/_authenticated/admin/settings/notifications'
     | '/_authenticated/admin/settings/security'
@@ -1020,20 +981,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminAccessRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
-    '/_authenticated/admin/audit-log': {
-      id: '/_authenticated/admin/audit-log'
-      path: '/audit-log'
-      fullPath: '/admin/audit-log'
-      preLoaderRoute: typeof AuthenticatedAdminAuditLogRouteImport
-      parentRoute: typeof AuthenticatedAdminRouteRoute
-    }
-    '/_authenticated/admin/integrations': {
-      id: '/_authenticated/admin/integrations'
-      path: '/integrations'
-      fullPath: '/admin/integrations'
-      preLoaderRoute: typeof AuthenticatedAdminIntegrationsRouteImport
-      parentRoute: typeof AuthenticatedAdminRouteRoute
-    }
     '/_authenticated/admin/invitations': {
       id: '/_authenticated/admin/invitations'
       path: '/invitations'
@@ -1202,13 +1149,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminSettingsApprovalsRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
-    '/_authenticated/admin/settings/company': {
-      id: '/_authenticated/admin/settings/company'
-      path: '/settings/company'
-      fullPath: '/admin/settings/company'
-      preLoaderRoute: typeof AuthenticatedAdminSettingsCompanyRouteImport
-      parentRoute: typeof AuthenticatedAdminRouteRoute
-    }
     '/_authenticated/admin/settings/leave': {
       id: '/_authenticated/admin/settings/leave'
       path: '/settings/leave'
@@ -1333,13 +1273,10 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminAccessRoute: typeof AuthenticatedAdminAccessRoute
-  AuthenticatedAdminAuditLogRoute: typeof AuthenticatedAdminAuditLogRoute
-  AuthenticatedAdminIntegrationsRoute: typeof AuthenticatedAdminIntegrationsRoute
   AuthenticatedAdminInvitationsRoute: typeof AuthenticatedAdminInvitationsRoute
   AuthenticatedAdminLocationsRoute: typeof AuthenticatedAdminLocationsRoute
   AuthenticatedAdminRolesRoute: typeof AuthenticatedAdminRolesRoute
   AuthenticatedAdminSettingsApprovalsRoute: typeof AuthenticatedAdminSettingsApprovalsRoute
-  AuthenticatedAdminSettingsCompanyRoute: typeof AuthenticatedAdminSettingsCompanyRoute
   AuthenticatedAdminSettingsLeaveRoute: typeof AuthenticatedAdminSettingsLeaveRoute
   AuthenticatedAdminSettingsNotificationsRoute: typeof AuthenticatedAdminSettingsNotificationsRoute
   AuthenticatedAdminSettingsSecurityRoute: typeof AuthenticatedAdminSettingsSecurityRoute
@@ -1349,15 +1286,11 @@ interface AuthenticatedAdminRouteRouteChildren {
 const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren =
   {
     AuthenticatedAdminAccessRoute: AuthenticatedAdminAccessRoute,
-    AuthenticatedAdminAuditLogRoute: AuthenticatedAdminAuditLogRoute,
-    AuthenticatedAdminIntegrationsRoute: AuthenticatedAdminIntegrationsRoute,
     AuthenticatedAdminInvitationsRoute: AuthenticatedAdminInvitationsRoute,
     AuthenticatedAdminLocationsRoute: AuthenticatedAdminLocationsRoute,
     AuthenticatedAdminRolesRoute: AuthenticatedAdminRolesRoute,
     AuthenticatedAdminSettingsApprovalsRoute:
       AuthenticatedAdminSettingsApprovalsRoute,
-    AuthenticatedAdminSettingsCompanyRoute:
-      AuthenticatedAdminSettingsCompanyRoute,
     AuthenticatedAdminSettingsLeaveRoute: AuthenticatedAdminSettingsLeaveRoute,
     AuthenticatedAdminSettingsNotificationsRoute:
       AuthenticatedAdminSettingsNotificationsRoute,

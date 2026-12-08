@@ -445,13 +445,15 @@ describe('workspace navigation', () => {
       ).toHaveAttribute('href', '/manage/schedule')
       for (const name of ['ადმინისტრირების მიმოხილვა', 'მოწვევები'])
         expect(screen.queryByRole('link', { name })).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'როლები და უფლებები' }),
+      ).toBeInTheDocument()
       for (const name of [
-        'როლები და უფლებები',
         'კომპანიის პარამეტრები',
         'ინტეგრაციები',
         'მოქმედებების ჟურნალი',
       ])
-        expect(screen.getByRole('link', { name })).toBeInTheDocument()
+        expect(screen.queryByRole('link', { name })).not.toBeInTheDocument()
       expect(
         screen.getByRole('link', { name: 'მომხმარებლების წვდომა' }),
       ).toHaveAttribute('href', '/admin/access')

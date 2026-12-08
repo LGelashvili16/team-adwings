@@ -80,11 +80,8 @@ export function AppSidebar({
         [
           '/admin/access',
           '/admin/roles',
-          '/admin/audit-log',
           '/admin/settings/security',
-          '/admin/settings/company',
           '/admin/settings/notifications',
-          '/admin/integrations',
         ].includes(item.to),
       ),
     },
