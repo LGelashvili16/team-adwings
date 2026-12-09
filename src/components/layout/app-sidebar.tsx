@@ -45,6 +45,8 @@ export function AppSidebar({
   hasUnreadNotifications = false,
   hasUnreadJobs = false,
   hasPendingDeviceRequests = false,
+  hasPendingLeaveRequests = false,
+  hasUnreadOwnLeave = false,
 }: {
   actor: Actor
   inset?: boolean
@@ -55,6 +57,8 @@ export function AppSidebar({
   hasUnreadNotifications?: boolean
   hasUnreadJobs?: boolean
   hasPendingDeviceRequests?: boolean
+  hasPendingLeaveRequests?: boolean
+  hasUnreadOwnLeave?: boolean
 }) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const { setOpenMobile, isMobile } = useSidebar()
@@ -181,6 +185,31 @@ export function AppSidebar({
                           />
                           <span className="sr-only">
                             , დასადასტურებელი მოწყობილობები
+                          </span>
+                        </>
+                      ) : null}
+                      {item.to === '/manage/leave' &&
+                      hasPendingLeaveRequests ? (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            data-slot="leave-pending-dot"
+                            className="ml-auto size-2 shrink-0 rounded-full bg-destructive"
+                          />
+                          <span className="sr-only">
+                            , განსახილველი მოთხოვნები
+                          </span>
+                        </>
+                      ) : null}
+                      {item.to === '/leave' && hasUnreadOwnLeave ? (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            data-slot="own-leave-unread-dot"
+                            className="ml-auto size-2 shrink-0 rounded-full bg-destructive"
+                          />
+                          <span className="sr-only">
+                            , ახალი განახლებები მოთხოვნებზე
                           </span>
                         </>
                       ) : null}

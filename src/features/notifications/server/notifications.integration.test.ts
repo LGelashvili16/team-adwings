@@ -442,7 +442,7 @@ describe.runIf(enabled)('notification inbox against PostgreSQL', () => {
     const leave =
       await import('#/features/leave/server/leave.repository.server')
     const own = await database!.transaction((tx) =>
-      leave.list(tx, 'inbox-a', { requestId: result.rows[0].id }),
+      leave.list(tx, 'inbox-a', { requestId: result.rows[0].id }, 'inbox-a'),
     )
     expect(own.items).toEqual([])
   })

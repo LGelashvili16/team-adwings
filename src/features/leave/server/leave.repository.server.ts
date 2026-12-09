@@ -17,6 +17,7 @@ import {
   sql,
   inArray,
   isNull,
+  lt,
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '#/db'
@@ -179,10 +180,78 @@ export async function cancel(
       .returning()
   ).at(0)
 }
+/** A request is waiting on reviewers while pending; reviewers never review their own. */
+function pendingForReviewer(viewerId: string) {
+  return sql<boolean>`(${leaveRequest.status} = 'pending' and ${leaveRequest.requesterId} <> ${viewerId})`
+}
+/** A reviewer changed the requester's request after the revision the requester last saw. */
+const unseenByRequester = sql<boolean>`(${leaveRequest.reviewedAt} is not null and ${leaveRequest.requesterSeenRevision} < ${leaveRequest.revision})`
+
+export async function hasPendingReview(tx: LeaveTransaction, viewerId: string) {
+  const rows = await tx
+    .select({ id: leaveRequest.id })
+    .from(leaveRequest)
+    .where(pendingForReviewer(viewerId))
+    .limit(1)
+  return rows.length > 0
+}
+
+export async function hasUnreadOwn(tx: LeaveTransaction, requesterId: string) {
+  const rows = await tx
+    .select({ id: leaveRequest.id })
+    .from(leaveRequest)
+    .where(and(eq(leaveRequest.requesterId, requesterId), unseenByRequester))
+    .limit(1)
+  return rows.length > 0
+}
+
+export async function requesterOf(tx: LeaveTransaction, id: string) {
+  return (
+    await tx
+      .select({ requesterId: leaveRequest.requesterId })
+      .from(leaveRequest)
+      .where(eq(leaveRequest.id, id))
+      .limit(1)
+  ).at(0)?.requesterId
+}
+
+/**
+ * Raises the requester's seen revision to what their list displayed. Ownership is part of the
+ * write, a receipt never moves backwards, and it never exceeds the request's current revision.
+ */
+export async function acknowledgeOwn(
+  tx: LeaveTransaction,
+  requesterId: string,
+  items: ReadonlyArray<{ id: string; revision: number }>,
+) {
+  let changed = false
+  for (const item of items) {
+    const saved = await tx
+      .update(leaveRequest)
+      .set({
+        requesterSeenRevision: item.revision,
+        // Display state only; keep the request's own modification time unchanged.
+        updatedAt: sql`${leaveRequest.updatedAt}`,
+      })
+      .where(
+        and(
+          eq(leaveRequest.id, item.id),
+          eq(leaveRequest.requesterId, requesterId),
+          lt(leaveRequest.requesterSeenRevision, item.revision),
+          gte(leaveRequest.revision, item.revision),
+        ),
+      )
+      .returning({ id: leaveRequest.id })
+    if (saved.length) changed = true
+  }
+  return changed
+}
+
 export async function list(
   tx: LeaveTransaction,
   requesterId: string | null,
   input: LeaveSearch,
+  viewerId: string,
 ) {
   const escaped = input.q?.replace(/[\\%_]/g, '\\$&')
   const where = and(
@@ -224,6 +293,8 @@ export async function list(
       revision: leaveRequest.revision,
       reviewReason: leaveRequest.reviewReason,
       reviewerName: reviewer.name,
+      // Reviewers: still awaiting a decision. Requesters: a review they have not seen yet.
+      unread: requesterId ? unseenByRequester : pendingForReviewer(viewerId),
       createdAt: leaveRequest.createdAt,
     })
     .from(leaveRequest)
@@ -256,11 +327,17 @@ export async function closeSick(
   id: string,
   revision: number,
   endDate: string,
+  seenByRequester: boolean,
 ) {
   return (
     await tx
       .update(leaveRequest)
-      .set({ endDate, revision: revision + 1 })
+      .set({
+        endDate,
+        revision: revision + 1,
+        // The requester's own closure is not news to them; an HR closure stays unread.
+        ...(seenByRequester ? { requesterSeenRevision: revision + 1 } : {}),
+      })
       .where(
         and(
           eq(leaveRequest.id, id),

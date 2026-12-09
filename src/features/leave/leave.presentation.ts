@@ -6,6 +6,38 @@ export const kindLabels = {
   vacation: 'შვებულება',
   sick_leave: 'ბიულეტენი',
 } as const
+/** Possessive form of each request type, used to open notification titles. */
+const kindPossessives = {
+  day_off: 'Day off-ის',
+  vacation: 'შვებულების',
+  sick_leave: 'ბიულეტენის',
+} as const
+export type LeaveNotificationAction =
+  'created' | 'approved' | 'rejected' | 'modified' | 'cancelled' | 'closed'
+/** Notification titles name the actual request type instead of a generic absence. */
+export function leaveNotificationTitle(
+  kind: keyof typeof kindLabels,
+  action: LeaveNotificationAction,
+) {
+  const subject = kindPossessives[kind]
+  switch (action) {
+    case 'created':
+      return `${subject} მოთხოვნა მიღებულია`
+    case 'approved':
+      return `${subject} მოთხოვნა დამტკიცდა`
+    case 'rejected':
+      return `${subject} მოთხოვნა უარყოფილია`
+    case 'modified':
+      // A day off always covers exactly one date.
+      return kind === 'day_off'
+        ? `${subject} თარიღი შეიცვალა`
+        : `${subject} თარიღები შეიცვალა`
+    case 'cancelled':
+      return `${subject} მოთხოვნა გაუქმდა`
+    case 'closed':
+      return `${subject} დასრულება დაფიქსირდა`
+  }
+}
 export const kindAccentClasses = {
   day_off:
     'bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:bg-sky-400/12 dark:text-sky-400 dark:ring-sky-400/20',

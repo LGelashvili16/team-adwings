@@ -7,6 +7,7 @@ export const realtimeTopicSchema = z.enum([
   'jobs',
   'devices',
   'attendance',
+  'leave',
 ])
 export type RealtimeTopic = z.infer<typeof realtimeTopicSchema>
 

@@ -390,7 +390,7 @@ export function CompanyAttendanceUsersTable({
                 <div className="flex flex-col items-start gap-1">
                   <span
                     className={cn(
-                      'inline-flex h-6 items-center gap-1.5 rounded-md border px-2 font-mono text-[13px] leading-none font-medium tabular-nums',
+                      'inline-flex h-6 items-center gap-1.5 rounded-md border px-2 font-mono text-[13px] leading-none font-medium whitespace-nowrap tabular-nums',
                       isWorking
                         ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300'
                         : 'border-border/70 bg-muted/50 text-foreground dark:bg-muted/40',
@@ -469,14 +469,17 @@ export function CompanyAttendanceUsersTable({
     getRowId: (row) => row.userId,
   })
   return (
-    <Table className="min-w-[56rem] table-fixed">
+    // Content-sized columns use fixed rem widths: percentages shrank them below
+    // their badge and timer widths in the horizontally scrolling mobile layout,
+    // wrapping the timer and letting the salary badge touch the status badge.
+    <Table className="min-w-[62rem] table-fixed">
       <colgroup>
         <col className="w-[22%]" />
-        <col className="w-[11%]" />
+        <col className="w-36" />
         <col />
-        <col className="w-[11%]" />
-        <col className="w-[12.5%]" />
-        <col className="w-[13.5%]" />
+        <col className="w-32" />
+        <col className="w-36" />
+        <col className="w-40" />
         <col className="w-10" />
       </colgroup>
       <TableHeader className="bg-muted/40">

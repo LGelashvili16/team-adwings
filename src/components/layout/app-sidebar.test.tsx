@@ -33,6 +33,10 @@ function renderSidebar(
   hasUnreadJobs = false,
   hasPendingDeviceRequests = false,
   hasUnreadOwnComplaints = false,
+  leave: {
+    hasPendingLeaveRequests?: boolean
+    hasUnreadOwnLeave?: boolean
+  } = {},
 ) {
   return render(
     <SidebarProvider>
@@ -44,6 +48,7 @@ function renderSidebar(
         hasUnreadNotifications={hasUnreadNotifications}
         hasUnreadJobs={hasUnreadJobs}
         hasPendingDeviceRequests={hasPendingDeviceRequests}
+        {...leave}
         inset={inset}
         actor={{
           id: 'test',
@@ -115,6 +120,42 @@ describe('workspace navigation', () => {
     const readView = renderSidebar('employee')
     expect(
       readView.container.querySelector('[data-slot="jobs-unread-dot"]'),
+    ).toBeNull()
+  })
+  it('shows the leave review dot only on the management link while requests await review', () => {
+    const args = [false, false, false, false, false, false] as const
+    const { container } = renderSidebar(
+      'hr_manager',
+      false,
+      undefined,
+      ...args,
+      { hasPendingLeaveRequests: true },
+    )
+    expect(
+      screen.getByRole('link', {
+        name: /შვებულება & ბიულეტენი.*განსახილველი მოთხოვნები/,
+      }),
+    ).toHaveAttribute('href', '/manage/leave')
+    expect(
+      container.querySelectorAll('[data-slot="leave-pending-dot"]'),
+    ).toHaveLength(1)
+    expect(
+      container.querySelector('[data-slot="own-leave-unread-dot"]'),
+    ).toBeNull()
+  })
+  it('shows the own leave dot to employees and never the review dot without access', () => {
+    const args = [false, false, false, false, false, false] as const
+    const { container } = renderSidebar('employee', false, undefined, ...args, {
+      hasPendingLeaveRequests: true,
+      hasUnreadOwnLeave: true,
+    })
+    expect(
+      screen.getByRole('link', {
+        name: /შვებულება & ბიულეტენი.*ახალი განახლებები მოთხოვნებზე/,
+      }),
+    ).toHaveAttribute('href', '/leave')
+    expect(
+      container.querySelector('[data-slot="leave-pending-dot"]'),
     ).toBeNull()
   })
   it('labels the notification unread dot accessibly on the sidebar link', () => {

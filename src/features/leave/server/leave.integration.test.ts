@@ -1101,7 +1101,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       (row) => row.recipient_id === actor.id,
     )
     expect(employeeNotice).toMatchObject({
-      title: 'არყოფნის თარიღები შეიცვალა',
+      title: 'Day off-ის თარიღი შეიცვალა',
       body: '10 ნოემბერი, 2026 - 10 ნოემბერი, 2026.',
       destination: { kind: 'leave', requestId: id, review: false },
     })
@@ -1223,5 +1223,133 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       { recipient_id: administrator.id },
       { recipient_id: 'vacation-other' },
     ])
+  })
+  it('scopes live leave indicators to reviewers and owners and clears own dots once seen', async () => {
+    const { id } = await service.createLeave(actor, input)
+    const signal = { topic: 'leave' as const, subjectId: id }
+    expect(await service.leaveRealtimeState(hr)).toEqual({
+      changed: false,
+      hasPendingLeaveRequests: true,
+      hasUnreadOwnLeave: false,
+    })
+    expect(await service.leaveRealtimeState(actor, signal)).toEqual({
+      changed: true,
+      hasPendingLeaveRequests: false,
+      hasUnreadOwnLeave: false,
+    })
+    // Another employee's stream learns nothing about this request.
+    expect(
+      await service.leaveRealtimeState(
+        { ...actor, id: 'vacation-other' },
+        signal,
+      ),
+    ).toBeNull()
+    // A forged admin role in the actor does not replace current grants.
+    expect(
+      await service.leaveRealtimeState(
+        { ...actor, id: 'vacation-other', roles: ['admin'] },
+        signal,
+      ),
+    ).toBeNull()
+    const review = await service.listLeave(hr, {}, true)
+    expect(review.items.map((item) => item.unread)).toEqual([true])
+    // The reviewer's own pending request is not awaiting them.
+    await sql().query('DELETE FROM leave_audit; DELETE FROM leave_request')
+    const own = await service.createLeave(hr, input)
+    expect(
+      (await service.leaveRealtimeState(hr))?.hasPendingLeaveRequests,
+    ).toBe(false)
+    expect(
+      (await service.listLeave(administrator, {}, true)).items[0].unread,
+    ).toBe(true)
+    expect((await service.listLeave(hr, {}, true)).items[0].unread).toBe(false)
+    await service.cancelLeave(hr, { id: own.id, revision: 0 })
+
+    const request = await service.createLeave(actor, input)
+    await service.reviewLeave(hr, decision(request.id, 'rejected'))
+    expect(await service.leaveRealtimeState(actor)).toMatchObject({
+      hasUnreadOwnLeave: true,
+    })
+    expect(
+      (await service.leaveRealtimeState(hr))?.hasPendingLeaveRequests,
+    ).toBe(false)
+    expect((await service.listLeave(actor, {})).items[0]).toMatchObject({
+      id: request.id,
+      unread: true,
+      revision: 1,
+    })
+    // Receipts are owner-scoped and cannot claim an unseen future revision.
+    expect(
+      await service.acknowledgeOwnLeave(hr, {
+        items: [{ id: request.id, revision: 1 }],
+      }),
+    ).toEqual({ changed: false })
+    expect(
+      await service.acknowledgeOwnLeave(actor, {
+        items: [{ id: request.id, revision: 2 }],
+      }),
+    ).toEqual({ changed: false })
+    await expect(
+      service.acknowledgeOwnLeave(null, {
+        items: [{ id: request.id, revision: 1 }],
+      }),
+    ).rejects.toThrow()
+    expect(
+      await service.acknowledgeOwnLeave(actor, {
+        items: [{ id: request.id, revision: 1 }],
+      }),
+    ).toEqual({ changed: true })
+    expect(
+      await service.acknowledgeOwnLeave(actor, {
+        items: [{ id: request.id, revision: 1 }],
+      }),
+    ).toEqual({ changed: false })
+    expect(await service.leaveRealtimeState(actor)).toMatchObject({
+      hasUnreadOwnLeave: false,
+    })
+    expect((await service.listLeave(actor, {})).items[0].unread).toBe(false)
+    await sql().query(
+      `UPDATE "user" SET access_state='suspended' WHERE id='vacation-hr'`,
+    )
+    expect(await service.leaveRealtimeState(hr)).toBeNull()
+  })
+
+  it('keeps a requester-closed sick leave read and marks an HR closure unread', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-12T08:00:00Z'))
+    const sick = { ...input, kind: 'sick_leave', endDate: null }
+    const first = await service.createLeave(actor, sick)
+    await service.reviewLeave(hr, { ...decision(first.id), endDate: null })
+    await service.acknowledgeOwnLeave(actor, {
+      items: [{ id: first.id, revision: 1 }],
+    })
+    await service.closeSickLeave(actor, {
+      id: first.id,
+      revision: 1,
+      endDate: '2026-11-10',
+    })
+    expect(await service.leaveRealtimeState(actor)).toMatchObject({
+      hasUnreadOwnLeave: false,
+    })
+    const second = await service.createLeave(actor, {
+      ...sick,
+      startDate: '2026-11-11',
+    })
+    await service.reviewLeave(hr, {
+      ...decision(second.id),
+      startDate: '2026-11-11',
+      endDate: null,
+    })
+    await service.acknowledgeOwnLeave(actor, {
+      items: [{ id: second.id, revision: 1 }],
+    })
+    await service.closeSickLeave(hr, {
+      id: second.id,
+      revision: 1,
+      endDate: '2026-11-11',
+    })
+    expect(await service.leaveRealtimeState(actor)).toMatchObject({
+      hasUnreadOwnLeave: true,
+    })
   })
 })

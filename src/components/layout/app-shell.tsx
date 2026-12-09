@@ -7,6 +7,7 @@ import { useNotificationRealtime } from '#/features/notifications/hooks/use-noti
 import { notificationsQueryOptions } from '#/features/notifications/notifications.queries'
 import { useComplaintRealtime } from '#/features/complaints/hooks/use-complaint-realtime'
 import { useDeviceRealtime } from '#/features/attendance-security/hooks/use-device-realtime'
+import { useLeaveRealtime } from '#/features/leave/hooks/use-leave-realtime'
 import { RealtimeProvider } from '#/providers/realtime-provider'
 import { Link, Outlet, useLocation, useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -62,6 +63,9 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
   )
   const { hasUnreadAnnouncements } = useAnnouncementRealtime(actor.id)
   const { hasPendingDeviceRequests } = useDeviceRealtime(actor.id)
+  const { hasPendingLeaveRequests, hasUnreadOwnLeave } = useLeaveRealtime(
+    actor.id,
+  )
   const router = useRouter()
   const pathname = useLocation({ select: (location) => location.pathname })
   const pageTitle =
@@ -106,6 +110,8 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
             !unreadJobs.isError && Boolean(unreadJobs.data?.hasUnread)
           }
           hasPendingDeviceRequests={hasPendingDeviceRequests}
+          hasPendingLeaveRequests={hasPendingLeaveRequests}
+          hasUnreadOwnLeave={hasUnreadOwnLeave}
           inset
           footer={
             <WorkspaceUserMenu

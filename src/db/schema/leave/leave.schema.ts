@@ -48,6 +48,14 @@ export const leaveRequest = pgTable(
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     /** Paid working days debited on approval; retained so schedule changes never recalculate historical charges. Zero for day offs and unapproved requests. */
     chargedVacationDays: integer('charged_vacation_days').notNull().default(0),
+    /**
+     * Highest request revision the requester has seen in their own list. A reviewed request
+     * whose revision is above this value shows the requester an unread dot. Display state only:
+     * it never affects the workflow, and existing requests were backfilled as seen.
+     */
+    requesterSeenRevision: integer('requester_seen_revision')
+      .notNull()
+      .default(0),
     ...timestamps(),
   },
   (table) => [
@@ -78,6 +86,10 @@ export const leaveRequest = pgTable(
       sql`${table.chargedVacationDays} between 0 and 366 and (${table.chargedVacationDays} = 0 or (${table.kind} = 'vacation' and ${table.status} = 'approved'))`,
     ),
     check('leave_request_revision_valid', sql`${table.revision} >= 0`),
+    check(
+      'leave_request_seen_revision_valid',
+      sql`${table.requesterSeenRevision} between 0 and ${table.revision}`,
+    ),
     check('leave_request_note_valid', sql`length(${table.note}) <= 500`),
     check(
       'leave_request_review_valid',

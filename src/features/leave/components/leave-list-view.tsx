@@ -28,6 +28,7 @@ import { LeaveSearch } from './leave-search'
 import { LeaveTable } from './leave-table'
 import { LeaveRequestForm } from './leave-request-form'
 import { LeaveReviewForm } from './leave-review-form'
+import { useAcknowledgeOwnLeave } from '../hooks/use-acknowledge-own-leave'
 
 export function LeaveListView({
   actorId,
@@ -41,6 +42,7 @@ export function LeaveListView({
   onChange: (search: Search, replace: boolean) => void
 }) {
   const query = useQuery(leaveListQuery(actorId, search, review))
+  useAcknowledgeOwnLeave(query.data?.items, !review)
   const [creating, setCreating] = useState(false)
   const [selected, setSelected] = useState<LeaveItem | null>(null)
   const createDialogRef = useRef<HTMLDivElement>(null)

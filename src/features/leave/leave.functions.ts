@@ -13,6 +13,7 @@ import {
   reviewLeaveSchema,
   cancelLeaveSchema,
   closeSickLeaveSchema,
+  acknowledgeLeaveSchema,
 } from './leave.schemas'
 import {
   createLeave,
@@ -21,6 +22,7 @@ import {
   LeaveWorkflowError,
   cancelLeave,
   closeSickLeave,
+  acknowledgeOwnLeave,
 } from './server/leave.service.server'
 
 async function safely<T>(action: () => Promise<T>) {
@@ -74,4 +76,12 @@ export const finishSickLeave = createServerFn({ method: 'POST' })
   .validator(closeSickLeaveSchema)
   .handler(({ context, data }) =>
     safely(() => closeSickLeave(context.actor, data)),
+  )
+
+/** Marks reviewed requests the requester's own list displayed as seen. */
+export const acknowledgeLeave = createServerFn({ method: 'POST' })
+  .middleware([authenticatedMiddleware])
+  .validator(acknowledgeLeaveSchema)
+  .handler(({ context, data }) =>
+    safely(() => acknowledgeOwnLeave(context.actor, data)),
   )
