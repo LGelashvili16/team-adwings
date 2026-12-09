@@ -37,8 +37,19 @@ import type {
   EmployeeAttendancePayrollEvaluation,
 } from '../attendance-payroll.types'
 import type { GpsJobVisitPayrollInput } from '../attendance-payroll/evaluation.types'
+import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payroll-attendance.schema'
 
 export class AttendancePayrollError extends Error {}
+
+// The reviewer's reason is optional; the audit row still needs a note (5-500 characters in the
+// database), so an empty reason records the default for the chosen action.
+const DEFAULT_DECISION_NOTES: Record<PayrollAttendanceDecisionAction, string> =
+  {
+    approved: 'გამოთვლა დადასტურდა.',
+    overridden: 'თანხა ან საათები შესწორდა.',
+    voided: 'ჩანაწერი გაუქმდა.',
+    resolved: 'ჩანაწერი განხილულია.',
+  }
 
 function shiftDate(date: string, delta: number) {
   const dt = new Date(`${date}T12:00:00Z`)
@@ -404,7 +415,7 @@ export async function saveAttendancePayrollDecision(
           ? (data.overrideAmountMinor ?? null)
           : null,
       note: data.note ?? '',
-      reason: data.reason,
+      reason: data.reason || DEFAULT_DECISION_NOTES[data.action],
       actorId: currentActor.id,
       requestId: data.requestId,
       commandHash,

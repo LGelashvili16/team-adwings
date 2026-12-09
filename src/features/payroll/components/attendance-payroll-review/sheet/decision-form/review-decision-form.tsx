@@ -37,6 +37,7 @@ import {
 } from '../item-card/review-item.presentation'
 import { DEFAULT_PAYROLL_RATE_RULES } from '#/features/payroll/rates/payroll-rates.rules'
 import { DecimalInputField } from '#/features/payroll/components/shared/decimal-input-field'
+import { OverrideRecalculation } from './override-recalculation'
 
 /** Missing scheduled days carry no money, so they can only be resolved. */
 function allowedDecisionActions(
@@ -187,6 +188,25 @@ export function ReviewDecisionForm({
                       />
                     )}
                   </form.Field>
+                  <form.Subscribe
+                    selector={(state) =>
+                      [
+                        state.values.overrideHours,
+                        state.values.overrideAmount,
+                      ] as const
+                    }
+                  >
+                    {([hours, amount]) => (
+                      <OverrideRecalculation
+                        item={item}
+                        hours={hours}
+                        amount={amount}
+                        onApply={(next) =>
+                          form.setFieldValue('overrideAmount', next)
+                        }
+                      />
+                    )}
+                  </form.Subscribe>
                 </div>
               ) : null
             }
@@ -196,11 +216,13 @@ export function ReviewDecisionForm({
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
                 <FieldLabel htmlFor={fieldId('reason')}>
-                  მიზეზი <span aria-hidden="true">*</span>
+                  მიზეზი
+                  <span className="font-normal text-muted-foreground">
+                    (არასავალდებულო)
+                  </span>
                 </FieldLabel>
                 <Textarea
                   id={fieldId('reason')}
-                  required
                   className="min-h-14"
                   maxLength={500}
                   value={field.state.value}

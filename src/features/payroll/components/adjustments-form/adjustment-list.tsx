@@ -29,7 +29,7 @@ const MAX_ADJUSTMENTS = 20
 type AdjustmentKind = MonthlyAdjustment['kind']
 
 /** Same icons as the employee's own salary tiles, so each kind reads the same everywhere. */
-const kindIcons: Record<AdjustmentKind, Icon> = {
+export const adjustmentKindIcons: Record<AdjustmentKind, Icon> = {
   bonus: IconGift,
   premium: IconStar,
   compensation: IconReceiptRefund,
@@ -44,7 +44,7 @@ function kindTitle(kind: AdjustmentKind) {
   )
 }
 
-function signedAmount(kind: AdjustmentKind, amountMinor: number) {
+export function signedAmount(kind: AdjustmentKind, amountMinor: number) {
   const sign = amountMinor > 0 ? (kind === 'fine' ? '-' : '+') : ''
   return `${sign}${formatSalary({ amountMinor })}`
 }
@@ -77,7 +77,7 @@ export function AdjustmentList({
               return (
                 <div className="flex flex-col gap-3">
                   {monthlyAdjustmentKinds.map((kind) => {
-                    const KindIcon = kindIcons[kind]
+                    const KindIcon = adjustmentKindIcons[kind]
                     const title = kindTitle(kind)
                     const { count, amountMinor } = summary.byKind[kind]
                     const headingId = `adjustment-section-${kind}`

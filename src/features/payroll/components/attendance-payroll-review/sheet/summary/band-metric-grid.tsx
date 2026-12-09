@@ -41,9 +41,10 @@ export function BandMetricGrid({
   const pendingGpsSeconds = breakdown.pendingGpsSeconds ?? 0
 
   return (
+    // One panel with hairline dividers (the 1px gap shows the border colour between tiles).
     <div
       className={cn(
-        'grid grid-cols-2 gap-2',
+        'grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border',
         showGps ? 'sm:grid-cols-5' : 'sm:grid-cols-4',
       )}
     >
@@ -75,6 +76,8 @@ export function BandMetricGrid({
       {showGps ? (
         <BandMetricTile
           label="GPS"
+          // The fifth tile spans the row on phones so the panel has no empty corner.
+          className="col-span-2 sm:col-span-1"
           rateLabel={premiumLabel(rates.gpsPercent)}
           amountMinor={premiumAmount(breakdown.gpsAmountMinor)}
           seconds={breakdown.gpsSeconds}
@@ -89,7 +92,7 @@ export function BandMetricGrid({
                     ? `გადასამოწმ. ${formatWorkedTime(pendingGpsSeconds)}`
                     : `ვიზიტები (${gpsVisits.length})`
                 }
-                className="mt-1"
+                className="mt-1 self-start"
               />
             ) : null
           }

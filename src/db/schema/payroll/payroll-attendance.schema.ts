@@ -21,10 +21,7 @@ export type PayrollAttendanceItemKind =
   | 'gps_conflict'
 
 export type PayrollAttendanceDecisionAction =
-  | 'approved'
-  | 'overridden'
-  | 'voided'
-  | 'resolved'
+  'approved' | 'overridden' | 'voided' | 'resolved'
 
 /** Immutable HR/admin review and override history for attendance-based payroll calculation items. Latest version per (employee, month, item_key) wins; source_hash detects stale overrides if underlying attendance or salary terms change. */
 export const payrollAttendanceDecision = pgTable(
@@ -58,7 +55,7 @@ export const payrollAttendanceDecision = pgTable(
     overrideAmountMinor: integer('override_amount_minor'),
     /** Optional Georgian display note override for bonus/earning lines; empty preserves the automatic note. */
     note: text('note').notNull().default(''),
-    /** Mandatory Georgian audit reason explaining the approval, override, void, or resolution. */
+    /** Georgian audit reason for the approval, override, void, or resolution; when the reviewer leaves it empty the service stores a default note for the action, so it is never blank. */
     reason: text('reason').notNull(),
     /** Trusted reviewer account (HR, admin, or owner); never the target employee. */
     actorId: text('actor_id')

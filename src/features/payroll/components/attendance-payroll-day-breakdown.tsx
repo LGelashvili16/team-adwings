@@ -139,6 +139,7 @@ export function DayBreakdownRows({
   totalNote,
   showTotal = false,
   compact = false,
+  embedded = false,
 }: {
   rows: readonly BreakdownRowData[]
   totalSeconds?: number
@@ -146,11 +147,18 @@ export function DayBreakdownRows({
   totalNote?: string
   showTotal?: boolean
   compact?: boolean
+  /** Drops the frame so the rows can sit inside a surrounding panel, such as a review day card. */
+  embedded?: boolean
 }) {
   if (rows.length === 0) return null
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border/70 bg-muted/20">
+    <div
+      className={cn(
+        !embedded &&
+          'overflow-hidden rounded-lg border border-border/70 bg-muted/20',
+      )}
+    >
       <ul className="divide-y divide-border/60">
         {rows.map((row) => (
           <li

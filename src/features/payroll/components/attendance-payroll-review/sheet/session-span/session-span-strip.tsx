@@ -1,6 +1,7 @@
 import { IconArrowDown, IconArrowRight, IconArrowUp } from '@tabler/icons-react'
 import { cn } from 'cn'
 import { Button } from '#/components/ui/button'
+import { SESSION_ANCHOR_ATTRIBUTE } from '../entries/session-chain'
 import { formatSpanDate } from './session-span.presentation'
 import type { SessionSpanView } from './session-span.presentation'
 
@@ -55,16 +56,28 @@ function PartLink({
 /**
  * Shows that this day's time belongs to a session crossing midnight: the whole
  * session as a bar with this day's part solid, and a link to the other part.
+ * It renders without its own frame: the day card's time panel groups it with
+ * the band rows, and another strip design can drop into the same slot.
  */
 export function SessionSpanStrip({
   view,
   isDateVisible,
+  isDateChained = () => false,
 }: {
   view: SessionSpanView
   isDateVisible: (date: string) => boolean
+  /** True when the card for that date sits right next to this one in a session chain. */
+  isDateChained?: (date: string) => boolean
 }) {
+  // A chained neighbour is already joined to this card, so a link to it would only repeat that.
+  const previousDate =
+    view.previousDate && !isDateChained(view.previousDate)
+      ? view.previousDate
+      : null
+  const nextDate =
+    view.nextDate && !isDateChained(view.nextDate) ? view.nextDate : null
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl bg-muted/40 px-3 py-2.5">
+    <div className="flex flex-col gap-1.5 px-2.5 py-2.5">
       <div className="flex items-baseline justify-between gap-3 text-xs tabular-nums">
         <span className="inline-flex flex-wrap items-center gap-1 text-muted-foreground">
           <span>სესია · {view.startLabel}</span>
@@ -72,25 +85,29 @@ export function SessionSpanStrip({
           <span className="sr-only"> - </span>
           <span>{view.endLabel}</span>
         </span>
-        <span className="font-medium text-foreground">{view.totalLabel}</span>
+        <span className="shrink-0 font-semibold whitespace-nowrap text-foreground">
+          {view.totalLabel}
+        </span>
       </div>
-      <div aria-hidden="true" className="flex h-1.5 gap-0.5">
+      <div
+        aria-hidden="true"
+        {...{ [SESSION_ANCHOR_ATTRIBUTE]: view.sessionId }}
+        className="flex h-1.5 gap-0.5"
+      >
         {view.segments.map((segment) => (
           <span
             key={segment.date}
             style={{ flexGrow: segment.share }}
             className={cn(
               'basis-0 rounded-full',
-              segment.current
-                ? 'bg-muted-foreground'
-                : 'bg-muted-foreground/25',
+              segment.current ? 'bg-foreground/70' : 'bg-muted-foreground/25',
             )}
           />
         ))}
       </div>
       <div
         aria-hidden="true"
-        className="relative h-4 text-[11px] text-muted-foreground tabular-nums"
+        className="text-caption relative h-4 tabular-nums"
       >
         {view.ticks.map((tick) => (
           <span
@@ -110,20 +127,20 @@ export function SessionSpanStrip({
         ))}
       </div>
       <p className="sr-only">{view.partLabel}</p>
-      {view.previousDate || view.nextDate ? (
+      {previousDate || nextDate ? (
         <div className="flex flex-wrap gap-x-4 gap-y-1">
-          {view.previousDate ? (
+          {previousDate ? (
             <PartLink
-              date={view.previousDate}
+              date={previousDate}
               direction="previous"
-              reachable={isDateVisible(view.previousDate)}
+              reachable={isDateVisible(previousDate)}
             />
           ) : null}
-          {view.nextDate ? (
+          {nextDate ? (
             <PartLink
-              date={view.nextDate}
+              date={nextDate}
               direction="next"
-              reachable={isDateVisible(view.nextDate)}
+              reachable={isDateVisible(nextDate)}
             />
           ) : null}
         </div>

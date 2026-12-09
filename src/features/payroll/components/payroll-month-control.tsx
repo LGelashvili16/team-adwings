@@ -37,6 +37,7 @@ export function PayrollMonthControl({
   invalid = false,
   required = false,
   maxMonth,
+  disabled = false,
 }: {
   month: string
   onChange: (value: string) => void
@@ -46,6 +47,7 @@ export function PayrollMonthControl({
   required?: boolean
   /** Latest selectable `YYYY-MM`; later months are disabled. */
   maxMonth?: string
+  disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const selectedYear = Number(month.slice(0, 4))
@@ -77,6 +79,7 @@ export function PayrollMonthControl({
         aria-description={required ? 'სავალდებულო ველი' : undefined}
         aria-invalid={invalid}
         aria-describedby={invalid ? `${id}-error` : undefined}
+        disabled={disabled}
         render={
           <Button
             type="button"

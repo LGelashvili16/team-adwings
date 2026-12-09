@@ -146,23 +146,28 @@ describe('review sheet entry filtering', () => {
     expect(countEntriesByStatus(items, workedOnly, null)).toEqual({
       all: 5,
       needs_review: 1,
-      ready: 1,
-      decided: 2,
+      done: 4,
     })
     expect(countEntriesByStatus(items, workedOnly, '2026-11-03')).toEqual({
       all: 2,
       needs_review: 0,
-      ready: 1,
-      decided: 1,
+      done: 2,
     })
   })
 
-  it('filters items by status and hides worked-only days under a status filter', () => {
-    const decided = { ...noFilters, status: 'decided' } as const
+  it('splits entries into waiting and done, with worked-only days counted as done', () => {
+    const done = { ...noFilters, status: 'done' } as const
+    const waiting = { ...noFilters, status: 'needs_review' } as const
+    expect(filterReviewItems(items, done).map((item) => item.itemKey)).toEqual([
+      'b',
+      'c',
+      'd',
+    ])
     expect(
-      filterReviewItems(items, decided).map((item) => item.itemKey),
-    ).toEqual(['c', 'd'])
-    expect(filterWorkedOnlyDays(days, decided)).toEqual([])
+      filterReviewItems(items, waiting).map((item) => item.itemKey),
+    ).toEqual(['a'])
+    expect(filterWorkedOnlyDays(days, done)).toHaveLength(3)
+    expect(filterWorkedOnlyDays(days, waiting)).toEqual([])
     expect(filterWorkedOnlyDays(days, noFilters)).toHaveLength(3)
   })
 

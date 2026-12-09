@@ -8,10 +8,13 @@ import type {
 export type PayrollSheetSelection = {
   /** Increments per opening so the sheet remounts with fresh local filters. */
   key: number
+  /** Month the sheet opened on; afterwards the sheet follows the page's `month` search param. */
   month: string
   userId: string
   employeeName: string
   initialPeriod: AttendancePayrollPeriod
+  /** The actor may see manual bonuses, premiums, compensations and fines. */
+  canReadPayroll: boolean
 }
 
 /**
@@ -34,6 +37,7 @@ export function usePayrollSheetSelection(
       userId: row.userId,
       employeeName: row.employeeName,
       initialPeriod: directory.period,
+      canReadPayroll: directory.canReadPayroll,
     }))
     setOpen(true)
   }

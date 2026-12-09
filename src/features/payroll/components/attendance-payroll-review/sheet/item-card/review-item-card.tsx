@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { IconAlertTriangle } from '@tabler/icons-react'
+import { IconAlertTriangle, IconUserCheck } from '@tabler/icons-react'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import {
@@ -16,20 +17,26 @@ import { DayBreakdownRows } from '#/features/payroll/components/attendance-payro
 import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import { ReviewDecisionForm } from '../decision-form/review-decision-form'
 import {
+  EntryMeta,
+  EntryTimePanel,
   ReviewEntryCard,
   ReviewEntryCardHeader,
 } from '../entries/review-entry-card'
+import { FulfilledShiftMark } from '../entries/worked-day-card'
 import type { ReviewDecisionTarget } from '../hooks/use-attendance-payroll-decision'
 import { isGpsItem } from '../review-sheet.filters'
 import { ReviewItemActions } from './review-item-actions'
 import { ReviewItemAmount } from './review-item-amount'
-import { ReviewItemFormulaNotes } from './review-item-formula-notes'
+import {
+  ReviewItemFormulaNotes,
+  reviewItemRateFacts,
+} from './review-item-formula-notes'
 import { GpsZoneDetails, HourlyGpsCarveNote } from './review-item-gps-details'
 import {
   buildReviewItemBreakdownRows,
   decisionActionLabels,
   resolveReviewItemDisplay,
-  reviewCardBorderClass,
+  reviewCardTone,
   reviewItemSubtitle,
 } from './review-item.presentation'
 
@@ -73,45 +80,53 @@ export function ReviewItemCard({
     item.itemKind === 'hourly_earning' &&
     (carvedGpsSeconds > 0 || dayGpsVisits.length > 0)
 
+  const rateFacts = reviewItemRateFacts(item, daySummary)
+
   return (
-    <ReviewEntryCard
-      date={item.date}
-      borderClassName={reviewCardBorderClass(item.reviewStatus)}
-    >
+    <ReviewEntryCard date={item.date} tone={reviewCardTone(item.reviewStatus)}>
       <ReviewEntryCardHeader
         date={item.date}
-        badges={
+        meta={
           <>
             <Badge variant={status.variant}>{status.label}</Badge>
-            <Badge variant="outline">
-              {attendancePayrollKindLabels[item.itemKind]}
-            </Badge>
+            <span>{attendancePayrollKindLabels[item.itemKind]}</span>
             {daySummary?.fulfilledShift &&
             item.itemKind === 'hourly_earning' ? (
-              <Badge variant="green">სრული ცვლა</Badge>
+              <FulfilledShiftMark />
             ) : null}
           </>
-        }
-        description={
-          subtitle ? (
-            <p className="text-xs text-muted-foreground">{subtitle}</p>
-          ) : null
         }
         aside={<ReviewItemAmount item={item} display={display} />}
       />
 
+      {subtitle ? <p className="text-caption -mt-1.5">{subtitle}</p> : null}
+
       {item.flags.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {item.flags.map((flag) => (
-            <Badge key={flag} variant="orange">
-              <IconAlertTriangle data-icon="inline-start" aria-hidden="true" />
-              {attendancePayrollFlagLabels[flag]}
-            </Badge>
-          ))}
-        </div>
+        <Alert variant="warning" role="note" className="py-1.5">
+          <IconAlertTriangle aria-hidden="true" />
+          <AlertDescription className="text-xs">
+            <ul className="flex flex-col gap-0.5">
+              {item.flags.map((flag) => (
+                <li key={flag}>{attendancePayrollFlagLabels[flag]}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
       ) : null}
 
-      {sessionSpans}
+      <EntryTimePanel sessionSpans={sessionSpans}>
+        {breakdownRows.length > 0 ? (
+          <DayBreakdownRows
+            rows={breakdownRows}
+            totalSeconds={display.seconds ?? undefined}
+            totalAmountMinor={display.amountMinor}
+            // The header already shows the day's amount; a total row only adds value when HR changed it.
+            showTotal={display.isOverridden}
+            embedded
+            compact
+          />
+        ) : null}
+      </EntryTimePanel>
 
       {isGpsItem(item) ? (
         <GpsZoneDetails
@@ -128,24 +143,20 @@ export function ReviewItemCard({
         />
       ) : null}
 
-      {breakdownRows.length > 0 ? (
-        <DayBreakdownRows
-          rows={breakdownRows}
-          totalSeconds={display.seconds ?? undefined}
-          totalAmountMinor={display.amountMinor}
-          showTotal={breakdownRows.length > 1 || display.isOverridden}
-          compact
-        />
-      ) : null}
-
-      <ReviewItemFormulaNotes item={item} daySummary={daySummary} />
+      <ReviewItemFormulaNotes item={item} />
 
       {item.decision && !display.isFlagged ? (
-        <p className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">
-            {decisionActionLabels(item)[item.decision.action]}
-          </span>{' '}
-          · {item.decision.actorName} · {item.decision.reason}
+        <p className="text-caption flex items-start gap-1.5">
+          <IconUserCheck
+            className="mt-px size-icon-sm shrink-0"
+            aria-hidden="true"
+          />
+          <span>
+            <span className="font-medium text-foreground">
+              {decisionActionLabels(item)[item.decision.action]}
+            </span>{' '}
+            · {item.decision.actorName} · {item.decision.reason}
+          </span>
         </p>
       ) : null}
 
@@ -156,6 +167,7 @@ export function ReviewItemCard({
         canReview={canReview}
         editing={editing}
         onToggleEdit={onToggleEdit}
+        meta={rateFacts.length > 0 ? <EntryMeta>{rateFacts}</EntryMeta> : null}
       />
 
       {canReview && editing ? (

@@ -6,12 +6,15 @@ import type {
   AttendancePayrollItem,
 } from '#/features/payroll/attendance-payroll.types'
 
-/** Review-status filter applied to the entries listed inside the employee review sheet. */
+/**
+ * Review-status filter applied to the entries listed inside the employee review sheet. `done`
+ * holds everything that needs no reviewer: items calculated without flags, items with a recorded
+ * decision, and worked days without any reviewable item.
+ */
 export const reviewSheetStatusFilterSchema = z.enum([
   'all',
   'needs_review',
-  'ready',
-  'decided',
+  'done',
 ])
 export type ReviewSheetStatusFilter = z.infer<
   typeof reviewSheetStatusFilterSchema
@@ -37,7 +40,8 @@ export const reviewSheetCategoryLabels: Record<
   evening_night: 'საღამო / ღამე',
   rest_day: 'დასვენების დღე',
   gps: 'GPS ვიზიტები',
-  missing: 'გამოუცხადებელი / ხარვეზი',
+  // Scheduled days without attendance, and days whose session stayed open or was closed automatically.
+  missing: 'გაცდენა / ღია სესია',
 }
 
 /** An HR decision has been recorded for the item, so it no longer blocks payroll. */
@@ -116,10 +120,8 @@ function matchesStatus(
       return true
     case 'needs_review':
       return item.reviewStatus === 'needs_review'
-    case 'ready':
-      return item.reviewStatus === 'ready'
-    case 'decided':
-      return isDecidedStatus(item.reviewStatus)
+    case 'done':
+      return item.reviewStatus !== 'needs_review'
   }
 }
 
@@ -157,13 +159,11 @@ export function countEntriesByStatus(
   const counts: ReviewSheetStatusCounts = {
     all: scopedItems.length + scopedWorkedDays.length,
     needs_review: 0,
-    ready: 0,
-    decided: 0,
+    done: scopedWorkedDays.length,
   }
   for (const item of scopedItems) {
     if (item.reviewStatus === 'needs_review') counts.needs_review += 1
-    else if (item.reviewStatus === 'ready') counts.ready += 1
-    else if (isDecidedStatus(item.reviewStatus)) counts.decided += 1
+    else counts.done += 1
   }
   return counts
 }
@@ -186,12 +186,12 @@ export function filterReviewItems(
   )
 }
 
-/** Worked-only days carry no review status, so any status filter other than "all" hides them. */
+/** Worked-only days have nothing to review, so they belong to "done" and hide under "needs review". */
 export function filterWorkedOnlyDays(
   days: readonly AttendancePayrollDailySummary[],
   filters: ReviewEntryFilters,
 ): AttendancePayrollDailySummary[] {
-  if (filters.status !== 'all') return []
+  if (filters.status === 'needs_review') return []
   return days.filter(
     (day) =>
       matchesDate(day.date, filters.selectedDate) &&

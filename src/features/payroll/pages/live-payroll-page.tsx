@@ -108,7 +108,11 @@ export function LivePayrollPage() {
         <AttendancePayrollReviewSheet
           key={sheet.selection.key}
           actorId={actor.id}
-          month={sheet.selection.month}
+          // The sheet's month picker moves the page to that month, so the table behind it and
+          // the sheet always describe the same month and the choice survives refresh and Back.
+          month={search.month ?? sheet.selection.month}
+          onMonthChange={controls.selectMonth}
+          canReadPayroll={sheet.selection.canReadPayroll}
           userId={sheet.selection.userId}
           employeeName={sheet.selection.employeeName}
           initialPeriod={sheet.selection.initialPeriod}

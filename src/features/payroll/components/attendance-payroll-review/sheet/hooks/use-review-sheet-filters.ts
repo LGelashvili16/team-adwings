@@ -11,6 +11,7 @@ type ReviewSheetFilterAction =
   | { type: 'selectWeek'; week: number | null }
   | { type: 'toggleDate'; date: string }
   | { type: 'clearDate' }
+  | { type: 'changeMonth' }
   | { type: 'setStatus'; status: ReviewSheetStatusFilter }
   | { type: 'setCategory'; category: ReviewSheetCategoryFilter }
   | { type: 'reset' }
@@ -45,6 +46,9 @@ function reviewSheetFiltersReducer(
       }
     case 'clearDate':
       return { ...state, selectedDate: null }
+    // Week numbers and days belong to one month; the half and the review filters carry over.
+    case 'changeMonth':
+      return { ...state, week: null, selectedDate: null }
     case 'setStatus':
       return { ...state, status: action.status }
     case 'setCategory':
@@ -91,6 +95,8 @@ export function useReviewSheetFilters({
     selectWeek: (week: number | null) => dispatch({ type: 'selectWeek', week }),
     toggleDate: (date: string) => dispatch({ type: 'toggleDate', date }),
     clearDate: () => dispatch({ type: 'clearDate' }),
+    /** Call before navigating the sheet to another month. */
+    changeMonth: () => dispatch({ type: 'changeMonth' }),
     setStatus: (status: ReviewSheetStatusFilter) =>
       dispatch({ type: 'setStatus', status }),
     setCategory: (category: ReviewSheetCategoryFilter) =>

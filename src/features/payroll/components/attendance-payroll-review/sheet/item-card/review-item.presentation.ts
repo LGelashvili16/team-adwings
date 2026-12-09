@@ -14,21 +14,23 @@ import {
   premiumLabel,
 } from '#/features/payroll/rates/payroll-rates.rules'
 import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
+import type { ReviewEntryTone } from '../entries/review-entry-card'
 
-export function reviewCardBorderClass(
+/** Accent of the day card: yellow waits for review, orange was changed by HR, green is settled. */
+export function reviewCardTone(
   status: AttendancePayrollReviewStatus,
-): string {
+): ReviewEntryTone {
   switch (status) {
     case 'needs_review':
-      return 'border-badge-yellow-foreground/55 dark:border-badge-yellow-foreground/45'
+      return 'attention'
     case 'overridden':
-      return 'border-badge-orange-foreground/55 dark:border-badge-orange-foreground/45'
+      return 'adjusted'
     case 'ready':
     case 'approved':
     case 'resolved':
-      return 'border-badge-green-foreground/35 dark:border-badge-green-foreground/35'
+      return 'settled'
     case 'voided':
-      return 'border-border bg-muted/20 opacity-80'
+      return 'voided'
   }
 }
 

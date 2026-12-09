@@ -27,7 +27,7 @@ export type DecisionFormValues = {
 const SAVE_FAILED_MESSAGE = 'გადაწყვეტილების შენახვა ვერ მოხერხდა.'
 
 /** Hours are entered as a decimal with up to two places; minor units ×36 converts hundredths of an hour to seconds. */
-function hoursToSeconds(hours: string): number {
+export function hoursToSeconds(hours: string): number {
   return salaryToMinor(hours) * 36
 }
 

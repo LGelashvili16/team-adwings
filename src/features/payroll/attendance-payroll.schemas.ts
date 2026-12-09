@@ -34,11 +34,15 @@ export const attendancePayrollDetailSchema = z.strictObject(
   { error: 'თანამშრომლის გამოთვლების მოთხოვნა არასწორია.' },
 )
 
+/** Optional audit reason: empty means the service records a default note per action, otherwise 5-500 characters. */
 const decisionReason = z
-  .string({ error: 'მიუთითეთ გადაწყვეტილების მიზეზი.' })
+  .string({ error: 'მიზეზი არასწორია.' })
   .trim()
-  .min(5, 'მიზეზი უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს.')
   .max(500, 'მიზეზი არ უნდა აღემატებოდეს 500 სიმბოლოს.')
+  .refine(
+    (value) => !value || value.length >= 5,
+    'მიზეზი უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს.',
+  )
 
 const noteText = z
   .string({ error: 'შენიშვნა არასწორია.' })
@@ -81,7 +85,7 @@ export const saveAttendancePayrollDecisionSchema = z
         .nullable()
         .optional(),
       note: optionalNote.optional(),
-      reason: decisionReason,
+      reason: decisionReason.default(''),
       requestId: z
         .uuid({ error: 'განაახლეთ ფორმა.' })
         .transform((value) => value.toLowerCase()),

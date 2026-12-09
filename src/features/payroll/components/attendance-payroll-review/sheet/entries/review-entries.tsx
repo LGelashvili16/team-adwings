@@ -14,6 +14,7 @@ import { buildSessionSpanView } from '../session-span/session-span.presentation'
 import { MixedSalaryNotice } from './mixed-salary-notice'
 import { NoFilteredEntries, NoMonthEntries } from './review-empty-state'
 import { ReviewWeekGroupSection } from './review-week-group'
+import { chainEntriesBySession, sessionChainKey } from './session-chain'
 import { WorkedDayCard } from './worked-day-card'
 
 /** Scrollable body below the filters: salary notices, then week-grouped entries or an empty state. */
@@ -33,6 +34,20 @@ export function ReviewEntries({
   // Only one decision form is open at a time so HR reviews items one by one.
   const [editingItemKey, setEditingItemKey] = useState<string | null>(null)
 
+  // Only sessions an item actually prices, so a day's other items stay plain.
+  const sessionsFor = (entry: ReviewWeekEntry) => {
+    const daySplitSessions = scope.splitSessionsByDate.get(entry.date) ?? []
+    if (entry.kind === 'worked_day') return daySplitSessions
+    return daySplitSessions.filter((session) =>
+      entry.item.formula.sessionIds?.includes(session.id),
+    )
+  }
+  const chainedGroups = scope.weekGroups.map((group) => ({
+    group,
+    ...chainEntriesBySession(group.entries, sessionsFor),
+  }))
+  const chainLinks = new Set(chainedGroups.flatMap(({ links }) => [...links]))
+
   const renderSessionSpans = (
     date: string,
     sessions: readonly SplitAttendanceSession[],
@@ -47,12 +62,15 @@ export function ReviewEntries({
         key={view.sessionId}
         view={view}
         isDateVisible={(other) => scope.visibleDates.has(other)}
+        isDateChained={(other) =>
+          chainLinks.has(sessionChainKey(date, other)) ||
+          chainLinks.has(sessionChainKey(other, date))
+        }
       />
     ))
   }
 
   const renderEntry = (entry: ReviewWeekEntry) => {
-    const daySplitSessions = scope.splitSessionsByDate.get(entry.date) ?? []
     if (entry.kind === 'worked_day') {
       return (
         <WorkedDayCard
@@ -61,7 +79,7 @@ export function ReviewEntries({
           rates={detail.rates}
           salaryKind={resolveDaySalaryKind(entry.day, scope.fallbackSalaryKind)}
           autoRestDayBonusEnabled={detail.autoRestDayBonusEnabled}
-          sessionSpans={renderSessionSpans(entry.date, daySplitSessions)}
+          sessionSpans={renderSessionSpans(entry.date, sessionsFor(entry))}
         />
       )
     }
@@ -87,13 +105,7 @@ export function ReviewEntries({
         }
         onSaved={() => setEditingItemKey(null)}
         onPendingChange={onPendingChange}
-        sessionSpans={renderSessionSpans(
-          item.date,
-          // Only sessions this item actually prices, so a day's other items stay plain.
-          daySplitSessions.filter((session) =>
-            item.formula.sessionIds?.includes(session.id),
-          ),
-        )}
+        sessionSpans={renderSessionSpans(item.date, sessionsFor(entry))}
       />
     )
   }
@@ -124,10 +136,11 @@ export function ReviewEntries({
         <NoFilteredEntries onReset={onResetFilters} />
       ) : (
         <div className="flex flex-col gap-5">
-          {scope.weekGroups.map((group) => (
+          {chainedGroups.map(({ group, runs }) => (
             <ReviewWeekGroupSection
               key={group.week.weekNumber}
               group={group}
+              runs={runs}
               renderEntry={renderEntry}
             />
           ))}

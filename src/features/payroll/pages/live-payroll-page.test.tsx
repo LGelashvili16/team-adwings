@@ -24,6 +24,7 @@ const calls = vi.hoisted(() => {
   return {
     getReview: vi.fn(),
     getEmployeeDetail: vi.fn(),
+    getMonthlyEmployee: vi.fn(),
     navigate: vi.fn(),
     search,
   }
@@ -77,8 +78,25 @@ vi.mock('#/features/employees/employment.functions', () => ({
 }))
 vi.mock('../monthly.functions', () => ({
   getMonthlyPayroll: vi.fn(),
-  getMonthlyEmployee: vi.fn(),
+  getMonthlyEmployee: calls.getMonthlyEmployee,
 }))
+
+/** The employee's monthly ledger as the sheet reads it: only the current lines matter here. */
+function monthlyLedger(adjustments: Record<string, unknown>[]) {
+  return {
+    ok: true,
+    value: {
+      timezone: 'Asia/Tbilisi',
+      today: '2026-11-20',
+      current: adjustments.length > 0 ? { adjustments } : null,
+      history: [],
+      total: 0,
+      pageSize: 10,
+      closed: false,
+      adjustmentsSettled: false,
+    },
+  }
+}
 
 vi.mock('@tanstack/react-router', () => ({
   getRouteApi: () => ({
@@ -109,6 +127,7 @@ vi.mock('@tanstack/react-router', () => ({
 describe('LivePayrollPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    calls.getMonthlyEmployee.mockResolvedValue(monthlyLedger([]))
     calls.search = {
       q: '',
       period: 'all',
@@ -566,6 +585,24 @@ describe('LivePayrollPage', () => {
       </QueryClientProvider>,
     )
 
+    calls.getMonthlyEmployee.mockResolvedValue(
+      monthlyLedger([
+        { kind: 'bonus', amountMinor: 5000, reason: '', date: '2026-11-12' },
+        {
+          kind: 'fine',
+          amountMinor: 1000,
+          reason: 'დაგვიანება',
+          date: '2026-11-05',
+        },
+        {
+          kind: 'compensation',
+          amountMinor: 20000,
+          reason: '',
+          date: '2026-11-20',
+        },
+      ]),
+    )
+
     fireEvent.click(
       await screen.findByRole('button', { name: 'Demetrius Boyle' }),
     )
@@ -581,12 +618,38 @@ describe('LivePayrollPage', () => {
       screen.queryByText('საათობრივი დარიცხვა (2026-11-05)'),
     ).not.toBeInTheDocument()
 
+    // The headline adds bonuses and subtracts fines; compensation stays out of the live total.
+    const composition = await screen.findByRole('group', {
+      name: 'ჯამის შემადგენლობა',
+    })
+    expect(composition).toHaveTextContent(/დასწრებით\s*324,00/)
+    expect(composition).toHaveTextContent(/ბონუსები\s*50,00/)
+    expect(composition).toHaveTextContent(/ჯარიმები\s*10,00/)
+    expect(screen.getByText(/^სულ · მთელი თვე/)).toBeInTheDocument()
+    expect(screen.getByText(/364,00/)).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /ბონუსები, პრემიები და ჯარიმები/ }),
+    )
+    expect(await screen.findByText('დაგვიანება')).toBeInTheDocument()
+    expect(
+      screen.getByText('საბოლოო ანგარიშსწორების ნაწილია, ჯამში არ შედის'),
+    ).toBeInTheDocument()
+
     // Filter to only needs_review items inside the sheet
     fireEvent.click(
-      screen.getByRole('button', { name: /გადასამოწმებელია \(1\)/ }),
+      screen.getByRole('button', { name: /გადასამოწმებელი\s*\(1\)/ }),
     )
     expect(screen.queryByText(/ხუთშაბათი, 5/)).not.toBeInTheDocument()
     expect(screen.getByText(/ხუთშაბათი, 12/)).toBeInTheDocument()
+
+    // Moving to the next month goes through the page URL, so the table follows the sheet.
+    fireEvent.click(screen.getByRole('button', { name: 'შემდეგი თვე' }))
+    expect(calls.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        search: expect.objectContaining({ month: '2026-12', page: 1 }),
+      }),
+    )
   })
 
   it('shows clickable GPS zone conflict details in the table and explicit HR choices in the review sheet', async () => {
@@ -777,9 +840,7 @@ describe('LivePayrollPage', () => {
     expect(await screen.findByText(/10:00 - 19:00/)).toBeInTheDocument()
     expect(screen.getByText('ჯამში არ შედის')).toBeInTheDocument()
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /გადამოწმება \/ კორექტირება/ }),
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'გადამოწმება' }))
     expect(
       await screen.findByText('ჩაითვალოს GPS საათებად (+30%)'),
     ).toBeInTheDocument()

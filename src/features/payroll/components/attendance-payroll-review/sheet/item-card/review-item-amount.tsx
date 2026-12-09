@@ -17,7 +17,7 @@ export function ReviewItemAmount({
       {display.amountMinor !== null ? (
         <p
           className={cn(
-            'text-base font-semibold',
+            'text-card-title font-semibold',
             display.isVoided && 'text-muted-foreground line-through',
             display.isHeldForApproval && 'text-muted-foreground',
           )}
@@ -26,17 +26,15 @@ export function ReviewItemAmount({
         </p>
       ) : null}
       {display.isOverridden && item.calculatedAmountMinor !== null ? (
-        <p className="text-[11px] text-muted-foreground line-through">
+        <p className="text-caption line-through">
           {formatSalary({ amountMinor: item.calculatedAmountMinor })}
         </p>
       ) : null}
       {display.seconds !== null && display.seconds > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          {formatWorkedTime(display.seconds)}
-        </p>
+        <p className="text-caption">{formatWorkedTime(display.seconds)}</p>
       ) : null}
       {display.isHeldForApproval ? (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-caption max-w-36">
           {item.itemKind === 'gps_conflict'
             ? 'ჯამში არ შედის'
             : 'დადასტურებამდე ჯამში არ შედის'}
