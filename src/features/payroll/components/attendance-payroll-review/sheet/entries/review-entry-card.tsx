@@ -45,11 +45,14 @@ export function ReviewEntryCardHeader({
   date,
   meta,
   aside,
+  actions,
 }: {
   date: string
   /** Short facts joined by dots; the first is usually the single status badge. */
   meta: ReactNode
   aside: ReactNode
+  /** Optional menu beside the amount, such as the day's attendance time correction. */
+  actions?: ReactNode
 }) {
   return (
     <header className="flex items-start justify-between gap-3">
@@ -59,8 +62,11 @@ export function ReviewEntryCardHeader({
         </h4>
         <EntryMeta>{meta}</EntryMeta>
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-0.5 text-right tabular-nums">
-        {aside}
+      <div className="flex shrink-0 items-start gap-1.5">
+        <div className="flex flex-col items-end gap-0.5 text-right tabular-nums">
+          {aside}
+        </div>
+        {actions}
       </div>
     </header>
   )

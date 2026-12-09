@@ -29,6 +29,7 @@ export function AttendancePayrollReviewSheet({
   month,
   onMonthChange,
   canReadPayroll,
+  canCorrectAttendance = false,
   userId,
   employeeName,
   initialPeriod,
@@ -43,6 +44,8 @@ export function AttendancePayrollReviewSheet({
   onMonthChange: (month: string) => void
   /** Manual bonuses, premiums, compensations and fines need `payroll.read.all`. */
   canReadPayroll: boolean
+  /** Shows attendance time correction on day cards; the server decides per session. */
+  canCorrectAttendance?: boolean
   userId: string
   employeeName: string
   initialPeriod?: AttendancePayrollPeriod
@@ -183,6 +186,7 @@ export function AttendancePayrollReviewSheet({
                 target={{ actorId, month, userId }}
                 onResetFilters={filterControls.resetFilters}
                 onPendingChange={setSavingDecision}
+                canCorrectAttendance={canCorrectAttendance}
               />
             </div>
           )}

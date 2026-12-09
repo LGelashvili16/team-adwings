@@ -38,10 +38,12 @@ export function AttendanceReviewForm({
   session,
   close,
   onPending,
+  onSaved,
 }: {
   session: ReviewSession
   close: () => void
   onPending: (pending: boolean) => void
+  onSaved?: () => void
 }) {
   const call = useServerFn(decideAttendance)
   const client = useQueryClient()
@@ -75,6 +77,7 @@ export function AttendanceReviewForm({
       }
       toast.success('დასწრების განხილვა შენახულია.')
       close()
+      onSaved?.()
       await Promise.all([
         client.invalidateQueries({ queryKey: ['team-attendance'] }),
         client.invalidateQueries({ queryKey: ['company-attendance-user'] }),

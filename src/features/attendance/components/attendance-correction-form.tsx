@@ -30,10 +30,12 @@ export function AttendanceCorrectionForm({
   session,
   close,
   onPending,
+  onSaved,
 }: {
   session: ReviewSession
   close: () => void
   onPending: (pending: boolean) => void
+  onSaved?: () => void
 }) {
   const call = useServerFn(amendAttendance)
   const client = useQueryClient()
@@ -69,6 +71,7 @@ export function AttendanceCorrectionForm({
       }
       toast.success('დრო შესწორებულია. ჩანაწერი კვლავ განხილვის მოლოდინშია.')
       close()
+      onSaved?.()
       await Promise.all([
         client.invalidateQueries({ queryKey: ['team-attendance'] }),
         client.invalidateQueries({ queryKey: ['company-attendance-user'] }),

@@ -26,7 +26,14 @@ import {
 import { gpsConflictActionDescriptions } from '#/features/payroll/attendance-payroll.presentation'
 import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
 import { salaryAmountInput } from '#/features/payroll/salary.schemas'
-import { useAttendancePayrollDecision } from '../hooks/use-attendance-payroll-decision'
+import {
+  decisionPrefillSeconds,
+  useAttendancePayrollDecision,
+} from '../hooks/use-attendance-payroll-decision'
+import {
+  formatPayrollDuration,
+  normalizePayrollDurationDraft,
+} from '#/features/payroll/payroll-duration.rules'
 import type {
   DecisionFormValues,
   ReviewDecisionTarget,
@@ -58,14 +65,11 @@ function initialDecisionValues(
   const amountMinor = usesCalculation
     ? item.calculatedAmountMinor
     : item.effectiveAmountMinor
-  const seconds = usesCalculation
-    ? item.calculatedSeconds
-    : item.effectiveSeconds
+  const seconds = decisionPrefillSeconds(item)
   return {
     action,
     overrideAmount: amountMinor !== null ? salaryAmountInput(amountMinor) : '',
-    overrideHours:
-      seconds !== null ? String(Math.round((seconds / 3600) * 100) / 100) : '',
+    overrideHours: seconds !== null ? formatPayrollDuration(seconds) : '',
     note: item.note,
     reason: '',
   }
@@ -180,11 +184,18 @@ export function ReviewDecisionForm({
                       <DecimalInputField
                         id={fieldId('hours')}
                         label="შესწორებული საათები"
+                        inputMode="numeric"
+                        placeholder="სს:წწ"
                         value={field.state.value}
                         isValid={field.state.meta.isValid}
                         errors={field.state.meta.errors}
                         onChange={field.handleChange}
-                        onBlur={field.handleBlur}
+                        onBlur={() => {
+                          field.handleChange(
+                            normalizePayrollDurationDraft(field.state.value),
+                          )
+                          field.handleBlur()
+                        }}
                       />
                     )}
                   </form.Field>

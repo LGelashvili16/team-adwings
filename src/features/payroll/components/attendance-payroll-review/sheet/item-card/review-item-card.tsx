@@ -54,6 +54,7 @@ export function ReviewItemCard({
   onSaved,
   onPendingChange,
   sessionSpans,
+  headerActions,
 }: {
   target: ReviewDecisionTarget
   timezone: string
@@ -70,6 +71,8 @@ export function ReviewItemCard({
   onPendingChange: (pending: boolean) => void
   /** Strips for sessions of this item that cross midnight. */
   sessionSpans?: ReactNode
+  /** Menu in the card header, such as the day's attendance time correction. */
+  headerActions?: ReactNode
 }) {
   const status = attendancePayrollStatusPresentation[item.reviewStatus]
   const display = resolveReviewItemDisplay(item)
@@ -86,6 +89,7 @@ export function ReviewItemCard({
     <ReviewEntryCard date={item.date} tone={reviewCardTone(item.reviewStatus)}>
       <ReviewEntryCardHeader
         date={item.date}
+        actions={headerActions}
         meta={
           <>
             <Badge variant={status.variant}>{status.label}</Badge>

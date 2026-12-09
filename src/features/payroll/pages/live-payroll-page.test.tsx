@@ -95,6 +95,13 @@ vi.mock('#/features/employees/employment.functions', () => ({
   updateEmployeeEmployment: vi.fn(),
   discardEmployeeEmployment: vi.fn(),
 }))
+// The review sheet's attendance time correction imports these server functions.
+vi.mock('#/features/attendance/attendance.functions', () => ({
+  readCompanyUserAttendance: vi.fn(),
+  readAttendanceReviewHistory: vi.fn(),
+  amendAttendance: vi.fn(),
+  decideAttendance: vi.fn(),
+}))
 vi.mock('../monthly.functions', () => ({
   getMonthlyPayroll: vi.fn(),
   getMonthlyEmployee: calls.getMonthlyEmployee,

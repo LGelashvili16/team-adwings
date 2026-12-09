@@ -32,6 +32,7 @@ export function WorkedDayCard({
   autoRestDayBonusEnabled,
   personal = false,
   sessionSpans,
+  headerActions,
 }: {
   day: AttendancePayrollDailySummary
   rates: RateRules
@@ -41,6 +42,8 @@ export function WorkedDayCard({
   personal?: boolean
   /** Strips for sessions that cross midnight into or out of this day. */
   sessionSpans?: ReactNode
+  /** Menu in the card header, such as the day's attendance time correction. */
+  headerActions?: ReactNode
 }) {
   const isRestDay = day.scheduleKind === 'day_off'
   const rows = buildDailyBreakdownRows(day, salaryKind, rates, false)
@@ -53,6 +56,7 @@ export function WorkedDayCard({
     <ReviewEntryCard date={day.date} tone={workedDayTone(day)}>
       <ReviewEntryCardHeader
         date={day.date}
+        actions={headerActions}
         meta={
           <>
             {isRestDay ? (

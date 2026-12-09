@@ -7,6 +7,7 @@ import type { AttendancePayrollItem } from '#/features/payroll/attendance-payrol
 import { monthlyKey } from '#/features/payroll/monthly.queries'
 import { attendancePayrollDecisionFormSchema } from '#/features/payroll/attendance-payroll.schemas'
 import { salaryToMinor } from '#/features/payroll/salary.schemas'
+import { overrideSecondsFor } from '#/features/payroll/payroll-duration.rules'
 import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payroll-attendance.schema'
 
 /** Identifies whose month is being reviewed and which actor-scoped caches to refresh. */
@@ -26,9 +27,14 @@ export type DecisionFormValues = {
 
 const SAVE_FAILED_MESSAGE = 'გადაწყვეტილების შენახვა ვერ მოხერხდა.'
 
-/** Hours are entered as a decimal with up to two places; minor units ×36 converts hundredths of an hour to seconds. */
-export function hoursToSeconds(hours: string): number {
-  return salaryToMinor(hours) * 36
+/**
+ * Seconds the decision form starts from: the calculation for an unresolved GPS conflict,
+ * otherwise what the item currently pays.
+ */
+export function decisionPrefillSeconds(item: AttendancePayrollItem) {
+  const usesCalculation =
+    item.itemKind === 'gps_conflict' && item.reviewStatus === 'needs_review'
+  return usesCalculation ? item.calculatedSeconds : item.effectiveSeconds
 }
 
 /**
@@ -69,7 +75,10 @@ export function useAttendancePayrollDecision({
               : null,
           overrideSeconds:
             isOverride && values.overrideHours
-              ? hoursToSeconds(values.overrideHours)
+              ? overrideSecondsFor(
+                  values.overrideHours,
+                  decisionPrefillSeconds(item),
+                )
               : null,
           note: values.note,
           reason: values.reason,

@@ -8,7 +8,7 @@ import {
   salaryAmountInput,
   salaryToMinor,
 } from '#/features/payroll/salary.schemas'
-import { hoursToSeconds } from '../hooks/use-attendance-payroll-decision'
+import { overrideSecondsFor } from '#/features/payroll/payroll-duration.rules'
 
 /**
  * Shows what the corrected hours would pay and fills the amount on request. The amount stays a
@@ -30,14 +30,10 @@ export function OverrideRecalculation({
   const parsedHours =
     attendancePayrollDecisionFormSchema.shape.overrideHours.safeParse(hours)
   if (!parsedHours.success || parsedHours.data === '') return null
-  // The hours field shows time rounded to hundredths of an hour. While it still shows the
-  // calculated time, price the exact seconds so an untouched form suggests the calculated amount.
-  const enteredSeconds = hoursToSeconds(parsedHours.data)
-  const seconds =
-    item.calculatedSeconds !== null &&
-    Math.round(item.calculatedSeconds / 36) === Math.round(enteredSeconds / 36)
-      ? item.calculatedSeconds
-      : enteredSeconds
+  // The hours field drops seconds. While it still shows the calculated time, price the exact
+  // seconds so an untouched form suggests the calculated amount.
+  const seconds = overrideSecondsFor(parsedHours.data, item.calculatedSeconds)
+  if (seconds === null) return null
   const suggestedMinor = amountForOverrideSeconds(item, seconds)
   if (suggestedMinor === null) return null
 

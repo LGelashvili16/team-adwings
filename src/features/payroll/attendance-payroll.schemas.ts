@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import {
+  PAYROLL_DURATION_PATTERN,
+  payrollDurationSeconds,
+} from './payroll-duration.rules'
+import {
   payrollMonthSchema,
   salaryDetailSchema,
   salaryToMinor,
@@ -116,11 +120,16 @@ export const attendancePayrollDecisionFormSchema = z
       ),
       z.literal(''),
     ]),
+    // Hours and minutes (`სს:წწ`), at most a 31-day month.
     overrideHours: z.union([
-      decimalText.refine(
-        (value) => salaryToMinor(value) <= 74400,
-        'საათები უნდა იყოს 0-დან 744-მდე.',
-      ),
+      z
+        .string({ error: 'საათები მიუთითეთ ფორმატით სს:წწ.' })
+        .trim()
+        .regex(PAYROLL_DURATION_PATTERN, 'საათები მიუთითეთ ფორმატით სს:წწ.')
+        .refine(
+          (value) => (payrollDurationSeconds(value) ?? 0) <= 744 * 3600,
+          'საათები უნდა იყოს 00:00-დან 744:00-მდე.',
+        ),
       z.literal(''),
     ]),
     note: noteText,

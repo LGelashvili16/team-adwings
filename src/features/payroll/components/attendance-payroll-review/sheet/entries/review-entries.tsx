@@ -16,6 +16,7 @@ import { NoFilteredEntries, NoMonthEntries } from './review-empty-state'
 import { ReviewWeekGroupSection } from './review-week-group'
 import { chainEntriesBySession, sessionChainKey } from './session-chain'
 import { WorkedDayCard } from './worked-day-card'
+import { useAttendanceTimeCorrections } from '../hooks/use-attendance-time-corrections'
 
 /** Scrollable body below the filters: salary notices, then week-grouped entries or an empty state. */
 export function ReviewEntries({
@@ -24,13 +25,32 @@ export function ReviewEntries({
   target,
   onResetFilters,
   onPendingChange,
+  canCorrectAttendance = false,
 }: {
   detail: AttendancePayrollEmployeeDetail
   scope: ReviewSheetScope
   target: ReviewDecisionTarget
   onResetFilters: () => void
   onPendingChange: (pending: boolean) => void
+  /** The actor may correct or review attendance somewhere; the server decides per session. */
+  canCorrectAttendance?: boolean
 }) {
+  const timeCorrections = useAttendanceTimeCorrections({
+    target,
+    enabled: canCorrectAttendance,
+    splitSessionsByDate: scope.splitSessionsByDate,
+  })
+  // A day can have several cards (for example hourly pay and a GPS item); only its first one
+  // carries the time correction menu.
+  const firstEntryKeyByDate = new Map<string, string>()
+  for (const group of scope.weekGroups)
+    for (const entry of group.entries)
+      if (!firstEntryKeyByDate.has(entry.date))
+        firstEntryKeyByDate.set(entry.date, entryKey(entry))
+  const dayActions = (entry: ReviewWeekEntry) =>
+    firstEntryKeyByDate.get(entry.date) === entryKey(entry)
+      ? timeCorrections.renderDayActions(entry.date)
+      : null
   // Only one decision form is open at a time so HR reviews items one by one.
   const [editingItemKey, setEditingItemKey] = useState<string | null>(null)
 
@@ -80,6 +100,7 @@ export function ReviewEntries({
           salaryKind={resolveDaySalaryKind(entry.day, scope.fallbackSalaryKind)}
           autoRestDayBonusEnabled={detail.autoRestDayBonusEnabled}
           sessionSpans={renderSessionSpans(entry.date, sessionsFor(entry))}
+          headerActions={dayActions(entry)}
         />
       )
     }
@@ -106,6 +127,7 @@ export function ReviewEntries({
         onSaved={() => setEditingItemKey(null)}
         onPendingChange={onPendingChange}
         sessionSpans={renderSessionSpans(item.date, sessionsFor(entry))}
+        headerActions={dayActions(entry)}
       />
     )
   }
@@ -146,6 +168,13 @@ export function ReviewEntries({
           ))}
         </div>
       )}
+      {timeCorrections.recordSheet}
     </div>
   )
+}
+
+function entryKey(entry: ReviewWeekEntry) {
+  return entry.kind === 'worked_day'
+    ? `worked:${entry.day.date}`
+    : entry.item.itemKey
 }

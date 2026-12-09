@@ -15,6 +15,7 @@ import { usePayrollSheetSelection } from '../components/live-payroll/hooks/use-p
 import { livePayrollQuery } from '../attendance-payroll.queries'
 import { useStartDateEditor } from '../hooks/use-start-date-editor'
 import { useSalaryTermsEditor } from '../hooks/use-salary-terms-editor'
+import { hasPermission } from '#/lib/authorization/permissions'
 
 const route = getRouteApi('/_authenticated/manage/payroll/monthly')
 
@@ -116,6 +117,11 @@ export function LivePayrollPage() {
           month={search.month ?? sheet.selection.month}
           onMonthChange={controls.selectMonth}
           canReadPayroll={sheet.selection.canReadPayroll}
+          // Company correctors and assigned reviewers can fix times; the server checks each session.
+          canCorrectAttendance={
+            hasPermission(actor, 'attendance.correct.all') ||
+            hasPermission(actor, 'attendance.review.team')
+          }
           userId={sheet.selection.userId}
           employeeName={sheet.selection.employeeName}
           initialPeriod={sheet.selection.initialPeriod}

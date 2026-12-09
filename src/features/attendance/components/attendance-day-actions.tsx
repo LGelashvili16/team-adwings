@@ -19,8 +19,11 @@ export function AttendanceDayActions({
   date,
   sessions,
   onEdit,
+  label = 'რედაქტირება',
 }: {
   date: string
+  /** Item text; payroll names the action დროის შესწორება. */
+  label?: string
   sessions: readonly ReviewSession[]
   onEdit: (sessionId: string) => void
 }) {
@@ -47,10 +50,10 @@ export function AttendanceDayActions({
           <DropdownMenuItem key={session.id} onClick={() => onEdit(session.id)}>
             <IconEdit aria-hidden="true" />
             {editable.length === 1 ? (
-              'რედაქტირება'
+              label
             ) : (
               <span className="tabular-nums">
-                რედაქტირება ·{' '}
+                {label} ·{' '}
                 {formatAttendanceTime(session.startedAt, session.timezone)}
                 {' - '}
                 {session.endedAt

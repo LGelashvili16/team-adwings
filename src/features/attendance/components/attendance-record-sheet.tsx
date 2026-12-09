@@ -24,10 +24,13 @@ export function AttendanceRecordSheet({
   session,
   open,
   onClose,
+  onSaved,
 }: {
   session: ReviewSession
   open: boolean
   onClose: () => void
+  /** Runs after a correction or decision saves, so other features can refresh what depends on it. */
+  onSaved?: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const popupRef = useRef<HTMLDivElement>(null)
@@ -69,6 +72,7 @@ export function AttendanceRecordSheet({
                   session={session}
                   close={onClose}
                   onPending={setBusy}
+                  onSaved={onSaved}
                 />
               ) : null}
               {session.canReview ? (
@@ -77,6 +81,7 @@ export function AttendanceRecordSheet({
                   session={session}
                   close={onClose}
                   onPending={setBusy}
+                  onSaved={onSaved}
                 />
               ) : null}
               <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
