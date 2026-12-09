@@ -4,7 +4,14 @@ import { formatSalary } from '#/features/payroll/salary.presentation'
 import { missingSalaryLabel } from '#/features/payroll/live-payroll.presentation'
 import type { AttendancePayrollPeriod } from '#/features/payroll/attendance-payroll.types'
 import type { LivePayrollRow } from '#/features/payroll/live-payroll.types'
-import { AmountCell, CellNote, TwoLineHeader } from './column-cells'
+import type { SalaryTermsAction } from '#/features/payroll/hooks/use-salary-terms-editor'
+import {
+  AmountCell,
+  CellNote,
+  RowFixButton,
+  TwoLineHeader,
+} from './column-cells'
+import { canDefineSalary } from './salary-link'
 import { livePayrollColumnHelper } from './live-payroll-columns.types'
 
 const periodSubtitles: Record<AttendancePayrollPeriod, string> = {
@@ -37,12 +44,34 @@ function Money({
   )
 }
 
-function SalaryCell({ row }: { row: LivePayrollRow }) {
+/** Where no salary is defined, the missing amount itself is the link that defines it. */
+function SalaryCell({
+  row,
+  salaryTerms,
+}: {
+  row: LivePayrollRow
+  salaryTerms: SalaryTermsAction
+}) {
   return (
     <AmountCell
       amountMinor={row.salaryMinor}
       seconds={row.breakdown.totalWorkedSeconds}
       emptyLabel={missingSalaryLabel(row)}
+      emptyAction={
+        canDefineSalary(row, salaryTerms) ? (
+          <RowFixButton
+            pending={salaryTerms.pendingUserId === row.userId}
+            accessibleName={`${row.employeeName}: ხელფასის განსაზღვრა`}
+            label="ხელფასის განსაზღვრა"
+            onClick={() =>
+              void salaryTerms.start({
+                userId: row.userId,
+                name: row.employeeName,
+              })
+            }
+          />
+        ) : undefined
+      }
     />
   )
 }
@@ -105,17 +134,21 @@ export function buildPayColumns({
   period,
   details,
   canReadPayroll,
+  salaryTerms,
 }: {
   period: AttendancePayrollPeriod
   details: boolean
   canReadPayroll: boolean
+  salaryTerms: SalaryTermsAction
 }) {
   const salary = livePayrollColumnHelper.display({
     id: 'salary',
     header: () => (
       <TwoLineHeader title="ხელფასი" subtitle={periodSubtitles[period]} />
     ),
-    cell: ({ row }) => <SalaryCell row={row.original} />,
+    cell: ({ row }) => (
+      <SalaryCell row={row.original} salaryTerms={salaryTerms} />
+    ),
   })
   const bonuses = livePayrollColumnHelper.display({
     id: 'bonuses',

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from 'cn'
+import { Button } from '#/components/ui/button'
+import { Spinner } from '#/components/ui/spinner'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import { formatSalary } from '#/features/payroll/salary.presentation'
 
@@ -30,15 +32,45 @@ export function CellNote({ children }: { children: ReactNode }) {
   return <span className="text-xs text-muted-foreground">{children}</span>
 }
 
+/** A small link that fixes a row's missing setup in place, such as its start date or salary. */
+export function RowFixButton({
+  pending,
+  accessibleName,
+  label,
+  onClick,
+}: {
+  pending: boolean
+  accessibleName: string
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <Button
+      variant="link"
+      size="xs"
+      className="h-auto justify-start p-0 text-left whitespace-normal"
+      disabled={pending}
+      aria-busy={pending}
+      aria-label={accessibleName}
+      onClick={onClick}
+    >
+      {pending ? <Spinner data-icon="inline-start" aria-hidden="true" /> : null}
+      {label}
+    </Button>
+  )
+}
+
 /**
- * Amount and worked time for one pay band. A null amount renders as `-`, or
- * as `emptyLabel` when the reason (such as a fixed rate) is worth showing.
+ * Amount and worked time for one pay band. A null amount renders as `-`, as
+ * `emptyLabel` when the reason (such as a fixed rate) is worth showing, or as
+ * `emptyAction` when the missing amount can be fixed right here.
  */
 export function AmountCell({
   amountMinor,
   seconds,
   emphasis = 'medium',
   emptyLabel,
+  emptyAction,
   gapClassName = 'gap-0.5',
   className,
   children,
@@ -48,6 +80,7 @@ export function AmountCell({
   /** Weight for a positive amount; totals use semibold. */
   emphasis?: 'medium' | 'semibold'
   emptyLabel?: string
+  emptyAction?: ReactNode
   gapClassName?: string
   className?: string
   children?: ReactNode
@@ -66,6 +99,8 @@ export function AmountCell({
         >
           {formatSalary({ amountMinor })}
         </span>
+      ) : emptyAction ? (
+        emptyAction
       ) : emptyLabel ? (
         <CellNote>{emptyLabel}</CellNote>
       ) : (

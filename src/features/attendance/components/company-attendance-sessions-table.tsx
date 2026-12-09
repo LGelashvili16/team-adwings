@@ -28,7 +28,7 @@ import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-
 import { matchGpsVisitsForSession } from '#/features/gps/gps-visit.types'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { AttendanceDeviationBadges } from './attendance-deviation-badges'
-import { AttendanceReviewDialog } from './attendance-review-dialog'
+import { AttendanceRecordButton } from './attendance-record-sheet'
 import { useMemo } from 'react'
 
 type SessionRowInput = Omit<CompanyAttendanceSession, 'gpsVisitId'> & {
@@ -212,7 +212,7 @@ const columns = helper.columns([
   helper.display({
     id: 'actions',
     header: 'მოქმედებები',
-    cell: ({ row }) => <AttendanceReviewDialog session={row.original} />,
+    cell: ({ row }) => <AttendanceRecordButton session={row.original} />,
   }),
 ])
 export function CompanyAttendanceSessionsTable({

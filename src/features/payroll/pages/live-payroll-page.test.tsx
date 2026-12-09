@@ -13,6 +13,14 @@ type ReviewTestSearch = {
   page: number
 }
 
+const hrActor = {
+  id: 'hr-1',
+  name: 'HR მენეჯერი',
+  email: 'hr@example.com',
+  emailVerified: true,
+  roles: ['hr_manager'],
+}
+
 const calls = vi.hoisted(() => {
   const search: ReviewTestSearch = {
     q: '',
@@ -21,12 +29,16 @@ const calls = vi.hoisted(() => {
     onlyFlagged: false,
     page: 1,
   }
+  // Each test sets the signed-in actor; see beforeEach.
+  const actor: unknown = null
   return {
     getReview: vi.fn(),
     getEmployeeDetail: vi.fn(),
     getMonthlyEmployee: vi.fn(),
+    getEmployeeSalary: vi.fn(),
     navigate: vi.fn(),
     search,
+    actor,
   }
 })
 
@@ -70,7 +82,14 @@ vi.mock('../attendance-payroll.functions', () => ({
   getEmployeeAttendancePayroll: calls.getEmployeeDetail,
   decideAttendancePayrollItem: vi.fn(),
 }))
-vi.mock('../salary.functions', () => ({}))
+vi.mock('../salary.functions', () => ({
+  getEmployeeSalary: calls.getEmployeeSalary,
+  setSalaryTerms: vi.fn(),
+}))
+vi.mock('../rest-day-policy.functions', () => ({
+  getEmployeeRestDayPolicy: vi.fn(),
+  setEmployeeRestDayPolicy: vi.fn(),
+}))
 vi.mock('#/features/employees/employment.functions', () => ({
   getEmployeeEmployment: vi.fn(),
   updateEmployeeEmployment: vi.fn(),
@@ -100,15 +119,7 @@ function monthlyLedger(adjustments: Record<string, unknown>[]) {
 
 vi.mock('@tanstack/react-router', () => ({
   getRouteApi: () => ({
-    useRouteContext: () => ({
-      actor: {
-        id: 'hr-1',
-        name: 'HR მენეჯერი',
-        email: 'hr@example.com',
-        emailVerified: true,
-        roles: ['hr_manager'],
-      },
-    }),
+    useRouteContext: () => ({ actor: calls.actor }),
     useSearch: () => calls.search,
     useNavigate: () => calls.navigate,
   }),
@@ -128,6 +139,7 @@ describe('LivePayrollPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     calls.getMonthlyEmployee.mockResolvedValue(monthlyLedger([]))
+    calls.actor = hrActor
     calls.search = {
       q: '',
       period: 'all',
@@ -203,6 +215,186 @@ describe('LivePayrollPage', () => {
         name: 'გიორგი: დასაქმების თარიღის დამატება',
       }),
     ).toHaveTextContent('თარიღის დამატება')
+  })
+
+  describe('missing salary link', () => {
+    /** A live row with the given setup state; the amounts do not matter for these checks. */
+    function setupRow(row: {
+      userId: string
+      employeeName: string
+      employment: 'confirmed' | 'unknown'
+    }) {
+      return {
+        ...row,
+        salaryKind: null,
+        hasMixedSalaryKinds: false,
+        proratedFixedMinor: 0,
+        autoRestDayBonusEnabled: false,
+        restDayClockInAllowed: false,
+        autoBonusMinor: 0,
+        hourlyCalculatedMinor: 0,
+        hourlyPayableSeconds: 0,
+        salaryMinor: null,
+        totalMinor: null,
+        breakdown: {
+          standardSeconds: 0,
+          standardAmountMinor: 0,
+          fulfilledShiftDays: 0,
+          scheduledShiftDays: 0,
+          scheduledShiftSeconds: 0,
+          eveningSeconds: 0,
+          eveningAmountMinor: 0,
+          nightSeconds: 0,
+          nightAmountMinor: 0,
+          restDaySeconds: 0,
+          restDayAmountMinor: 0,
+          gpsSeconds: 0,
+          gpsAmountMinor: 0,
+          totalWorkedSeconds: 8 * 3600,
+          totalEarnedMinor: 0,
+          fixedBaseNeedsConfirmation: false,
+        },
+        needsReviewCount: 0,
+        totalItems: 0,
+      }
+    }
+
+    function renderWithRows(records: ReturnType<typeof setupRow>[]) {
+      calls.getReview.mockResolvedValue({
+        ok: true,
+        value: {
+          month: '2026-11',
+          rates: DEFAULT_PAYROLL_RATE_RULES,
+          period: 'all',
+          records,
+          total: records.length,
+          pageSize: 20,
+          canReview: true,
+        },
+      })
+      render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <LivePayrollPage />
+        </QueryClientProvider>,
+      )
+    }
+
+    it('opens the salary sheet in place from the salary column', async () => {
+      calls.search = { ...calls.search, details: false }
+      calls.getEmployeeSalary.mockResolvedValue({
+        ok: true,
+        value: {
+          employee: {
+            userId: 'u-1',
+            name: 'ანატოლი',
+            jobTitle: null,
+            username: null,
+            status: 'active',
+            version: 3,
+            current: null,
+            next: null,
+          },
+          today: '2026-11-20',
+          timezone: 'Asia/Tbilisi',
+          history: [],
+          total: 0,
+          pageSize: 10,
+        },
+      })
+      renderWithRows([
+        setupRow({
+          userId: 'u-1',
+          employeeName: 'ანატოლი',
+          employment: 'confirmed',
+        }),
+        setupRow({
+          userId: 'u-2',
+          employeeName: 'ნინო',
+          employment: 'unknown',
+        }),
+      ])
+
+      const salaryLink = await screen.findByRole('button', {
+        name: 'ანატოლი: ხელფასის განსაზღვრა',
+      })
+      // The link replaces the empty salary amount instead of repeating under the badge.
+      expect(salaryLink.closest('td')).toHaveTextContent('8:00:00')
+      expect(
+        screen.queryByText('არ არის განსაზღვრული', { exact: true }),
+      ).not.toBeInTheDocument()
+      // Without a start date the salary cannot be calculated, so only the date link is offered.
+      expect(
+        screen.getByRole('button', {
+          name: 'ნინო: დასაქმების თარიღის დამატება',
+        }),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'ნინო: ხელფასის განსაზღვრა' }),
+      ).not.toBeInTheDocument()
+
+      fireEvent.click(salaryLink)
+
+      expect(
+        await screen.findByRole('dialog', { name: 'ხელფასის განსაზღვრა' }),
+      ).toBeInTheDocument()
+      expect(calls.getEmployeeSalary).toHaveBeenCalledWith({
+        data: { userId: 'u-1', page: 1 },
+      })
+    })
+
+    it('moves the salary link under the badge while day-part details hide the salary column', async () => {
+      renderWithRows([
+        setupRow({
+          userId: 'u-1',
+          employeeName: 'ანატოლი',
+          employment: 'confirmed',
+        }),
+      ])
+      const links = await screen.findAllByRole('button', {
+        name: 'ანატოლი: ხელფასის განსაზღვრა',
+      })
+      expect(links).toHaveLength(1)
+      expect(links[0].closest('td')).toHaveTextContent(
+        'ხელფასი არ არის განსაზღვრული',
+      )
+    })
+
+    it('hides the salary link from actors without the salary grant', async () => {
+      calls.actor = { ...hrActor, roles: ['supervisor'] }
+      renderWithRows([
+        setupRow({
+          userId: 'u-1',
+          employeeName: 'ანატოლი',
+          employment: 'confirmed',
+        }),
+      ])
+      expect(
+        await screen.findByText('ხელფასი არ არის განსაზღვრული'),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /ხელფასის განსაზღვრა/ }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('hides the salary link on the own row without the self grant', async () => {
+      renderWithRows([
+        setupRow({
+          userId: 'hr-1',
+          employeeName: 'HR მენეჯერი',
+          employment: 'confirmed',
+        }),
+      ])
+      expect(
+        await screen.findByText('ხელფასი არ არის განსაზღვრული'),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /ხელფასის განსაზღვრა/ }),
+      ).not.toBeInTheDocument()
+    })
   })
 
   it('renders day-part bands with the period switch and details toggle for HR', async () => {

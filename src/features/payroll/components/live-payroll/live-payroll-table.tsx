@@ -25,6 +25,7 @@ import { describeEmptyLivePayroll } from './live-payroll-table.rules'
 import { livePayrollTableFeatures } from './columns/live-payroll-columns.types'
 import type { OpenEmployeeSheet } from './columns/live-payroll-columns.types'
 import type { StartDateAction } from '#/features/payroll/hooks/use-start-date-editor'
+import type { SalaryTermsAction } from '#/features/payroll/hooks/use-salary-terms-editor'
 
 /** Rows open the sheet unless the click landed on a control inside the row. */
 function isInteractiveTarget(target: EventTarget): boolean {
@@ -40,6 +41,7 @@ export function LivePayrollTable({
   resultsId,
   onOpenEmployee,
   startDate,
+  salaryTerms,
 }: {
   directory: LivePayrollDirectory
   search: LivePayrollSearch
@@ -48,6 +50,7 @@ export function LivePayrollTable({
   resultsId: string
   onOpenEmployee: OpenEmployeeSheet
   startDate: StartDateAction
+  salaryTerms: SalaryTermsAction
 }) {
   const tapGuard = useRowTapGuard()
   const table = useTable({
@@ -62,6 +65,7 @@ export function LivePayrollTable({
       rates: directory.rates,
       onOpen: onOpenEmployee,
       startDate,
+      salaryTerms,
     }),
     getRowId: (record) => record.userId,
   })

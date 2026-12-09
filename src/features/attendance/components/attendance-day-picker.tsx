@@ -8,7 +8,8 @@ import {
   IconChevronRight,
 } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
-import { Calendar } from '#/components/ui/calendar'
+import { cn } from 'cn'
+import { MonthNameGrid } from '#/components/common/month-name-grid'
 import { Field, FieldError, FieldLabel } from '#/components/ui/field'
 import {
   Popover,
@@ -17,6 +18,7 @@ import {
 } from '#/components/ui/popover'
 import { attendanceDayFormSchema } from '../company-attendance.schemas'
 import { attendanceWeek } from '../attendance.rules'
+import { AttendanceCalendar } from './attendance-calendar'
 
 const civilDate = (value: string) => new Date(`${value}T12:00:00`)
 
@@ -135,47 +137,29 @@ export function AttendanceDayPicker({
                 </PopoverTrigger>
                 <PopoverContent
                   align="start"
-                  className="w-72 rounded-2xl p-0 shadow-popover"
+                  className={cn(
+                    'w-72 rounded-2xl shadow-popover',
+                    monthly ? 'gap-control-gap p-2.5' : 'p-0',
+                  )}
                 >
-                  <Calendar
-                    mode="single"
-                    weekStartsOn={1}
-                    locale={ka}
-                    className="w-full"
-                    selected={civilDate(date)}
-                    defaultMonth={civilDate(date)}
-                    today={civilDate(today)}
-                    startMonth={new Date(2000, 0, 1)}
-                    endMonth={civilDate(today)}
-                    disabled={[
-                      { before: new Date(2000, 0, 1) },
-                      { after: civilDate(today) },
-                    ]}
-                    formatters={{
-                      formatCaption: (day) =>
-                        format(day, 'LLLL yyyy', { locale: ka }),
-                      formatWeekdayName: (day) =>
-                        format(day, 'EEEEEE', { locale: ka }),
-                    }}
-                    labels={{
-                      labelNext: () => 'შემდეგი თვე',
-                      labelPrevious: () => 'წინა თვე',
-                      labelNav: () => 'თვეების ნავიგაცია',
-                      labelGrid: (day) =>
-                        format(day, 'LLLL yyyy', { locale: ka }),
-                      labelDayButton: (day) =>
-                        format(day, 'EEEE, d MMMM yyyy', { locale: ka }),
-                    }}
-                    onSelect={(day) => {
-                      if (day) select(format(day, 'yyyy-MM-dd'))
-                    }}
-                  />
+                  {monthly ? (
+                    // Months are chosen by name; the route keeps the month's first day as `date`.
+                    <MonthNameGrid
+                      month={anchor.slice(0, 7)}
+                      maxMonth={today.slice(0, 7)}
+                      onSelect={(month) => select(`${month}-01`)}
+                    />
+                  ) : (
+                    <AttendanceCalendar
+                      date={date}
+                      today={today}
+                      week={weekly}
+                      onSelect={select}
+                    />
+                  )}
                 </PopoverContent>
               </Popover>
-              <FieldError
-                id={`${id}-error`}
-                errors={field.state.meta.errors}
-              />
+              <FieldError id={`${id}-error`} errors={field.state.meta.errors} />
             </Field>
           )}
         </form.Field>

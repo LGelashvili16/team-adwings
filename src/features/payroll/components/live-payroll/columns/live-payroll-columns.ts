@@ -7,6 +7,7 @@ import { buildPayColumns } from './pay-columns'
 import { livePayrollColumnHelper } from './live-payroll-columns.types'
 import type { OpenEmployeeSheet } from './live-payroll-columns.types'
 import type { StartDateAction } from '#/features/payroll/hooks/use-start-date-editor'
+import type { SalaryTermsAction } from '#/features/payroll/hooks/use-salary-terms-editor'
 
 /**
  * Employee and status, then either one salary column or the day-part bands, then the manual
@@ -21,6 +22,7 @@ export function buildLivePayrollColumns({
   rates,
   onOpen,
   startDate,
+  salaryTerms,
 }: {
   rows: readonly LivePayrollRow[]
   period: AttendancePayrollPeriod
@@ -32,12 +34,21 @@ export function buildLivePayrollColumns({
   onOpen: OpenEmployeeSheet
   /** Offers the employment start date form on rows that lack it. */
   startDate: StartDateAction
+  /** Offers the salary form on rows that have a start date but no salary, in the salary column. */
+  salaryTerms: SalaryTermsAction
 }) {
   return livePayrollColumnHelper.columns([
-    ...buildEmployeeColumns({ inProgress, onOpen, startDate }),
+    ...buildEmployeeColumns({
+      inProgress,
+      onOpen,
+      startDate,
+      salaryTerms,
+      // With day-part details the salary column is hidden, so the link moves under the badge.
+      showSalaryLink: details,
+    }),
     ...(details
       ? buildDayPartColumns({ rates, showGps: hasGpsActivity(rows) })
       : []),
-    ...buildPayColumns({ period, details, canReadPayroll }),
+    ...buildPayColumns({ period, details, canReadPayroll, salaryTerms }),
   ])
 }

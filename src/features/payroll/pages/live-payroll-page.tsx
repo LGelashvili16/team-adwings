@@ -14,6 +14,7 @@ import { useLivePayrollSearch } from '../components/live-payroll/hooks/use-live-
 import { usePayrollSheetSelection } from '../components/live-payroll/hooks/use-payroll-sheet-selection'
 import { livePayrollQuery } from '../attendance-payroll.queries'
 import { useStartDateEditor } from '../hooks/use-start-date-editor'
+import { useSalaryTermsEditor } from '../hooks/use-salary-terms-editor'
 
 const route = getRouteApi('/_authenticated/manage/payroll/monthly')
 
@@ -44,6 +45,7 @@ export function LivePayrollPage() {
   const isSliceLoading = query.isFetching && query.isPlaceholderData
   const sheet = usePayrollSheetSelection(directory)
   const startDate = useStartDateEditor(actor)
+  const salaryTerms = useSalaryTermsEditor(actor)
 
   return (
     <div className="flex min-w-0 flex-col gap-section-gap">
@@ -100,6 +102,7 @@ export function LivePayrollPage() {
             resultsId={resultsId}
             onOpenEmployee={sheet.openEmployee}
             startDate={startDate}
+            salaryTerms={salaryTerms}
           />
         )}
       </div>
@@ -122,6 +125,7 @@ export function LivePayrollPage() {
         />
       ) : null}
       {startDate.editor}
+      {salaryTerms.editor}
     </div>
   )
 }
