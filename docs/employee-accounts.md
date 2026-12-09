@@ -53,8 +53,12 @@ pnpm exec tsx scripts/bootstrap-admin.ts --recover --code admin-code --reason "V
 Employee creation and account management live under the management sidebar group. HR, administrators, and owners can use this workflow. HR can assign employee roles and manage accounts within its scope. Assigning or removing the accountant or administrator role requires platform role-assignment authority. The owner role uses protected platform administration or bootstrap. Company schedule changes require `attendance.configure`. The `$employeeId` route parameter carries the linked auth user ID.
 
 Open `/manage/employees`. The route and every server function independently require
-`manage.access` and `employees.manage`. Enter the full name, optional email, job
-title and phone number. Ordinary employee access is selected by default. Additional
+`manage.access` and `employees.manage`. Creating an account also requires
+`employees.employment.manage`, and the **თანამშრომლის დამატება** button is shown only
+with it. Enter the full name, the required **დასაქმების თარიღი**, and the optional
+email, job title and phone number. The date opens the employee's first employment
+period in the same transaction, because payroll cannot calculate a salary without it.
+Only the first owner's bootstrap creates an account without one. Ordinary employee access is selected by default. Additional
 access presets are available in the collapsed `სისტემაში წვდომა` section, whose
 summary shows the selected presets. This section explains the difference between
 the position and system permissions and opens automatically for validation errors.

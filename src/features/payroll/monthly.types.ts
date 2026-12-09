@@ -1,7 +1,6 @@
-import type { MonthlyAdjustment, MonthlyPaymentDates } from './monthly.schemas'
+import type { MonthlyAdjustment } from './monthly.schemas'
 import type { SalaryTerm } from './salary.types'
-import type { FineStage, PayStage } from './payroll-settings.schemas'
-import type { EmployeeAttendancePayrollEvaluation } from './attendance-payroll.types'
+import type { PayStage } from './payroll-payment.presentation'
 
 export type PaymentAmounts = {
   baseMinor: number
@@ -15,12 +14,6 @@ export type PublishedPayment = PaymentAmounts & {
   stage: PayStage
   paidOn: string
 }
-export type PayStageWindow = { stage: PayStage; start: string; end: string }
-export type PayrollPayoutDates = {
-  start?: string
-  end?: string
-  paidOn?: string
-}
 
 export type MonthlyEntry = {
   userId: string
@@ -30,9 +23,6 @@ export type MonthlyEntry = {
   salary: SalaryTerm | null
   workedSeconds: number
   baseMinor: number
-  firstPaymentMinor: number | null
-  fineStage: FineStage | null
-  paymentDates: MonthlyPaymentDates | null
   baseReason: string
   manualBase: boolean
   adjustments: MonthlyAdjustment[]
@@ -45,70 +35,41 @@ export type MonthlyEntry = {
   actorName: string
   recordedAt: string
 }
-export type MonthlySource = {
-  employeeName: string
-  salary: SalaryTerm
-  sourceToken: string
-  requiresBaseConfirmation: boolean
-}
+/** One employee's lines for a month in the adjustments sheet. */
 export type MonthlyDetail = {
   timezone: string
-  source: MonthlySource | null
-  baseNeedsReview: boolean
-  sourceMessage: string | null
-  salaryMissing: boolean
-  employmentNeedsReview: boolean
-  canOpenEmployeeProfile: boolean
+  /** Company-local current date; new adjustment lines default to it within the current month. */
+  today: string
   current: MonthlyEntry | null
   history: MonthlyEntry[]
   total: number
   pageSize: number
+  /** Legacy finalized month; read-only. */
   closed: boolean
-  payments: PublishedPayment[]
-  firstPaymentEnabled: boolean
-  defaultFineStage: FineStage
-  paymentWindows: PayStageWindow[]
-  attendanceSummary?: EmployeeAttendancePayrollEvaluation | null
+  /** A payment recorded before payouts were retired settled these lines, so they are locked. */
+  adjustmentsSettled: boolean
 }
+
+/** Employees with bonuses, premiums, compensations or fines in a month. */
 export type MonthlyDirectory = {
-  entryCount: number
   month: string
   closed: boolean
-  paymentWindows: PayStageWindow[]
   records: MonthlyDirectoryRow[]
-  period: 'all' | 'first' | 'salary'
-  nextPeriodChangeAt: number | null
   total: number
   pageSize: number
 }
 
 export type MonthlyDirectoryRow = Pick<
   MonthlyEntry,
-  'userId' | 'employeeName' | 'salary'
+  'userId' | 'employeeName'
 > & {
   version: number | null
   status: MonthlyEntry['status'] | null
-  baseMinor: number | null
   bonusMinor: number | null
   premiumMinor: number | null
   compensationMinor: number | null
   fineMinor: number | null
-  totalMinor: number | null
-  paidMinor: number | null
+  adjustments: MonthlyAdjustment[] | null
+  /** A recorded payment already settled this month's lines. */
   paidAdjustments: boolean | null
-  baseNeedsConfirmation: boolean
-  hasMixedSalaryKinds?: boolean
-  attendanceReviewCount?: number
-  payoutDates: Partial<Record<PayStage, PayrollPayoutDates>>
-  adjustmentDates: {
-    stage: FineStage
-    start: string
-    end?: string
-    paid: boolean
-    /** Salary stage only: adjustment lines settled with the final salary. */
-    withSalary?: SalaryStageAdjustments
-  }[]
 }
-
-/** Adjustment lines that a final salary payment settles alongside the salary. */
-export type SalaryStageAdjustments = { fine: boolean; compensation: boolean }

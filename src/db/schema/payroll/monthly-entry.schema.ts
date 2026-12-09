@@ -14,14 +14,10 @@ import {
 import { createdAt, uuidv7PrimaryKey } from '../_shared/columns'
 import { employee } from '../employees/employee.schema'
 import { user } from '../auth/auth.schema'
-import type {
-  MonthlyAdjustment,
-  MonthlyPaymentDates,
-} from '#/features/payroll/monthly.schemas'
+import type { MonthlyAdjustment } from '#/features/payroll/monthly.schemas'
 import type { SalaryTerm } from '#/features/payroll/salary.types'
-import type { FineStage } from '#/features/payroll/payroll-settings.schemas'
 
-/** One immutable revision of an employee's monthly payroll. Latest revision wins; month decisions append every affected row atomically. No payment or tax posting is represented. */
+/** One immutable revision of an employee's monthly payroll record. Latest revision wins. New revisions now only change the dated bonus, premium, compensation and fine lines; the salary snapshot and base are carried forward so months finalized before 2026-12-09 keep their statement. No payment or tax posting is represented. */
 export const payrollMonthlyEntry = pgTable(
   'payroll_monthly_entry',
   {
@@ -37,10 +33,8 @@ export const payrollMonthlyEntry = pgTable(
     version: integer('version').notNull(),
     /** Draft, locked final statement or removed draft; reopening/restoring appends a revision. */
     status: text('status').$type<'draft' | 'finalized' | 'voided'>().notNull(),
-    /** A missing snapshot means only adjustments have been entered. */
+    /** Salary agreement snapshot of a month prepared before 2026-12-09; null means only adjustments were entered. Carried forward unchanged. */
     salary: jsonb('salary').$type<SalaryTerm>(),
-    /** Fingerprint of confirmed employment and applicable salary history. */
-    sourceToken: text('source_token'),
     /** Accountant-confirmed whole seconds for hourly pay; zero for fixed salaries. */
     workedSeconds: integer('worked_seconds').notNull(),
     /** Whether the base is explicitly confirmed instead of using a full monthly amount or one hourly rate. */
@@ -49,12 +43,6 @@ export const payrollMonthlyEntry = pgTable(
     baseReason: text('base_reason').notNull(),
     /** Exact base earnings in tetri, separate from fines and statutory withholdings. */
     baseMinor: integer('base_minor').notNull(),
-    /** Optional override in tetri for the first salary installment; null uses half of the base. */
-    firstPaymentMinor: integer('first_payment_minor'),
-    /** Stage that deducts fines (salary or adjustments); null follows the payroll policy. */
-    fineStage: text('fine_stage').$type<FineStage>(),
-    /** Optional planned company-local payment dates per stage. */
-    paymentDates: jsonb('payment_dates').$type<MonthlyPaymentDates>(),
     /** Up to twenty simple bonus, premium, compensation or fine lines, validated at the server boundary. */
     adjustments: jsonb('adjustments').$type<MonthlyAdjustment[]>().notNull(),
     /** Exact bonus subtotal in tetri. */
@@ -109,16 +97,12 @@ export const payrollMonthlyEntry = pgTable(
       sql`${t.workedSeconds} between 0 and 2678400`,
     ),
     check(
-      'payroll_monthly_entry_payment_options',
-      sql`(${t.firstPaymentMinor} is null or ${t.firstPaymentMinor} between 0 and ${t.baseMinor}) and (${t.fineStage} is null or ${t.fineStage} in ('salary','adjustments'))`,
-    ),
-    check(
       'payroll_monthly_entry_salary_snapshot',
-      sql`(${t.salary} is not null and ${t.sourceToken} is not null) or (${t.salary} is null and ${t.sourceToken} is null and ${t.status} <> 'finalized' and ${t.baseMinor} = 0 and ${t.workedSeconds} = 0 and not ${t.manualBase} and ${t.baseReason} = '')`,
+      sql`${t.salary} is not null or (${t.status} <> 'finalized' and ${t.baseMinor} = 0 and ${t.workedSeconds} = 0 and not ${t.manualBase} and ${t.baseReason} = '')`,
     ),
     check(
       'payroll_monthly_entry_evidence',
-      sql`length(trim(${t.reason})) between 5 and 500 and length(${t.baseReason}) <= 500 and (not ${t.manualBase} or length(trim(${t.baseReason})) >= 5) and jsonb_typeof(${t.adjustments}) = 'array' and jsonb_array_length(${t.adjustments}) <= 20 and (${t.sourceToken} is null or ${t.sourceToken} ~ '^[a-f0-9]{64}$') and ${t.commandHash} ~ '^[a-f0-9]{64}$'`,
+      sql`length(trim(${t.reason})) between 5 and 500 and length(${t.baseReason}) <= 500 and (not ${t.manualBase} or length(trim(${t.baseReason})) >= 5) and jsonb_typeof(${t.adjustments}) = 'array' and jsonb_array_length(${t.adjustments}) <= 20 and ${t.commandHash} ~ '^[a-f0-9]{64}$'`,
     ),
   ],
 )

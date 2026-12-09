@@ -1,11 +1,16 @@
 import { useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
-import type { AttendancePayrollEmployeeDetail } from '#/features/payroll/attendance-payroll.types'
+import type {
+  AttendancePayrollEmployeeDetail,
+  SplitAttendanceSession,
+} from '#/features/payroll/attendance-payroll.types'
 import type { ReviewDecisionTarget } from '../hooks/use-attendance-payroll-decision'
 import { ReviewItemCard } from '../item-card/review-item-card'
 import type { ReviewWeekEntry } from '../review-sheet.filters'
 import { resolveDaySalaryKind } from '../review-sheet.summary'
 import type { ReviewSheetScope } from '../review-sheet.view'
+import { SessionSpanStrip } from '../session-span/session-span-strip'
+import { buildSessionSpanView } from '../session-span/session-span.presentation'
 import { MixedSalaryNotice } from './mixed-salary-notice'
 import { NoFilteredEntries, NoMonthEntries } from './review-empty-state'
 import { ReviewWeekGroupSection } from './review-week-group'
@@ -28,7 +33,26 @@ export function ReviewEntries({
   // Only one decision form is open at a time so HR reviews items one by one.
   const [editingItemKey, setEditingItemKey] = useState<string | null>(null)
 
+  const renderSessionSpans = (
+    date: string,
+    sessions: readonly SplitAttendanceSession[],
+  ) => {
+    const views = sessions.flatMap((session) => {
+      const view = buildSessionSpanView(session, date, detail.timezone)
+      return view ? [view] : []
+    })
+    if (views.length === 0) return null
+    return views.map((view) => (
+      <SessionSpanStrip
+        key={view.sessionId}
+        view={view}
+        isDateVisible={(other) => scope.visibleDates.has(other)}
+      />
+    ))
+  }
+
   const renderEntry = (entry: ReviewWeekEntry) => {
+    const daySplitSessions = scope.splitSessionsByDate.get(entry.date) ?? []
     if (entry.kind === 'worked_day') {
       return (
         <WorkedDayCard
@@ -37,6 +61,7 @@ export function ReviewEntries({
           rates={detail.rates}
           salaryKind={resolveDaySalaryKind(entry.day, scope.fallbackSalaryKind)}
           autoRestDayBonusEnabled={detail.autoRestDayBonusEnabled}
+          sessionSpans={renderSessionSpans(entry.date, daySplitSessions)}
         />
       )
     }
@@ -62,6 +87,13 @@ export function ReviewEntries({
         }
         onSaved={() => setEditingItemKey(null)}
         onPendingChange={onPendingChange}
+        sessionSpans={renderSessionSpans(
+          item.date,
+          // Only sessions this item actually prices, so a day's other items stay plain.
+          daySplitSessions.filter((session) =>
+            item.formula.sessionIds?.includes(session.id),
+          ),
+        )}
       />
     )
   }

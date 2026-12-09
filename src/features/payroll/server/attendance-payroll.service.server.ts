@@ -14,10 +14,6 @@ import {
   getHistoricalEmployeesSchedule,
 } from '#/features/scheduling/server/scheduling.service.server'
 import { monthlyBounds } from '../monthly.rules'
-import {
-  resolveReviewDateRange,
-  sliceAttendancePayrollSummary,
-} from '../attendance-payroll.calendar'
 import { evaluateAttendancePayrollMonth } from '../attendance-payroll/evaluate-month.rules'
 import {
   resolveRestDayPolicy,
@@ -25,7 +21,6 @@ import {
 } from '../attendance-payroll/effective-terms.rules'
 import {
   attendancePayrollDetailSchema,
-  attendancePayrollReviewSearchSchema,
   saveAttendancePayrollDecisionSchema,
 } from '../attendance-payroll.schemas'
 import { resolveRatesForMonth } from '../rates/server/payroll-rates.timeline.server'
@@ -39,7 +34,6 @@ import type { Actor } from '#/lib/authorization/actor'
 import type {
   AttendancePayrollDecisionRecord,
   AttendancePayrollEmployeeDetail,
-  AttendancePayrollReviewDirectory,
   EmployeeAttendancePayrollEvaluation,
 } from '../attendance-payroll.types'
 import type { GpsJobVisitPayrollInput } from '../attendance-payroll/evaluation.types'
@@ -81,18 +75,6 @@ async function authorize(
 }
 
 /** Optional hook populated once GPS job visits are enabled (Phase 4). */
-export type GpsVisitsReader = (
-  tx: PayrollTransaction,
-  employeeId: string,
-  startDate: string,
-  endDate: string,
-) => Promise<GpsJobVisitPayrollInput[]>
-
-let registeredGpsVisitsReader: GpsVisitsReader | null = null
-export function registerGpsVisitsPayrollReader(reader: GpsVisitsReader) {
-  registeredGpsVisitsReader = reader
-}
-
 export type AttendancePayrollEvaluationResult = {
   evaluation: EmployeeAttendancePayrollEvaluation
   history: Record<string, AttendancePayrollDecisionRecord[]>
@@ -163,25 +145,9 @@ export async function evaluateEmployeesAttendancePayroll(
     employeeIds,
     params.month,
   )
-  const gpsVisitsByEmployee = new Map<string, GpsJobVisitPayrollInput[]>()
-  if (registeredGpsVisitsReader) {
-    for (const employeeId of new Set(employeeIds)) {
-      gpsVisitsByEmployee.set(
-        employeeId,
-        await registeredGpsVisitsReader(tx, employeeId, start, end),
-      )
-    }
-  } else {
-    const batchedVisits = await readGpsVisitsForPayrollBatch(
-      tx,
-      employeeIds,
-      start,
-      end,
-    )
-    for (const [employeeId, visits] of batchedVisits) {
-      gpsVisitsByEmployee.set(employeeId, visits)
-    }
-  }
+  const gpsVisitsByEmployee = new Map<string, GpsJobVisitPayrollInput[]>(
+    await readGpsVisitsForPayrollBatch(tx, employeeIds, start, end),
+  )
 
   const effectiveToday = params.today < end ? params.today : end
 
@@ -267,6 +233,12 @@ export async function evaluateEmployeesAttendancePayroll(
         month: params.month,
         timezone: params.timezone,
         salary: latestSalary,
+        employment:
+          eligibility.status !== 'confirmed'
+            ? 'unknown'
+            : eligibility.periods.length
+              ? 'confirmed'
+              : 'not_employed',
         restDayClockInAllowed: currentPolicy.restDayClockInAllowed,
         autoRestDayBonusEnabled: currentPolicy.autoRestDayBonusEnabled,
         ...computed,
@@ -303,102 +275,6 @@ export async function evaluateEmployeeAttendancePayroll(
     timezone: params.timezone,
   })
   return results.get(params.employeeId)!
-}
-
-export async function readAttendancePayrollReview(
-  actor: Actor | null,
-  input: unknown,
-): Promise<AttendancePayrollReviewDirectory> {
-  const data = attendancePayrollReviewSearchSchema.parse(input)
-  return repository.transactAttendancePayroll(
-    async (tx) => {
-      const currentActor = await authorize(tx, actor, false)
-      const workday = await getCompanyWorkday(new Date(), tx)
-      const month = data.month ?? workday.date.slice(0, 7)
-      const range = resolveReviewDateRange(month, data.period, data.week)
-      const people = await repository.listReviewEmployees(tx, data.q)
-
-      const { rules: rates } = await resolveRatesForMonth(tx, month)
-      const evaluatedByEmployee = await evaluateEmployeesAttendancePayroll(tx, {
-        employees: people.map((person) => ({
-          employeeId: person.employeeId,
-          userId: person.userId,
-          employeeName: person.fullName,
-        })),
-        month,
-        today: workday.date,
-        timezone: workday.timezone,
-      })
-      const evaluated = people.map((person) => {
-        const { evaluation } = evaluatedByEmployee.get(person.employeeId)!
-        const salaryKind = evaluation.salary?.kind ?? null
-        const sliced = sliceAttendancePayrollSummary(
-          {
-            month,
-            salaryKind,
-            hasMixedSalaryKinds: evaluation.hasMixedSalaryKinds,
-            fixedProrationComplete: evaluation.fixedProrationComplete,
-            proratedFixedMinor: evaluation.proratedFixedMinor,
-            firstHalfProratedFixedMinor: evaluation.firstHalfProratedFixedMinor,
-            breakdown: evaluation.breakdown,
-            dailySummaries: evaluation.dailySummaries,
-            gpsVisits: evaluation.gpsVisits,
-            items: evaluation.items,
-          },
-          range.activePeriod,
-          range.activeWeek?.weekNumber ?? null,
-        )
-        return {
-          userId: evaluation.userId,
-          employeeName: evaluation.employeeName,
-          salaryKind: sliced.salaryKind,
-          hasMixedSalaryKinds: sliced.hasMixedSalaryKinds,
-          proratedFixedMinor: evaluation.proratedFixedMinor,
-          autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
-          restDayClockInAllowed: evaluation.restDayClockInAllowed,
-          autoBonusMinor: sliced.autoBonusMinor,
-          hourlyCalculatedMinor: sliced.hourlyCalculatedMinor,
-          hourlyPayableSeconds: sliced.hourlyPayableSeconds,
-          breakdown: sliced.breakdown,
-          ...(range.activeWeek ? { days: sliced.days } : {}),
-          gpsVisits: sliced.gpsVisits,
-          needsReviewCount: sliced.needsReviewCount,
-          totalItems: sliced.totalItems,
-        }
-      })
-
-      const filtered = data.onlyFlagged
-        ? evaluated.filter((row) => row.needsReviewCount > 0)
-        : evaluated
-
-      // Put employees needing review first, then alphabetically.
-      filtered.sort(
-        (a, b) =>
-          (b.needsReviewCount > 0 ? 1 : 0) - (a.needsReviewCount > 0 ? 1 : 0) ||
-          b.needsReviewCount - a.needsReviewCount ||
-          a.employeeName.localeCompare(b.employeeName, 'ka'),
-      )
-
-      const total = filtered.length
-      const startIndex = (data.page - 1) * repository.reviewPageSize
-      const records = filtered.slice(
-        startIndex,
-        startIndex + repository.reviewPageSize,
-      )
-
-      return {
-        month,
-        period: range.activePeriod,
-        week: range.activeWeek?.weekNumber ?? null,
-        records,
-        total,
-        pageSize: repository.reviewPageSize,
-        canReview: hasPermission(currentActor, 'payroll.attendance.review'),
-        rates,
-      }
-    },
-    { isolationLevel: 'repeatable read' },
-  )
 }
 
 export async function readEmployeeAttendancePayrollDetail(

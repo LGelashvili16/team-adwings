@@ -2,18 +2,25 @@ import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
 import {
   anyPermissionMiddleware,
+  authenticatedMiddleware,
   permissionsMiddleware,
 } from '#/lib/auth/auth.middleware'
 import { enforcePolicy } from '#/lib/authorization/guards.server'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import {
   attendancePayrollDetailSchema,
-  attendancePayrollReviewSearchSchema,
   saveAttendancePayrollDecisionSchema,
 } from './attendance-payroll.schemas'
 import {
+  livePayrollRequestSchema,
+  myLivePayrollRequestSchema,
+} from './live-payroll.schemas'
+import {
+  readLivePayroll,
+  readMyLivePayroll,
+} from './server/live-payroll.service.server'
+import {
   AttendancePayrollError,
-  readAttendancePayrollReview,
   readEmployeeAttendancePayrollDetail,
   saveAttendancePayrollDecision,
 } from './server/attendance-payroll.service.server'
@@ -29,7 +36,7 @@ async function safely<T>(action: () => Promise<T>) {
       message:
         error instanceof AttendancePayrollError
           ? error.message
-          : 'დასწრებით გამოთვლის მოთხოვნა ვერ შესრულდა. სცადეთ ხელახლა.',
+          : 'ხელფასების მოთხოვნა ვერ შესრულდა. სცადეთ ხელახლა.',
     }
   }
 }
@@ -43,11 +50,20 @@ const reviewWriter = [
   permissionsMiddleware('manage.access', 'payroll.attendance.review'),
 ] as const
 
-export const getAttendancePayrollReview = createServerFn({ method: 'GET' })
+/** Live salaries table: attendance-based pay with dated bonuses, premiums and fines. */
+export const getLivePayroll = createServerFn({ method: 'GET' })
   .middleware([...reviewReader])
-  .validator(attendancePayrollReviewSearchSchema)
+  .validator(livePayrollRequestSchema)
   .handler(({ context, data }) =>
-    safely(() => readAttendancePayrollReview(context.actor, data)),
+    safely(() => readLivePayroll(context.actor, data)),
+  )
+
+/** The signed-in employee's own live month; every account may read only its own record. */
+export const getMyLivePayroll = createServerFn({ method: 'GET' })
+  .middleware([authenticatedMiddleware])
+  .validator(myLivePayrollRequestSchema)
+  .handler(({ context, data }) =>
+    safely(() => readMyLivePayroll(context.actor, data)),
   )
 
 export const getEmployeeAttendancePayroll = createServerFn({ method: 'GET' })

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Badge } from '#/components/ui/badge'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import type { AttendancePayrollDailySummary } from '#/features/payroll/attendance-payroll.types'
@@ -34,11 +35,17 @@ export function WorkedDayCard({
   rates,
   salaryKind,
   autoRestDayBonusEnabled,
+  personal = false,
+  sessionSpans,
 }: {
   day: AttendancePayrollDailySummary
   rates: RateRules
   salaryKind: SalaryKind
   autoRestDayBonusEnabled: boolean
+  /** Addresses the employee directly on their own salary page. */
+  personal?: boolean
+  /** Strips for sessions that cross midnight into or out of this day. */
+  sessionSpans?: ReactNode
 }) {
   const isRestDay = day.scheduleKind === 'day_off'
   const rows = buildDailyBreakdownRows(day, salaryKind, rates, false)
@@ -46,7 +53,10 @@ export function WorkedDayCard({
   const emptyAmountLabel = salaryKind === 'monthly' ? 'ფიქს. ტარიფი' : '-'
 
   return (
-    <ReviewEntryCard borderClassName={workedDayBorderClass(day)}>
+    <ReviewEntryCard
+      date={day.date}
+      borderClassName={workedDayBorderClass(day)}
+    >
       <ReviewEntryCardHeader
         date={day.date}
         badges={
@@ -62,7 +72,9 @@ export function WorkedDayCard({
         description={
           salaryKind === 'monthly' && isRestDay && !autoRestDayBonusEnabled ? (
             <p className="text-xs text-muted-foreground">
-              დასვენების დღის ავტომატური ბონუსი ამ თანამშრომლისთვის გამორთულია
+              {personal
+                ? 'დასვენების დღის ავტომატური ბონუსი თქვენთვის გამორთულია'
+                : 'დასვენების დღის ავტომატური ბონუსი ამ თანამშრომლისთვის გამორთულია'}
             </p>
           ) : null
         }
@@ -79,6 +91,7 @@ export function WorkedDayCard({
           </>
         }
       />
+      {sessionSpans}
       <DayBreakdownRows
         rows={rows}
         totalSeconds={day.totalWorkedSeconds}

@@ -12,7 +12,9 @@ import type {
   AttendancePayrollDailySummary,
   AttendancePayrollDecisionRecord,
   AttendancePayrollItem,
+  FixedMonthBase,
   FixedProrationSegment,
+  SplitAttendanceSession,
 } from '../attendance-payroll.types'
 
 export type PolicyPoint = {
@@ -85,6 +87,8 @@ export type EvaluateMonthResult = {
   proratedFixedMinor: number
   firstHalfProratedFixedMinor: number
   fixedProrationSegments: FixedProrationSegment[]
+  /** Fixed-salary base for the month and its 1-15 share; null without fixed terms or when it needs review. */
+  fixedBase: FixedMonthBase | null
   autoBonusMinor: number
   hourlyCalculatedMinor: number
   hourlyPayableSeconds: number
@@ -93,6 +97,8 @@ export type EvaluateMonthResult = {
   breakdown: AttendancePayrollBreakdown
   dailySummaries: AttendancePayrollDailySummary[]
   gpsVisits: EmployeeGpsZoneVisit[]
+  /** Closed sessions crossing midnight, with their parts per day. */
+  splitSessions: SplitAttendanceSession[]
   salaryNeedsReviewCount: number
   adjustmentsNeedsReviewCount: number
   items: AttendancePayrollItem[]

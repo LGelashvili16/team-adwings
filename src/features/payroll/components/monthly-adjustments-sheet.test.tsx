@@ -14,9 +14,11 @@ vi.mock('../monthly.functions', () => ({
   getMonthlyEmployees: vi.fn(),
   setMonthlyAdjustments: vi.fn(),
 }))
+// Saving also refreshes the live salaries cache; its server wrappers must not load here.
+vi.mock('../attendance-payroll.functions', () => ({}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-it('saves a premium and fine together without any base-pay fields', async () => {
+it('saves a dated premium and fine together without any base-pay fields', async () => {
   vi.mocked(getMonthlyEmployees).mockResolvedValue({
     ok: true,
     value: {
@@ -29,24 +31,13 @@ it('saves a premium and fine together without any base-pay fields', async () => 
     ok: true,
     value: {
       timezone: 'Asia/Tbilisi',
-      source: null,
-      baseNeedsReview: false,
-      sourceMessage: 'ხელფასი არ არის განსაზღვრული.',
-      salaryMissing: true,
-      employmentNeedsReview: false,
-      canOpenEmployeeProfile: false,
+      today: '2026-11-18',
       current: null,
       history: [],
       total: 0,
       pageSize: 10,
       closed: false,
-      payments: [],
-      firstPaymentEnabled: true,
-      defaultFineStage: 'salary',
-      paymentWindows: [
-        { stage: 'adjustments', start: '2026-12-15', end: '2026-12-20' },
-        { stage: 'salary', start: '2026-12-10', end: '2026-12-15' },
-      ],
+      adjustmentsSettled: false,
     },
   })
   vi.mocked(setMonthlyAdjustments).mockResolvedValue({
@@ -70,53 +61,38 @@ it('saves a premium and fine together without any base-pay fields', async () => 
 
   await user.click(await screen.findByRole('button', { name: /^თანამშრომელი/ }))
   await user.click(await screen.findByRole('button', { name: 'გიორგი' }))
-  await user.click(await screen.findByRole('combobox', { name: /^ტიპი/ }))
-  await user.click(await screen.findByRole('option', { name: 'პრემია' }))
-  const bonusDate = 'ბონუსებისა და პრემიების გაცემის თარიღი'
-  const fineDate = 'ჯარიმის დაქვითვის თარიღი'
-  await user.click(screen.getByRole('button', { name: bonusDate }))
-  await user.click(
-    await screen.findByRole('button', { name: /18 დეკემბერი 2026/ }),
-  )
+  // A new month starts without lines; each kind has its own add button.
+  expect(
+    await screen.findByRole('button', { name: 'პრემია: დამატება' }),
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByRole('group', { name: 'ბონუსი 1' }),
+  ).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'პრემია: დამატება' }))
+  // A new line in the current month starts on today's company date.
+  expect(
+    screen.getByRole('button', { name: 'პრემია 1: თარიღი' }),
+  ).toHaveTextContent(/18 ნოემბერი/)
   expect(screen.queryByText('ხელფასი(თვე) ლარში')).not.toBeInTheDocument()
   await user.type(
-    screen.getByRole('textbox', { name: /^თანხა ლარში/ }),
+    screen.getByRole('textbox', { name: 'პრემია 1: თანხა ლარში' }),
     '100.50',
   )
-  expect(screen.getByRole('textbox', { name: 'შენიშვნა' })).not.toBeRequired()
-  await user.click(screen.getByRole('button', { name: 'ჩანაწერის დამატება' }))
-  await user.click(screen.getAllByRole('combobox', { name: /^ტიპი/ })[1])
-  await user.click(await screen.findByRole('option', { name: 'ჯარიმა' }))
-  await user.click(screen.getByRole('button', { name: fineDate }))
+  await user.click(screen.getByRole('button', { name: 'ჯარიმა: დამატება' }))
+  await user.click(screen.getByRole('button', { name: 'ჯარიმა 1: თარიღი' }))
   await user.click(
-    await screen.findByRole('button', { name: /12 დეკემბერი 2026/ }),
-  )
-  const fineStage = screen.getByRole('combobox', {
-    name: 'ჯარიმის დაქვითვის ეტაპი',
-  })
-  await user.click(fineStage)
-  await user.click(
-    await screen.findByRole('option', { name: 'ბონუსები და პრემიები' }),
-  )
-  expect(screen.getByRole('button', { name: bonusDate })).toHaveTextContent(
-    /18 დეკემბერი/,
-  )
-  expect(screen.queryByRole('button', { name: fineDate })).toBeNull()
-  await user.click(fineStage)
-  await user.click(
-    await screen.findByRole('option', { name: 'გრაფიკის მიხედვით' }),
-  )
-  expect(screen.getByRole('button', { name: fineDate })).toHaveTextContent(
-    /12 დეკემბერი/,
+    await screen.findByRole('button', { name: /, 5 ნოემბერი 2026/ }),
   )
   await user.type(
-    screen.getAllByRole('textbox', { name: /^თანხა ლარში/ })[1],
+    screen.getByRole('textbox', { name: 'ჯარიმა 1: თანხა ლარში' }),
     '20',
   )
-  await user.type(
-    screen.getAllByRole('textbox', { name: 'შენიშვნა' })[1],
-    'დადასტურებული საფუძველი',
-  )
+  // The note is optional for every kind, fines included.
+  expect(
+    screen.getByRole('textbox', { name: 'ჯარიმა 1: შენიშვნა' }),
+  ).not.toBeRequired()
+  // Fines subtract from the running total.
+  expect(screen.getByText(/^\+80,50/)).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'ჩანაწერის შენახვა' }))
   await waitFor(() => expect(close).toHaveBeenCalledOnce())
   expect(setMonthlyAdjustments).toHaveBeenCalledWith({
@@ -124,13 +100,59 @@ it('saves a premium and fine together without any base-pay fields', async () => 
       month: '2026-11',
       userId: 'worker',
       expectedVersion: 0,
-      fineStage: null,
-      paymentDates: { adjustments: '2026-12-18', salary: '2026-12-12' },
       requestId: expect.any(String),
       adjustments: [
-        { kind: 'premium', amountMinor: 10050, reason: '' },
-        { kind: 'fine', amountMinor: 2000, reason: 'დადასტურებული საფუძველი' },
+        {
+          kind: 'premium',
+          date: '2026-11-18',
+          amountMinor: 10050,
+          reason: '',
+        },
+        {
+          kind: 'fine',
+          date: '2026-11-05',
+          amountMinor: 2000,
+          reason: '',
+        },
       ],
     },
   })
 }, 10000)
+
+it('asks for a line before saving a month that has no record yet', async () => {
+  vi.mocked(getMonthlyEmployee).mockResolvedValue({
+    ok: true,
+    value: {
+      timezone: 'Asia/Tbilisi',
+      today: '2026-11-18',
+      current: null,
+      history: [],
+      total: 0,
+      pageSize: 10,
+      closed: false,
+      adjustmentsSettled: false,
+    },
+  })
+  vi.mocked(setMonthlyAdjustments).mockClear()
+  const user = userEvent.setup()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MonthlyAdjustmentsSheet
+        actorId="accountant"
+        month="2026-11"
+        initialEmployee={{ id: 'worker', label: 'გიორგი' }}
+        canEdit
+        open
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  )
+
+  await user.click(
+    await screen.findByRole('button', { name: 'ჩანაწერის შენახვა' }),
+  )
+  expect(
+    await screen.findByText('დაამატეთ ბონუსი, პრემია, კომპენსაცია ან ჯარიმა.'),
+  ).toBeInTheDocument()
+  expect(setMonthlyAdjustments).not.toHaveBeenCalled()
+})

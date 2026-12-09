@@ -54,7 +54,14 @@ export const getEmployeeAccount = createServerFn({ method: 'GET' })
     safeAccessAction(() => readEmployeeAccount(context.actor, data)),
   )
 export const createEmployeeAccount = createServerFn({ method: 'POST' })
-  .middleware([employeeManager])
+  .middleware([
+    // The required employment date needs the employment permission as well.
+    permissionsMiddleware(
+      'manage.access',
+      'employees.manage',
+      'employees.employment.manage',
+    ),
+  ])
   .validator(provisionAccountSchema)
   .handler(({ data, context }) =>
     safeAccessAction(() => provisionEmployee(context.actor, data)),

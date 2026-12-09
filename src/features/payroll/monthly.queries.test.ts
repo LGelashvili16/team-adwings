@@ -10,46 +10,36 @@ vi.mock('./monthly.functions', () => ({
   getMonthlyPayroll: vi.fn(),
   getMonthlyEmployees: vi.fn(),
 }))
-it('retains payroll results while switching periods within the same directory', () => {
+it('keeps the previous page on screen only within the same actor, month and search', () => {
   const client = new QueryClient()
   const search: MonthlySearch = {
     month: '2026-11',
     page: 2,
     q: '',
     sort: 'name',
-    period: 'first',
   }
   const options = monthlyPayrollQuery('accountant', search)
   client.setQueryData(options.queryKey, {
     ok: true,
     value: {
       month: '2026-11',
-      period: 'first',
       records: [],
-      paymentWindows: [],
       closed: false,
-      entryCount: 0,
-      nextPeriodChangeAt: null,
       total: 0,
       pageSize: 20,
     },
   })
-  const nextSearch = { ...search, page: 1, period: 'salary' } as const
   const observer = new QueryObserver(client, options)
-  observer.setOptions(monthlyPayrollQuery('accountant', nextSearch))
+  // Moving to another page keeps the loaded rows until the new page arrives.
+  observer.setOptions(monthlyPayrollQuery('accountant', { ...search, page: 1 }))
   expect(observer.getCurrentResult().isPlaceholderData).toBe(true)
-  expect(observer.getCurrentResult().data).toBe(
-    client.getQueryData(options.queryKey),
-  )
   for (const [actor, changes] of [
     ['other', {}],
     ['accountant', { month: '2026-12' }],
-    ['accountant', { view: 'bonuses' }],
     ['accountant', { q: 'ანა' }],
-    ['accountant', { sort: 'name_desc' }],
   ] as const) {
     observer.setOptions(
-      monthlyPayrollQuery(actor, { ...nextSearch, ...changes }),
+      monthlyPayrollQuery(actor, { ...search, page: 3, ...changes }),
     )
     expect(observer.getCurrentResult().data).toBeUndefined()
   }

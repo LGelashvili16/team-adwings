@@ -1,0 +1,290 @@
+import '@tanstack/react-start/server-only'
+import { AuthorizationError } from '#/lib/authorization/authorization-error'
+import { assertPermission } from '#/lib/authorization/access'
+import {
+  currentAuthorization,
+  hasAnyPermission,
+  hasPermission,
+} from '#/lib/authorization/permissions'
+import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
+import { sliceAttendancePayrollSummary } from '../attendance-payroll.calendar'
+import {
+  livePayrollRequestSchema,
+  myLivePayrollRequestSchema,
+} from '../live-payroll.schemas'
+import {
+  adjustmentsInPeriod,
+  isLivePayrollFinal,
+  linesInPeriod,
+  livePayrollAmounts,
+  livePayrollNeedsAttention,
+} from '../live-payroll.rules'
+import { resolveRatesForMonth } from '../rates/server/payroll-rates.timeline.server'
+import { currentAccount } from './payroll-settings.repository.server'
+import {
+  AttendancePayrollError,
+  evaluateEmployeeAttendancePayroll,
+  evaluateEmployeesAttendancePayroll,
+} from './attendance-payroll.service.server'
+import * as attendanceRepository from './attendance-payroll.repository.server'
+import * as monthlyRepository from './monthly.repository.server'
+import type { Actor } from '#/lib/authorization/actor'
+import type { PayrollTransaction } from './payroll-settings.repository.server'
+import type {
+  LivePayrollDirectory,
+  LivePayrollRow,
+  MyLivePayroll,
+} from '../live-payroll.types'
+
+/**
+ * Payroll readers and attendance reviewers both use the salary table. Permissions come from the
+ * stored account, not the session snapshot, so a revoked grant stops access immediately.
+ */
+async function authorize(tx: PayrollTransaction, actor: Actor | null) {
+  if (!actor) throw new AuthorizationError()
+  const { account, person } = await currentAccount(tx, actor.id)
+  if (!account || account.state !== 'active' || person?.status === 'inactive')
+    throw new AuthorizationError()
+  const current = { ...actor, ...currentAuthorization(account) }
+  assertPermission(current, 'manage.access')
+  if (
+    !hasAnyPermission(current, [
+      'payroll.read.all',
+      'payroll.attendance.review',
+    ])
+  )
+    throw new AuthorizationError()
+  return current
+}
+
+/**
+ * Live salaries for one month or half: attendance-based pay from the month evaluator plus the
+ * dated manual bonuses, premiums and fines, recalculated on every read. Nothing is stored, so a
+ * late attendance correction or an approved proposal shows up on the next refresh.
+ */
+export async function readLivePayroll(
+  actor: Actor | null,
+  input: unknown,
+): Promise<LivePayrollDirectory> {
+  const data = livePayrollRequestSchema.parse(input)
+  return attendanceRepository.transactAttendancePayroll(
+    async (tx) => {
+      const currentActor = await authorize(tx, actor)
+      const workday = await getCompanyWorkday(new Date(), tx)
+      const currentMonth = workday.date.slice(0, 7)
+      const month = data.month ?? currentMonth
+      const people = await attendanceRepository.listReviewEmployees(tx, data.q)
+      const { rules: rates } = await resolveRatesForMonth(tx, month)
+      const evaluated = await evaluateEmployeesAttendancePayroll(tx, {
+        employees: people.map((person) => ({
+          employeeId: person.employeeId,
+          userId: person.userId,
+          employeeName: person.fullName,
+        })),
+        month,
+        today: workday.date,
+        timezone: workday.timezone,
+      })
+      // Manual lines are payroll data; attendance-only reviewers never receive them.
+      const canReadPayroll = hasPermission(currentActor, 'payroll.read.all')
+      const linesByEmployee = canReadPayroll
+        ? await monthlyRepository.monthAdjustmentLines(
+            tx,
+            month,
+            people.map((person) => person.employeeId),
+          )
+        : new Map()
+
+      const rows: LivePayrollRow[] = []
+      for (const person of people) {
+        const result = evaluated.get(person.employeeId)
+        if (!result) continue
+        const { evaluation } = result
+        const lines = linesByEmployee.get(person.employeeId) ?? []
+        // Former employees stay out of the month unless it still holds their lines.
+        if (evaluation.employment === 'not_employed' && !lines.length) continue
+        const sliced = sliceAttendancePayrollSummary(
+          {
+            month,
+            salaryKind: evaluation.salary?.kind ?? null,
+            hasMixedSalaryKinds: evaluation.hasMixedSalaryKinds,
+            fixedProrationComplete: evaluation.fixedProrationComplete,
+            proratedFixedMinor: evaluation.proratedFixedMinor,
+            firstHalfProratedFixedMinor: evaluation.firstHalfProratedFixedMinor,
+            fixedBase: evaluation.fixedBase,
+            breakdown: evaluation.breakdown,
+            dailySummaries: evaluation.dailySummaries,
+            gpsVisits: evaluation.gpsVisits,
+            items: evaluation.items,
+          },
+          data.period,
+        )
+        const adjustments = adjustmentsInPeriod(lines, month, data.period)
+        const employment =
+          evaluation.employment === 'unknown' ? 'unknown' : 'confirmed'
+        rows.push({
+          userId: evaluation.userId,
+          employeeName: evaluation.employeeName,
+          salaryKind: sliced.salaryKind,
+          hasMixedSalaryKinds: sliced.hasMixedSalaryKinds,
+          proratedFixedMinor: evaluation.proratedFixedMinor,
+          autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
+          restDayClockInAllowed: evaluation.restDayClockInAllowed,
+          autoBonusMinor: sliced.autoBonusMinor,
+          hourlyCalculatedMinor: sliced.hourlyCalculatedMinor,
+          hourlyPayableSeconds: sliced.hourlyPayableSeconds,
+          breakdown: sliced.breakdown,
+          gpsVisits: sliced.gpsVisits,
+          needsReviewCount: sliced.needsReviewCount,
+          totalItems: sliced.totalItems,
+          employment,
+          adjustments,
+          ...livePayrollAmounts({
+            breakdown: sliced.breakdown,
+            autoBonusMinor: sliced.autoBonusMinor,
+            adjustments,
+          }),
+          needsAttention: livePayrollNeedsAttention({
+            needsReviewCount: sliced.needsReviewCount,
+            breakdown: sliced.breakdown,
+            salaryKind: sliced.salaryKind,
+            employment,
+            undatedCount: adjustments.undatedCount,
+          }),
+        })
+      }
+
+      // People arrive ordered by name; the filter keeps that order.
+      const filtered = data.onlyFlagged
+        ? rows.filter((row) => row.needsAttention)
+        : rows
+      const start = (data.page - 1) * attendanceRepository.reviewPageSize
+      return {
+        month,
+        period: data.period,
+        inProgress: month >= currentMonth,
+        records: filtered.slice(
+          start,
+          start + attendanceRepository.reviewPageSize,
+        ),
+        total: filtered.length,
+        pageSize: attendanceRepository.reviewPageSize,
+        canReview: hasPermission(currentActor, 'payroll.attendance.review'),
+        canReadPayroll,
+        rates,
+      }
+    },
+    { isolationLevel: 'repeatable read' },
+  )
+}
+
+/**
+ * The signed-in employee's own live month. The subject is always the session's own employee
+ * record, so no input can point the read at someone else. Review decisions and their reasons stay
+ * with HR; the employee receives amounts, hours, dated manual lines and per-day sources only.
+ */
+export async function readMyLivePayroll(
+  actor: Actor | null,
+  input: unknown,
+): Promise<MyLivePayroll> {
+  const data = myLivePayrollRequestSchema.parse(input)
+  return attendanceRepository.transactAttendancePayroll(
+    async (tx) => {
+      if (!actor) throw new AuthorizationError()
+      const { account, person } = await currentAccount(tx, actor.id)
+      if (
+        !account ||
+        account.state !== 'active' ||
+        person?.status === 'inactive'
+      )
+        throw new AuthorizationError()
+      const self = await attendanceRepository.ownEmployee(tx, actor.id)
+      if (!self)
+        throw new AttendancePayrollError('თანამშრომლის ჩანაწერი ვერ მოიძებნა.')
+      const workday = await getCompanyWorkday(new Date(), tx)
+      const currentMonth = workday.date.slice(0, 7)
+      const month = data.month ?? currentMonth
+      if (month > currentMonth)
+        throw new AttendancePayrollError(
+          'მომავალი თვის ხელფასი ჯერ არ ითვლება.',
+        )
+      const { rules: rates } = await resolveRatesForMonth(tx, month)
+      const { evaluation } = await evaluateEmployeeAttendancePayroll(tx, {
+        employeeId: self.employeeId,
+        userId: self.userId,
+        employeeName: self.fullName,
+        month,
+        today: workday.date,
+        timezone: workday.timezone,
+      })
+      const allLines =
+        (
+          await monthlyRepository.monthAdjustmentLines(tx, month, [
+            self.employeeId,
+          ])
+        ).get(self.employeeId) ?? []
+      const sliced = sliceAttendancePayrollSummary(
+        {
+          month,
+          salaryKind: evaluation.salary?.kind ?? null,
+          hasMixedSalaryKinds: evaluation.hasMixedSalaryKinds,
+          fixedProrationComplete: evaluation.fixedProrationComplete,
+          proratedFixedMinor: evaluation.proratedFixedMinor,
+          firstHalfProratedFixedMinor: evaluation.firstHalfProratedFixedMinor,
+          fixedBase: evaluation.fixedBase,
+          breakdown: evaluation.breakdown,
+          dailySummaries: evaluation.dailySummaries,
+          gpsVisits: evaluation.gpsVisits,
+          items: evaluation.items,
+        },
+        data.period,
+      )
+      const adjustments = adjustmentsInPeriod(allLines, month, data.period)
+      const amounts = livePayrollAmounts({
+        breakdown: sliced.breakdown,
+        autoBonusMinor: sliced.autoBonusMinor,
+        adjustments,
+      })
+      const inProgress = month >= currentMonth
+      const employment = evaluation.employment
+      return {
+        month,
+        period: data.period,
+        today: workday.date,
+        inProgress,
+        final: isLivePayrollFinal({
+          inProgress,
+          needsReviewCount: sliced.needsReviewCount,
+          salaryMinor: amounts.salaryMinor,
+          employment,
+          undatedCount: adjustments.undatedCount,
+        }),
+        salaryKind: sliced.salaryKind,
+        hasMixedSalaryKinds: sliced.hasMixedSalaryKinds,
+        employment,
+        autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
+        ...amounts,
+        adjustments,
+        hourlyPayableSeconds: sliced.hourlyPayableSeconds,
+        workedSeconds: sliced.days.reduce(
+          (sum, day) => sum + day.totalWorkedSeconds,
+          0,
+        ),
+        breakdown: sliced.breakdown,
+        needsReviewCount: sliced.needsReviewCount,
+        lines: linesInPeriod(allLines, month, data.period),
+        // GPS visit details carry job locations meant for managers; the day keeps its GPS totals.
+        days: sliced.days
+          .filter(
+            (day) =>
+              day.totalWorkedSeconds > 0 ||
+              day.earnedMinor > 0 ||
+              day.needsReviewCount > 0,
+          )
+          .map(({ gpsVisits: _visits, ...day }) => day),
+        rates,
+      }
+    },
+    { isolationLevel: 'repeatable read' },
+  )
+}

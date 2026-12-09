@@ -45,62 +45,62 @@ export function EmployeeAccounts({
   const [creatingBusy, setCreatingBusy] = useState(false)
   const createPopupRef = useRef<HTMLDivElement>(null)
   const data = query.data?.ok ? query.data.value : null
+  // A new account needs its employment date, which only employment managers may set.
+  const canCreate = hasPermission(actor, 'employees.employment.manage')
   return (
     <div className="flex flex-col gap-section-gap">
       <header className="flex flex-col gap-control-gap sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <h1 className="text-page-title">თანამშრომლები</h1>
-        <Sheet
-          open={creating}
-          onOpenChange={(open) => {
-            if (!creatingBusy) setCreating(open)
-          }}
-        >
-          <SheetTrigger
-            render={<Button depth="raised" className="w-full sm:w-auto" />}
+        {canCreate ? (
+          <Sheet
+            open={creating}
+            onOpenChange={(open) => {
+              if (!creatingBusy) setCreating(open)
+            }}
           >
-            <IconUserPlus data-icon="inline-start" aria-hidden="true" />
-            თანამშრომლის დამატება
-          </SheetTrigger>
-          <SheetContent
-            ref={createPopupRef}
-            initialFocus={createPopupRef}
-            side="right"
-            className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
-            showCloseButton={!creatingBusy}
-          >
-            <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12 md:px-6">
-              <SheetTitle className="text-section-title flex items-center gap-3">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary md:size-9">
-                  <IconUserPlus className="size-icon-lg" aria-hidden="true" />
-                </span>
-                ახალი თანამშრომელი
-              </SheetTitle>
-            </SheetHeader>
-            <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-              <ProvisionAccountForm
-                framed={false}
-                onCode={(value) => {
-                  setCreating(false)
-                  setIssuedCode(value)
-                }}
-                onPendingChange={setCreatingBusy}
-                canAssignAdmin={hasEveryPermission(actor, [
-                  'admin.access',
-                  'users.manage',
-                  'roles.manage',
-                ])}
-                canConfigureSchedule={hasPermission(
-                  actor,
-                  'attendance.configure',
-                )}
-                canSetEmploymentDate={hasPermission(
-                  actor,
-                  'employees.employment.manage',
-                )}
-              />
-            </div>
-          </SheetContent>
-        </Sheet>
+            <SheetTrigger
+              render={<Button depth="raised" className="w-full sm:w-auto" />}
+            >
+              <IconUserPlus data-icon="inline-start" aria-hidden="true" />
+              თანამშრომლის დამატება
+            </SheetTrigger>
+            <SheetContent
+              ref={createPopupRef}
+              initialFocus={createPopupRef}
+              side="right"
+              className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+              showCloseButton={!creatingBusy}
+            >
+              <SheetHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12 md:px-6">
+                <SheetTitle className="text-section-title flex items-center gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary md:size-9">
+                    <IconUserPlus className="size-icon-lg" aria-hidden="true" />
+                  </span>
+                  ახალი თანამშრომელი
+                </SheetTitle>
+              </SheetHeader>
+              <div className="app-scrollbar min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+                <ProvisionAccountForm
+                  framed={false}
+                  onCode={(value) => {
+                    setCreating(false)
+                    setIssuedCode(value)
+                  }}
+                  onPendingChange={setCreatingBusy}
+                  canAssignAdmin={hasEveryPermission(actor, [
+                    'admin.access',
+                    'users.manage',
+                    'roles.manage',
+                  ])}
+                  canConfigureSchedule={hasPermission(
+                    actor,
+                    'attendance.configure',
+                  )}
+                />
+              </div>
+            </SheetContent>
+          </Sheet>
+        ) : null}
       </header>
       <div className="flex min-w-0 flex-col gap-group-gap">
         <EmployeeAccountsFilters

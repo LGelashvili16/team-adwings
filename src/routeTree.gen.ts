@@ -52,8 +52,6 @@ import { Route as AuthenticatedSettingsSecurityRouteImport } from './routes/_aut
 import { Route as AuthenticatedTimesheetsIndexRouteImport } from './routes/_authenticated/timesheets/index'
 import { Route as AuthenticatedTimesheetsTimesheetIdRouteImport } from './routes/_authenticated/timesheets/$timesheetId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiPayrollMonthlyPdfRouteImport } from './routes/api/payroll/monthly-pdf'
-import { Route as ApiPayrollMonthlyXlsxRouteImport } from './routes/api/payroll/monthly-xlsx'
 import { Route as AuthenticatedAdminSettingsApprovalsRouteImport } from './routes/_authenticated/admin/settings/approvals'
 import { Route as AuthenticatedAdminSettingsLeaveRouteImport } from './routes/_authenticated/admin/settings/leave'
 import { Route as AuthenticatedAdminSettingsNotificationsRouteImport } from './routes/_authenticated/admin/settings/notifications'
@@ -66,6 +64,7 @@ import { Route as AuthenticatedManageEmployeesEmployeeIdRouteImport } from './ro
 import { Route as AuthenticatedManageGpsDeviceIdRouteImport } from './routes/_authenticated/manage/gps_.$deviceId'
 import { Route as AuthenticatedManagePayrollIndexRouteImport } from './routes/_authenticated/manage/payroll/index'
 import { Route as AuthenticatedManagePayrollUserIdRouteImport } from './routes/_authenticated/manage/payroll/$userId'
+import { Route as AuthenticatedManagePayrollAdjustmentsRouteImport } from './routes/_authenticated/manage/payroll/adjustments'
 import { Route as AuthenticatedManagePayrollMonthlyRouteImport } from './routes/_authenticated/manage/payroll/monthly'
 import { Route as AuthenticatedManagePayrollRatesRouteImport } from './routes/_authenticated/manage/payroll/rates'
 import { Route as AuthenticatedManagePayrollReviewRouteImport } from './routes/_authenticated/manage/payroll/review'
@@ -309,16 +308,6 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPayrollMonthlyPdfRoute = ApiPayrollMonthlyPdfRouteImport.update({
-  id: '/api/payroll/monthly-pdf',
-  path: '/api/payroll/monthly-pdf',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPayrollMonthlyXlsxRoute = ApiPayrollMonthlyXlsxRouteImport.update({
-  id: '/api/payroll/monthly-xlsx',
-  path: '/api/payroll/monthly-xlsx',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthenticatedAdminSettingsApprovalsRoute =
   AuthenticatedAdminSettingsApprovalsRouteImport.update({
     id: '/settings/approvals',
@@ -389,6 +378,12 @@ const AuthenticatedManagePayrollUserIdRoute =
   AuthenticatedManagePayrollUserIdRouteImport.update({
     id: '/payroll/$userId',
     path: '/payroll/$userId',
+    getParentRoute: () => AuthenticatedManageRouteRoute,
+  } as any)
+const AuthenticatedManagePayrollAdjustmentsRoute =
+  AuthenticatedManagePayrollAdjustmentsRouteImport.update({
+    id: '/payroll/adjustments',
+    path: '/payroll/adjustments',
     getParentRoute: () => AuthenticatedManageRouteRoute,
   } as any)
 const AuthenticatedManagePayrollMonthlyRoute =
@@ -467,8 +462,6 @@ export interface FileRoutesByFullPath {
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/timesheets/$timesheetId': typeof AuthenticatedTimesheetsTimesheetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/payroll/monthly-pdf': typeof ApiPayrollMonthlyPdfRoute
-  '/api/payroll/monthly-xlsx': typeof ApiPayrollMonthlyXlsxRoute
   '/attendance/': typeof AuthenticatedAttendanceIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/jobs/': typeof AuthenticatedJobsIndexRoute
@@ -482,6 +475,7 @@ export interface FileRoutesByFullPath {
   '/manage/employees/$employeeId': typeof AuthenticatedManageEmployeesEmployeeIdRoute
   '/manage/gps/$deviceId': typeof AuthenticatedManageGpsDeviceIdRoute
   '/manage/payroll/$userId': typeof AuthenticatedManagePayrollUserIdRoute
+  '/manage/payroll/adjustments': typeof AuthenticatedManagePayrollAdjustmentsRoute
   '/manage/payroll/monthly': typeof AuthenticatedManagePayrollMonthlyRoute
   '/manage/payroll/rates': typeof AuthenticatedManagePayrollRatesRoute
   '/manage/payroll/review': typeof AuthenticatedManagePayrollReviewRoute
@@ -529,8 +523,6 @@ export interface FileRoutesByTo {
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/timesheets/$timesheetId': typeof AuthenticatedTimesheetsTimesheetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/payroll/monthly-pdf': typeof ApiPayrollMonthlyPdfRoute
-  '/api/payroll/monthly-xlsx': typeof ApiPayrollMonthlyXlsxRoute
   '/attendance': typeof AuthenticatedAttendanceIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/jobs': typeof AuthenticatedJobsIndexRoute
@@ -544,6 +536,7 @@ export interface FileRoutesByTo {
   '/manage/employees/$employeeId': typeof AuthenticatedManageEmployeesEmployeeIdRoute
   '/manage/gps/$deviceId': typeof AuthenticatedManageGpsDeviceIdRoute
   '/manage/payroll/$userId': typeof AuthenticatedManagePayrollUserIdRoute
+  '/manage/payroll/adjustments': typeof AuthenticatedManagePayrollAdjustmentsRoute
   '/manage/payroll/monthly': typeof AuthenticatedManagePayrollMonthlyRoute
   '/manage/payroll/rates': typeof AuthenticatedManagePayrollRatesRoute
   '/manage/payroll/review': typeof AuthenticatedManagePayrollReviewRoute
@@ -595,8 +588,6 @@ export interface FileRoutesById {
   '/_authenticated/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/_authenticated/timesheets/$timesheetId': typeof AuthenticatedTimesheetsTimesheetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/payroll/monthly-pdf': typeof ApiPayrollMonthlyPdfRoute
-  '/api/payroll/monthly-xlsx': typeof ApiPayrollMonthlyXlsxRoute
   '/_authenticated/attendance/': typeof AuthenticatedAttendanceIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/jobs/': typeof AuthenticatedJobsIndexRoute
@@ -610,6 +601,7 @@ export interface FileRoutesById {
   '/_authenticated/manage/employees/$employeeId': typeof AuthenticatedManageEmployeesEmployeeIdRoute
   '/_authenticated/manage/gps_/$deviceId': typeof AuthenticatedManageGpsDeviceIdRoute
   '/_authenticated/manage/payroll/$userId': typeof AuthenticatedManagePayrollUserIdRoute
+  '/_authenticated/manage/payroll/adjustments': typeof AuthenticatedManagePayrollAdjustmentsRoute
   '/_authenticated/manage/payroll/monthly': typeof AuthenticatedManagePayrollMonthlyRoute
   '/_authenticated/manage/payroll/rates': typeof AuthenticatedManagePayrollRatesRoute
   '/_authenticated/manage/payroll/review': typeof AuthenticatedManagePayrollReviewRoute
@@ -661,8 +653,6 @@ export interface FileRouteTypes {
     | '/settings/security'
     | '/timesheets/$timesheetId'
     | '/api/auth/$'
-    | '/api/payroll/monthly-pdf'
-    | '/api/payroll/monthly-xlsx'
     | '/attendance/'
     | '/dashboard/'
     | '/jobs/'
@@ -676,6 +666,7 @@ export interface FileRouteTypes {
     | '/manage/employees/$employeeId'
     | '/manage/gps/$deviceId'
     | '/manage/payroll/$userId'
+    | '/manage/payroll/adjustments'
     | '/manage/payroll/monthly'
     | '/manage/payroll/rates'
     | '/manage/payroll/review'
@@ -723,8 +714,6 @@ export interface FileRouteTypes {
     | '/settings/security'
     | '/timesheets/$timesheetId'
     | '/api/auth/$'
-    | '/api/payroll/monthly-pdf'
-    | '/api/payroll/monthly-xlsx'
     | '/attendance'
     | '/dashboard'
     | '/jobs'
@@ -738,6 +727,7 @@ export interface FileRouteTypes {
     | '/manage/employees/$employeeId'
     | '/manage/gps/$deviceId'
     | '/manage/payroll/$userId'
+    | '/manage/payroll/adjustments'
     | '/manage/payroll/monthly'
     | '/manage/payroll/rates'
     | '/manage/payroll/review'
@@ -788,8 +778,6 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/security'
     | '/_authenticated/timesheets/$timesheetId'
     | '/api/auth/$'
-    | '/api/payroll/monthly-pdf'
-    | '/api/payroll/monthly-xlsx'
     | '/_authenticated/attendance/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/jobs/'
@@ -803,6 +791,7 @@ export interface FileRouteTypes {
     | '/_authenticated/manage/employees/$employeeId'
     | '/_authenticated/manage/gps_/$deviceId'
     | '/_authenticated/manage/payroll/$userId'
+    | '/_authenticated/manage/payroll/adjustments'
     | '/_authenticated/manage/payroll/monthly'
     | '/_authenticated/manage/payroll/rates'
     | '/_authenticated/manage/payroll/review'
@@ -821,8 +810,6 @@ export interface RootRouteChildren {
   ApiEventsRoute: typeof ApiEventsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
-  ApiPayrollMonthlyPdfRoute: typeof ApiPayrollMonthlyPdfRoute
-  ApiPayrollMonthlyXlsxRoute: typeof ApiPayrollMonthlyXlsxRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1128,20 +1115,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/payroll/monthly-pdf': {
-      id: '/api/payroll/monthly-pdf'
-      path: '/api/payroll/monthly-pdf'
-      fullPath: '/api/payroll/monthly-pdf'
-      preLoaderRoute: typeof ApiPayrollMonthlyPdfRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/payroll/monthly-xlsx': {
-      id: '/api/payroll/monthly-xlsx'
-      path: '/api/payroll/monthly-xlsx'
-      fullPath: '/api/payroll/monthly-xlsx'
-      preLoaderRoute: typeof ApiPayrollMonthlyXlsxRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_authenticated/admin/settings/approvals': {
       id: '/_authenticated/admin/settings/approvals'
       path: '/settings/approvals'
@@ -1224,6 +1197,13 @@ declare module '@tanstack/react-router' {
       path: '/payroll/$userId'
       fullPath: '/manage/payroll/$userId'
       preLoaderRoute: typeof AuthenticatedManagePayrollUserIdRouteImport
+      parentRoute: typeof AuthenticatedManageRouteRoute
+    }
+    '/_authenticated/manage/payroll/adjustments': {
+      id: '/_authenticated/manage/payroll/adjustments'
+      path: '/payroll/adjustments'
+      fullPath: '/manage/payroll/adjustments'
+      preLoaderRoute: typeof AuthenticatedManagePayrollAdjustmentsRouteImport
       parentRoute: typeof AuthenticatedManageRouteRoute
     }
     '/_authenticated/manage/payroll/monthly': {
@@ -1353,6 +1333,7 @@ interface AuthenticatedManageRouteRouteChildren {
   AuthenticatedManageEmployeesEmployeeIdRoute: typeof AuthenticatedManageEmployeesEmployeeIdRoute
   AuthenticatedManageGpsDeviceIdRoute: typeof AuthenticatedManageGpsDeviceIdRoute
   AuthenticatedManagePayrollUserIdRoute: typeof AuthenticatedManagePayrollUserIdRoute
+  AuthenticatedManagePayrollAdjustmentsRoute: typeof AuthenticatedManagePayrollAdjustmentsRoute
   AuthenticatedManagePayrollMonthlyRoute: typeof AuthenticatedManagePayrollMonthlyRoute
   AuthenticatedManagePayrollRatesRoute: typeof AuthenticatedManagePayrollRatesRoute
   AuthenticatedManagePayrollReviewRoute: typeof AuthenticatedManagePayrollReviewRoute
@@ -1381,6 +1362,8 @@ const AuthenticatedManageRouteRouteChildren: AuthenticatedManageRouteRouteChildr
     AuthenticatedManageGpsDeviceIdRoute: AuthenticatedManageGpsDeviceIdRoute,
     AuthenticatedManagePayrollUserIdRoute:
       AuthenticatedManagePayrollUserIdRoute,
+    AuthenticatedManagePayrollAdjustmentsRoute:
+      AuthenticatedManagePayrollAdjustmentsRoute,
     AuthenticatedManagePayrollMonthlyRoute:
       AuthenticatedManagePayrollMonthlyRoute,
     AuthenticatedManagePayrollRatesRoute: AuthenticatedManagePayrollRatesRoute,
@@ -1474,8 +1457,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiEventsRoute: ApiEventsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
-  ApiPayrollMonthlyPdfRoute: ApiPayrollMonthlyPdfRoute,
-  ApiPayrollMonthlyXlsxRoute: ApiPayrollMonthlyXlsxRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

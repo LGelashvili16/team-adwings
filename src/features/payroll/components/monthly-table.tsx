@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import {
   createColumnHelper,
   tableFeatures,
@@ -8,7 +7,6 @@ import {
 import { IconDots, IconEdit, IconTrash } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
-import { formatGeorgianDate } from '#/lib/date-format'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,37 +22,27 @@ import {
   TableCell,
   TableCaption,
 } from '#/components/ui/table'
-import {
-  formatSalary,
-  salaryKindLabels,
-  salaryBasisLabels,
-} from '../salary.presentation'
+import { formatSalary } from '../salary.presentation'
 import type { MonthlyDirectoryRow } from '../monthly.types'
-import {
-  monthlyAdjustmentColumns,
-  monthlyPayrollColumns,
-  salaryStageAdjustmentLabel,
-} from '../monthly.rules'
+import { monthlyAdjustmentColumns } from '../monthly.rules'
+import { MonthlyAdjustmentLines } from './monthly-adjustment-lines'
 
 const features = tableFeatures({}),
   helper = createColumnHelper<typeof features, MonthlyDirectoryRow>()
+
+/** Bonuses, premiums, compensations and fines per employee for one month, with each dated line. */
 export function MonthlyTable({
   records,
   onOpen,
-  adjustmentsOnly = false,
-  period = 'all',
   adjustmentActions,
 }: {
   records: MonthlyDirectoryRow[]
   onOpen: (entry: MonthlyDirectoryRow, trigger?: HTMLButtonElement) => void
-  adjustmentsOnly?: boolean
-  period?: 'all' | 'first' | 'salary'
   adjustmentActions?: {
     actorId: string
     onRemove: (entry: MonthlyDirectoryRow) => void
   }
 }) {
-  const tapGuard = useRowTapGuard()
   const columns = useMemo(
     () =>
       helper.columns([
@@ -71,191 +59,65 @@ export function MonthlyTable({
               >
                 {r.employeeName}
               </Button>
-              {!adjustmentsOnly && r.salary ? (
-                <Badge variant="outline">
-                  {r.hasMixedSalaryKinds
-                    ? 'შერეული (ფიქს. + საათ.)'
-                    : r.salary.kind === 'monthly'
-                      ? 'ყოველთვიური'
-                      : salaryKindLabels[r.salary.kind]}
-                </Badge>
-              ) : null}
-              {adjustmentsOnly && r.status === 'finalized' ? (
+              {r.status === 'finalized' ? (
                 <Badge variant="green">დასრულებული</Badge>
               ) : null}
             </div>
           ),
         }),
-        ...(!adjustmentsOnly
-          ? [
-              helper.display({
-                id: 'paymentStatus',
-                header: 'გაცემის სტატუსი',
-                cell: ({ row: { original: r } }) => {
-                  if (r.status === 'finalized')
-                    return <Badge variant="green">დასრულებული</Badge>
-                  const needsConfirmation =
-                    r.baseNeedsConfirmation ||
-                    (!r.salary && r.status === 'draft')
-                  const firstCoveredByFinal =
-                    period === 'first' && Boolean(r.payoutDates.salary?.paidOn)
-                  const noAmountDue =
-                    r.baseMinor === 0 &&
-                    !r.bonusMinor &&
-                    !r.premiumMinor &&
-                    !r.compensationMinor &&
-                    !r.fineMinor
-                  const unpaidLabel = firstCoveredByFinal
-                    ? 'ცალკე გაცემა არ არის'
-                    : noAmountDue
-                      ? 'გასაცემი თანხა არ არის'
-                      : 'არ არის გაცემული'
-                  return (
-                    <div className="flex flex-wrap gap-1">
-                      {r.paidMinor !== null ? (
-                        <Badge variant="green" className="tabular-nums">
-                          გაცემულია {formatSalary({ amountMinor: r.paidMinor })}
-                        </Badge>
-                      ) : r.salary ? (
-                        <Badge variant="secondary">{unpaidLabel}</Badge>
-                      ) : !needsConfirmation ? (
-                        <Badge variant="secondary">ჩანაწერი ჯერ არ არის</Badge>
-                      ) : null}
-                      {needsConfirmation &&
-                      (r.paidMinor === null || period === 'all') ? (
-                        <Badge variant="yellow">
-                          თვის ხელფასი დასადასტურებელია
-                        </Badge>
-                      ) : null}
-                      {(r.attendanceReviewCount ?? 0) > 0 ? (
-                        <Badge variant="orange">
-                          დასწრება გადასამოწმებელია ({r.attendanceReviewCount})
-                        </Badge>
-                      ) : null}
-                    </div>
-                  )
-                },
-              }),
-            ]
-          : []),
-        ...(adjustmentsOnly
-          ? monthlyAdjustmentColumns
-          : monthlyPayrollColumns(period)
-        ).map(([key, label]) =>
+        helper.display({
+          id: 'lines',
+          header: 'ჩანაწერები',
+          cell: ({ row: { original } }) => (
+            <MonthlyAdjustmentLines
+              employeeName={original.employeeName}
+              lines={original.adjustments ?? []}
+            />
+          ),
+        }),
+        ...monthlyAdjustmentColumns.map(([key, label]) =>
           helper.accessor(key, {
             header: label,
-            cell: ({ getValue, row }) => {
-              const amount = getValue()
-              const salary = row.original.salary
-              if (
-                period === 'all' &&
-                key === 'baseMinor' &&
-                amount === null &&
-                salary
-              ) {
-                return (
-                  <div className="flex flex-col gap-1">
-                    <span className="tabular-nums">{formatSalary(salary)}</span>
-                    {salary.kind === 'hourly' ? (
-                      <span className="text-xs text-muted-foreground">
-                        საათში
-                      </span>
-                    ) : null}
-                  </div>
-                )
-              }
-              if (amount === null) return '—'
-              const formatted = formatSalary({ amountMinor: amount })
-              return key === 'totalMinor' && salary ? (
-                <div className="flex flex-col gap-1">
-                  <span className="font-semibold tabular-nums">
-                    {formatted}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {salaryBasisLabels[salary.amountBasis]}
-                  </span>
-                </div>
-              ) : (
+            cell: ({ getValue }) => {
+              const amount = getValue() ?? 0
+              return (
                 <span
                   className={
-                    key === 'fineMinor' && amount > 0
-                      ? 'font-medium text-badge-red-foreground tabular-nums'
-                      : 'tabular-nums'
+                    amount === 0
+                      ? 'text-muted-foreground tabular-nums'
+                      : key === 'fineMinor'
+                        ? 'font-medium text-badge-red-foreground tabular-nums'
+                        : 'tabular-nums'
                   }
                 >
-                  {formatted}
+                  {formatSalary({ amountMinor: amount })}
                 </span>
               )
             },
           }),
         ),
-        ...(adjustmentsOnly
-          ? [
-              helper.accessor(
-                (row) =>
-                  (row.bonusMinor ?? 0) +
-                  (row.premiumMinor ?? 0) +
-                  (row.compensationMinor ?? 0) -
-                  (row.fineMinor ?? 0),
-                {
-                  id: 'adjustmentTotal',
-                  header: 'დამატებების ჯამი',
-                  cell: ({ getValue }) => (
-                    <strong className="tabular-nums">
-                      {formatSalary({ amountMinor: getValue() })}
-                    </strong>
-                  ),
-                },
-              ),
-              helper.display({
-                id: 'adjustmentDates',
-                header: 'გაცემის თარიღი',
-                cell: ({ row: { original } }) =>
-                  original.adjustmentDates.length ? (
-                    <ul className="flex min-w-36 flex-col gap-2">
-                      {original.adjustmentDates.map(
-                        ({ stage, start, end, paid, withSalary }) => (
-                          <li
-                            key={stage}
-                            className="flex flex-col gap-0.5 whitespace-normal"
-                          >
-                            <span>
-                              <time dateTime={start}>
-                                {formatGeorgianDate(start)}
-                              </time>
-                              {end ? (
-                                <>
-                                  {' '}
-                                  -{' '}
-                                  <time dateTime={end}>
-                                    {formatGeorgianDate(end)}
-                                  </time>
-                                </>
-                              ) : null}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {stage === 'salary'
-                                ? salaryStageAdjustmentLabel(
-                                    withSalary ?? {
-                                      fine: true,
-                                      compensation: false,
-                                    },
-                                    paid,
-                                  )
-                                : paid
-                                  ? 'გაცემულია'
-                                  : 'დაგეგმილია'}
-                            </span>
-                          </li>
-                        ),
-                      )}
-                    </ul>
-                  ) : (
-                    '—'
-                  ),
-              }),
-            ]
-          : []),
+        helper.accessor(
+          (row) =>
+            (row.bonusMinor ?? 0) +
+            (row.premiumMinor ?? 0) +
+            (row.compensationMinor ?? 0) -
+            (row.fineMinor ?? 0),
+          {
+            id: 'adjustmentTotal',
+            header: 'ჯამი',
+            cell: ({ getValue }) => (
+              <strong
+                className={
+                  getValue() < 0
+                    ? 'text-badge-red-foreground tabular-nums'
+                    : 'tabular-nums'
+                }
+              >
+                {formatSalary({ amountMinor: getValue() })}
+              </strong>
+            ),
+          },
+        ),
         ...(adjustmentActions
           ? [
               helper.display({
@@ -302,7 +164,7 @@ export function MonthlyTable({
             ]
           : []),
       ]),
-    [onOpen, adjustmentsOnly, adjustmentActions, period],
+    [onOpen, adjustmentActions],
   )
   const table = useTable({
     features,
@@ -316,7 +178,7 @@ export function MonthlyTable({
       className="focus-visible:ring-2 focus-visible:ring-ring"
     >
       <TableCaption className="sr-only">
-        თანამშრომლების თვის სახელფასო ჩანაწერები
+        თანამშრომლების ბონუსები, პრემიები და ჯარიმები არჩეული თვისთვის
       </TableCaption>
       <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
@@ -335,31 +197,7 @@ export function MonthlyTable({
       </TableHeader>
       <TableBody>
         {table.getRowModel().rows.map((row) => (
-          <TableRow
-            key={row.id}
-            className={
-              adjustmentsOnly
-                ? undefined
-                : 'cursor-pointer transition-colors focus-within:bg-muted/50'
-            }
-            {...(adjustmentsOnly ? {} : tapGuard.rowPointerProps)}
-            onClick={
-              adjustmentsOnly
-                ? undefined
-                : (event) => {
-                    if (
-                      (event.target instanceof Element &&
-                        event.target.closest('button')) ||
-                      tapGuard.isScrollGesture()
-                    )
-                      return
-                    onOpen(
-                      row.original,
-                      event.currentTarget.querySelector('button') ?? undefined,
-                    )
-                  }
-            }
-          >
+          <TableRow key={row.id}>
             {row.getAllCells().map((cell) => (
               <TableCell
                 key={cell.id}

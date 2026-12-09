@@ -4,17 +4,22 @@ import { formatGeorgianWeekdayDate } from '#/features/payroll/attendance-payroll
 
 /** Shared bordered card used for both reviewable items and plain worked days. */
 export function ReviewEntryCard({
+  date,
   borderClassName,
   children,
 }: {
+  /** Day of the card; links between the parts of an overnight session move focus here. */
+  date: string
   /** Status-specific border tone. */
   borderClassName: string
   children: ReactNode
 }) {
   return (
     <article
+      data-review-date={date}
+      tabIndex={-1}
       className={cn(
-        'flex flex-col gap-2.5 rounded-2xl border bg-card p-3.5 shadow-card transition-colors',
+        'flex scroll-my-4 flex-col gap-2.5 rounded-2xl border bg-card p-3.5 shadow-card transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
         borderClassName,
       )}
     >

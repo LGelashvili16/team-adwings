@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { IconAlertTriangle } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
@@ -45,6 +46,7 @@ export function ReviewItemCard({
   onToggleEdit,
   onSaved,
   onPendingChange,
+  sessionSpans,
 }: {
   target: ReviewDecisionTarget
   timezone: string
@@ -59,6 +61,8 @@ export function ReviewItemCard({
   onToggleEdit: () => void
   onSaved: () => void
   onPendingChange: (pending: boolean) => void
+  /** Strips for sessions of this item that cross midnight. */
+  sessionSpans?: ReactNode
 }) {
   const status = attendancePayrollStatusPresentation[item.reviewStatus]
   const display = resolveReviewItemDisplay(item)
@@ -70,7 +74,10 @@ export function ReviewItemCard({
     (carvedGpsSeconds > 0 || dayGpsVisits.length > 0)
 
   return (
-    <ReviewEntryCard borderClassName={reviewCardBorderClass(item.reviewStatus)}>
+    <ReviewEntryCard
+      date={item.date}
+      borderClassName={reviewCardBorderClass(item.reviewStatus)}
+    >
       <ReviewEntryCardHeader
         date={item.date}
         badges={
@@ -103,6 +110,8 @@ export function ReviewItemCard({
           ))}
         </div>
       ) : null}
+
+      {sessionSpans}
 
       {isGpsItem(item) ? (
         <GpsZoneDetails

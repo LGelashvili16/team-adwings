@@ -106,7 +106,8 @@ export const navigationItems = [
     permission: 'payroll.read.all',
   },
   {
-    to: '/manage/payroll/review',
+    // Attendance reviewers without payroll access reach the same live salaries table.
+    to: '/manage/payroll/monthly',
     icon: IconChecklist,
     label: 'ხელფასების გადამოწმება',
     permission: 'payroll.attendance.review',

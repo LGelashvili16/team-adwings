@@ -12,9 +12,9 @@ import {
   it,
   vi,
 } from 'vitest'
-import { paymentScheduleDefaults } from '../payroll-settings.schemas'
 import type * as RestDayService from './rest-day-policy.service.server'
 import type * as AttendancePayrollService from './attendance-payroll.service.server'
+import type * as LiveService from './live-payroll.service.server'
 import type * as MonthlyService from './monthly.service.server'
 import type { db as Database } from '#/db'
 import type { Actor } from '#/lib/authorization/actor'
@@ -29,8 +29,27 @@ let connection: pg.Client | undefined
 let applicationDatabase: typeof Database | undefined
 let restDayService: typeof RestDayService
 let reviewService: typeof AttendancePayrollService
+let liveService: typeof LiveService
 let monthlyService: typeof MonthlyService
 let created = false
+
+/** The employee's live salary row as HR and accountants see it. */
+async function liveRow(
+  userId: string,
+  month = '2026-11',
+  period: 'all' | 'first' | 'second' = 'all',
+) {
+  const directory = await liveService.readLivePayroll(accountantActor, {
+    month,
+    period,
+    q: '',
+    onlyFlagged: false,
+    page: 1,
+  })
+  const row = directory.records.find((record) => record.userId === userId)
+  if (!row) throw new Error(`Missing live row for ${userId}`)
+  return row
+}
 
 const hrActor: Actor = {
   id: 'ap-hr',
@@ -43,6 +62,13 @@ const accountantActor: Actor = {
   id: 'ap-accountant',
   name: 'ბუღალტერი',
   roles: ['accountant'],
+  email: null,
+  emailVerified: false,
+}
+const hourlyActor: Actor = {
+  id: 'ap-hourly',
+  name: 'დათო საათობრივი',
+  roles: ['employee'],
   email: null,
   emailVerified: false,
 }
@@ -126,6 +152,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       applicationDatabase = (await import('#/db')).db
       restDayService = await import('./rest-day-policy.service.server')
       reviewService = await import('./attendance-payroll.service.server')
+      liveService = await import('./live-payroll.service.server')
       monthlyService = await import('./monthly.service.server')
     }, 30000)
 
@@ -148,7 +175,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-11-26T12:00:00+04:00'))
       await sql().query(
-        'truncate payroll_rate_policy, employee_rest_day_policy, payroll_attendance_decision, payroll_payment, payroll_monthly_entry, payroll_policy, employee_salary_term, employee_employment_period, employee_schedule_version, attendance_session, leave_request, company_schedule_day, company_schedule, employee, "user" cascade',
+        'truncate payroll_rate_policy, employee_rest_day_policy, payroll_attendance_decision, payroll_payment, payroll_monthly_entry, employee_salary_term, employee_employment_period, employee_schedule_version, attendance_session, leave_request, company_schedule_day, company_schedule, employee, "user" cascade',
       )
       await sql().query(
         `insert into "user"(id, name, email, email_verified, roles, access_state) values
@@ -173,10 +200,6 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
           [d, d <= 5 ? '10:00' : null, d <= 5 ? '19:00' : null],
         )
       }
-      await sql().query(
-        `insert into payroll_policy(version, schedule, actor_id, reason) values (1, $1::jsonb, 'ap-accountant', 'საწყისი გრაფიკი')`,
-        [JSON.stringify(paymentScheduleDefaults)],
-      )
       for (const uid of ['ap-fixed', 'ap-hourly']) {
         await sql().query(
           `insert into employee_employment_period(employee_id, start_date, end_date)
@@ -290,13 +313,10 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         '2026-11-21T12:00:00+04:00',
       )
 
-      const beforePreview = await monthlyService.previewMonthlyPayments(
-        accountantActor,
-        { month: '2026-11', stage: 'adjustments' },
-      )
-      expect(beforePreview.ready).toHaveLength(0)
-      expect(beforePreview.pending).toHaveLength(1)
-      expect(beforePreview.pending[0].message).toContain('გადამოწმებას')
+      // The live amount shows the proposed bonus while the row asks for review.
+      const before = await liveRow('ap-fixed')
+      expect(before.needsReviewCount).toBeGreaterThan(0)
+      expect(before.attendanceBonusMinor).toBe(13000)
 
       const detail = await reviewService.readEmployeeAttendancePayrollDetail(
         hrActor,
@@ -323,13 +343,9 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         requestId: randomUUID(),
       })
 
-      const afterPreview = await monthlyService.previewMonthlyPayments(
-        accountantActor,
-        { month: '2026-11', stage: 'adjustments' },
-      )
-      expect(afterPreview.ready).toHaveLength(1)
-      expect(afterPreview.ready[0].bonusMinor).toBe(9500)
-      expect(afterPreview.ready[0].totalMinor).toBe(9500)
+      const after = await liveRow('ap-fixed')
+      expect(after.attendanceBonusMinor).toBe(9500)
+      expect(after.totalMinor).toBe((after.salaryMinor ?? 0) + 9500)
     })
 
     it('prices an hour-based rest-day bonus from stored rules, holds it until HR approves, then pays it', async () => {
@@ -400,12 +416,9 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         effectiveAmountMinor: 0,
       })
 
-      const held = await monthlyService.previewMonthlyPayments(
-        accountantActor,
-        { month: '2026-11', stage: 'adjustments' },
-      )
-      expect(held.ready).toHaveLength(0)
-      expect(held.pending).toHaveLength(1)
+      const held = await liveRow('ap-fixed')
+      expect(held.needsReviewCount).toBeGreaterThan(0)
+      expect(held.attendanceBonusMinor).toBe(0)
 
       for (const item of bonuses) {
         await reviewService.saveAttendancePayrollDecision(hrActor, {
@@ -421,15 +434,11 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         })
       }
 
-      const approved = await monthlyService.previewMonthlyPayments(
-        accountantActor,
-        { month: '2026-11', stage: 'adjustments' },
-      )
-      expect(approved.ready).toHaveLength(1)
-      expect(approved.ready[0].bonusMinor).toBe(10110 + 1444)
+      const approved = await liveRow('ap-fixed')
+      expect(approved.attendanceBonusMinor).toBe(10110 + 1444)
     })
 
-    it('calculates hourly time bands and overnight splits automatically into first and final salary payments', async () => {
+    it('calculates hourly time bands and overnight splits into the first half and the whole month', async () => {
       // First half: 2026-11-10 (Tue) 10:00-21:00 = 11h @ 20 GEL = 220.00 GEL
       await seedSession(
         'ap-hourly',
@@ -445,20 +454,85 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         '2026-11-19T01:00:00+04:00',
       )
 
-      const firstPreview = await monthlyService.previewMonthlyPayments(
-        accountantActor,
-        { month: '2026-11', stage: 'first', userId: 'ap-hourly' },
+      expect((await liveRow('ap-hourly', '2026-11', 'first')).salaryMinor).toBe(
+        22000,
       )
-      expect(firstPreview.ready).toHaveLength(1)
-      expect(firstPreview.ready[0].baseMinor).toBe(22000)
+      expect(
+        (await liveRow('ap-hourly', '2026-11', 'second')).salaryMinor,
+      ).toBe(11200)
+      // Whole month = 220 + 112 = 332.00 GEL
+      expect((await liveRow('ap-hourly')).salaryMinor).toBe(33200)
+    })
 
-      // Total month preview (without publishing first yet) = 220 + 112 = 332.00 GEL
-      const finalPreview = await monthlyService.previewMonthlyPayments(
-        accountantActor,
-        { month: '2026-11', stage: 'salary', userId: 'ap-hourly' },
+    it('shows an employee only their own live month with dated lines and worked days', async () => {
+      await seedSession(
+        'ap-hourly',
+        '2026-11-10',
+        '2026-11-10T10:00:00+04:00',
+        '2026-11-10T21:00:00+04:00',
       )
-      expect(finalPreview.ready).toHaveLength(1)
-      expect(finalPreview.ready[0].baseMinor).toBe(33200)
+      await seedSession(
+        'ap-fixed',
+        '2026-11-11',
+        '2026-11-11T10:00:00+04:00',
+        '2026-11-11T19:00:00+04:00',
+      )
+      await monthlyService.saveMonthlyAdjustments(accountantActor, {
+        month: '2026-11',
+        userId: 'ap-hourly',
+        expectedVersion: 0,
+        requestId: randomUUID(),
+        adjustments: [
+          {
+            kind: 'fine',
+            date: '2026-11-20',
+            amountMinor: 1500,
+            reason: 'დაგვიანება',
+          },
+          { kind: 'bonus', date: '2026-11-05', amountMinor: 5000, reason: '' },
+        ],
+      })
+
+      const month = await liveService.readMyLivePayroll(hourlyActor, {})
+      expect(month).toMatchObject({
+        month: '2026-11',
+        inProgress: true,
+        final: false,
+        salaryKind: 'hourly',
+        salaryMinor: 22000,
+        hourlyPayableSeconds: 11 * 3600,
+        totalMinor: 22000 + 5000 - 1500,
+      })
+      expect(month.lines.map((line) => line.date)).toEqual([
+        '2026-11-05',
+        '2026-11-20',
+      ])
+      // Only the employee's own day appears; the colleague's session on the 11th does not.
+      expect(month.days.map((day) => day.date)).toEqual(['2026-11-10'])
+      expect(month.days[0]).not.toHaveProperty('gpsVisits')
+
+      const secondHalf = await liveService.readMyLivePayroll(hourlyActor, {
+        period: 'second',
+      })
+      expect(secondHalf.salaryMinor).toBe(0)
+      expect(secondHalf.lines).toHaveLength(1)
+      expect(secondHalf.adjustments.fineMinor).toBe(1500)
+
+      await expect(
+        liveService.readMyLivePayroll(hourlyActor, { month: '2026-12' }),
+      ).rejects.toThrow('მომავალი თვის')
+      await expect(liveService.readMyLivePayroll(null, {})).rejects.toThrow()
+      // The subject comes only from the session; extra fields are refused.
+      await expect(
+        liveService.readMyLivePayroll(hourlyActor, { userId: 'ap-fixed' }),
+      ).rejects.toThrow()
+
+      await sql().query(
+        `update "user" set access_state = 'suspended' where id = 'ap-hourly'`,
+      )
+      await expect(
+        liveService.readMyLivePayroll(hourlyActor, {}),
+      ).rejects.toThrow()
     })
 
     it('blocks self rest-day clock-in on the server when restDayClockInAllowed is OFF', async () => {
@@ -501,7 +575,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       ).rejects.toThrow('გამორთულია')
     })
 
-    it('auto-prorates Fixed -> Hourly and Hourly -> Fixed transitions on Dec 9 across directory, first payment, and final salary payment', async () => {
+    it('auto-prorates Fixed -> Hourly and Hourly -> Fixed transitions on Dec 9 in the whole month and each half', async () => {
       vi.setSystemTime(new Date('2026-12-28T12:00:00+04:00'))
 
       // Set Fixed 2,300 GEL -> Hourly 20 GEL on 2026-12-09 for ap-fixed
@@ -578,82 +652,29 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         )
       }
 
-      // Directory period = 'all': ap-fixed = 600 + 320 = 920 GEL, ap-hourly = 160 + 1700 = 1860 GEL
-      const allDir = await monthlyService.readMonthlyPayroll(accountantActor, {
-        month: '2026-12',
-        period: 'all',
-      })
-      const fixedRow = allDir.records.find((r) => r.userId === 'ap-fixed')!
-      const hourlyRow = allDir.records.find((r) => r.userId === 'ap-hourly')!
+      // Whole month: ap-fixed = 600 + 320 = 920 GEL, ap-hourly = 160 + 1700 = 1860 GEL
+      const fixedRow = await liveRow('ap-fixed', '2026-12')
+      const hourlyRow = await liveRow('ap-hourly', '2026-12')
       expect(fixedRow.hasMixedSalaryKinds).toBe(true)
-      expect(fixedRow.baseMinor).toBe(92000)
-      expect(fixedRow.baseNeedsConfirmation).toBe(false)
+      expect(fixedRow.salaryMinor).toBe(92000)
+      expect(fixedRow.breakdown.fixedBaseNeedsConfirmation).toBe(false)
       expect(hourlyRow.hasMixedSalaryKinds).toBe(true)
-      expect(hourlyRow.baseMinor).toBe(186000)
-      expect(hourlyRow.baseNeedsConfirmation).toBe(false)
+      expect(hourlyRow.salaryMinor).toBe(186000)
 
-      // First payment preview & publish (Dec 1-15):
-      // ap-fixed: 600 fixed + 160 hourly = 760 GEL; ap-hourly: 160 hourly + 500 fixed (5/23) = 660 GEL
-      const firstPreview = await monthlyService.previewMonthlyPayments(
-        accountantActor,
-        { month: '2026-12', stage: 'first' },
+      // Dec 1-15: ap-fixed 600 fixed + 160 hourly = 760 GEL; ap-hourly 160 hourly + 500 fixed (5/23) = 660 GEL
+      expect((await liveRow('ap-fixed', '2026-12', 'first')).salaryMinor).toBe(
+        76000,
       )
-      expect(firstPreview.pending).toEqual([])
-      expect(firstPreview.ready).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            name: 'გიორგი ფიქსირებული',
-            baseMinor: 76000,
-          }),
-          expect.objectContaining({
-            name: 'დათო საათობრივი',
-            baseMinor: 66000,
-          }),
-        ]),
+      expect((await liveRow('ap-hourly', '2026-12', 'first')).salaryMinor).toBe(
+        66000,
       )
-
-      await monthlyService.publishMonthlyPayments(accountantActor, {
-        month: '2026-12',
-        stage: 'first',
-        expectedToken: firstPreview.token,
-        requestId: randomUUID(),
-      })
-
-      // Final salary stage on 2027-01-10:
-      // ap-fixed remainder = 920 - 760 = 160 GEL; ap-hourly remainder = 1860 - 660 = 1200 GEL
-      vi.setSystemTime(new Date('2027-01-10T12:00:00+04:00'))
-      // Seed remaining Dec 28-31 attendance for ap-hourly so no missing scheduled days trigger on Jan 10
-      for (const d of [
-        '2026-12-28',
-        '2026-12-29',
-        '2026-12-30',
-        '2026-12-31',
-      ]) {
-        await seedSession(
-          'ap-hourly',
-          d,
-          `${d}T10:00:00+04:00`,
-          `${d}T19:00:00+04:00`,
-        )
-      }
-
-      const finalPreview = await monthlyService.previewMonthlyPayments(
-        accountantActor,
-        { month: '2026-12', stage: 'salary' },
+      // Dec 16-31: the remainders, 160 GEL and 1,200 GEL.
+      expect((await liveRow('ap-fixed', '2026-12', 'second')).salaryMinor).toBe(
+        16000,
       )
-      expect(finalPreview.pending).toEqual([])
-      expect(finalPreview.ready).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            name: 'გიორგი ფიქსირებული',
-            baseMinor: 16000,
-          }),
-          expect.objectContaining({
-            name: 'დათო საათობრივი',
-            baseMinor: 120000,
-          }),
-        ]),
-      )
+      expect(
+        (await liveRow('ap-hourly', '2026-12', 'second')).salaryMinor,
+      ).toBe(120000)
     })
   },
 )

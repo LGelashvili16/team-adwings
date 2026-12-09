@@ -2,10 +2,8 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import {
   IconCalendarDollar,
-  IconChecklist,
   IconMoneybagPlus,
   IconPercentage,
-  IconSettings,
   IconUserDollar,
 } from '@tabler/icons-react'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
@@ -19,9 +17,9 @@ const tabs = [
   {
     value: 'monthly',
     to: '/manage/payroll/monthly',
-    label: 'ხელფასის გაცემა',
+    label: 'თვის ხელფასები',
     icon: IconCalendarDollar,
-    permission: 'payroll.read.all',
+    permission: ['payroll.read.all', 'payroll.attendance.review'],
   },
   {
     value: 'employees',
@@ -32,17 +30,10 @@ const tabs = [
   },
   {
     value: 'adjustments',
-    to: '/manage/payroll/monthly',
+    to: '/manage/payroll/adjustments',
     label: 'ბონუსები / პრემიები / ჯარიმები',
     icon: IconMoneybagPlus,
     permission: 'payroll.read.all',
-  },
-  {
-    value: 'review',
-    to: '/manage/payroll/review',
-    label: 'დასწრებით გამოთვლები',
-    icon: IconChecklist,
-    permission: ['payroll.read.all', 'payroll.attendance.review'],
   },
   {
     value: 'rates',
@@ -50,13 +41,6 @@ const tabs = [
     label: 'წესები',
     icon: IconPercentage,
     permission: ['payroll.read.all', 'payroll.configure'],
-  },
-  {
-    value: 'settings',
-    to: '/manage/payroll/settings',
-    label: 'პარამეტრები',
-    icon: IconSettings,
-    permission: 'payroll.configure',
   },
 ] as const
 export function PayrollNavigation({
@@ -104,14 +88,10 @@ export function PayrollNavigation({
                 <Link
                   to={to}
                   search={
-                    to === '/manage/payroll/monthly'
-                      ? {
-                          month,
-                          view: value === 'adjustments' ? 'bonuses' : undefined,
-                        }
-                      : to === '/manage/payroll/review'
-                        ? { month, page: 1, q: '', onlyFlagged: false }
-                        : undefined
+                    to === '/manage/payroll/monthly' ||
+                    to === '/manage/payroll/adjustments'
+                      ? { month }
+                      : undefined
                   }
                   aria-current={value === active ? 'page' : undefined}
                 />

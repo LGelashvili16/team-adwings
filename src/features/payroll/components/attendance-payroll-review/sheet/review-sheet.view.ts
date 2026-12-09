@@ -6,6 +6,7 @@ import type {
   AttendancePayrollDailySummary,
   AttendancePayrollEmployeeDetail,
   AttendancePayrollPeriod,
+  SplitAttendanceSession,
 } from '#/features/payroll/attendance-payroll.types'
 import {
   countEntriesByStatus,
@@ -56,6 +57,7 @@ export function buildReviewSheetView(
       fixedProrationComplete: detail.fixedProrationComplete,
       proratedFixedMinor: detail.proratedFixedMinor,
       firstHalfProratedFixedMinor: detail.firstHalfProratedFixedMinor,
+      fixedBase: detail.fixedBase,
       breakdown: detail.breakdown,
       dailySummaries: detail.dailySummaries,
       gpsVisits: detail.gpsVisits,
@@ -85,12 +87,27 @@ export function buildReviewSheetView(
     filterWorkedOnlyDays(workedOnlyDays, entryFilters),
   )
 
+  const splitSessionsByDate = new Map<string, SplitAttendanceSession[]>()
+  for (const session of detail.splitSessions ?? []) {
+    for (const part of session.parts) {
+      const bucket = splitSessionsByDate.get(part.date) ?? []
+      bucket.push(session)
+      splitSessionsByDate.set(part.date, bucket)
+    }
+  }
+  // Dates with a rendered card, so a link to another part is offered only when that card exists.
+  const visibleDates = new Set(
+    weekGroups.flatMap((group) => group.entries.map((entry) => entry.date)),
+  )
+
   return {
     monthWeeks,
     activeWeek,
     scope: {
       sliced,
       dailyByDate,
+      splitSessionsByDate,
+      visibleDates,
       selectedDay,
       weekGroups,
       fallbackSalaryKind,

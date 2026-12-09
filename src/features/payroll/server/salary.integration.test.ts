@@ -379,17 +379,17 @@ describe.runIf(process.env.RUN_SALARY_DB_TESTS === '1')(
       expect((await read({ page: 2 })).history).toHaveLength(2)
     })
     it('blocks backdating a salary agreement into an already-paid period while allowing the next day', async () => {
-      await service.saveSalaryTerms(actor, input({ effectiveFrom: '2026-10-01' }))
+      await service.saveSalaryTerms(
+        actor,
+        input({ effectiveFrom: '2026-10-01' }),
+      )
       const [{ id: empId }] = (
         await sql().query(
           `select id from employee where user_id = 'salary-worker'`,
         )
       ).rows
       await sql().query(
-        `insert into payroll_policy (version, effective_from, schedule, actor_id, reason) values (1, '2026-01-01', '{"first":{"offset":0,"start":14,"end":16},"salary":{"offset":1,"start":1,"end":5},"adjustments":{"offset":1,"start":1,"end":5},"fineStage":"salary"}'::jsonb, 'salary-accountant', 'ტესტის გრაფიკი') on conflict (version) do nothing`,
-      )
-      await sql().query(
-        `insert into payroll_payment (employee_id, month, stage, policy_version, paid_on, base_minor, bonus_minor, premium_minor, fine_minor, total_minor, actor_id, request_id, command_hash) values ($1, '2026-10-01', 'salary', 1, '2026-11-02', 250050, 0, 0, 0, 250050, 'salary-accountant', '00000000-0000-4000-8000-000000000001', repeat('a', 64)), ($1, '2026-11-01', 'first', 1, '2026-11-15', 125025, 0, 0, 0, 125025, 'salary-accountant', '00000000-0000-4000-8000-000000000002', repeat('b', 64))`,
+        `insert into payroll_payment (employee_id, month, stage, paid_on, base_minor, bonus_minor, premium_minor, fine_minor, total_minor, actor_id, request_id, command_hash) values ($1, '2026-10-01', 'salary', '2026-11-02', 250050, 0, 0, 0, 250050, 'salary-accountant', '00000000-0000-4000-8000-000000000001', repeat('a', 64)), ($1, '2026-11-01', 'first', '2026-11-15', 125025, 0, 0, 0, 125025, 'salary-accountant', '00000000-0000-4000-8000-000000000002', repeat('b', 64))`,
         [empId],
       )
 

@@ -1,29 +1,19 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { pageHead } from '#/lib/page-head'
-import {
-  hasAnyPermission,
-  hasPermission,
-} from '#/lib/authorization/permissions'
-import { attendancePayrollReviewSearchSchema } from '#/features/payroll/attendance-payroll.schemas'
-import { AttendancePayrollReviewPage } from '#/features/payroll/pages/attendance-payroll-review-page'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
+import { attendancePayrollPeriodSchema } from '#/features/payroll/attendance-payroll.schemas'
+import { payrollMonthSchema } from '#/features/payroll/salary.schemas'
 
+/** Attendance calculations merged into the live salaries table; old links keep their month and half. */
 export const Route = createFileRoute('/_authenticated/manage/payroll/review')({
-  validateSearch: attendancePayrollReviewSearchSchema,
-  beforeLoad: ({ context }) => {
-    if (
-      !hasPermission(context.actor, 'manage.access') ||
-      !hasAnyPermission(context.actor, [
-        'payroll.attendance.review',
-        'payroll.read.all',
-      ])
-    ) {
-      throw { status: 403, code: 'FORBIDDEN' }
-    }
+  validateSearch: z.object({
+    month: payrollMonthSchema.optional().catch(undefined),
+    period: attendancePayrollPeriodSchema.optional().catch(undefined),
+  }),
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: '/manage/payroll/monthly',
+      search: { month: search.month, period: search.period, details: true },
+      replace: true,
+    })
   },
-  head: () =>
-    pageHead(
-      'დასწრებით გამოთვლები',
-      'დასვენების დღის ბონუსების, საათობრივი დარიცხვებისა და GPS ვიზიტების გადამოწმება.',
-    ),
-  component: AttendancePayrollReviewPage,
 })

@@ -107,6 +107,16 @@ export type FixedProrationSegment = {
   firstHalfAmountMinor: number
 }
 
+/** Fixed-salary base for one earning month: the full amount and the share earned on days 1-15. */
+export type FixedMonthBase = {
+  /** Integer tetri earned for the whole month. */
+  amountMinor: number
+  /** Integer tetri for days 1-15; the second half receives the rest. */
+  firstHalfMinor: number
+  /** True when working-day proration applied (partial month, rate change or mixed month). */
+  prorated: boolean
+}
+
 export type AttendancePayrollBreakdown = {
   /** Closed working-day seconds in the daytime band (base rate). Band edges come from the month's rate rules. */
   standardSeconds: number
@@ -141,6 +151,16 @@ export type AttendancePayrollBreakdown = {
 }
 
 export type AttendancePayrollPeriod = 'all' | 'first' | 'second'
+
+/** A closed attendance session that crosses local midnight, shown as one part on each day it touches. */
+export type SplitAttendanceSession = {
+  id: string
+  /** UTC instants of the whole session. */
+  startedAt: string
+  endedAt: string
+  /** Company-local dates the session touches, in order, with the seconds worked on each. */
+  parts: Array<{ date: string; seconds: number }>
+}
 
 export type AttendancePayrollDailySummary = {
   date: string
@@ -180,6 +200,8 @@ export type EmployeeAttendancePayrollEvaluation = {
   month: string
   timezone: string
   salary: SalaryTerm | null
+  /** Confirmed employment overlapping the month, confirmed dates outside it, or no confirmed dates yet. */
+  employment: 'confirmed' | 'not_employed' | 'unknown'
   restDayClockInAllowed: boolean
   autoRestDayBonusEnabled: boolean
   scheduledWorkingDays: number
@@ -193,6 +215,8 @@ export type EmployeeAttendancePayrollEvaluation = {
   firstHalfProratedFixedMinor: number
   /** Transparent per-segment fixed proration breakdown for mixed months. */
   fixedProrationSegments: FixedProrationSegment[]
+  /** Fixed-salary base and its 1-15 share; null without fixed terms or when the base needs review. */
+  fixedBase: FixedMonthBase | null
   /** Sum of non-voided automatic fixed rest-day bonuses in integer tetri. */
   autoBonusMinor: number
   /** Sum of non-voided calculated hourly earnings (ordinary + GPS) in integer tetri. */
@@ -209,6 +233,8 @@ export type EmployeeAttendancePayrollEvaluation = {
   dailySummaries: AttendancePayrollDailySummary[]
   /** Automatic GPS job visits detected in the earning month for clickable detail inspection. */
   gpsVisits?: EmployeeGpsZoneVisit[]
+  /** Closed sessions that cross midnight, so the review sheet can show their parts as one session. */
+  splitSessions?: SplitAttendanceSession[]
   /** Unresolved items blocking the salary stage. */
   salaryNeedsReviewCount: number
   /** Unresolved items blocking the adjustments/bonus stage. */
@@ -236,18 +262,6 @@ export type AttendancePayrollReviewRow = {
   gpsVisits?: EmployeeGpsZoneVisit[]
   needsReviewCount: number
   totalItems: number
-}
-
-export type AttendancePayrollReviewDirectory = {
-  month: string
-  period: AttendancePayrollPeriod
-  week: number | null
-  records: AttendancePayrollReviewRow[]
-  total: number
-  pageSize: number
-  canReview: boolean
-  /** Rate rules in force for the selected earning month. */
-  rates: RateRules
 }
 
 export type AttendancePayrollEmployeeDetail =

@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { format } from 'date-fns'
 import { ka } from 'date-fns/locale'
-import { IconCalendar } from '@tabler/icons-react'
+import {
+  IconCalendarMonth,
+  IconChevronLeft,
+  IconChevronRight,
+} from '@tabler/icons-react'
+import { cn } from 'cn'
 import { formatGeorgianMonth } from '#/lib/date-format'
 import { Button } from '#/components/ui/button'
-import { Calendar } from '#/components/ui/calendar'
 import {
   Popover,
   PopoverContent,
@@ -12,12 +16,19 @@ import {
 } from '#/components/ui/popover'
 import { payrollMonthSchema } from '../monthly.schemas'
 
-const shortWeekdays = ['კვ', 'ორ', 'სა', 'ოთ', 'ხუ', 'პა', 'შა'] as const
+const FIRST_YEAR = 2000
+const LAST_YEAR = 2100
+const monthIndexes = Array.from({ length: 12 }, (_, index) => index)
 
-function monthDate(month: string) {
-  return new Date(`${month}-01T12:00:00`)
+/** Georgian month name; noon on the 1st keeps the label stable in every timezone. */
+function monthName(monthIndex: number) {
+  return format(new Date(2000, monthIndex, 1, 12), 'MMMM', { locale: ka })
 }
 
+/**
+ * Payroll is earned per calendar month, so the picker offers a year and its twelve month names
+ * instead of a day grid. Choosing a month applies it immediately.
+ */
 export function PayrollMonthControl({
   month,
   onChange,
@@ -25,6 +36,7 @@ export function PayrollMonthControl({
   id = 'payroll-month',
   invalid = false,
   required = false,
+  maxMonth,
 }: {
   month: string
   onChange: (value: string) => void
@@ -32,16 +44,30 @@ export function PayrollMonthControl({
   id?: string
   invalid?: boolean
   required?: boolean
+  /** Latest selectable `YYYY-MM`; later months are disabled. */
+  maxMonth?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(() => monthDate(month))
+  const selectedYear = Number(month.slice(0, 4))
+  const selectedMonth = Number(month.slice(5, 7)) - 1
+  const [year, setYear] = useState(selectedYear)
   const label = placeholder ?? formatGeorgianMonth(month)
+
+  const choose = (monthIndex: number) => {
+    const selected = payrollMonthSchema.safeParse(
+      `${year}-${String(monthIndex + 1).padStart(2, '0')}`,
+    )
+    if (!selected.success) return
+    setOpen(false)
+    if (placeholder || selected.data !== month) onChange(selected.data)
+  }
 
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
-        if (next) setDraft(monthDate(month))
+        // Each opening starts on the selected month's year.
+        if (next) setYear(selectedYear)
         setOpen(next)
       }}
     >
@@ -60,7 +86,7 @@ export function PayrollMonthControl({
           />
         }
       >
-        <IconCalendar
+        <IconCalendarMonth
           aria-hidden="true"
           data-icon="inline-start"
           className="size-icon-sm md:size-icon-md"
@@ -69,48 +95,67 @@ export function PayrollMonthControl({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-auto max-w-[calc(100vw-2rem)] gap-control-gap rounded-xl p-2.5 shadow-popover"
+        className="w-72 max-w-[calc(100vw-2rem)] gap-control-gap rounded-xl p-2.5 shadow-popover"
       >
-        <Calendar
-          className="[--cell-size:--spacing(9)]"
-          month={draft}
-          onMonthChange={setDraft}
-          weekStartsOn={1}
-          startMonth={new Date(2000, 0, 1)}
-          endMonth={new Date(2100, 11, 1)}
-          captionLayout="dropdown"
-          showOutsideDays={false}
-          locale={ka}
-          formatters={{
-            formatMonthDropdown: (date) => format(date, 'MMMM', { locale: ka }),
-            formatWeekdayName: (day) => shortWeekdays[day.getDay()] ?? '',
-          }}
-          labels={{
-            labelNav: () => 'თვეების ნავიგაცია',
-            labelPrevious: () => 'წინა თვე',
-            labelNext: () => 'შემდეგი თვე',
-            labelMonthDropdown: () => 'თვე',
-            labelYearDropdown: () => 'წელი',
-            labelGrid: (date) => format(date, 'MMMM yyyy', { locale: ka }),
-            labelWeekday: (day) => format(day, 'EEEE', { locale: ka }),
-          }}
-        />
-        <Button
-          type="button"
-          size="sm"
-          depth="raised"
-          className="w-full"
-          onClick={() => {
-            const selected = payrollMonthSchema.safeParse(
-              format(draft, 'yyyy-MM'),
-            )
-            if (!selected.success) return
-            setOpen(false)
-            if (placeholder || selected.data !== month) onChange(selected.data)
-          }}
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="წინა წელი"
+            disabled={year <= FIRST_YEAR}
+            onClick={() => setYear((value) => value - 1)}
+          >
+            <IconChevronLeft aria-hidden="true" />
+          </Button>
+          <span
+            className="text-sm font-semibold tabular-nums"
+            aria-live="polite"
+          >
+            {year}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="შემდეგი წელი"
+            disabled={
+              year >= LAST_YEAR ||
+              (maxMonth !== undefined && year >= Number(maxMonth.slice(0, 4)))
+            }
+            onClick={() => setYear((value) => value + 1)}
+          >
+            <IconChevronRight aria-hidden="true" />
+          </Button>
+        </div>
+        <div
+          role="group"
+          aria-label={`${year} წლის თვეები`}
+          className="grid grid-cols-3 gap-1.5"
         >
-          თვის არჩევა
-        </Button>
+          {monthIndexes.map((monthIndex) => {
+            const selected =
+              !placeholder &&
+              year === selectedYear &&
+              monthIndex === selectedMonth
+            const value = `${year}-${String(monthIndex + 1).padStart(2, '0')}`
+            return (
+              <Button
+                key={monthIndex}
+                type="button"
+                size="sm"
+                variant={selected ? 'default' : 'ghost'}
+                aria-pressed={selected}
+                aria-label={`${monthName(monthIndex)} ${year}`}
+                className={cn('w-full', !selected && 'font-normal')}
+                disabled={maxMonth !== undefined && value > maxMonth}
+                onClick={() => choose(monthIndex)}
+              >
+                {monthName(monthIndex)}
+              </Button>
+            )
+          })}
+        </div>
       </PopoverContent>
     </Popover>
   )

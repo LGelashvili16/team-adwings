@@ -6,6 +6,7 @@ import type {
   AttendancePayrollDailySummary,
   AttendancePayrollItem,
   AttendancePayrollPeriod,
+  FixedMonthBase,
 } from './attendance-payroll.types'
 
 export const GEORGIAN_WEEKDAYS_SHORT = [
@@ -159,10 +160,6 @@ export function getWeekForDate(
   )
 }
 
-export function formatGeorgianDayMonthShort(date: string): string {
-  return format(parseISO(date), 'd MMM', { locale: ka })
-}
-
 export function formatGeorgianWeekdayDate(date: string): string {
   const parsed = parseISO(date)
   const weekdayIndex = (parsed.getDay() + 6) % 7
@@ -201,6 +198,8 @@ export type SliceBreakdownSource = {
   fixedProrationComplete: boolean
   proratedFixedMinor: number
   firstHalfProratedFixedMinor: number
+  /** Fixed base and its 1-15 share; absent or null falls back to an even split of the month's base. */
+  fixedBase?: FixedMonthBase | null
   breakdown: AttendancePayrollBreakdown
   dailySummaries: readonly AttendancePayrollDailySummary[]
   gpsVisits?: readonly EmployeeGpsZoneVisit[]
@@ -401,7 +400,10 @@ export function sliceAttendancePayrollSummary(
     let halfFixedBase: number | null = null
 
     if (source.hasMixedSalaryKinds) {
-      if (sliceSalary.hasMixedSalaryKinds || sliceSalary.salaryKind === 'monthly') {
+      if (
+        sliceSalary.hasMixedSalaryKinds ||
+        sliceSalary.salaryKind === 'monthly'
+      ) {
         if (source.fixedProrationComplete) {
           halfFixedBase = isFirst
             ? source.firstHalfProratedFixedMinor
@@ -435,7 +437,9 @@ export function sliceAttendancePayrollSummary(
     } else if (sliceSalary.salaryKind === 'monthly') {
       const fullFixed = source.breakdown.standardAmountMinor
       if (fullFixed !== null) {
-        const firstHalf = Math.floor(fullFixed / 2)
+        // A prorated month splits by the working days covered in each half.
+        const firstHalf =
+          source.fixedBase?.firstHalfMinor ?? Math.floor(fullFixed / 2)
         halfFixedBase = isFirst ? firstHalf : fullFixed - firstHalf
       } else {
         fixedBaseNeedsConfirmation = source.breakdown.fixedBaseNeedsConfirmation

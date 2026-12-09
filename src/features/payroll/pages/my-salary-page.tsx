@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import { DataPagination } from '#/components/common/data-pagination'
+import { MyLivePayroll } from '../components/my-live-payroll/my-live-payroll'
 import { PayrollMonthControl } from '../components/payroll-month-control'
 import { SalaryHistory } from '../components/salary-history'
 import { SalaryStatements } from '../components/salary-statements'
@@ -19,7 +20,9 @@ export function MySalaryPage() {
   const { actor } = route.useRouteContext()
   const search = route.useSearch()
   const navigate = route.useNavigate()
-  const query = useQuery(mySalaryQuery(actor.id, search))
+  // The salary read takes only its own fields; the live month has its own query.
+  const { liveMonth, livePeriod, ...salarySearch } = search
+  const query = useQuery(mySalaryQuery(actor.id, salarySearch))
   const view = query.data?.ok ? query.data.value : null
   const [historyOpen, setHistoryOpen] = useState(false)
 
@@ -46,77 +49,91 @@ export function MySalaryPage() {
       ) : (
         <>
           <SalarySummary employee={view.employee} personal />
+          <MyLivePayroll
+            actorId={actor.id}
+            month={liveMonth}
+            period={livePeriod}
+            onChange={(next) => {
+              void navigate({
+                search: { ...search, ...next },
+                resetScroll: false,
+              })
+            }}
+          />
           {view.employee.current ? (
             <OwnPayrollRatesCard
               actorId={actor.id}
               salaryKind={view.employee.current.kind}
             />
           ) : null}
-          <SalaryStatements
-            records={view.statements.records}
-            loading={query.isPlaceholderData}
-            filtered={Boolean(search.month)}
-            filter={
-              <div className="flex w-full items-center gap-control-gap sm:w-auto">
-                <div className="min-w-0 flex-1">
-                  <PayrollMonthControl
-                    id="salary-history-month"
-                    month={search.month ?? view.today.slice(0, 7)}
-                    placeholder={search.month ? undefined : 'ყველა თვე'}
-                    onChange={(month) => {
-                      void navigate({
-                        search: { ...search, month, statementPage: 1 },
-                        resetScroll: false,
-                      })
-                    }}
-                  />
+          {/* Payouts are no longer recorded, so the archive appears only for people with history. */}
+          {view.statements.total > 0 || search.month ? (
+            <SalaryStatements
+              records={view.statements.records}
+              loading={query.isPlaceholderData}
+              filtered={Boolean(search.month)}
+              filter={
+                <div className="flex w-full items-center gap-control-gap sm:w-auto">
+                  <div className="min-w-0 flex-1">
+                    <PayrollMonthControl
+                      id="salary-history-month"
+                      month={search.month ?? view.today.slice(0, 7)}
+                      placeholder={search.month ? undefined : 'ყველა თვე'}
+                      onChange={(month) => {
+                        void navigate({
+                          search: { ...search, month, statementPage: 1 },
+                          resetScroll: false,
+                        })
+                      }}
+                    />
+                  </div>
+                  {search.month ? (
+                    <Button
+                      variant="destructive"
+                      depth="raised"
+                      size="icon"
+                      className="size-control-md shrink-0 rounded-full"
+                      onClick={() => {
+                        void navigate({
+                          search: {
+                            ...search,
+                            month: undefined,
+                            statementPage: 1,
+                          },
+                          resetScroll: false,
+                        })
+                      }}
+                      aria-label="თვის ფილტრის გასუფთავება"
+                      title="თვის ფილტრის გასუფთავება"
+                    >
+                      <IconX
+                        className="size-icon-sm md:size-icon-md"
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  ) : null}
                 </div>
-                {search.month ? (
-                  <Button
-                    variant="destructive"
-                    depth="raised"
-                    size="icon"
-                    className="size-control-md shrink-0 rounded-full"
-                    onClick={() => {
-                      void navigate({
-                        search: {
-                          ...search,
-                          month: undefined,
-                          statementPage: 1,
-                        },
-                        resetScroll: false,
-                      })
-                    }}
-                    aria-label="თვის ფილტრის გასუფთავება"
-                    title="თვის ფილტრის გასუფთავება"
-                  >
-                    <IconX
-                      className="size-icon-sm md:size-icon-md"
-                      aria-hidden="true"
-                    />
-                  </Button>
-                ) : null}
-              </div>
-            }
-            pagination={
-              !query.isPlaceholderData &&
-              view.statements.total > view.statements.pageSize ? (
-                <DataPagination
-                  label="თვის უწყისების გვერდები"
-                  page={view.statements.page}
-                  total={view.statements.total}
-                  pageSize={view.statements.pageSize}
-                  renderLink={(statementPage) => (
-                    <Link
-                      to="/payroll"
-                      search={{ ...search, statementPage }}
-                      resetScroll={false}
-                    />
-                  )}
-                />
-              ) : undefined
-            }
-          />
+              }
+              pagination={
+                !query.isPlaceholderData &&
+                view.statements.total > view.statements.pageSize ? (
+                  <DataPagination
+                    label="თვის უწყისების გვერდები"
+                    page={view.statements.page}
+                    total={view.statements.total}
+                    pageSize={view.statements.pageSize}
+                    renderLink={(statementPage) => (
+                      <Link
+                        to="/payroll"
+                        search={{ ...search, statementPage }}
+                        resetScroll={false}
+                      />
+                    )}
+                  />
+                ) : undefined
+              }
+            />
+          ) : null}
           <SalaryHistory
             heading="ხელფასის ცვლილებები"
             history={view.history}

@@ -4,8 +4,12 @@ import { buildFixedSalaryItems } from './fixed-salary-items.rules'
 import { buildGpsVisitItems, sortGpsVisits } from './gps-items.rules'
 import { summarizeGpsVisits } from './gps-visit-summary.rules'
 import { buildHourlyEarningItems } from './hourly-items.rules'
-import { buildMonthBreakdown } from './month-breakdown.rules'
+import {
+  buildMonthBreakdown,
+  resolveFixedMonthBase,
+} from './month-breakdown.rules'
 import { createMonthContext } from './month-context.rules'
+import { findSplitSessions } from './split-sessions.rules'
 import { accumulateItems } from './month-totals.rules'
 import {
   addUnpricedSessionTime,
@@ -82,9 +86,11 @@ export function evaluateAttendancePayrollMonth(
       (gps?.firstHalfMinor ?? 0) + (hourly?.firstHalfMinor ?? 0),
     firstHalfHourlySeconds:
       (gps?.firstHalfSeconds ?? 0) + (hourly?.firstHalfSeconds ?? 0),
+    fixedBase: resolveFixedMonthBase(ctx, proration),
     breakdown: buildMonthBreakdown(ctx, proration, totals, shifts),
     dailySummaries: finalizeDailySummaries(ledger),
     gpsVisits,
+    splitSessions: findSplitSessions(ctx),
     salaryNeedsReviewCount: totals.salaryNeedsReviewCount,
     adjustmentsNeedsReviewCount: totals.adjustmentsNeedsReviewCount,
     items,

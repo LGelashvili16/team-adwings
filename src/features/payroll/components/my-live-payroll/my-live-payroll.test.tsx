@@ -1,0 +1,166 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { DEFAULT_PAYROLL_RATE_RULES } from '../../rates/payroll-rates.rules'
+import { MyLivePayroll } from './my-live-payroll'
+import type { MyLivePayroll as MyLivePayrollView } from '../../live-payroll.types'
+
+const getMyLivePayroll = vi.hoisted(() => vi.fn())
+vi.mock('../../attendance-payroll.functions', () => ({ getMyLivePayroll }))
+
+const day = {
+  date: '2026-11-21',
+  salaryKind: 'hourly' as const,
+  scheduleKind: 'day_off' as const,
+  employed: true,
+  scheduledSeconds: 0,
+  fulfilledShift: false,
+  standardSeconds: 0,
+  standardAmountMinor: 0,
+  eveningSeconds: 0,
+  eveningAmountMinor: 0,
+  nightSeconds: 0,
+  nightAmountMinor: 0,
+  restDaySeconds: 4 * 3600,
+  restDayAmountMinor: 10400,
+  gpsSeconds: 0,
+  gpsAmountMinor: 0,
+  totalWorkedSeconds: 4 * 3600,
+  earnedMinor: 10400,
+  autoBonusMinor: 0,
+  hourlyEarnedMinor: 10400,
+  needsReviewCount: 0,
+  itemCount: 1,
+  hasMissingAttendance: false,
+  hasGps: false,
+}
+
+const view: MyLivePayrollView = {
+  month: '2026-11',
+  period: 'all',
+  today: '2026-11-26',
+  inProgress: true,
+  final: false,
+  salaryKind: 'hourly',
+  hasMixedSalaryKinds: false,
+  employment: 'confirmed',
+  autoRestDayBonusEnabled: false,
+  salaryMinor: 54400,
+  attendanceBonusMinor: 0,
+  adjustments: {
+    bonusMinor: 5000,
+    premiumMinor: 0,
+    fineMinor: 1500,
+    undatedCount: 0,
+  },
+  totalMinor: 57900,
+  hourlyPayableSeconds: 26 * 3600,
+  workedSeconds: 26 * 3600,
+  breakdown: {
+    standardSeconds: 22 * 3600,
+    standardAmountMinor: 44000,
+    fulfilledShiftDays: 2,
+    scheduledShiftDays: 18,
+    scheduledShiftSeconds: 18 * 9 * 3600,
+    eveningSeconds: 0,
+    eveningAmountMinor: 0,
+    nightSeconds: 0,
+    nightAmountMinor: 0,
+    restDaySeconds: 4 * 3600,
+    restDayAmountMinor: 10400,
+    gpsSeconds: 0,
+    gpsAmountMinor: 0,
+    totalWorkedSeconds: 26 * 3600,
+    totalEarnedMinor: 54400,
+    fixedBaseNeedsConfirmation: false,
+  },
+  needsReviewCount: 1,
+  lines: [
+    { kind: 'bonus', date: '2026-11-05', amountMinor: 5000, reason: '' },
+    {
+      kind: 'fine',
+      date: '2026-11-20',
+      amountMinor: 1500,
+      reason: 'დაგვიანება',
+    },
+  ],
+  days: [day],
+  rates: DEFAULT_PAYROLL_RATE_RULES,
+}
+
+function renderSection(onChange = vi.fn()) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  render(
+    <QueryClientProvider client={client}>
+      <MyLivePayroll
+        actorId="worker"
+        month={undefined}
+        period="all"
+        onChange={onChange}
+      />
+    </QueryClientProvider>,
+  )
+  return onChange
+}
+
+beforeEach(() => {
+  getMyLivePayroll.mockReset()
+})
+
+it('shows a preliminary total, its parts, dated lines and the worked days', async () => {
+  getMyLivePayroll.mockResolvedValue({ ok: true, value: view })
+  renderSection()
+
+  expect(await screen.findByText('წინასწარი')).toBeInTheDocument()
+  expect(screen.getByText('გადამოწმებაშია (1)')).toBeInTheDocument()
+  expect(screen.getByText(/არა გაცემული/)).toBeInTheDocument()
+  expect(screen.getByText('579,00 ₾')).toBeInTheDocument()
+  expect(screen.getByText('544,00 ₾')).toBeInTheDocument()
+  expect(screen.getByText('ანაზღაურებადი დრო: 26:00:00')).toBeInTheDocument()
+  expect(getMyLivePayroll).toHaveBeenCalledWith({
+    data: { month: undefined, period: 'all' },
+  })
+
+  const lines = screen.getByRole('region', {
+    name: 'ბონუსები, პრემიები და ჯარიმები',
+  })
+  expect(within(lines).getByText('დაგვიანება')).toBeInTheDocument()
+  expect(within(lines).getByText('-15,00 ₾')).toBeInTheDocument()
+  expect(within(lines).getByText('+50,00 ₾')).toBeInTheDocument()
+
+  const days = screen.getByRole('button', { name: /სამუშაო დღეები/ })
+  expect(days).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(days)
+  expect(days).toHaveAttribute('aria-expanded', 'true')
+  // The day card shows where the rest-day hours were earned.
+  expect(
+    await screen.findByText('დასვენების დღე', {
+      selector: '[data-slot=badge]',
+    }),
+  ).toBeInTheDocument()
+})
+
+it('keeps the month in the URL when the half changes', async () => {
+  getMyLivePayroll.mockResolvedValue({ ok: true, value: view })
+  const onChange = renderSection()
+  await screen.findByText('წინასწარი')
+
+  fireEvent.click(screen.getByRole('tab', { name: /პირველი ნახევარი/ }))
+  expect(onChange).toHaveBeenCalledWith({
+    liveMonth: undefined,
+    livePeriod: 'first',
+  })
+})
+
+it('shows the server message when the month cannot be read', async () => {
+  getMyLivePayroll.mockResolvedValue({
+    ok: false,
+    message: 'თანამშრომლის ჩანაწერი ვერ მოიძებნა.',
+  })
+  renderSection()
+  expect(
+    await screen.findByText('თანამშრომლის ჩანაწერი ვერ მოიძებნა.'),
+  ).toBeInTheDocument()
+})

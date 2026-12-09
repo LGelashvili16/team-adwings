@@ -2,7 +2,6 @@ import { z } from 'zod'
 import {
   payrollMonthSchema,
   salaryDetailSchema,
-  salaryDirectorySchema,
   salaryToMinor,
 } from './salary.schemas'
 
@@ -25,29 +24,6 @@ export const attendancePayrollActionSchema = z.enum(
 export const attendancePayrollPeriodSchema = z.enum(
   ['all', 'first', 'second'],
   { error: 'პერიოდი არასწორია.' },
-)
-
-export const attendancePayrollReviewSearchSchema = z.object(
-  {
-    month: payrollMonthSchema.optional(),
-    period: attendancePayrollPeriodSchema.optional().default('all'),
-    week: z
-      .union([z.number(), z.string()])
-      .optional()
-      .transform((value) => {
-        if (value === undefined || value === '' || value === 'all')
-          return undefined
-        const num = typeof value === 'number' ? value : Number(value)
-        return Number.isInteger(num) && num >= 1 && num <= 6 ? num : undefined
-      }),
-    q: salaryDirectorySchema.shape.q,
-    onlyFlagged: z
-      .union([z.boolean(), z.enum(['true', 'false'])])
-      .optional()
-      .transform((value) => value === true || value === 'true'),
-    page: salaryDirectorySchema.shape.page,
-  },
-  { error: 'გადამოწმების ფილტრები არასწორია.' },
 )
 
 export const attendancePayrollDetailSchema = z.strictObject(
@@ -154,9 +130,6 @@ export const attendancePayrollDecisionFormSchema = z
     },
   )
 
-export type AttendancePayrollReviewSearch = z.infer<
-  typeof attendancePayrollReviewSearchSchema
->
 export type SaveAttendancePayrollDecisionInput = z.infer<
   typeof saveAttendancePayrollDecisionSchema
 >

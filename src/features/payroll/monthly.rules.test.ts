@@ -1,23 +1,12 @@
 import { expect, it } from 'vitest'
+import { monthlyBounds, monthlyTotals } from './monthly.rules'
 import {
-  compensationPayStage,
-  salaryStageAdjustmentLabel,
-  hourlyBase,
-  monthlyBounds,
-  monthlyTotals,
-  paymentWindow,
-  firstSalaryPayment,
-  formatMonthlyPayrollCsv,
-} from './monthly.rules'
-import {
-  monthlyFormSchema,
-  monthlySaveSchema,
+  monthlyAdjustmentsFormSchema,
+  monthlyAdjustmentsSaveSchema,
   monthlySearchSchema,
 } from './monthly.schemas'
 
-it('uses exact hourly products and one half-up rounding with separate additions and fines', () => {
-  expect(hourlyBase(12345, 4788)).toBe(16419)
-  expect(hourlyBase(1, 1800)).toBe(1)
+it('totals additions and fines separately and knows month bounds', () => {
   expect(
     monthlyTotals(100000, [
       { kind: 'bonus', amountMinor: 10001, reason: 'საფუძველი' },
@@ -37,162 +26,56 @@ it('uses exact hourly products and one half-up rounding with separate additions 
   })
 })
 
-it('exports matching salary columns, period, remaining balance, totals row and planned payout dates', () => {
-  const records = [
-    {
-      employeeName: ' ="ანა, გია"',
-      baseMinor: 12345,
-      bonusMinor: 1000,
-      premiumMinor: 500,
-      compensationMinor: 0,
-      fineMinor: 0,
-      totalMinor: 12345,
-      paidMinor: 10000,
-      payoutDates: {
-        first: { start: '2026-11-25', end: '2026-11-29', paidOn: '2026-11-26' },
-        salary: { start: '2026-12-12', end: '2026-12-12' },
-        adjustments: { start: '2026-12-15', end: '2026-12-20' },
-      },
-    },
-    {
-      employeeName: 'დათო კვიციანი',
-      baseMinor: null,
-      bonusMinor: null,
-      premiumMinor: null,
-      compensationMinor: null,
-      fineMinor: 0,
-      totalMinor: null,
-      paidMinor: null,
-      payoutDates: {},
-    },
-  ]
-  const input = {
-    month: '2026-11',
-    records,
-    paymentWindows: [
-      { stage: 'first' as const, start: '2026-11-25', end: '2026-11-29' },
-    ],
-  }
-  const first = formatMonthlyPayrollCsv({ ...input, period: 'first' })
-  expect(first.filename).toBe('payroll-2026-11-first.csv')
-  const [firstHeader, firstRow, secondRow, firstTotals] =
-    first.csv.split('\r\n')
-  expect(firstHeader).toBe(
-    '\uFEFF"თანამშრომელი","სახელფასო თვე","პერიოდი","ხელფასი (1/2)","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი თარიღი"',
-  )
-  expect(firstHeader).not.toContain('ჯარიმები')
-  expect(firstHeader).not.toContain('გაცემის თარიღი')
-  expect(firstRow).toBe(
-    `"' =""ანა, გია""","11-2026","პირველი ნაწილი (1/2)","123.45","123.45","100.00","23.45","2026-11-25 - 2026-11-29"`,
-  )
-  expect(secondRow).toBe(
-    `"დათო კვიციანი","11-2026","პირველი ნაწილი (1/2)","","","","",""`,
-  )
-  expect(firstTotals).toBe(
-    `"სულ (2)","","","123.45","123.45","100.00","23.45",""`,
-  )
-
-  const second = formatMonthlyPayrollCsv({ ...input, period: 'salary' }).csv
-  expect(second).toContain(
-    '"თანამშრომელი","სახელფასო თვე","პერიოდი","ხელფასი (2/2)","კომპენსაციები","ჯარიმები","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი თარიღი"',
-  )
-  expect(second).toContain('"მეორე ნაწილი (2/2)"')
-  expect(second).toContain('"2026-12-12"')
-  expect(second).not.toContain('2026-11-26')
-
-  const full = formatMonthlyPayrollCsv({ ...input, period: 'all' }).csv
-  expect(full).toContain(
-    '"ხელფასი (თვე)","ბონუსები","პრემიები","კომპენსაციები","ჯარიმები","ჯამი","გაცემული თანხა","დარჩენილი","დაგეგმილი (1/2)","დაგეგმილი (2/2)","დამატებების თარიღი"',
-  )
-  expect(full).toContain(
-    '"2026-11-25 - 2026-11-29","2026-12-12","2026-12-15 - 2026-12-20"',
-  )
-  expect(full).not.toContain('2026-11-26')
-
-  const single = formatMonthlyPayrollCsv({
-    ...input,
-    period: 'all',
-    paymentWindows: [],
-  }).csv
-  expect(single).not.toContain('დაგეგმილი (1/2)')
-  expect(single).toContain('"ხელფასის თარიღი","დამატებების თარიღი"')
-
-  const empty = formatMonthlyPayrollCsv({
-    ...input,
-    period: 'all',
-    records: [],
-  }).csv
-  expect(empty.split('\r\n')).toHaveLength(1)
-})
-it('validates bounded URL state, exact amounts and required fine reasons', () => {
+it('validates bounded URL state and exact amounts, with an optional fine note', () => {
   expect(monthlySearchSchema.safeParse({ month: '2026-13' }).success).toBe(
     false,
   )
   expect(monthlySearchSchema.safeParse({ page: -1 }).success).toBe(false)
-  const form = {
-    hours: '1.33',
-    base: '1000',
-    manualBase: false,
-    paymentDates: { salary: '', adjustments: '' },
-    firstPayment: '',
-    fineStage: null,
-    adjustments: [],
-  }
-  expect(monthlyFormSchema.safeParse(form).success).toBe(true)
-  expect(monthlyFormSchema.safeParse({ ...form, hours: '1.333' }).success).toBe(
-    false,
-  )
+  const line = { kind: 'bonus', date: '2026-11-20', amount: '10', reason: '' }
   expect(
-    monthlyFormSchema.safeParse({ ...form, manualBase: true, base: '' })
-      .success,
-  ).toBe(false)
+    monthlyAdjustmentsFormSchema.safeParse({ adjustments: [line] }).success,
+  ).toBe(true)
   expect(
-    monthlyFormSchema.safeParse({
-      ...form,
-      adjustments: [{ kind: 'fine', amount: '10', reason: '' }],
+    monthlyAdjustmentsFormSchema.safeParse({
+      adjustments: [{ ...line, amount: '1.333' }],
     }).success,
   ).toBe(false)
-  expect(monthlySaveSchema.safeParse({}).success).toBe(false)
+  expect(
+    monthlyAdjustmentsFormSchema.safeParse({
+      adjustments: [{ ...line, date: '' }],
+    }).success,
+  ).toBe(false)
+  expect(
+    monthlyAdjustmentsFormSchema.safeParse({
+      adjustments: [{ ...line, kind: 'fine' }],
+    }).success,
+  ).toBe(true)
+  expect(monthlyAdjustmentsSaveSchema.safeParse({}).success).toBe(false)
 })
 
-it('clamps next-month windows and gives the final payment the odd tetri', () => {
-  expect(paymentWindow('2028-01', { offset: 1, start: 28, end: 31 })).toEqual({
-    start: '2028-02-28',
-    end: '2028-02-29',
-  })
+it('accepts stored lines dated inside the earning month only', () => {
+  const request = {
+    month: '2026-11',
+    userId: 'user-1',
+    expectedVersion: 0,
+    requestId: '0198f3c2-6a8a-7b1c-9d2e-3f4a5b6c7d8e',
+  }
+  const line = { kind: 'bonus', amountMinor: 1000, reason: '' } as const
   expect(
-    paymentWindow('2026-12', { offset: 1, start: 10, end: 15 }).start,
-  ).toBe('2027-01-10')
-  expect(firstSalaryPayment(100001, null)).toBe(50000)
-  expect(firstSalaryPayment(100001, 40001)).toBe(40001)
-  expect(firstSalaryPayment(100001, 0)).toBe(0)
-})
-
-it('pays compensation with the final salary unless that salary went out without it', () => {
-  expect(compensationPayStage([])).toBe('salary')
-  expect(compensationPayStage([{ stage: 'first', compensationMinor: 0 }])).toBe(
-    'salary',
-  )
+    monthlyAdjustmentsSaveSchema.safeParse({
+      ...request,
+      adjustments: [{ ...line, date: '2026-11-30' }],
+    }).success,
+  ).toBe(true)
+  // Undated legacy lines still parse; the service decides whether they may be kept.
   expect(
-    compensationPayStage([{ stage: 'salary', compensationMinor: 50000 }]),
-  ).toBe('salary')
+    monthlyAdjustmentsSaveSchema.safeParse({ ...request, adjustments: [line] })
+      .success,
+  ).toBe(true)
   expect(
-    compensationPayStage([{ stage: 'salary', compensationMinor: 0 }]),
-  ).toBe('adjustments')
-})
-
-it('labels what a final salary payment settles', () => {
-  const only = { fine: false, compensation: true }
-  expect(salaryStageAdjustmentLabel(only, false)).toBe(
-    'კომპენსაცია გაიცემა ხელფასთან ერთად',
-  )
-  expect(salaryStageAdjustmentLabel(only, true)).toBe(
-    'კომპენსაცია გაცემულია ხელფასთან ერთად',
-  )
-  expect(
-    salaryStageAdjustmentLabel({ fine: true, compensation: false }, false),
-  ).toBe('ჯარიმის დაქვითვა')
-  expect(
-    salaryStageAdjustmentLabel({ fine: true, compensation: true }, false),
-  ).toBe('ხელფასთან ერთად: კომპენსაცია და ჯარიმის დაქვითვა')
+    monthlyAdjustmentsSaveSchema.safeParse({
+      ...request,
+      adjustments: [{ ...line, date: '2026-12-01' }],
+    }).success,
+  ).toBe(false)
 })
