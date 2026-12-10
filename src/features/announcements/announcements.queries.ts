@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import {
+  getAnnouncementBanners,
   getAnnouncementDetail,
   getAnnouncements,
   getPendingAnnouncement,
@@ -53,4 +54,23 @@ export const pendingAnnouncementQuery = (actorId: string) =>
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+  })
+/**
+ * Unread banners for the signed-in recipient. SSE invalidation (publish, delete, read) keeps it
+ * current; a slow interval only runs while a banner has a last day, so it disappears after it.
+ */
+export const activeBannersQuery = (actorId: string) =>
+  queryOptions({
+    queryKey: [...announcementKeys.all(actorId), 'banners'],
+    queryFn: async () => {
+      const result = await getAnnouncementBanners()
+      if (!result.ok) throw new Error(result.message)
+      return result.value
+    },
+    staleTime: 5 * 60_000,
+    refetchInterval: (query) =>
+      query.state.data?.some((item) => item.banner.expiresOn)
+        ? 15 * 60_000
+        : false,
+    retry: false,
   })

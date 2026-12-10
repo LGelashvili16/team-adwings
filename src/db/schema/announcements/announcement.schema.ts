@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import {
   boolean,
   check,
+  date,
   index,
   pgTable,
   primaryKey,
@@ -10,6 +11,11 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { ANNOUNCEMENT_BANNER_ICONS } from '#/features/announcements/announcements.banner'
+import type {
+  AnnouncementBannerIcon,
+  AnnouncementBannerTone,
+} from '#/features/announcements/announcements.banner'
 import { uuidv7PrimaryKey } from '../_shared/columns'
 import { user } from '../auth/auth.schema'
 
@@ -33,8 +39,17 @@ export const announcement = pgTable(
     title: text('title').notNull(),
     /** Plain-text announcement contents; no executable or rich HTML is stored. */
     body: text('body').notNull(),
-    /** Legacy column name: true selects immediate/sign-in modal delivery until explicit reading; false selects the inbox. */
+    /** Legacy column name: true selects immediate/sign-in modal delivery until explicit reading; false selects the inbox or banner. */
     showOnLogin: boolean('show_on_login').notNull().default(false),
+    /**
+     * Status tone of a top-of-app banner: info, success, warning or critical. Null means the
+     * announcement is not a banner. Banners stay visible to each recipient until they read it.
+     */
+    bannerTone: text('banner_tone').$type<AnnouncementBannerTone>(),
+    /** Curated Tabler icon key shown in the banner; null hides the icon or marks a non-banner announcement. */
+    bannerIcon: text('banner_icon').$type<AnnouncementBannerIcon>(),
+    /** Last company-local (Asia/Tbilisi) calendar day the banner is shown, inclusive; null shows it until read. */
+    bannerExpiresOn: date('banner_expires_on', { mode: 'string' }),
     /** Database publication instant in UTC; determines chronological listing and modal queue order. */
     publishedAt: timestamp('published_at', { withTimezone: true })
       .defaultNow()
@@ -59,6 +74,23 @@ export const announcement = pgTable(
     check(
       'announcement_body_length',
       sql`length(trim(${table.body})) between 1 and 10000`,
+    ),
+    // Values mirror the client-safe Zod enums; the database rejects anything else.
+    check(
+      'announcement_banner_tone_value',
+      sql`${table.bannerTone} in ('info', 'success', 'warning', 'critical')`,
+    ),
+    check(
+      'announcement_banner_icon_value',
+      sql`${table.bannerIcon} in (${sql.raw(
+        ANNOUNCEMENT_BANNER_ICONS.map((icon) => `'${icon}'`).join(', '),
+      )})`,
+    ),
+    // A banner is its own delivery mode: never a modal, and icon/expiry exist only on banners.
+    check(
+      'announcement_banner_delivery',
+      sql`${table.bannerTone} is null and ${table.bannerIcon} is null and ${table.bannerExpiresOn} is null
+        or ${table.bannerTone} is not null and not ${table.showOnLogin}`,
     ),
     // Deletion always records both the instant and the responsible account.
     check(

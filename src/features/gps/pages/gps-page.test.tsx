@@ -42,18 +42,33 @@ vi.mock('#/features/jobs/jobs.functions', () => ({
 }))
 vi.mock('../components/gps-history-map', () => ({
   GpsHistoryMap: ({
-    selectedPoint,
+    stops,
+    frame,
+    onSelectStop,
   }: {
-    selectedPoint?: { id: string } | null
+    stops: Array<{ number: number }>
+    frame: { latitude: number; longitude: number } | null
+    onSelectStop: (stop: { number: number }) => void
   }) => (
     <div
       aria-label="მარშრუტის რუკა"
-      data-selected-point={selectedPoint?.id ?? ''}
-    />
+      data-frame={frame ? `${frame.latitude},${frame.longitude}` : ''}
+    >
+      {stops.map((stop) => (
+        <button
+          key={stop.number}
+          type="button"
+          onClick={() => onSelectStop(stop)}
+        >
+          {`რუკის გაჩერება ${stop.number}`}
+        </button>
+      ))}
+    </div>
   ),
 }))
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }))
 vi.mock('@tanstack/react-router', () => ({
+  ClientOnly: ({ children }: { children: ReactNode }) => children,
   Link: ({
     to,
     search,
@@ -318,27 +333,38 @@ it('indicates truncated Jobs GPS results and hides cached pins after a failed re
   ).toBeVisible()
   expect(pin).not.toBeInTheDocument()
 })
-it('shows recorded history and submits a two-day calendar selection', async () => {
-  const fix = {
-    ...tracker.position,
+it('summarises trips and stops, replays the route and submits a two-day calendar selection', async () => {
+  // Parked for ten minutes, a four-minute trip east, then parked for fourteen minutes.
+  const fix = (minute: number, longitude: number, speedKmh: number) => ({
+    fixAt: new Date(Date.UTC(2026, 10, 21, 9, minute)),
     valid: true,
-    id: 'fix',
-    receivedAt: tracker.lastContactAt,
-    altitude: 410,
-    course: 0,
-    batteryPercent: 63,
-  }
+    latitude: 41.71853,
+    longitude,
+    speedKmh,
+  })
+  const track = [
+    ...[0, 4, 8, 10].map((minute) => fix(minute, 44.74087, 0)),
+    fix(11, 44.75, 40),
+    fix(12, 44.76, 50),
+    fix(13, 44.77, 45),
+    fix(14, 44.78, 30),
+    ...[15, 19, 23, 27, 30].map((minute) => fix(minute, 44.78, 0)),
+  ]
   getHistory.mockResolvedValue({
     device: tracker,
-    latestFix: fix,
-    battery: { percent: 63, fixAt: fix.fixAt },
-    rows: [fix],
-    track: [fix],
-    trackLimit: 2000,
-    total: 21,
-    page: 1,
+    latestFix: {
+      ...track.at(-1),
+      satellites: 9,
+      cellularSignal: 20,
+      odometerKm: 1,
+    },
+    battery: { percent: 63, fixAt: tracker.position.fixAt },
+    track,
+    total: 14,
+    invalid: 2,
+    truncated: false,
   })
-  const onRangeChange = vi.fn()
+  const onSearchChange = vi.fn()
   const user = userEvent.setup()
   const client = new QueryClient()
   render(
@@ -346,28 +372,41 @@ it('shows recorded history and submits a two-day calendar selection', async () =
       <GpsHistoryPage
         actorId="gps-test"
         deviceId={tracker.id}
-        search={{ from: '2026-11-21', to: '2026-11-21', page: 1 }}
-        onRangeChange={onRangeChange}
+        search={{ from: '2026-11-21', to: '2026-11-21', minStop: 5 }}
+        onSearchChange={onSearchChange}
       />
     </QueryClientProvider>,
   )
   expect(
     await screen.findByRole('heading', { name: tracker.name }),
   ).toBeVisible()
-  const table = screen.getByRole('table', {
-    name: 'GPS მდებარეობის ჩანაწერები',
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  const stats = screen.getByRole('region', { name: 'პერიოდის მაჩვენებლები' })
+  expect(within(stats).getByText('1 მგზავრობა')).toBeVisible()
+  expect(within(stats).getByText('2 არავალიდური')).toBeVisible()
+  expect(within(stats).getByText('50 კმ/სთ')).toBeVisible()
+
+  const timeline = screen.getByRole('list', {
+    name: 'მგზავრობები და გაჩერებები',
   })
-  expect(within(table).getByText('ვალიდური')).toBeVisible()
-  expect(within(table).getByText('41.718530, 44.740870')).toBeVisible()
-  expect(within(table).getByText('63%')).toBeVisible()
-  expect(screen.getAllByText('63%').length).toBeGreaterThanOrEqual(2)
-  await user.click(
-    within(table).getByRole('button', { name: 'რუკაზე ჩვენება' }),
-  )
+  const entries = within(timeline).getAllByRole('button')
+  expect(entries.map((entry) => entry.getAttribute('aria-label'))).toEqual([
+    'გაჩერება 1, 13:00 - 13:10, 10 წთ. დაკვრა ამ მომენტიდან',
+    'მგზავრობა, 13:10 - 13:15, 5 წთ. დაკვრა ამ მომენტიდან',
+    'გაჩერება 2, 13:15 - 13:30, 15 წთ. დაკვრა ამ მომენტიდან',
+  ])
+  expect(screen.getByText('დაკვრა არ დაწყებულა')).toBeVisible()
+  await user.click(entries[1])
+  expect(entries[1]).toHaveAttribute('aria-current', 'step')
+  expect(screen.getByText('13:10:00')).toBeVisible()
   expect(screen.getByLabelText('მარშრუტის რუკა')).toHaveAttribute(
-    'data-selected-point',
-    'fix',
+    'data-frame',
+    '41.71853,44.74087',
   )
+  await user.click(screen.getByRole('button', { name: 'რუკის გაჩერება 2' }))
+  expect(entries[2]).toHaveAttribute('aria-current', 'step')
+  expect(screen.getByRole('button', { name: 'მარშრუტის დაკვრა' })).toBeVisible()
+
   expect(await screen.findByText('ბოლო საკონტროლო სიგნალი')).toBeVisible()
   await user.click(
     await screen.findByRole('button', { name: 'შეცდომის ნახვა' }),
@@ -379,13 +418,10 @@ it('shows recorded history and submits a two-day calendar selection', async () =
     within(errorSheet).getByText('პაკეტის საკონტროლო ჯამი არ ემთხვევა.'),
   ).toBeVisible()
   await user.keyboard('{Escape}')
-  await user.click(screen.getByRole('button', { name: 'ბოლო 7 დღე' }))
-  const [period] = onRangeChange.mock.calls[0]
-  expect(Date.parse(period.to) - Date.parse(period.from)).toBe(6 * 86_400_000)
-  expect(screen.getByRole('link', { name: 'გვერდი 2' })).toHaveAttribute(
-    'href',
-    `/manage/gps/${tracker.id}?page=2`,
-  )
+
+  expect(
+    screen.queryByRole('button', { name: 'ბოლო 7 დღე' }),
+  ).not.toBeInTheDocument()
   await user.click(
     screen.getByRole('button', {
       name: format(new Date(2026, 10, 21), 'd MMMM, yyyy', { locale: ka }),
@@ -399,9 +435,10 @@ it('shows recorded history and submits a two-day calendar selection', async () =
     )
   }
   await user.click(screen.getByRole('button', { name: 'პერიოდის გამოყენება' }))
-  expect(onRangeChange).toHaveBeenCalledWith({
+  expect(onSearchChange).toHaveBeenCalledWith({
     from: '2026-11-20',
     to: '2026-11-22',
+    minStop: 5,
   })
 })
 
@@ -527,4 +564,44 @@ it('requires a valid phone number when editing a GPS device', async () => {
       phone: '+995 555 12 34 56',
     },
   })
+})
+
+it('shows TK905 4G setup commands with example values and copies them', async () => {
+  getMapDevices.mockResolvedValue({ devices: [], total: 0 })
+  const user = userEvent.setup()
+  showPage(true)
+  await user.click(screen.getByRole('button', { name: 'დაყენების ინსტრუქცია' }))
+  const guide = await screen.findByRole('dialog', {
+    name: 'TK905 4G დაყენება',
+  })
+  expect(within(guide).queryByRole('textbox')).not.toBeInTheDocument()
+  expect(
+    within(guide).queryByRole('button', { name: 'მოწყობილობის დამატება' }),
+  ).not.toBeInTheDocument()
+  expect(
+    within(guide).getByLabelText('APN, Magti: apn123456 3g.ge'),
+  ).toBeVisible()
+  expect(
+    within(guide).getByLabelText(
+      'სერვერი, დომენით: <SPBSJ*P:BSJGPS*Q:gps.example.com:15505>',
+    ),
+  ).toBeVisible()
+  // Not yet confirmed on our tracker, so it cannot be copied.
+  expect(
+    within(guide).getByRole('button', { name: 'სერვერი, დომენით: კოპირება' }),
+  ).toBeDisabled()
+
+  await user.click(
+    within(guide).getByRole('button', {
+      name: 'სერვერი, IP მისამართით: კოპირება',
+    }),
+  )
+  await expect(navigator.clipboard.readText()).resolves.toBe(
+    'adminip123456 203.0.113.10 15505',
+  )
+
+  await user.click(within(guide).getByRole('tab', { name: 'ბრძანებები' }))
+  expect(
+    within(guide).getByLabelText('ქარხნული პარამეტრები: begin123456'),
+  ).toBeVisible()
 })

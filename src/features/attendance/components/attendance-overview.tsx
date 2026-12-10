@@ -37,12 +37,15 @@ export function AttendanceOverview({
   greetingName,
   topRightWidget,
   bottomRightWidget,
+  alertWidget,
 }: {
   actorId: string
   dashboardLayout?: boolean
   greetingName?: string
   topRightWidget?: ReactNode
   bottomRightWidget?: ReactNode
+  /** Full-width dashboard slot between the summary grid and recent attendance. */
+  alertWidget?: ReactNode
 }) {
   // Keep this employee cache scoped to the mounted private page, including across account changes.
   const [client] = useState(() => new QueryClient())
@@ -54,6 +57,7 @@ export function AttendanceOverview({
         greetingName={greetingName}
         topRightWidget={topRightWidget}
         bottomRightWidget={bottomRightWidget}
+        alertWidget={alertWidget}
       />
     </QueryClientProvider>
   )
@@ -65,12 +69,14 @@ function OverviewContent({
   greetingName,
   topRightWidget,
   bottomRightWidget,
+  alertWidget,
 }: {
   actorId: string
   dashboardLayout: boolean
   greetingName?: string
   topRightWidget?: ReactNode
   bottomRightWidget?: ReactNode
+  alertWidget?: ReactNode
 }) {
   const query = useQuery(attendanceOptions(actorId))
   useBusinessNotificationRefresh(actorId)
@@ -189,6 +195,7 @@ function OverviewContent({
             </>
           ) : null}
         </div>
+        {dashboardLayout ? alertWidget : null}
         <RecentAttendance overview={result.value} workLog={!dashboardLayout} />
       </motion.div>
     </MotionConfig>

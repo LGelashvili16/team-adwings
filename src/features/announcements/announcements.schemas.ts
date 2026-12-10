@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  ANNOUNCEMENT_BANNER_ICONS,
+  ANNOUNCEMENT_BANNER_TONES,
+} from './announcements.banner'
 
 export const announcementIdSchema = z.uuid(
   'განცხადების იდენტიფიკატორი არასწორია.',
@@ -26,26 +30,88 @@ export const announcementSearchSchema = z.object(
   },
   { error: 'ძიების მონაცემები არასწორია.' },
 )
-export const publishAnnouncementSchema = z.object(
-  {
-    requestId: z.uuid('მოთხოვნის იდენტიფიკატორი არასწორია.'),
-    title: z
-      .string({ error: 'მიუთითეთ სათაური.' })
-      .trim()
-      .min(1, 'მიუთითეთ სათაური.')
-      .max(160, 'სათაური მაქსიმუმ 160 სიმბოლოს უნდა შეიცავდეს.'),
-    body: z
-      .string({ error: 'მიუთითეთ განცხადების ტექსტი.' })
-      .trim()
-      .min(1, 'მიუთითეთ განცხადების ტექსტი.')
-      .max(10000, 'ტექსტი მაქსიმუმ 10000 სიმბოლოს უნდა შეიცავდეს.'),
-    showOnLogin: z.boolean({ error: 'აირჩიეთ ჩვენების წესი.' }),
-  },
-  { error: 'განცხადების მონაცემები არასწორია.' },
-)
-export const announcementFormSchema = publishAnnouncementSchema.omit({
-  requestId: true,
+export const announcementBannerToneSchema = z.enum(ANNOUNCEMENT_BANNER_TONES, {
+  error: 'აირჩიეთ ბანერის სტატუსი.',
 })
+export const announcementBannerIconSchema = z.enum(ANNOUNCEMENT_BANNER_ICONS, {
+  error: 'აირჩიეთ ხატულა.',
+})
+const announcementTitleSchema = z
+  .string({ error: 'მიუთითეთ სათაური.' })
+  .trim()
+  .min(1, 'მიუთითეთ სათაური.')
+  .max(160, 'სათაური მაქსიმუმ 160 სიმბოლოს უნდა შეიცავდეს.')
+const announcementBodySchema = z
+  .string({ error: 'მიუთითეთ განცხადების ტექსტი.' })
+  .trim()
+  .min(1, 'მიუთითეთ განცხადების ტექსტი.')
+  .max(10000, 'ტექსტი მაქსიმუმ 10000 სიმბოლოს უნდა შეიცავდეს.')
+const bannerExpiresOnSchema = z.iso.date({
+  error: 'ჩვენების ბოლო დღე არასწორია.',
+})
+/** Banner presentation; the server additionally rejects an expiry day already in the past. */
+export const announcementBannerSchema = z.object(
+  {
+    tone: announcementBannerToneSchema,
+    icon: announcementBannerIconSchema.nullable(),
+    expiresOn: bannerExpiresOnSchema.nullable(),
+  },
+  { error: 'ბანერის მონაცემები არასწორია.' },
+)
+export const publishAnnouncementSchema = z
+  .object(
+    {
+      requestId: z.uuid('მოთხოვნის იდენტიფიკატორი არასწორია.'),
+      title: announcementTitleSchema,
+      body: announcementBodySchema,
+      showOnLogin: z.boolean({ error: 'აირჩიეთ ჩვენების წესი.' }),
+      banner: announcementBannerSchema.nullable().default(null),
+    },
+    { error: 'განცხადების მონაცემები არასწორია.' },
+  )
+  .refine((value) => !(value.showOnLogin && value.banner), {
+    path: ['banner'],
+    message: 'ბანერი ფანჯარაში ჩვენებასთან ერთად ვერ შეირჩევა.',
+  })
+export const ANNOUNCEMENT_DELIVERIES = ['modal', 'banner', 'inbox'] as const
+export type AnnouncementDelivery = (typeof ANNOUNCEMENT_DELIVERIES)[number]
+/**
+ * Publishing form state. Banner fields keep their values while another delivery is selected,
+ * so switching back does not lose choices; only the selected delivery is sent.
+ */
+export const announcementFormSchema = z.object({
+  title: announcementTitleSchema,
+  body: announcementBodySchema,
+  delivery: z.enum(ANNOUNCEMENT_DELIVERIES, {
+    error: 'აირჩიეთ ჩვენების წესი.',
+  }),
+  bannerTone: announcementBannerToneSchema,
+  showBannerIcon: z.boolean({ error: 'ხატულის პარამეტრი არასწორია.' }),
+  bannerIcon: announcementBannerIconSchema,
+  bannerExpiresOn: z.union([z.literal(''), bannerExpiresOnSchema], {
+    error: 'ჩვენების ბოლო დღე არასწორია.',
+  }),
+})
+export type AnnouncementForm = z.input<typeof announcementFormSchema>
+export function announcementPublication(
+  value: z.output<typeof announcementFormSchema>,
+  requestId: string,
+): z.input<typeof publishAnnouncementSchema> {
+  return {
+    requestId,
+    title: value.title,
+    body: value.body,
+    showOnLogin: value.delivery === 'modal',
+    banner:
+      value.delivery === 'banner'
+        ? {
+            tone: value.bannerTone,
+            icon: value.showBannerIcon ? value.bannerIcon : null,
+            expiresOn: value.bannerExpiresOn || null,
+          }
+        : null,
+  }
+}
 export const announcementFilterSchema = z.object({
   q: announcementSearchSchema.shape.q.removeDefault(),
 })

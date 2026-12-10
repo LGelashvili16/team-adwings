@@ -182,16 +182,32 @@ export async function acknowledgeRelated(
 }
 
 export async function liveNotification(recipientId: string, id: string) {
+  const subjectUser = alias(user, 'notification_subject_user')
+  const subjectEmployee = alias(employee, 'notification_subject_employee')
   const [item] = await db
     .select({
       id: notification.id,
       title: notification.title,
       liveToast: notification.liveToast,
       destination: notification.destination,
+      announcementId: notification.announcementId,
+      complaintId: notification.complaintId,
+      subjectUserId: notification.subjectUserId,
+      // Same fields as the inbox list, so the toast and inbox apply one visibility rule.
+      subjectName: sql<
+        string | null
+      >`coalesce(${subjectEmployee.fullName}, ${subjectUser.name})`,
+      subjectAssigned: sql<boolean>`exists (
+        select 1 from ${attendanceReviewer}
+        where ${attendanceReviewer.reviewerId} = ${recipientId}
+          and ${attendanceReviewer.employeeId} = ${subjectEmployee.id}
+      )`,
     })
     .from(notification)
     .innerJoin(user, eq(user.id, notification.recipientId))
     .leftJoin(employee, eq(employee.userId, user.id))
+    .leftJoin(subjectUser, eq(subjectUser.id, notification.subjectUserId))
+    .leftJoin(subjectEmployee, eq(subjectEmployee.userId, subjectUser.id))
     .where(
       and(
         eq(notification.id, id),

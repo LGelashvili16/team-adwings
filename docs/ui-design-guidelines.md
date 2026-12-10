@@ -1,6 +1,6 @@
 # Team Adwings UI and design guidelines
 
-Status: required project instructions. Version: 110. Last updated: 2026-12-10.
+Status: required project instructions. Version: 113. Last updated: 2026-12-11.
 
 Read this guide before designing, implementing, changing, or reviewing application UI. Apply it alongside `AGENTS.md`, feature rules, and the installed library versions. This is a living standard, not a claim that every existing screen already complies.
 
@@ -212,6 +212,7 @@ Choose feedback by purpose and lifetime. These components complement one another
 - Omit personal read status from the management announcement table. Keep it on the employee announcement table.
 
 - Personal `/announcements` uses a full-width TanStack Table with Georgian dates, titles, sortable publication date and read status. Omit delivery details from this view. `/manage/announcements` retains its management table and ჩვენება column.
+- Banner publications show one strip at the top of the app content, above the header, most severe first with a `1 / N` pager. Tones are semantic only (ინფორმაცია blue, წარმატება green, გაფრთხილება orange, კრიტიკული red) and reuse the badge status tokens; never offer free colors. The icon is optional and chosen from the curated Tabler list in `announcement-banner.presentation.tsx`, defaulting to the tone's icon. Show a one-line excerpt, a დაწვრილებით link to the reader and a raised გასაგებია button that marks the announcement read on the server. The strip reveals and collapses through grid rows (enter 200ms, exit 150ms) and cross-fades text between banners; reduced motion keeps only the fade. Only critical banners use `role="alert"`. Publishers choose modal, banner or inbox delivery as choice cards and see a live preview of the banner.
 - Modal publications appear immediately for signed-in employees and after sign-in for others. Show one oldest-first announcement at a time with a progress indicator; new arrivals join after the open item. Closing advances the queue and allows a reminder after a later sign-in. Explicit წავიკითხე acknowledgement stops future modal reminders. Suppress the publication toast for modal announcements, and pause automatic delivery while a manual announcement reader is open.
 
 ### Toasts
@@ -569,6 +570,8 @@ In job history, a status transition back to pending reads `თავიდან
 
 Jobs filters use fully rounded pill controls, including search, the date range, selects and clear action. Keep filter controls 36px high (`h-control-md`) on both mobile and desktop, with compact 12px mobile trigger text (`text-xs md:text-sm`), 14px mobile icons (`size-icon-sm md:size-icon-md`), and 8px spacing (`gap-control-gap`) between controls inside the collapsed mobile `ფილტრები` accordion and desktop toolbar. Apply this same compact 36px mobile filter-control sizing consistently across filtered pages. Preserve complete Georgian option labels, iOS focus-zoom-safe text input sizing (`text-base md:text-sm`), and the shared raised control treatment. Use a 12px gap between the filter block and map/list results.
 
+GPS device history puts its filters (date range pill, minimum stop select and clear action) in the Jobs filter style below the page title, inside the collapsed `ფილტრები` accordion on mobile. The minimum stop select reads **მინ. გაჩერება: N წთ** and explains inside its list that shorter pauses count as part of the trip. There are no Last 3 Days or Last 7 Days shortcuts and no raw report table. The route map uses the Jobs map proportions and the shared collapsible `MapToolRail` (expand to a full-screen dialog, fit route, places, 3D buildings, stop markers, zoom), with the trips and stops timeline as the right-hand panel. The playback bar floats over the bottom of the map as a translucent panel from `sm`, leaving the attribution corner clear, and sits below the map on phones. Period stat cards and then telemetry and diagnostics follow below the map. Selecting a timeline entry or a numbered stop marker moves playback to its start; during playback the active entry stays visible inside the timeline without scrolling the page.
+
 Use one Jobs dropdown on the map and list for standard sort choices, upcoming deadlines and overdue work. Show the active deadline option in the trigger. Selecting a sort choice restores the previous creation-date range.
 
 The jobs date-range popover is compact: 512px wide on desktop with two 32px-cell months and one full-width month on mobile. Place the title and month shortcuts in one header row, tighten week spacing, and group whole-month selection with the selected range. Keep the calendar inside a centering wrapper so Field's full-width child rule cannot stretch its day cells. Preserve readable Georgian labels, larger mobile footer actions and viewport-bounded scrolling when space is limited.
@@ -713,3 +716,9 @@ Version 108 (2026-12-10): Approved GPS pay counts in totals and replaces overlap
 Version 109 (2026-12-10): The rates tab groups rules by who they affect, aligns the clock-in and GPS band tables, marks edited groups with a count badge, pins the save panel beside the editor and replaces the long rules sidebar with a compact status card. View-only people get a clock-in and GPS comparison table.
 
 Version 110 (2026-12-10): The rates editor puts its rule groups in one card behind an internal tab strip with per-tab edit counts and error dots, and moves the status card into the right column above the pinned save panel, so the page fits on one screen.
+
+Version 111 (2026-12-11): Announcements gain a banner delivery mode: a semantic-tone strip above the app header with an optional curated icon, an optional last day, a pager for several banners and server-side read confirmation. Publishers pick the delivery as choice cards and see a live banner preview.
+
+Version 112 (2026-12-11): GPS device history replaces its paginated report table and range shortcuts with Jobs-style filters, period stat cards, route playback and a trips and stops timeline.
+
+Version 113 (2026-12-11): GPS device history adopts the Jobs map layout: a shared collapsible map tool rail with full-screen expansion, the timeline as a right panel, a floating playback bar and stat cards below the map.

@@ -35,8 +35,8 @@ function Page() {
       actorId={actor.id}
       deviceId={deviceId}
       search={search}
-      onRangeChange={(range) => {
-        void navigate({ search: { ...range, page: 1 } })
+      onSearchChange={(next) => {
+        void navigate({ search: next })
       }}
     />
   )

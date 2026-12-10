@@ -6,7 +6,9 @@ import {
   eq,
   exists,
   ilike,
+  inArray,
   isNotNull,
+  lt,
   or,
   sql,
 } from 'drizzle-orm'
@@ -17,14 +19,19 @@ import {
   gpsDeviceEvent,
   gpsPosition,
 } from '#/db/schema/gps/gps.schema'
+import { job } from '#/db/schema/jobs/job.schema'
+import { jobEmployee } from '#/db/schema/jobs/job-employee.schema'
 import { assertPermissions } from '#/lib/authorization/access'
-import { gpsMapLimit, gpsPageSize, gpsTimeZone } from '../gps.schemas'
+import { gpsMapLimit, gpsTimeZone } from '../gps.schemas'
+import { gpsLowBatteryListLimit, gpsLowBatteryPercent } from '../gps.rules'
 import type {
   gpsHistoryInput,
   gpsMapSchema,
   gpsSaveSchema,
 } from '../gps.schemas'
 import type { Actor } from '#/lib/authorization/actor'
+import type { JobStatus } from '#/features/jobs/jobs.types'
+import type { SQL } from 'drizzle-orm'
 import type { z } from 'zod'
 
 const positionOrder = [
@@ -33,7 +40,13 @@ const positionOrder = [
   sql`${gpsPosition.id} desc nulls last`,
 ]
 
-const trackLimit = 2_000
+/**
+ * Most fixes one history response may carry after thinning. Seven days of 30-second reports
+ * while driving stay below it; parked hours collapse to a few points each.
+ */
+const trackLimit = 8_000
+/** Below this reported speed a fix counts as standing still for thinning purposes. */
+const thinningSpeedKmh = 1
 
 export function readGpsDiagnostics(actor: Actor, deviceId: string) {
   assertPermissions(actor, ['manage.access', 'gps.read'])
@@ -101,44 +114,66 @@ export async function readGpsHistory(
         .where(and(deviceFilter, isNotNull(gpsPosition.batteryPercent)))
         .orderBy(...positionOrder)
         .limit(1)
-      const [{ total }] = await tx
-        .select({ total: count() })
-        .from(gpsPosition)
-        .where(filter)
-      const page = Math.min(
-        input.page,
-        Math.max(1, Math.ceil(total / gpsPageSize)),
-      )
-      const rows = await tx
+      const [{ total, invalid }] = await tx
         .select({
-          ...trackFields,
-          id: gpsPosition.id,
-          receivedAt: gpsPosition.receivedAt,
-          speedKmh: gpsPosition.speedKmh,
-          course: gpsPosition.course,
-          altitude: gpsPosition.altitude,
-          batteryPercent: gpsPosition.batteryPercent,
+          total: count(),
+          invalid: count(sql`case when not ${gpsPosition.valid} then 1 end`),
         })
         .from(gpsPosition)
         .where(filter)
-        .orderBy(...positionOrder)
-        .limit(gpsPageSize)
-        .offset((page - 1) * gpsPageSize)
-      const track = await tx
-        .select(trackFields)
+
+      // A parked tracker keeps reporting the same place every few seconds. Keep every fix while
+      // the vehicle moves (and the fixes either side of it), validity changes, the period's
+      // first and last fix, and one fix per 4-minute bucket while standing still. Buckets stay
+      // below the 5-minute gap that splits a drawn route, so stops remain continuous.
+      const chronological = sql`over (order by ${gpsPosition.fixAt}, ${gpsPosition.receivedAt}, ${gpsPosition.id})`
+      const bucket = sql`date_bin('4 minutes', ${gpsPosition.fixAt}, timestamptz '2000-01-01 00:00:00+00')`
+      const moving = (column: SQL) => sql`${column} >= ${thinningSpeedKmh}`
+      const sampled = tx
+        .select({
+          ...trackFields,
+          receivedAt: gpsPosition.receivedAt,
+          id: gpsPosition.id,
+          speedKmh: gpsPosition.speedKmh,
+          keep: sql<boolean>`(
+            lag(${gpsPosition.id}) ${chronological} is null
+            or lead(${gpsPosition.id}) ${chronological} is null
+            or ${moving(sql`${gpsPosition.speedKmh}`)}
+            or ${moving(sql`lag(${gpsPosition.speedKmh}) ${chronological}`)}
+            or ${moving(sql`lead(${gpsPosition.speedKmh}) ${chronological}`)}
+            or lag(${gpsPosition.valid}) ${chronological} is distinct from ${gpsPosition.valid}
+            or lag(${bucket}) ${chronological} is distinct from ${bucket}
+          )`.as('keep'),
+        })
         .from(gpsPosition)
         .where(filter)
-        .orderBy(...positionOrder)
-        .limit(trackLimit)
+        .as('sampled')
+      // Read one extra row to learn whether the newest trackLimit fixes cover the whole period.
+      const newestFirst = await tx
+        .select({
+          fixAt: sampled.fixAt,
+          valid: sampled.valid,
+          latitude: sampled.latitude,
+          longitude: sampled.longitude,
+          speedKmh: sampled.speedKmh,
+        })
+        .from(sampled)
+        .where(sql`${sampled.keep}`)
+        .orderBy(
+          sql`${sampled.fixAt} desc`,
+          sql`${sampled.receivedAt} desc`,
+          sql`${sampled.id} desc`,
+        )
+        .limit(trackLimit + 1)
+      const truncated = newestFirst.length > trackLimit
       return {
         device,
         latestFix: latest.at(0) ?? null,
         battery: batteryReports.at(0) ?? null,
-        rows,
-        page,
         total,
-        track: track.reverse(),
-        trackLimit,
+        invalid,
+        track: newestFirst.slice(0, trackLimit).reverse(),
+        truncated,
       }
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -241,6 +276,126 @@ export async function readGpsMapDevices(
     db.select({ total: count() }).from(gpsDevice).where(filter),
   ])
   return { devices, total: totals[0].total }
+}
+
+/**
+ * Enabled trackers whose most recent battery report is below the low-battery threshold,
+ * most depleted first, optionally narrowed by `scope`. A later report without a battery reading
+ * does not hide an earlier low one, because the reading stays the best known charge level.
+ * `total` counts every match beyond the list limit. Callers authorize before calling.
+ */
+async function queryLowBatteryDevices(scope?: SQL) {
+  const battery = db
+    .select({
+      percent: gpsPosition.batteryPercent,
+      reportedAt: gpsPosition.fixAt,
+    })
+    .from(gpsPosition)
+    .where(
+      and(
+        eq(gpsPosition.deviceId, gpsDevice.id),
+        isNotNull(gpsPosition.batteryPercent),
+      ),
+    )
+    .orderBy(...positionOrder)
+    .limit(1)
+    .as('latest_battery')
+  const rows = await db
+    .select({
+      id: gpsDevice.id,
+      name: gpsDevice.name,
+      reportedId: gpsDevice.reportedId,
+      lastContactAt: gpsDevice.lastContactAt,
+      batteryPercent: sql<number>`${battery.percent}`.mapWith(Number),
+      batteryReportedAt: battery.reportedAt,
+      // Window count keeps the list and its total consistent in a single read.
+      total: sql<number>`count(*) over ()`.mapWith(Number),
+    })
+    .from(gpsDevice)
+    .innerJoinLateral(battery, sql`true`)
+    .where(
+      and(
+        eq(gpsDevice.enabled, true),
+        lt(battery.percent, gpsLowBatteryPercent),
+        scope,
+      ),
+    )
+    .orderBy(
+      asc(battery.percent),
+      sql`${gpsDevice.lastContactAt} desc nulls last`,
+      asc(gpsDevice.id),
+    )
+    .limit(gpsLowBatteryListLimit)
+  return { rows, total: rows.at(0)?.total ?? 0 }
+}
+
+/** Company-wide list for GPS readers, with the reported identifier for disambiguation. */
+export async function readGpsLowBatteryDevices(actor: Actor) {
+  assertPermissions(actor, ['manage.access', 'gps.read'])
+  const { rows, total } = await queryLowBatteryDevices()
+  return {
+    devices: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      reportedId: row.reportedId,
+      lastContactAt: row.lastContactAt,
+      batteryPercent: row.batteryPercent,
+      batteryReportedAt: row.batteryReportedAt,
+    })),
+    total,
+  }
+}
+
+// Jobs still in progress; completed and rejected jobs no longer need their tracker.
+const openJobStatuses = [
+  'pending',
+  'en_route',
+  'on_site',
+] as const satisfies ReadonlyArray<JobStatus>
+
+/**
+ * Low trackers the actor is expected to carry: those on open jobs where the actor is in the planned
+ * crew or has claimed the job. Jobs have no scheduled day, so every open job counts. Scope comes only
+ * from the session actor, so this needs no GPS grant, and it returns charge level and contact time
+ * only: no location, history or reported identifier, keeping crew assignment separate from telemetry.
+ */
+export async function readOwnJobGpsLowBatteryDevices(actor: Actor) {
+  const ownOpenJob = exists(
+    db
+      .select({ id: job.id })
+      .from(job)
+      .where(
+        and(
+          eq(job.gpsDeviceId, gpsDevice.id),
+          inArray(job.status, openJobStatuses),
+          or(
+            eq(job.assigneeId, actor.id),
+            exists(
+              db
+                .select({ jobId: jobEmployee.jobId })
+                .from(jobEmployee)
+                .where(
+                  and(
+                    eq(jobEmployee.jobId, job.id),
+                    eq(jobEmployee.userId, actor.id),
+                  ),
+                ),
+            ),
+          ),
+        ),
+      ),
+  )
+  const { rows, total } = await queryLowBatteryDevices(ownOpenJob)
+  return {
+    devices: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      lastContactAt: row.lastContactAt,
+      batteryPercent: row.batteryPercent,
+      batteryReportedAt: row.batteryReportedAt,
+    })),
+    total,
+  }
 }
 
 export async function saveGpsDevice(

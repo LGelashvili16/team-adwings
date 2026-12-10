@@ -24,7 +24,7 @@ Management access comes from the account's assigned roles. Each management page 
 | Administrator                                  | All declared permissions across personal, management and administration workspaces, subject to resource policies and owner-account protection              |
 | Owner                                          | All declared permissions, subject to resource policies                                                                                                     |
 
-Supervisors continue to manage supported jobs from the shared jobs workspace. GPS reads require `gps.read` and registry updates additionally require `gps.manage`. Both grants belong to supervisors, HR, administrators, and owners.
+Supervisors continue to manage supported jobs from the shared jobs workspace. GPS reads require `gps.read` and registry updates additionally require `gps.manage`. Both grants belong to supervisors, HR, administrators, and owners. One narrow exception needs no GPS grant: any account can read the charge level, name and last contact time of low-battery trackers on its own open jobs (as planned crew or claimant), scoped to the session account on the server, for the dashboard charging reminder. It exposes no location, history or reported identifier.
 
 Account roles combine across assignments. Authorized employee managers can select one or more roles when creating or editing an employee. Assigning or removing the accountant or administrator role requires `admin.access`, `users.manage`, and `roles.manage`. The owner role is managed through protected platform administration or bootstrap. Employee role edits verify the previous role set under lock, audit changes and revoke sessions. Self-access edits are forbidden.
 

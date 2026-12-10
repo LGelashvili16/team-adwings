@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Actor } from '#/lib/authorization/actor'
+import { notificationRealtimeSchema } from '../notifications.schemas'
 import { notificationRealtimeHandler as handler } from './notifications-stream.server'
 
 vi.mock('@tanstack/react-start/server-only', () => ({}))
@@ -57,4 +58,36 @@ it('looks up only the current recipient and omits notifications no longer eligib
     data: { recipientId: 'worker', changed: true },
   })
   expect(read).toHaveBeenCalledWith(actor.id, id)
+})
+it('names the subject only for readers who may currently open their attendance', async () => {
+  const row = {
+    id,
+    title: 'სამუშაო სესია ავტომატურად დასრულდა',
+    liveToast: true,
+    destination: {
+      kind: 'attendance',
+      userId: 'employee-1',
+      workDate: '2026-12-10',
+    },
+    announcementId: null,
+    complaintId: null,
+    subjectUserId: 'employee-1',
+    subjectName: 'გიორგი ბერიძე',
+    subjectAssigned: false,
+  }
+  const signal = {
+    topic: 'notifications' as const,
+    recipientId: 'hr',
+    subjectId: id,
+  }
+  const subjectName = async (reader: Actor) => {
+    read.mockResolvedValueOnce(row)
+    const event = await handler.changed(reader, signal)
+    return notificationRealtimeSchema.parse(event?.data).notification
+      ?.subjectName
+  }
+  expect(await subjectName({ ...actor, id: 'hr', roles: ['hr_manager'] })).toBe(
+    'გიორგი ბერიძე',
+  )
+  expect(await subjectName({ ...actor, id: 'hr' })).toBeNull()
 })

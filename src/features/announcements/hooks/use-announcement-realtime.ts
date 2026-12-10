@@ -18,7 +18,12 @@ export function useAnnouncementRealtime(actorId: string) {
     const { unreadCount: count, published } = parsed.data
     setUnreadCount(count)
     void client.invalidateQueries({ queryKey: announcementKeys.all(actorId) })
-    if (!published || published.showOnLogin || received.has(published.id))
+    if (
+      !published ||
+      published.showOnLogin ||
+      published.banner ||
+      received.has(published.id)
+    )
       return
     received.add(published.id)
     if (received.size > 256) received.delete(received.values().next().value!)

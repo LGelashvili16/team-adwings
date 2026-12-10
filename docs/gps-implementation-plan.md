@@ -164,12 +164,13 @@ validation messages must follow the Georgian language requirements and
       A connected tracker can still have an old position or a decoder error.
 - [x] Prevent invalid fixes from replacing a valid current marker. Clearly label
       an old marker rather than presenting it as a fresh location.
-- [x] Add up to seven calendar days of history (Tbilisi time), a route map, and
-      paginated report details. Break the route at invalid fixes or reporting gaps
-      longer than five minutes. The map uses up to the newest 2,000 reports in the
-      selected range. All reports in that range are accessible in the table.
-- [x] Add Today, Last 3 Days, and Last 7 Days shortcuts alongside the custom
-      date range. Apply the same range to the route and position table.
+- [x] Add up to seven calendar days of history (Tbilisi time) and a route map.
+      Break the route at invalid fixes or reporting gaps longer than five minutes.
+- [x] Replace the paginated raw report table with period totals, route playback
+      and a trips and stops timeline (2026-12-11). The server returns one thinned
+      track (parked reports sampled every four minutes, all movement kept, at most
+      8,000 points); trips start at 5 km/h and the stop threshold is a URL filter.
+      The Last 3 Days and Last 7 Days shortcuts were removed.
 
 ## 6. Automatic geofencing on the jobs map
 

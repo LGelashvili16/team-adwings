@@ -74,7 +74,8 @@ export function useStartDateEditor(actor: Actor) {
 
   const editor = draft ? (
     <EmploymentEditor
-      key={draft.key}
+      // Namespaced because pages render this beside other row editors whose counters also start at 1.
+      key={`start-date:${draft.key}`}
       open={open}
       draft={{
         key: draft.key,

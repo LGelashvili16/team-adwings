@@ -65,7 +65,8 @@ export function useSalaryTermsEditor(actor: Actor) {
 
   const editor = draft ? (
     <SalaryEditor
-      key={draft.key}
+      // Namespaced because pages render this beside other row editors whose counters also start at 1.
+      key={`salary-terms:${draft.key}`}
       actorId={actor.id}
       targets={[draft.employee]}
       today={draft.today}
