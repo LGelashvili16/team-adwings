@@ -1,11 +1,6 @@
 import { z } from 'zod'
 import { useForm, useStore } from '@tanstack/react-form'
-import {
-  IconAdjustmentsHorizontal,
-  IconCalendarMonth,
-  IconCircleHalf2,
-  IconSearch,
-} from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import {
   Accordion,
   AccordionContent,
@@ -33,59 +28,38 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
-import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
-import { Spinner } from '#/components/ui/spinner'
 import { useIsMobile } from '#/hooks/use-mobile'
 import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { formatGeorgianMonth } from '#/lib/date-format'
-import { monthlyPeriodSchema, monthlySearchSchema } from '../monthly.schemas'
+import { adjustmentsSearchSchema } from '../monthly.schemas'
 import { PayrollMonthControl } from './payroll-month-control'
 import type { ReactNode } from 'react'
-import type { MonthlySearch } from '../monthly.schemas'
+import type { AdjustmentsSearch } from '../monthly.schemas'
 
 const schema = z.object({
-  q: monthlySearchSchema.shape.q.removeDefault(),
-  sort: monthlySearchSchema.shape.sort.removeDefault(),
-  period: monthlyPeriodSchema.optional(),
+  q: adjustmentsSearchSchema.shape.q.removeDefault(),
+  sort: adjustmentsSearchSchema.shape.sort.removeDefault(),
 })
-const periods = {
-  all: 'მთელი თვე',
-  first: 'პირველი ნაწილი',
-  salary: 'მეორე ნაწილი',
-} as const
-const compactPeriods = { all: 'თვე', first: '1/2', salary: '2/2' } as const
-const signature = (search: MonthlySearch) =>
-  JSON.stringify([
-    search.q,
-    search.sort,
-    search.period,
-    search.page,
-    search.month,
-    search.view,
-  ])
+const signature = (search: AdjustmentsSearch) =>
+  JSON.stringify([search.q, search.sort, search.page, search.month])
 
+/** Search, month and sort for the adjustments tab; the text search is debounced into the URL. */
 export function MonthlyFilters({
   search,
   onChange,
   payrollMonth,
-  payrollPeriod,
-  isPeriodLoading,
   onMonthChange,
   children,
-  periodPanelId,
 }: {
-  search: MonthlySearch
-  onChange: (search: MonthlySearch) => void
+  search: AdjustmentsSearch
+  onChange: (search: AdjustmentsSearch) => void
   payrollMonth?: string
-  payrollPeriod?: MonthlySearch['period']
-  isPeriodLoading: boolean
   onMonthChange: (month: string) => void
   children: ReactNode
-  periodPanelId?: string
 }) {
   const isMobile = useIsMobile()
-  const { q, sort, period } = search
-  const urlValues: z.input<typeof schema> = { q, sort, period }
+  const { q, sort } = search
+  const urlValues: z.input<typeof schema> = { q, sort }
   const form = useForm({
     defaultValues: urlValues,
     validators: { onChange: schema, onSubmit: schema },
@@ -93,7 +67,6 @@ export function MonthlyFilters({
       const next = {
         ...search,
         ...value,
-        period: periodPanelId ? value.period : undefined,
         page: 1,
       }
       if (claimNavigation(signature(next))) onChange(next)
@@ -105,81 +78,10 @@ export function MonthlyFilters({
     appliedKey: signature(search),
     urlValues,
     draft,
-    isDraftApplied:
-      draft.q.trim() === q &&
-      draft.sort === sort &&
-      (!periodPanelId || draft.period === period),
+    isDraftApplied: draft.q.trim() === q && draft.sort === sort,
     onDebouncedCommit: () => void form.handleSubmit(),
   })
-  const activeCount =
-    (q.trim() ? 1 : 0) +
-    (sort !== 'name' ? 1 : 0) +
-    (periodPanelId && (payrollPeriod ?? period ?? 'all') !== 'all' ? 1 : 0)
-
-  const periodTabs = periodPanelId ? (
-    <form.Field name="period">
-      {(field) => {
-        const selectPeriod = (value: unknown) => {
-          const selected = monthlyPeriodSchema.safeParse(value)
-          if (selected.success && selected.data !== field.state.value) {
-            field.handleChange(selected.data)
-            void form.handleSubmit()
-          }
-        }
-        return (
-          <Tabs
-            className="w-full shrink-0 md:w-auto"
-            value={payrollPeriod ?? field.state.value ?? 'all'}
-            onValueChange={selectPeriod}
-          >
-            <TabsList
-              aria-label="სახელფასო პერიოდი"
-              activateOnFocus={false}
-              className="w-full gap-0.5 group-data-horizontal/tabs:h-control-md md:w-max"
-            >
-              {monthlyPeriodSchema.options.map((value) => (
-                <TabsTrigger
-                  key={value}
-                  id={`${periodPanelId}-${value}`}
-                  value={value}
-                  type="button"
-                  aria-label={
-                    value === 'all'
-                      ? periods[value]
-                      : `${compactPeriods[value]} ${periods[value]}`
-                  }
-                  aria-controls={periodPanelId}
-                  onClick={
-                    isPeriodLoading && value === payrollPeriod
-                      ? () => selectPeriod(value)
-                      : undefined
-                  }
-                  className="px-2 text-xs tabular-nums"
-                >
-                  {isPeriodLoading && value === search.period ? (
-                    <Spinner className="size-3.5" aria-hidden="true" />
-                  ) : value === 'all' ? (
-                    <IconCalendarMonth
-                      className="size-3.5"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <IconCircleHalf2
-                      className={
-                        value === 'first' ? 'size-3.5 -scale-x-100' : 'size-3.5'
-                      }
-                      aria-hidden="true"
-                    />
-                  )}
-                  {compactPeriods[value]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )
-      }}
-    </form.Field>
-  ) : null
+  const activeCount = (q.trim() ? 1 : 0) + (sort !== 'name' ? 1 : 0)
 
   const fields = (
     <>
@@ -258,7 +160,6 @@ export function MonthlyFilters({
           </Field>
         )}
       </form.Field>
-      {periodTabs}
     </>
   )
 

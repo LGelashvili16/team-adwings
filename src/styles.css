@@ -747,3 +747,58 @@ a {
     display: none;
   }
 }
+
+/*
+ * Announcement banner. The shell animates grid rows (0fr -> 1fr) so it reveals at its natural
+ * height without measuring, and collapses faster than it arrives. Switching between banners
+ * re-mounts only the text block, which settles in with a short fade and a 2px blur.
+ */
+.announcement-banner {
+  --announcement-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--duration-slow) var(--announcement-ease),
+    opacity var(--duration-slow) var(--announcement-ease);
+
+  @starting-style {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+.announcement-banner[data-state='closed'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition-duration: var(--duration-normal);
+}
+
+.announcement-banner-content {
+  transition:
+    opacity var(--duration-slow) ease,
+    filter var(--duration-slow) ease,
+    translate var(--duration-slow) var(--announcement-ease);
+
+  @starting-style {
+    opacity: 0;
+    filter: blur(2px);
+    translate: 0 3px;
+  }
+}
+
+/* Reduced motion keeps a gentle cross-fade but no height or position movement. */
+@media (prefers-reduced-motion: reduce) {
+  .announcement-banner {
+    transition: opacity var(--duration-normal) ease;
+  }
+
+  .announcement-banner-content {
+    transition: opacity var(--duration-normal) ease;
+
+    @starting-style {
+      filter: none;
+      translate: none;
+    }
+  }
+}

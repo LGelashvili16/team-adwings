@@ -42,6 +42,14 @@ function EmployeeAttendanceWorkspace() {
     placeholderData: keepPreviousData,
   })
   const result = query.data
+  // GPS chips link to the payroll sheet for those who may decide GPS pay, never for oneself.
+  // A display hint only: payroll checks the permission and self-review again on the server.
+  const gpsPayrollUserId =
+    actor.id !== userId &&
+    hasPermission(actor, 'manage.access') &&
+    hasPermission(actor, 'payroll.gps.review')
+      ? userId
+      : null
   const rows = useMemo(
     () =>
       result?.sessions.map((session) => ({
@@ -191,6 +199,7 @@ function EmployeeAttendanceWorkspace() {
                 <EmployeeAttendanceSummary
                   result={result}
                   monthly={period === 'month'}
+                  gpsPayrollUserId={gpsPayrollUserId}
                 />
               )}
               <div
@@ -211,6 +220,7 @@ function EmployeeAttendanceWorkspace() {
                   <CompanyAttendanceSessionsTable
                     rows={rows}
                     gpsVisits={result.gpsVisits}
+                    gpsPayrollUserId={gpsPayrollUserId}
                   />
                 ) : (
                   <p

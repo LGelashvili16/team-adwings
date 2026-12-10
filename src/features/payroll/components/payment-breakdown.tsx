@@ -1,7 +1,7 @@
 import { Badge } from '#/components/ui/badge'
 import { formatGeorgianDate } from '#/lib/date-format'
 import { cn } from '#/lib/utils'
-import { payStageLabel } from '../payroll-settings.schemas'
+import { payStageLabel } from '../payroll-payment.presentation'
 import { formatSalary } from '../salary.presentation'
 import type { SalaryStatementPayment } from '../salary.types'
 

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   IconAlertTriangle,
@@ -61,26 +62,17 @@ function formatLari(amountMinor: number): string {
   return `${whole},${String(abs % 100).padStart(2, '0')} ₾`
 }
 
-function outcomePresentation(visit: EmployeeGpsZoneVisit): {
+function visitStatusPresentation(visit: EmployeeGpsZoneVisit): {
   label: string
   variant: BadgeVariant
 } {
   if (visit.visitStatus === 'uncertain') {
     return { label: 'საჭიროებს გადამოწმებას', variant: 'orange' }
   }
-  if (
-    visit.crewOutcome === 'conflict_open_session' ||
-    visit.crewOutcome === 'conflict_overlap'
-  ) {
-    return { label: 'ხელით დასწრებასთან დამთხვევა', variant: 'orange' }
-  }
-  if (visit.crewOutcome === 'observed' || visit.mode === 'observation') {
-    return { label: 'დაკვირვების რეჟიმი', variant: 'secondary' }
-  }
   if (visit.confirmedExitAt === null || visit.visitStatus === 'open') {
     return { label: 'მიმდინარე GPS ვიზიტი', variant: 'yellow' }
   }
-  return { label: 'ავტომატური GPS დასწრება', variant: 'green' }
+  return { label: 'დასრულებული GPS ვიზიტი', variant: 'green' }
 }
 
 function payrollStatusPresentation(
@@ -90,15 +82,15 @@ function payrollStatusPresentation(
     case 'needs_review':
       return { label: 'HR გადასამოწმებელია', variant: 'yellow' }
     case 'approved':
-      return { label: 'ჩათვლილია GPS-ად (+30%)', variant: 'green' }
+      return { label: 'დადასტურებულია', variant: 'green' }
     case 'overridden':
       return { label: 'შესწორებულია HR-ის მიერ', variant: 'orange' }
     case 'voided':
-      return { label: 'არ ჩაითვალა GPS-ად', variant: 'secondary' }
+      return { label: 'არ ჩაითვალა', variant: 'secondary' }
     case 'resolved':
       return { label: 'გადაწყვეტილია', variant: 'green' }
     case 'ready':
-      return { label: 'მზადაა (+30%)', variant: 'green' }
+      return { label: 'მზადაა', variant: 'green' }
   }
 }
 
@@ -126,6 +118,7 @@ export function GpsZoneVisitsPopover({
   compact = false,
   align = 'start',
   showJobLinks = true,
+  footer,
   className,
 }: {
   visits: readonly EmployeeGpsZoneVisit[]
@@ -135,21 +128,19 @@ export function GpsZoneVisitsPopover({
   compact?: boolean
   align?: 'start' | 'center' | 'end'
   showJobLinks?: boolean
+  /** Action below the visit list, such as a link to the payroll review of these visits. */
+  footer?: ReactNode
   className?: string
 }) {
   if (visits.length === 0) return null
 
   const totalSeconds = totalGpsZoneSeconds(visits, serverNow)
-  const hasConflictOrPending = visits.some(
+  const needsReview = visits.some(
     (visit) =>
       visit.payrollReviewStatus === 'needs_review' ||
-      visit.visitStatus === 'uncertain' ||
-      ((visit.crewOutcome === 'conflict_open_session' ||
-        visit.crewOutcome === 'conflict_overlap') &&
-        visit.payrollReviewStatus !== 'approved' &&
-        visit.payrollReviewStatus !== 'overridden' &&
-        visit.payrollReviewStatus !== 'voided'),
+      visit.visitStatus === 'uncertain',
   )
+  const showsAmounts = visits.some((visit) => visit.payrollAmountMinor != null)
   const hasOpen = visits.some((visit) => visit.confirmedExitAt === null)
   const uniqueJobs = new Set(visits.map((visit) => visit.jobId)).size
   const triggerText =
@@ -164,7 +155,7 @@ export function GpsZoneVisitsPopover({
         render={
           <Button
             type="button"
-            variant={hasConflictOrPending ? 'warning' : 'outline'}
+            variant={needsReview ? 'warning' : 'outline'}
             depth="raised"
             size="xs"
             className={cn('w-fit tabular-nums', className)}
@@ -173,7 +164,7 @@ export function GpsZoneVisitsPopover({
           />
         }
       >
-        {hasConflictOrPending ? (
+        {needsReview ? (
           <IconAlertTriangle data-icon="inline-start" aria-hidden="true" />
         ) : (
           <IconMapPin data-icon="inline-start" aria-hidden="true" />
@@ -201,6 +192,11 @@ export function GpsZoneVisitsPopover({
             {uniqueJobs} ობიექტი · {visits.length} ვიზიტი
             {hasOpen ? ' · მიმდინარე დრო წინასწარია' : ''}
           </PopoverDescription>
+          {showsAmounts ? (
+            <p className="text-caption text-muted-foreground">
+              GPS თანხა ხელფასს ემატება მხოლოდ დადასტურების შემდეგ.
+            </p>
+          ) : null}
         </PopoverHeader>
 
         {manualSession ? (
@@ -228,7 +224,7 @@ export function GpsZoneVisitsPopover({
         >
           {visits.map((visit) => {
             const duration = gpsVisitDurationSeconds(visit, serverNow)
-            const outcome = outcomePresentation(visit)
+            const outcome = visitStatusPresentation(visit)
             const payrollStatus = visit.payrollReviewStatus
               ? payrollStatusPresentation(visit.payrollReviewStatus)
               : null
@@ -292,15 +288,21 @@ export function GpsZoneVisitsPopover({
                   ) : null}
                 </div>
 
-                {visit.conflictReason ? (
+                {visit.note ? (
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    {visit.conflictReason}
+                    {visit.note}
                   </p>
                 ) : null}
               </li>
             )
           })}
         </ul>
+        {footer ? (
+          <>
+            <Separator />
+            {footer}
+          </>
+        ) : null}
       </PopoverContent>
     </Popover>
   )

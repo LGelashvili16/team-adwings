@@ -49,6 +49,8 @@ export function createDailyLedger(ctx: MonthContext): DailyLedger {
         gpsSeconds: 0,
         gpsAmountMinor: 0,
         pendingGpsSeconds: 0,
+        pendingGpsAmountMinor: 0,
+        gpsWaitingCount: 0,
         gpsVisits: [],
         totalWorkedSeconds: 0,
         earnedMinor: 0,
@@ -81,7 +83,7 @@ export function createDailyLedger(ctx: MonthContext): DailyLedger {
   }
 }
 
-/** Final per-date list with total worked time across every band. */
+/** Final per-date list with total worked time across every band, including approved GPS time. */
 export function finalizeDailySummaries(ledger: DailyLedger) {
   return [...ledger.entries.values()]
     .sort((a, b) => a.date.localeCompare(b.date))

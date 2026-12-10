@@ -1,8 +1,11 @@
 import { z } from 'zod'
 import {
+  PAYROLL_DURATION_PATTERN,
+  payrollDurationSeconds,
+} from './payroll-duration.rules'
+import {
   payrollMonthSchema,
   salaryDetailSchema,
-  salaryDirectorySchema,
   salaryToMinor,
 } from './salary.schemas'
 
@@ -12,7 +15,6 @@ export const attendancePayrollItemKindSchema = z.enum(
     'missing_scheduled_day',
     'hourly_earning',
     'gps_job_earning',
-    'gps_conflict',
   ],
   { error: 'ჩანაწერის ტიპი არასწორია.' },
 )
@@ -27,29 +29,6 @@ export const attendancePayrollPeriodSchema = z.enum(
   { error: 'პერიოდი არასწორია.' },
 )
 
-export const attendancePayrollReviewSearchSchema = z.object(
-  {
-    month: payrollMonthSchema.optional(),
-    period: attendancePayrollPeriodSchema.optional().default('all'),
-    week: z
-      .union([z.number(), z.string()])
-      .optional()
-      .transform((value) => {
-        if (value === undefined || value === '' || value === 'all')
-          return undefined
-        const num = typeof value === 'number' ? value : Number(value)
-        return Number.isInteger(num) && num >= 1 && num <= 6 ? num : undefined
-      }),
-    q: salaryDirectorySchema.shape.q,
-    onlyFlagged: z
-      .union([z.boolean(), z.enum(['true', 'false'])])
-      .optional()
-      .transform((value) => value === true || value === 'true'),
-    page: salaryDirectorySchema.shape.page,
-  },
-  { error: 'გადამოწმების ფილტრები არასწორია.' },
-)
-
 export const attendancePayrollDetailSchema = z.strictObject(
   {
     month: payrollMonthSchema,
@@ -58,11 +37,15 @@ export const attendancePayrollDetailSchema = z.strictObject(
   { error: 'თანამშრომლის გამოთვლების მოთხოვნა არასწორია.' },
 )
 
+/** Optional audit reason: empty means the service records a default note per action, otherwise 5-500 characters. */
 const decisionReason = z
-  .string({ error: 'მიუთითეთ გადაწყვეტილების მიზეზი.' })
+  .string({ error: 'მიზეზი არასწორია.' })
   .trim()
-  .min(5, 'მიზეზი უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს.')
   .max(500, 'მიზეზი არ უნდა აღემატებოდეს 500 სიმბოლოს.')
+  .refine(
+    (value) => !value || value.length >= 5,
+    'მიზეზი უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს.',
+  )
 
 const noteText = z
   .string({ error: 'შენიშვნა არასწორია.' })
@@ -105,7 +88,7 @@ export const saveAttendancePayrollDecisionSchema = z
         .nullable()
         .optional(),
       note: optionalNote.optional(),
-      reason: decisionReason,
+      reason: decisionReason.default(''),
       requestId: z
         .uuid({ error: 'განაახლეთ ფორმა.' })
         .transform((value) => value.toLowerCase()),
@@ -136,11 +119,16 @@ export const attendancePayrollDecisionFormSchema = z
       ),
       z.literal(''),
     ]),
+    // Hours and minutes (`სს:წწ`), at most a 31-day month.
     overrideHours: z.union([
-      decimalText.refine(
-        (value) => salaryToMinor(value) <= 74400,
-        'საათები უნდა იყოს 0-დან 744-მდე.',
-      ),
+      z
+        .string({ error: 'საათები მიუთითეთ ფორმატით სს:წწ.' })
+        .trim()
+        .regex(PAYROLL_DURATION_PATTERN, 'საათები მიუთითეთ ფორმატით სს:წწ.')
+        .refine(
+          (value) => (payrollDurationSeconds(value) ?? 0) <= 744 * 3600,
+          'საათები უნდა იყოს 00:00-დან 744:00-მდე.',
+        ),
       z.literal(''),
     ]),
     note: noteText,
@@ -154,9 +142,6 @@ export const attendancePayrollDecisionFormSchema = z
     },
   )
 
-export type AttendancePayrollReviewSearch = z.infer<
-  typeof attendancePayrollReviewSearchSchema
->
 export type SaveAttendancePayrollDecisionInput = z.infer<
   typeof saveAttendancePayrollDecisionSchema
 >

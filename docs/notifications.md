@@ -48,3 +48,14 @@ Nitro starts the minute schedule automatically with the Vite development server 
 Each category selects up to 64 undelivered recipient records per tick. A PostgreSQL transaction advisory lock serializes replicas, and inbox uniqueness plus per-reviewer session revision receipts survive restarts. Selection, receipts, inbox inserts and identifier-only live signals commit together. A timeout or serialization failure rolls back the tick and retries on the next minute. Current assignments get outstanding pending work, and later corrections can generate a new entry even after the old digest was read. A group gets at most one digest per UTC clock hour: subsequent changes in that hour are picked up in the next hour, normally within 61 minutes of eligibility. Outages and batches larger than the per-tick cap can extend that delay.
 
 The bell toolbar explicitly marks the account's entire unread inbox read, including entries outside the five-item preview and older pages. The server derives the recipient from the session and updates read state atomically; existing notification and complaint SSE signals synchronize the bell and management dot. Individual row controls still affect only their own entry.
+
+## Company-wide cleanup of old notifications
+
+Administrators with `notifications.configure` can permanently delete old notifications for every account from `/admin/settings/notifications`. They choose how much recent history to keep: the last 1 or 2 weeks, 1, 3 or 6 months, or 1 year (default 1 month). Months and years use calendar intervals on the database clock.
+
+- The card shows a read-only preview of how many notifications would be deleted and the cutoff instant, in company time. The action is disabled when nothing is older than the cutoff.
+- Deletion requires a confirmation dialog that names the count and cutoff and states that the action cannot be undone and affects all users.
+- The server recounts and deletes in one transaction, serialized by an advisory lock. Seen, unseen and personally deleted rows older than the cutoff are all removed. Announcement read state lives in `announcement_recipient` and is not affected.
+- Each run writes one immutable `notification_cleanup_audit` row with the actor, chosen period, cutoff and deleted count, atomically with the deletion.
+- Affected recipients receive a `notifications` realtime signal (and `complaints` when complaint notifications were removed) so open inboxes refresh.
+- The shortest retention is one week because attendance reminders use recent notification rows to avoid sending the same reminder twice.

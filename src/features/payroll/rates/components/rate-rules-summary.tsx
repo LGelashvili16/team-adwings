@@ -44,10 +44,35 @@ export function RateRulesSummary({
         window: 'მთელი დღე',
         value: premiumLabel(rules.hourlyRestDayPercent),
       },
+    )
+  }
+  // GPS pay is a review-only reference for now, so only managers see its rules.
+  if (audience === 'all') {
+    rows.push(
       {
-        label: 'GPS სამუშაო',
-        window: `+${formatMinutes(rules.gpsAllowanceMinutes)}`,
-        value: premiumLabel(rules.gpsPercent),
+        label: 'GPS დღის საათები',
+        window: bandWindowLabel(rules.gps.bands, 'daytime'),
+        value: 'საბაზისო',
+      },
+      {
+        label: 'GPS საღამოს საათები',
+        window: bandWindowLabel(rules.gps.bands, 'evening'),
+        value: premiumLabel(rules.gps.eveningPercent),
+      },
+      {
+        label: 'GPS ღამის საათები',
+        window: bandWindowLabel(rules.gps.bands, 'night'),
+        value: premiumLabel(rules.gps.nightPercent),
+      },
+      {
+        label: 'GPS დასვენების დღე',
+        window: 'მთელი დღე',
+        value: premiumLabel(rules.gps.restDayPercent),
+      },
+      {
+        label: 'GPS დამატებითი დრო',
+        window: 'ერთხელ სამუშაოზე დღეში',
+        value: `+${formatMinutes(rules.gps.allowanceMinutes)}`,
       },
     )
   }

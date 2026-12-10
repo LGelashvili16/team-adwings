@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -37,6 +37,7 @@ const value = {
   body: 'განცხადების სრული ტექსტი',
   publishedAt: '2026-11-10T09:00:00Z',
   showOnLogin: true,
+  banner: null,
   readAt: null,
 }
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -304,12 +305,10 @@ describe('announcement delivery', () => {
       value.title,
     )
     await user.type(screen.getByRole('textbox', { name: 'ტექსტი' }), value.body)
-    const modalSwitch = screen.getByRole('switch', {
-      name: 'ფანჯარაში ჩვენება',
-    })
-    expect(modalSwitch).toBeChecked()
-    await user.click(modalSwitch)
-    expect(modalSwitch).not.toBeChecked()
+    const modal = screen.getByRole('radio', { name: /ფანჯარა/ })
+    expect(modal).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: /შეტყობინება/ }))
+    expect(modal).not.toBeChecked()
     await user.click(screen.getByRole('button', { name: 'გამოქვეყნება' }))
     await waitFor(() => expect(published).toHaveBeenCalledOnce())
     expect(api.create).toHaveBeenCalledWith({
@@ -317,9 +316,49 @@ describe('announcement delivery', () => {
         title: value.title,
         body: value.body,
         showOnLogin: false,
+        banner: null,
         requestId: expect.any(String),
       },
     })
     expect(api.success).toHaveBeenCalledOnce()
+  })
+  it('publishes a banner with the chosen tone, a tone-following icon and a live preview', async () => {
+    const user = userEvent.setup()
+    render(<PublishAnnouncementSheet actorId="hr" onPublished={vi.fn()} />, {
+      wrapper,
+    })
+    await user.click(screen.getByRole('button', { name: 'ახალი განცხადება' }))
+    await user.type(
+      screen.getByRole('textbox', { name: 'სათაური' }),
+      value.title,
+    )
+    await user.type(screen.getByRole('textbox', { name: 'ტექსტი' }), value.body)
+    expect(
+      screen.queryByRole('radio', { name: /გაფრთხილება/ }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /ბანერი/ }))
+    const tones = within(screen.getByRole('group', { name: 'სტატუსი' }))
+    const icons = within(screen.getByRole('group', { name: 'ხატულა' }))
+    expect(tones.getByRole('radio', { name: 'ინფორმაცია' })).toBeChecked()
+    expect(icons.getByRole('radio', { name: 'ინფორმაცია' })).toBeChecked()
+    expect(screen.getByText('გადახედვა')).toBeVisible()
+    // Picking a tone moves the untouched default icon along with it.
+    await user.click(tones.getByRole('radio', { name: 'გაფრთხილება' }))
+    expect(icons.getByRole('radio', { name: 'გაფრთხილება' })).toBeChecked()
+    // A deliberately chosen icon stays when the tone changes again.
+    await user.click(icons.getByRole('radio', { name: 'სიახლე' }))
+    await user.click(tones.getByRole('radio', { name: 'კრიტიკული' }))
+    expect(screen.getByText('არჩეული: სიახლე')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'გამოქვეყნება' }))
+    await waitFor(() => expect(api.create).toHaveBeenCalledOnce())
+    expect(api.create).toHaveBeenCalledWith({
+      data: {
+        title: value.title,
+        body: value.body,
+        showOnLogin: false,
+        banner: { tone: 'critical', icon: 'sparkles', expiresOn: null },
+        requestId: expect.any(String),
+      },
+    })
   })
 })

@@ -1,38 +1,46 @@
-import type { AttendancePayrollBreakdown } from '../attendance-payroll.types'
+import { resolveFixedOnlyBase } from './fixed-proration.rules'
+import type {
+  AttendancePayrollBreakdown,
+  FixedMonthBase,
+} from '../attendance-payroll.types'
 import type { FixedProration } from './fixed-proration.rules'
 import type { MonthContext } from './month-context.rules'
 import type { MonthTotals } from './month-totals.rules'
 
 /**
- * Fixed base for the month. Mixed months use the prorated amount; whole fixed months use the
- * agreed amount only when one net rate covers the full confirmed employment, otherwise HR confirms it.
+ * Fixed base for the month and its first-half share. Mixed months use the prorated amount.
+ * Fixed-only months use the agreed amount for one net rate over the whole confirmed month and
+ * otherwise prorate by scheduled working days. Null amounts mean the base cannot be calculated
+ * safely (gross terms or schedule gaps) and needs review.
  */
-function resolveFixedBase(ctx: MonthContext, proration: FixedProration) {
+export function resolveFixedMonthBase(
+  ctx: MonthContext,
+  proration: FixedProration,
+): FixedMonthBase | null {
   if (ctx.hasMixedSalaryKinds) {
-    return {
-      fixedBaseMinor: proration.fixedProrationComplete
-        ? proration.proratedFixedMinor
-        : null,
-      fixedBaseNeedsConfirmation: !proration.fixedProrationComplete,
-    }
+    return proration.fixedProrationComplete
+      ? {
+          amountMinor: proration.proratedFixedMinor,
+          firstHalfMinor: proration.firstHalfProratedFixedMinor,
+          prorated: true,
+        }
+      : null
   }
-  if (!ctx.hasFixed || !ctx.input.employmentConfirmed) {
+  return resolveFixedOnlyBase(ctx)
+}
+
+function resolveFixedBase(ctx: MonthContext, proration: FixedProration) {
+  const fixedBase = resolveFixedMonthBase(ctx, proration)
+  if (
+    !ctx.hasMixedSalaryKinds &&
+    (!ctx.hasFixed || !ctx.input.employmentConfirmed)
+  ) {
     return { fixedBaseMinor: null, fixedBaseNeedsConfirmation: false }
   }
-  const fixedTerms = ctx.resolvedDailyTerms
-    .map(({ term }) => term)
-    .filter((term) => term.kind === 'monthly')
-  const singleRate =
-    fixedTerms.length > 0 &&
-    fixedTerms.every((term) => term.amountMinor === fixedTerms[0].amountMinor)
-  const allNet =
-    fixedTerms.length > 0 &&
-    fixedTerms.every((term) => term.amountBasis === 'net')
-  const fixedBaseMinor =
-    ctx.fullMonthEmployed && singleRate && allNet
-      ? fixedTerms[0].amountMinor
-      : null
-  return { fixedBaseMinor, fixedBaseNeedsConfirmation: fixedBaseMinor === null }
+  return {
+    fixedBaseMinor: fixedBase?.amountMinor ?? null,
+    fixedBaseNeedsConfirmation: fixedBase === null,
+  }
 }
 
 export function buildMonthBreakdown(
@@ -93,6 +101,9 @@ export function buildMonthBreakdown(
     gpsSeconds: totals.gpsSeconds,
     gpsAmountMinor: totals.gpsAmountMinor,
     pendingGpsSeconds: totals.pendingGpsSeconds,
+    pendingGpsAmountMinor: totals.pendingGpsAmountMinor,
+    gpsWaitingCount: totals.gpsWaitingCount,
+    // Approved GPS time is worked time; the clock-in seconds it replaced were already removed.
     totalWorkedSeconds:
       totals.standardSeconds +
       totals.eveningSeconds +

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,6 +35,7 @@ const calls = vi.hoisted(() => {
     detail: vi.fn(),
     navigate: vi.fn(),
     hours: vi.fn(),
+    history: vi.fn(),
     detailSearch,
     usersSearch,
     roles: ['admin'] as Array<Role>,
@@ -41,6 +48,9 @@ vi.mock('#/features/timesheets/timesheets.functions', () => ({
 vi.mock('../attendance.functions', () => ({
   readCompanyAttendanceUsers: calls.users,
   readCompanyUserAttendance: calls.detail,
+  readAttendanceReviewHistory: calls.history,
+  amendAttendance: vi.fn(),
+  decideAttendance: vi.fn(),
 }))
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => calls.navigate,
@@ -428,6 +438,203 @@ describe('company attendance navigation', () => {
       search: { date: '2026-10-26', period: 'week', view: undefined },
     })
   })
+  it('picks a month by name and stores its first day in the URL', async () => {
+    const user = userEvent.setup()
+    calls.detailSearch = { period: 'month', date: '2026-11-01' }
+    calls.detail.mockResolvedValue({
+      ok: true,
+      value: {
+        subject: { userId: 'worker', name: 'ანა' },
+        date: '2026-11-01',
+        endDate: '2026-11-30',
+        today: '2026-11-17',
+        companyTimezone: 'Asia/Tbilisi',
+        serverNow: '2026-11-17T10:00:00Z',
+        sessions: [],
+        canReadAttendance: true,
+        canReadTimesheets: true,
+      },
+    })
+    mount('detail')
+    await user.click(
+      await screen.findByRole('button', { name: 'სამუშაო თვის არჩევა' }),
+    )
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'ნოემბერი 2026' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      screen.getByRole('button', { name: 'დეკემბერი 2026' }),
+    ).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'შემდეგი წელი' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'სექტემბერი 2026' }))
+    await waitFor(() =>
+      expect(calls.navigate).toHaveBeenLastCalledWith({
+        search: { period: 'month', view: undefined, date: '2026-09-01' },
+      }),
+    )
+  })
+  it('picks a whole week from the calendar and stores its Monday in the URL', async () => {
+    const user = userEvent.setup()
+    mount('detail')
+    await user.click(
+      await screen.findByRole('button', { name: 'სამუშაო კვირის არჩევა' }),
+    )
+    const selected = within(screen.getByRole('grid')).getAllByRole('gridcell', {
+      selected: true,
+    })
+    expect(selected.map((cell) => cell.dataset.day)).toEqual([
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+      '2026-11-05',
+      '2026-11-06',
+      '2026-11-07',
+      '2026-11-08',
+    ])
+    await user.click(screen.getByRole('button', { name: 'წინა თვე' }))
+    await user.click(
+      screen.getByRole('button', { name: 'ოთხშაბათი, 21 ოქტომბერი 2026' }),
+    )
+    await waitFor(() =>
+      expect(calls.navigate).toHaveBeenLastCalledWith({
+        search: { date: '2026-10-19', period: 'week', view: undefined },
+      }),
+    )
+  })
+  it('marks days whose sessions wait for review on the activity cards', async () => {
+    const session = {
+      timezone: 'Asia/Tbilisi',
+      expectedStartAt: '2026-11-03T06:00:00Z',
+      expectedEndAt: '2026-11-03T15:00:00Z',
+      maxOpenHours: 16,
+      autoClosedAt: null,
+      reviewState: 'pending',
+    }
+    calls.detail.mockResolvedValue({
+      ok: true,
+      value: {
+        subject: { userId: 'worker', name: 'ანა' },
+        date: '2026-11-05',
+        endDate: '2026-11-08',
+        today: '2026-11-05',
+        companyTimezone: 'Asia/Tbilisi',
+        serverNow: '2026-11-05T10:00:00Z',
+        canReadAttendance: true,
+        canReadTimesheets: true,
+        sessions: [
+          {
+            ...session,
+            id: 'auto-pending',
+            date: '2026-11-03',
+            startedAt: '2026-11-03T06:00:00Z',
+            endedAt: '2026-11-03T22:00:00Z',
+            autoClosedAt: '2026-11-03T22:00:00Z',
+          },
+          {
+            ...session,
+            id: 'auto-approved',
+            date: '2026-11-04',
+            startedAt: '2026-11-04T06:00:00Z',
+            endedAt: '2026-11-04T22:00:00Z',
+            autoClosedAt: '2026-11-04T22:00:00Z',
+            reviewState: 'approved',
+          },
+          {
+            ...session,
+            id: 'ordinary',
+            date: '2026-11-05',
+            startedAt: '2026-11-05T06:00:00Z',
+            endedAt: '2026-11-05T07:00:00Z',
+          },
+        ],
+      },
+    })
+    mount('detail')
+    const activity = await screen.findByRole('list', {
+      name: 'კვირის დასწრების მიმოხილვა',
+    })
+    const flagged = within(activity).getAllByText('გადასამოწმებელია')
+    expect(flagged).toHaveLength(1)
+    expect(flagged[0].closest('li')?.querySelector('time')).toHaveAttribute(
+      'datetime',
+      '2026-11-03',
+    )
+  })
+  it('opens the attendance record sheet from a day card actions menu', async () => {
+    const user = userEvent.setup()
+    calls.history.mockResolvedValue({
+      ok: true,
+      value: { items: [], hasMore: false },
+    })
+    const session = {
+      id: 'morning',
+      date: '2026-11-04',
+      workDate: '2026-11-04',
+      timezone: 'Asia/Tbilisi',
+      employeeId: 'employee',
+      employeeName: 'ანა',
+      startedAt: '2026-11-04T06:00:00Z',
+      endedAt: '2026-11-04T09:00:00Z',
+      expectedStartAt: '2026-11-04T06:00:00Z',
+      expectedEndAt: '2026-11-04T15:00:00Z',
+      maxOpenHours: 16,
+      lateStartGraceMinutes: 15,
+      earlyStartGraceMinutes: 5,
+      revision: 1,
+      reviewState: 'pending',
+      approvedOutsideSeconds: 0,
+      originalStartedAt: null,
+      originalEndedAt: null,
+      autoClosedAt: null,
+      scheduleClosedAt: null,
+      canReview: true,
+      canCorrect: true,
+    }
+    calls.detail.mockResolvedValue({
+      ok: true,
+      value: {
+        subject: { userId: 'worker', name: 'ანა' },
+        date: '2026-11-05',
+        endDate: '2026-11-08',
+        today: '2026-11-05',
+        companyTimezone: 'Asia/Tbilisi',
+        serverNow: '2026-11-05T10:00:00Z',
+        canReadAttendance: true,
+        canReadTimesheets: true,
+        sessions: [
+          session,
+          {
+            ...session,
+            id: 'afternoon',
+            startedAt: '2026-11-04T10:00:00Z',
+            endedAt: '2026-11-04T15:00:00Z',
+          },
+        ],
+      },
+    })
+    mount('detail')
+    expect(
+      await screen.findByRole('button', { name: '4 ნოემბერი: მოქმედებები' }),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: '5 ნოემბერი: მოქმედებები' }),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: '4 ნოემბერი: მოქმედებები' }),
+    )
+    const items = await screen.findAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'რედაქტირება · 10:00 - 13:00',
+      'რედაქტირება · 14:00 - 19:00',
+    ])
+    await user.click(items[1])
+    const sheet = await screen.findByRole('dialog', {
+      name: 'დასწრების ჩანაწერი',
+    })
+    expect(within(sheet).getByText('ანა · 4 ნოემბერი, 2026')).toBeVisible()
+    expect(within(sheet).getByLabelText(/^დაწყება/)).toHaveValue('14:00')
+  })
   it('does not imply absence when the selected day has no sessions', async () => {
     calls.detail.mockResolvedValue({
       ok: true,
@@ -695,91 +902,106 @@ it('shows the employee profile and derives weekly summaries without counting a s
   ).not.toBeInTheDocument()
 })
 
-it('shows manual session time intact alongside clickable GPS zone visits with job and date details', async () => {
-  calls.detail.mockResolvedValue({
-    ok: true,
-    value: {
-      subject: {
-        userId: 'worker',
-        name: 'ანა',
-        code: 'worker-1',
-        employeeId: 'e1',
-        jobTitle: 'ტექნიკოსი',
-        image: null,
-        assigned: false,
-      },
-      serverNow: '2026-11-21T16:00:00.000Z',
-      date: '2026-11-16',
-      endDate: '2026-11-22',
-      today: '2026-11-21',
-      companyTimezone: 'Asia/Tbilisi',
-      canReadAttendance: true,
-      canReadTimesheets: true,
-      gpsVisits: [
-        {
-          visitId: 'visit-1',
-          jobId: '019a365d-37cc-7a5c-bfe1-1e0752235b68',
-          jobTitle: 'გლდანის სარეკლამო მონტაჟი',
-          workDate: '2026-11-21',
-          timezone: 'Asia/Tbilisi',
-          confirmedEntryAt: '2026-11-21T07:00:00.000Z',
-          confirmedExitAt: '2026-11-21T09:00:00.000Z',
-          onSiteSeconds: 7200,
-          mode: 'automatic',
-          visitStatus: 'completed',
-          crewOutcome: 'conflict_open_session',
-          conflictReason: 'თანამშრომელს უკვე ჰქონდა ღია ხელით დასწრების სესია.',
-          attendanceSessionId: null,
-        },
-      ],
-      sessions: [
-        {
-          id: 's-manual-1',
-          manuallyRecorded: false,
-          startedBy: 'ანა',
-          endedBy: 'ანა',
-          date: '2026-11-21',
-          workDate: '2026-11-21',
-          timezone: 'Asia/Tbilisi',
-          startedAt: '2026-11-21T05:00:00.000Z',
-          endedAt: '2026-11-21T14:00:00.000Z',
-          expectedStartAt: '2026-11-21T06:00:00.000Z',
-          expectedEndAt: '2026-11-21T15:00:00.000Z',
-          reviewState: 'approved',
-          approvedOutsideSeconds: 0,
+it.each([
+  ['admin', true],
+  ['supervisor', false],
+] as const)(
+  'shows manual session time intact alongside clickable GPS zone visits (%s, payroll link %s)',
+  async (role, linksToPayroll) => {
+    calls.roles = [role]
+    calls.detail.mockResolvedValue({
+      ok: true,
+      value: {
+        subject: {
+          userId: 'worker',
+          name: 'ანა',
+          code: 'worker-1',
           employeeId: 'e1',
-          employeeName: 'ანა',
-          revision: 1,
-          maxOpenHours: 16,
-          originalStartedAt: '2026-11-21T05:00:00.000Z',
-          originalEndedAt: '2026-11-21T14:00:00.000Z',
-          autoClosedAt: null,
-          gpsVisitId: null,
-          isFirstOfDay: true,
-          isLastOfDay: true,
-          canReview: false,
-          canCorrect: false,
+          jobTitle: 'ტექნიკოსი',
+          image: null,
+          assigned: false,
         },
-      ],
-    },
-  })
+        serverNow: '2026-11-21T16:00:00.000Z',
+        date: '2026-11-16',
+        endDate: '2026-11-22',
+        today: '2026-11-21',
+        companyTimezone: 'Asia/Tbilisi',
+        canReadAttendance: true,
+        canReadTimesheets: true,
+        gpsVisits: [
+          {
+            visitId: 'visit-1',
+            jobId: '019a365d-37cc-7a5c-bfe1-1e0752235b68',
+            jobTitle: 'გლდანის სარეკლამო მონტაჟი',
+            workDate: '2026-11-21',
+            timezone: 'Asia/Tbilisi',
+            confirmedEntryAt: '2026-11-21T07:00:00.000Z',
+            confirmedExitAt: '2026-11-21T09:00:00.000Z',
+            onSiteSeconds: 7200,
+            visitStatus: 'completed',
+            note: null,
+          },
+        ],
+        sessions: [
+          {
+            id: 's-manual-1',
+            manuallyRecorded: false,
+            startedBy: 'ანა',
+            endedBy: 'ანა',
+            date: '2026-11-21',
+            workDate: '2026-11-21',
+            timezone: 'Asia/Tbilisi',
+            startedAt: '2026-11-21T05:00:00.000Z',
+            endedAt: '2026-11-21T14:00:00.000Z',
+            expectedStartAt: '2026-11-21T06:00:00.000Z',
+            expectedEndAt: '2026-11-21T15:00:00.000Z',
+            reviewState: 'approved',
+            approvedOutsideSeconds: 0,
+            employeeId: 'e1',
+            employeeName: 'ანა',
+            revision: 1,
+            maxOpenHours: 16,
+            originalStartedAt: '2026-11-21T05:00:00.000Z',
+            originalEndedAt: '2026-11-21T14:00:00.000Z',
+            autoClosedAt: null,
+            isFirstOfDay: true,
+            isLastOfDay: true,
+            canReview: false,
+            canCorrect: false,
+          },
+        ],
+      },
+    })
 
-  mount('detail')
-  await screen.findByRole('heading', { name: 'ანა', level: 1 })
-  // Manual 9h session stays intact in the attendance table
-  const table = screen.getByRole('table')
-  expect(within(table).getByText('09:00:00')).toBeInTheDocument()
-  // Clickable GPS zone time is shown on the session row and opens job/date/time details
-  const gpsTrigger = within(table).getByRole('button', {
-    name: /GPS 02:00:00/,
-  })
-  fireEvent.click(gpsTrigger)
-  expect(
-    await screen.findByText('გლდანის სარეკლამო მონტაჟი'),
-  ).toBeInTheDocument()
-  expect(screen.getByText(/11:00 - 13:00/)).toBeInTheDocument()
-  expect(screen.getByText('ხელით დასწრებასთან დამთხვევა')).toBeInTheDocument()
-})
+    mount('detail')
+    await screen.findByRole('heading', { name: 'ანა', level: 1 })
+    // Manual 9h session stays intact in the attendance table
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('09:00:00')).toBeInTheDocument()
+    // Clickable GPS zone time is shown on the session row and opens job/date/time details
+    const gpsTrigger = within(table).getByRole('button', {
+      name: /GPS 02:00:00/,
+    })
+    fireEvent.click(gpsTrigger)
+    expect(
+      await screen.findByText('გლდანის სარეკლამო მონტაჟი'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/11:00 - 13:00/)).toBeInTheDocument()
+    expect(screen.getByText('დასრულებული GPS ვიზიტი')).toBeInTheDocument()
+    // Only those who may decide GPS pay get a link to the employee's payroll sheet on that day.
+    const payrollLink = screen.queryByRole('link', {
+      name: 'ხელფასში გადამოწმება',
+    })
+    if (linksToPayroll) {
+      expect(payrollLink).toHaveAttribute(
+        'href',
+        '/manage/payroll/monthly?month=2026-11&details=true&employee=worker&date=2026-11-21',
+      )
+    } else {
+      expect(payrollLink).toBeNull()
+    }
+  },
+)
 
 it('validates date and auto-closed directory filters in companyAttendanceListSchema', () => {
   expect(

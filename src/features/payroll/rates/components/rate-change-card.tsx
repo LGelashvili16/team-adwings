@@ -119,15 +119,10 @@ export function RateChangeCard({
             const invalid = !field.state.meta.isValid
             return (
               <Field data-invalid={invalid}>
-                <FieldLabel htmlFor="rate-reason">
-                  ცვლილების მიზეზი
-                  <span className="font-normal text-muted-foreground">
-                    (არასავალდებულო)
-                  </span>
-                </FieldLabel>
+                <FieldLabel htmlFor="rate-reason">ცვლილების მიზეზი</FieldLabel>
                 <Textarea
                   id="rate-reason"
-                  rows={3}
+                  rows={2}
                   maxLength={500}
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
@@ -144,7 +139,7 @@ export function RateChangeCard({
           }}
         </form.Field>
       </CardContent>
-      <CardFooter className="flex-col items-end gap-3 bg-muted/20">
+      <CardFooter className="flex-col items-stretch gap-3 bg-muted/20">
         {error ? (
           <Alert variant="destructive" className="self-stretch">
             <IconAlertCircle aria-hidden="true" />
@@ -156,6 +151,7 @@ export function RateChangeCard({
             <Button
               type="submit"
               depth="raised"
+              className="w-full"
               disabled={pending}
               aria-busy={pending}
             >

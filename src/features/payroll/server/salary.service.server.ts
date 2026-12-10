@@ -6,6 +6,7 @@ import {
   hasPermission,
 } from '#/lib/authorization/permissions'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
+import { readEmploymentEligibility } from '#/features/employees/server/employment.service.server'
 import { followingDate } from '#/features/scheduling/scheduling.rules'
 import { formatGeorgianDate } from '#/lib/date-format'
 import {
@@ -66,6 +67,15 @@ async function detail(
     ? ((await repository.paidThroughDates(tx, [target.id])).get(target.id) ??
       null)
     : null
+  // Management views warn when the start date is missing, because live payroll
+  // cannot price any day until employment is confirmed.
+  const employment = audit
+    ? await readEmploymentEligibility(tx, {
+        employeeId: target.id,
+        startDate: workday.date,
+        endDate: workday.date,
+      })
+    : null
   return {
     employee: {
       userId: target.userId,
@@ -78,6 +88,11 @@ async function detail(
       next,
       ...(audit ? { paidThroughDate } : {}),
     },
+    ...(employment
+      ? {
+          employment: { hasStartDate: employment.status === 'confirmed' },
+        }
+      : {}),
     today: workday.date,
     timezone: workday.timezone,
     pageSize: repository.historyPageSize,

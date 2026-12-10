@@ -12,10 +12,9 @@ import {
 import { createdAt, uuidv7PrimaryKey } from '#/db/schema/_shared/columns'
 import { user } from '#/db/schema/auth/auth.schema'
 import { employee } from '#/db/schema/employees/employee.schema'
-import { payrollPolicy } from './payroll-policy.schema'
-import type { PayStage } from '#/features/payroll/payroll-settings.schemas'
+import type { PayStage } from '#/features/payroll/payroll-payment.presentation'
 
-/** One published amount per employee, earning month and payment stage. Rows are written once when a payroll manager publishes a stage and are never edited, so later payroll changes cannot rewrite money already issued. */
+/** One published amount per employee, earning month and payment stage. Rows were written when payroll managers recorded payouts, which ended on 2026-12-09. They are read-only history: the employee archive shows them and they lock already-paid periods and lines. */
 export const payrollPayment = pgTable(
   'payroll_payment',
   {
@@ -29,10 +28,6 @@ export const payrollPayment = pgTable(
     month: date('month', { mode: 'string' }).notNull(),
     /** Payment stage: first half salary, salary (remaining salary plus any termination compensation) or adjustments (bonuses and premiums). */
     stage: text('stage').$type<PayStage>().notNull(),
-    /** Payroll policy version whose payment schedule applied at publication. */
-    policyVersion: integer('policy_version')
-      .notNull()
-      .references(() => payrollPolicy.version, { onDelete: 'restrict' }),
     /** Company-local calendar date the amount was issued. */
     paidOn: date('paid_on', { mode: 'string' }).notNull(),
     /** Salary part in tetri; zero for the adjustments stage. */

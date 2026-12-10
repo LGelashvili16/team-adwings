@@ -54,6 +54,22 @@ The container runs as the non-root Node user with a read-only root filesystem,
 dropped capabilities, resource limits, and a private persistent `/data` volume.
 It contains compiled worker code and production dependencies.
 
+## Tracker setup guide
+
+GPS managers open **დაყენების ინსტრუქცია** on `/manage/gps` for a TKSTAR
+TK905 4G setup sheet with example values highlighted for replacement. It covers
+the SIM card, indicator lights, the admin number (`00995...` format), the APN
+(Magti `3g.ge`, Silknet and Cellfie `internet`), the server, online mode, the
+upload interval and `check123456`. Set the server by IP with
+`adminip123456 <IP> <port>`, or by domain name with
+`<SPBSJ*P:BSJGPS*Q:<domain>:<port>>`; `adminip` does not accept domains. Use
+the public receiver port (`15505` on the VPS). A second tab lists location,
+password, speed and vibration alarms, sleep modes, SMS mode, time zone and the
+factory reset (`begin123456`, which keeps the APN). The admin, APN, alarm,
+sleep, time zone and reset commands come from the TKSTAR manuals; the server,
+GPRS, upload and check commands come from published TK905 4G setup reports, so
+confirm them on a test unit first.
+
 ## PostgreSQL and the website registry
 
 1. Apply the app's migrations through the usual migration runner and deploy the
@@ -93,9 +109,14 @@ Automatic backlog recovery and import of earlier captures are future work.
 
 The map shows the latest valid fix for enabled devices in the current search
 result page, with a visible fix time and separate last-contact time. The page
-refreshes every 15 seconds while active. Select a device name to view its route
-and paginated reports for up to seven calendar days in Tbilisi time. History
-uses only reports saved in PostgreSQL. Additional telemetry and geofences are
+refreshes every 15 seconds while active. Select a device name to view up to
+seven calendar days of history in Tbilisi time: a Jobs-style route map with
+playback and a trips and stops panel, followed by period totals. The history request returns one
+thinned track instead of pages of raw reports. Parked reports collapse to one
+per four minutes, while every moving report, its neighbours, validity changes
+and the period ends are kept, up to 8,000 points. Only a period that includes
+today refreshes, every 30 seconds. History uses only reports saved in
+PostgreSQL. Additional telemetry and geofences are
 tracked in the implementation plan.
 
 The device detail page shows the most recent registration request, successful

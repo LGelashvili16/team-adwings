@@ -130,6 +130,7 @@ describe.runIf(process.env.RUN_ANNOUNCEMENTS_DB_TESTS === '1')(
           id: announcement.id,
           title: 'კომპანიის სიახლე',
           showOnLogin: true,
+          banner: false,
         },
       })
       expect(
@@ -282,6 +283,91 @@ describe.runIf(process.env.RUN_ANNOUNCEMENTS_DB_TESTS === '1')(
         secondStop()
       }
     }, 10000)
+    it('shows banners until read or past their last company day, without modal or bell delivery', async () => {
+      const banner = {
+        tone: 'warning' as const,
+        icon: 'tool' as const,
+        expiresOn: null,
+      }
+      const lasting = await service.publishAnnouncement(hr, {
+        ...input(),
+        banner,
+      })
+      const dated = await service.publishAnnouncement(hr, {
+        ...input(),
+        title: 'დროებითი ბანერი',
+        banner: { tone: 'critical', icon: null, expiresOn: '2999-01-01' },
+      })
+      await expect(
+        service.publishAnnouncement(hr, {
+          ...input(),
+          banner: { ...banner, expiresOn: '2000-01-01' },
+        }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+      await expect(
+        service.publishAnnouncement(hr, { ...input(true), banner }),
+      ).rejects.toThrow()
+
+      // Critical first; authors never receive their own banner.
+      const active = await service.getActiveBanners(first)
+      expect(active.map((item) => item.id)).toEqual([dated.id, lasting.id])
+      expect(active[1]).toMatchObject({
+        banner,
+        excerpt: 'ახალი სამუშაო ინფორმაცია.',
+      })
+      expect(await service.getActiveBanners(hr)).toEqual([])
+      expect(await pendingModal(first, currentLogin)).toBeNull()
+      expect(
+        (
+          await sql().query(
+            'SELECT count(*)::int AS count FROM notification WHERE announcement_id = ANY($1)',
+            [[lasting.id, dated.id]],
+          )
+        ).rows[0].count,
+      ).toBe(0)
+      expect(
+        (await service.announcementRealtimeState(first, lasting.id)).published,
+      ).toMatchObject({ banner: true, showOnLogin: false })
+      expect(
+        (await service.getAnnouncement(first, { id: lasting.id })).banner,
+      ).toEqual(banner)
+
+      // The day after the last company-local day, the banner is no longer shown.
+      await sql().query(
+        "UPDATE announcement SET banner_expires_on = (now() AT TIME ZONE 'Asia/Tbilisi')::date WHERE id = $1",
+        [dated.id],
+      )
+      expect(
+        (await service.getActiveBanners(first)).map((item) => item.id),
+      ).toEqual([dated.id, lasting.id])
+      await sql().query(
+        "UPDATE announcement SET banner_expires_on = (now() AT TIME ZONE 'Asia/Tbilisi')::date - 1 WHERE id = $1",
+        [dated.id],
+      )
+      expect(
+        (await service.getActiveBanners(first)).map((item) => item.id),
+      ).toEqual([lasting.id])
+
+      // Reading is per recipient and permanent.
+      await service.acknowledgeAnnouncement(first, {
+        id: lasting.id,
+        action: 'read',
+      })
+      expect(await service.getActiveBanners(first)).toEqual([])
+      expect(
+        (await service.getActiveBanners(second)).map((item) => item.id),
+      ).toEqual([lasting.id])
+
+      // The database itself keeps banner and modal delivery exclusive.
+      await expect(
+        sql().query(
+          'UPDATE announcement SET show_on_login = true WHERE id = $1',
+          [lasting.id],
+        ),
+      ).rejects.toThrow()
+      await service.deleteAnnouncement(hr, { id: lasting.id })
+      expect(await service.getActiveBanners(second)).toEqual([])
+    })
     it('keeps author publications visible and read without self delivery, including legacy deliveries', async () => {
       const modal = await service.publishAnnouncement(hr, input(true))
       const bell = await service.publishAnnouncement(hr, input(false))

@@ -6,15 +6,12 @@ import {
   IconMinimize,
   IconBuildingStore,
   IconBuildingSkyscraper,
-  IconChevronLeft,
-  IconChevronRight,
   IconCircleCheck,
   IconCircleDashed,
 } from '@tabler/icons-react'
-import { Map, MapControls, MapMarker, useMap } from '#/components/ui/map'
+import { MapToolRail } from '#/components/common/map-tool-rail'
+import { Map, MapMarker, useMap } from '#/components/ui/map'
 import { Button } from '#/components/ui/button'
-import { Card, CardContent } from '#/components/ui/card'
-import { cn } from '#/lib/utils'
 import { JobsMapMenu, MapContextLocation } from './jobs-map-menu'
 import { JobMarker as JobMapMarker } from './job-marker'
 import { JobPinShape } from './job-pin-shape'
@@ -70,7 +67,6 @@ function MapFocus({
   onExpand: () => void
 }) {
   const { map, library, loaded } = useMap()
-  const [controlsOpen, setControlsOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15_000)
@@ -238,76 +234,35 @@ function MapFocus({
           />
         </MapMarker>
       ))}
-      <div
-        className={cn(
-          'absolute top-3 right-3 z-20 transition-transform duration-200 ease-out motion-reduce:transition-none md:top-4 md:right-4',
-          !controlsOpen &&
-            'translate-x-[calc(100%+0.75rem)] md:translate-x-[calc(100%+1rem)]',
-        )}
-      >
+      <MapToolRail id="jobs-map-controls">
         <Button
-          type="button"
+          data-map-expand
           variant="outline-solid"
           depth="raised"
           size="icon"
-          className="absolute top-0 -left-10"
-          aria-label={
-            controlsOpen
-              ? 'რუკის ხელსაწყოების დამალვა'
-              : 'რუკის ხელსაწყოების ჩვენება'
-          }
-          aria-expanded={controlsOpen}
-          aria-controls="jobs-map-controls"
-          onClick={() => setControlsOpen(!controlsOpen)}
+          aria-label={expanded ? 'რუკის შემცირება' : 'რუკის გაშლა'}
+          title={expanded ? 'რუკის შემცირება' : 'რუკის გაშლა'}
+          onClick={onExpand}
         >
-          {controlsOpen ? (
-            <IconChevronRight aria-hidden="true" />
+          {expanded ? (
+            <IconMinimize aria-hidden="true" />
           ) : (
-            <IconChevronLeft aria-hidden="true" />
+            <IconMaximize aria-hidden="true" />
           )}
         </Button>
-        <Card
-          id="jobs-map-controls"
-          inert={!controlsOpen}
-          aria-hidden={!controlsOpen || undefined}
-          size="sm"
-          className="gap-0 py-2"
+        <Button
+          variant="outline-solid"
+          depth="raised"
+          size="icon"
+          aria-label="ყველა სამუშაოს ჩვენება"
+          title="ყველა სამუშაოს ჩვენება"
+          onClick={fit}
+          disabled={!pins.length}
         >
-          <CardContent className="grid grid-cols-2 gap-1.5 px-2 sm:flex sm:flex-col sm:gap-control-gap">
-            <Button
-              data-map-expand
-              variant="outline-solid"
-              depth="raised"
-              size="icon"
-              aria-label={expanded ? 'რუკის შემცირება' : 'რუკის გაშლა'}
-              title={expanded ? 'რუკის შემცირება' : 'რუკის გაშლა'}
-              onClick={onExpand}
-            >
-              {expanded ? (
-                <IconMinimize aria-hidden="true" />
-              ) : (
-                <IconMaximize aria-hidden="true" />
-              )}
-            </Button>
-            <Button
-              variant="outline-solid"
-              depth="raised"
-              size="icon"
-              aria-label="ყველა სამუშაოს ჩვენება"
-              title="ყველა სამუშაოს ჩვენება"
-              onClick={fit}
-              disabled={!pins.length}
-            >
-              <IconFocus2 data-icon="inline-start" aria-hidden="true" />
-            </Button>
-            {controls}
-            <MapControls
-              inline
-              className="col-span-2 grid grid-cols-2 gap-1.5 border-t border-border/60 pt-1.5 sm:flex sm:flex-col sm:gap-control-gap sm:border-0 sm:pt-0"
-            />
-          </CardContent>
-        </Card>
-      </div>
+          <IconFocus2 data-icon="inline-start" aria-hidden="true" />
+        </Button>
+        {controls}
+      </MapToolRail>
     </>
   )
 }

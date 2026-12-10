@@ -1,3 +1,4 @@
+import { isCountedGpsItem } from './gps-counted.rules'
 import type { AttendancePayrollItem } from '../attendance-payroll.types'
 import type { DailyLedger } from './daily-ledger.rules'
 
@@ -16,16 +17,18 @@ export type MonthTotals = {
   nightAmountMinor: number
   restDaySeconds: number
   hourlyRestDayMinor: number
+  /** Approved GPS time and amount, already included in the hourly totals above. */
   gpsSeconds: number
   gpsAmountMinor: number
+  /** GPS items waiting for a decision: a reference outside every total. */
   pendingGpsSeconds: number
+  pendingGpsAmountMinor: number
+  gpsWaitingCount: number
 }
 
 export type ItemTotals = {
   totals: MonthTotals
   hourlyEarningDates: Set<string>
-  /** Sessions owned by GPS items; they are never counted again as ordinary time. */
-  gpsOwnedSessionIds: Set<string>
 }
 
 /** Adds every item's effective seconds and amounts to the month totals and its day's summary. */
@@ -50,11 +53,17 @@ export function accumulateItems(
     gpsSeconds: 0,
     gpsAmountMinor: 0,
     pendingGpsSeconds: 0,
+    pendingGpsAmountMinor: 0,
+    gpsWaitingCount: 0,
   }
   const hourlyEarningDates = new Set<string>()
-  const gpsOwnedSessionIds = new Set<string>()
 
   for (const item of items) {
+    // GPS items never block the salary stage; only approved ones count toward pay.
+    if (item.itemKind === 'gps_job_earning') {
+      addGpsItem(item, totals, ledger)
+      continue
+    }
     const dayEntry = ledger.inMonth(item.date)
     if (dayEntry) {
       dayEntry.itemCount += 1
@@ -65,12 +74,7 @@ export function accumulateItems(
         dayEntry.needsReviewCount += 1
       }
     }
-    const isGps =
-      item.itemKind === 'gps_job_earning' || item.itemKind === 'gps_conflict'
     if (item.itemKind === 'hourly_earning') hourlyEarningDates.add(item.date)
-    if (isGps) {
-      for (const id of item.formula.sessionIds ?? []) gpsOwnedSessionIds.add(id)
-    }
     if (item.reviewStatus === 'needs_review') {
       if (item.stage === 'adjustments') totals.adjustmentsNeedsReviewCount++
       else totals.salaryNeedsReviewCount++
@@ -87,11 +91,9 @@ export function accumulateItems(
       }
     } else if (item.itemKind === 'hourly_earning') {
       addHourlyItem(item, totals, ledger)
-    } else if (isGps) {
-      addGpsItem(item, totals, ledger)
     }
   }
-  return { totals, hourlyEarningDates, gpsOwnedSessionIds }
+  return { totals, hourlyEarningDates }
 }
 
 function addHourlyItem(
@@ -143,38 +145,40 @@ function addHourlyItem(
   ledger.addWorked(item.date, daySegmentSeconds || (item.effectiveSeconds ?? 0))
 }
 
+/**
+ * Adds an approved GPS item to pay and worked time; the clock-in seconds it overlaps were already
+ * carved out of the hourly items. A waiting item only adds to the pending reference.
+ */
 function addGpsItem(
   item: AttendancePayrollItem,
   totals: MonthTotals,
   ledger: DailyLedger,
 ) {
   const dayEntry = ledger.inMonth(item.date)
-  // Pending conflicts are shown as waiting time but stay out of worked and earned totals.
-  if (
-    item.itemKind === 'gps_conflict' &&
-    item.reviewStatus === 'needs_review'
-  ) {
-    const pendingSeconds = item.calculatedSeconds ?? 0
-    totals.pendingGpsSeconds += pendingSeconds
+  if (dayEntry) dayEntry.hasGps = true
+  const seconds = item.effectiveSeconds ?? 0
+  const amountMinor = item.effectiveAmountMinor ?? 0
+  if (isCountedGpsItem(item)) {
+    totals.hourlyCalculatedMinor += amountMinor
+    totals.hourlyPayableSeconds += seconds
+    totals.gpsSeconds += seconds
+    totals.gpsAmountMinor += amountMinor
     if (dayEntry) {
-      dayEntry.hasGps = true
-      dayEntry.pendingGpsSeconds =
-        (dayEntry.pendingGpsSeconds ?? 0) + pendingSeconds
+      dayEntry.gpsSeconds += seconds
+      dayEntry.gpsAmountMinor += amountMinor
+      dayEntry.hourlyEarnedMinor += amountMinor
+      dayEntry.earnedMinor += amountMinor
     }
+    ledger.addWorked(item.date, seconds)
     return
   }
-  const effectiveAmount = item.effectiveAmountMinor ?? 0
-  const effectiveSeconds = item.effectiveSeconds ?? 0
-  totals.hourlyCalculatedMinor += effectiveAmount
-  totals.hourlyPayableSeconds += effectiveSeconds
-  totals.gpsSeconds += effectiveSeconds
-  totals.gpsAmountMinor += effectiveAmount
-  ledger.addWorked(item.date, effectiveSeconds)
+  if (item.reviewStatus !== 'needs_review') return
+  totals.pendingGpsSeconds += seconds
+  totals.pendingGpsAmountMinor += amountMinor
+  totals.gpsWaitingCount += 1
   if (dayEntry) {
-    dayEntry.hasGps = true
-    dayEntry.gpsSeconds += effectiveSeconds
-    dayEntry.gpsAmountMinor += effectiveAmount
-    dayEntry.hourlyEarnedMinor += effectiveAmount
-    dayEntry.earnedMinor += effectiveAmount
+    dayEntry.pendingGpsSeconds += seconds
+    dayEntry.pendingGpsAmountMinor += amountMinor
+    dayEntry.gpsWaitingCount += 1
   }
 }

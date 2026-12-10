@@ -6,6 +6,8 @@ const runningDbIntegrationTests =
     ([key, value]) => /^RUN_.*_DB_TESTS$/.test(key) && value === '1',
   ) || Boolean(process.env.GPS_TEST_DATABASE_URL)
 
+const devServerTests = ['src/lib/server-fn-dev.test.ts']
+
 const unitEnv = runningDbIntegrationTests ? undefined : { DATABASE_URL: '' }
 
 export default defineConfig({
@@ -34,6 +36,18 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           include: ['src/**/*.test.ts'],
+          exclude: [...devServerTests],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          // These tests boot a real Vite dev server. Running them in a later group, after the
+          // other projects finish, keeps full-suite CPU contention from pushing them past their timeout.
+          name: 'dev-server',
+          environment: 'node',
+          include: [...devServerTests],
+          sequence: { groupOrder: 1 },
         },
       },
       {

@@ -10,7 +10,7 @@ import { Input } from '#/components/ui/input'
 type FieldErrors = Array<{ message?: string } | undefined>
 
 /**
- * Labelled decimal input wired to a TanStack Form field's value, blur and
+ * Labelled decimal or duration input wired to a TanStack Form field's value, blur and
  * validation state. The optional description and the error message are linked
  * to the input through `aria-describedby`.
  */
@@ -21,6 +21,8 @@ export function DecimalInputField({
   readOnly = false,
   inputClassName = 'tabular-nums',
   description,
+  inputMode = 'decimal',
+  placeholder,
   value,
   isValid,
   errors,
@@ -33,6 +35,9 @@ export function DecimalInputField({
   readOnly?: boolean
   inputClassName?: string
   description?: ReactNode
+  /** Numeric keypad for `სს:წწ` durations; decimal for amounts. */
+  inputMode?: 'decimal' | 'numeric'
+  placeholder?: string
   value: string
   isValid: boolean
   errors: FieldErrors
@@ -58,7 +63,8 @@ export function DecimalInputField({
       </FieldLabel>
       <Input
         id={id}
-        inputMode="decimal"
+        inputMode={inputMode}
+        placeholder={placeholder}
         className={inputClassName}
         required={required}
         readOnly={readOnly}

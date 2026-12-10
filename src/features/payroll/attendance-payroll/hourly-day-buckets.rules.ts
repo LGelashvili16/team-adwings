@@ -6,22 +6,22 @@ import type { AttendanceSessionInput } from './evaluation.types'
 import type { UtcInterval } from './intervals.rules'
 import type { MonthContext } from './month-context.rules'
 
-/** One local work date's ordinary (non-GPS) hourly time, split into bands. */
+/** One local work date's clock-in hourly time, split into bands. */
 export type HourlyDayBucket = {
   slices: { band: HourlyBandName; seconds: number; sessionId: string }[]
   incompleteSessionIds: string[]
   allSessionIds: Set<string>
-  /** Seconds removed because HR counted an overlapping GPS conflict visit instead. */
+  /** Clock-in seconds removed because an approved GPS visit pays that time instead. */
   carvedGpsSeconds: number
 }
 
 /**
- * Groups ordinary sessions into per-date band slices, subtracting HR-approved GPS conflict
- * intervals so the same seconds are never paid twice.
+ * Groups clock-in sessions into per-date band slices, subtracting the intervals of approved GPS
+ * visits so the same seconds are never paid twice.
  */
 export function collectHourlyDayBuckets(
   ctx: MonthContext,
-  ordinarySessions: readonly AttendanceSessionInput[],
+  sessions: readonly AttendanceSessionInput[],
   exclusions: readonly UtcInterval[],
 ): Map<string, HourlyDayBucket> {
   const buckets = new Map<string, HourlyDayBucket>()
@@ -48,7 +48,7 @@ export function collectHourlyDayBuckets(
       ctx.rates.bands,
     )
 
-  for (const session of ordinarySessions) {
+  for (const session of sessions) {
     const isIncomplete = isIncompleteSession(session)
     if (
       isIncomplete &&

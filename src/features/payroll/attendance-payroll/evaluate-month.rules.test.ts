@@ -10,6 +10,7 @@ import {
 } from './pay-amounts.rules'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 import type { SalaryTerm } from '../salary.types'
+import type { AttendancePayrollDecisionRecord } from '../attendance-payroll.types'
 
 const TZ = 'Asia/Tbilisi'
 
@@ -68,7 +69,7 @@ describe('attendance-payroll pure calculation rules', () => {
     expect(calculateFixedRestDayBonusMinor(100000, 21)).toBe(6190)
   })
 
-  it('computes exact hourly segments including 2h GPS visit + 20m at 20 GEL/h * 1.30 = 60.67 GEL', () => {
+  it('computes exact hourly segments, including 2h 20m at 20 GEL/h * 1.30 = 60.67 GEL', () => {
     expect(calculateHourlySegmentMinor(2000, 3600, 100)).toBe(2000)
     expect(calculateHourlySegmentMinor(2000, 3 * 3600, 110)).toBe(6600)
     expect(calculateHourlySegmentMinor(2000, 3600, 130)).toBe(2600)
@@ -325,28 +326,26 @@ describe('attendance-payroll pure calculation rules', () => {
     expect(item.calculatedAmountMinor).toBe(22000)
   })
 
-  it('prices GPS job visits once with +20 min once per job per day and excludes linked GPS sessions from double counting', () => {
-    const schedule = buildMonthSchedule('2026-11')
-    const result = evaluateAttendancePayrollMonth({
+  it('prices GPS visits by the GPS bands and keeps them out of salary until approved', () => {
+    const input = {
       month: '2026-11',
       today: '2026-11-25',
       timezone: TZ,
       employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
       employmentConfirmed: true,
       salaryTerms: [hourly20],
-      scheduleDays: schedule,
+      scheduleDays: buildMonthSchedule('2026-11'),
       approvedLeaves: [],
       restDayPolicyTimeline: [],
       sessions: [
         {
-          id: 'gps-s1',
+          id: 'clock-in',
           workDate: '2026-11-17',
           timezone: TZ,
-          startedAt: tbilisi('2026-11-17', '11:00'),
-          endedAt: tbilisi('2026-11-17', '13:00'),
+          startedAt: tbilisi('2026-11-17', '10:00'),
+          endedAt: tbilisi('2026-11-17', '19:00'),
           autoClosedAt: null,
           reviewState: 'approved',
-          gpsVisitId: 'v1',
         },
       ],
       gpsVisits: [
@@ -359,9 +358,8 @@ describe('attendance-payroll pure calculation rules', () => {
           confirmedExitAt: tbilisi('2026-11-17', '13:00'),
           onSiteSeconds: 7200,
           status: 'completed',
-          attendanceSessionId: 'gps-s1',
         },
-        // Same job, same day second visit: no duplicate +20 min allowance!
+        // Same job and day: counted again, without a second allowance.
         {
           visitId: 'v2',
           jobId: 'job-1',
@@ -372,16 +370,156 @@ describe('attendance-payroll pure calculation rules', () => {
           onSiteSeconds: 3600,
           status: 'completed',
         },
+        // Another job the same day earns its own allowance, priced at the evening exit band.
+        {
+          visitId: 'v3',
+          jobId: 'job-2',
+          jobTitle: 'ვიტრინა',
+          workDate: '2026-11-17',
+          confirmedEntryAt: tbilisi('2026-11-17', '20:00'),
+          confirmedExitAt: tbilisi('2026-11-17', '22:00'),
+          onSiteSeconds: 7200,
+          status: 'completed',
+        },
+        {
+          visitId: 'v4',
+          jobId: 'job-3',
+          jobTitle: 'გადაფარული ზონა',
+          workDate: '2026-11-18',
+          confirmedEntryAt: tbilisi('2026-11-18', '11:00'),
+          confirmedExitAt: tbilisi('2026-11-18', '12:00'),
+          onSiteSeconds: 3600,
+          status: 'uncertain',
+          note: 'ზონა სხვა სამუშაოს ემთხვევა.',
+        },
       ],
+    } satisfies Omit<
+      Parameters<typeof evaluateAttendancePayrollMonth>[0],
+      'decisionsByKey'
+    >
+    const result = evaluateAttendancePayrollMonth({
+      ...input,
       decisionsByKey: new Map(),
     })
 
-    expect(result.items).toHaveLength(2)
-    expect(result.items[0].effectiveAmountMinor).toBe(6067) // 2h20m * 20 * 1.30
-    expect(result.items[0].formula.allowanceMinutes).toBe(20)
-    expect(result.items[1].effectiveAmountMinor).toBe(2600) // 1h00m * 20 * 1.30 (no second +20m)
-    expect(result.items[1].formula.allowanceMinutes).toBe(0)
-    expect(result.hourlyCalculatedMinor).toBe(6067 + 2600)
+    const gps = (visitId: string) =>
+      result.items.find(
+        (item) => item.itemKey === `gps_job_earning:${visitId}`,
+      )!
+    // 2h daytime (40.00) + 20m at daytime (6.67).
+    expect(gps('v1').effectiveAmountMinor).toBe(4667)
+    expect(gps('v1').formula.allowanceMinutes).toBe(20)
+    expect(gps('v1').formula.overlapSeconds).toBe(7200)
+    // GPS waits for a reviewer before it can count toward salary.
+    expect(gps('v1').reviewStatus).toBe('needs_review')
+    expect(gps('v2').effectiveAmountMinor).toBe(2000)
+    expect(gps('v2').formula.allowanceMinutes).toBe(0)
+    // 1h daytime (20.00) + 1h evening at 110% (22.00) + 20m at the evening exit band (7.33).
+    expect(gps('v3').effectiveAmountMinor).toBe(4933)
+    expect(
+      gps('v3').formula.segments?.map(
+        ({ band, seconds, multiplierPercent }) => [
+          band,
+          seconds,
+          multiplierPercent,
+        ],
+      ),
+    ).toEqual([
+      ['daytime', 3600, 100],
+      ['evening', 3600, 110],
+      ['gps_allowance', 1200, 110],
+    ])
+    expect(gps('v4').flags).toEqual(['gps_uncertain_visit'])
+    expect(gps('v4').reviewStatus).toBe('needs_review')
+    expect(gps('v4').formula.allowanceMinutes).toBe(0)
+    expect(gps('v4').note).toBe('ზონა სხვა სამუშაოს ემთხვევა.')
+
+    // Before approval salary counts only the clock-in counter: 9h daytime at 20 GEL.
+    expect(result.hourlyCalculatedMinor).toBe(18000)
+    expect(result.hourlyPayableSeconds).toBe(9 * 3600)
+    expect(result.salaryNeedsReviewCount).toBe(0)
+    expect(result.breakdown.totalWorkedSeconds).toBe(9 * 3600)
+    // Waiting GPS is reported beside salary, never inside it.
+    expect(result.breakdown.gpsSeconds).toBe(0)
+    expect(result.breakdown.gpsAmountMinor).toBe(0)
+    expect(result.breakdown.gpsWaitingCount).toBe(4)
+    expect(result.breakdown.pendingGpsSeconds).toBe(
+      2 * 3600 + 1200 + 3600 + 2 * 3600 + 1200 + 3600,
+    )
+    expect(result.breakdown.pendingGpsAmountMinor).toBe(
+      4667 + 2000 + 4933 + 2000,
+    )
+    expect(result.gpsVisits.map((visit) => visit.payrollAmountMinor)).toEqual([
+      4667, 2000, 4933, 2000,
+    ])
+
+    // Approving v1 (inside the clock-in) replaces those 2h; approving v3 (after clock-out) adds.
+    const approve = (
+      visitId: string,
+    ): [string, AttendancePayrollDecisionRecord] => {
+      const item = gps(visitId)
+      return [
+        item.itemKey,
+        {
+          version: 1,
+          action: 'approved',
+          sourceHash: item.sourceHash,
+          calculatedSeconds: item.calculatedSeconds,
+          overrideSeconds: null,
+          calculatedAmountMinor: item.calculatedAmountMinor,
+          overrideAmountMinor: null,
+          note: '',
+          reason: 'დადასტურებულია',
+          actorName: 'HR',
+          recordedAt: '2026-11-25T10:00:00Z',
+        },
+      ]
+    }
+    const decisions = new Map([approve('v1'), approve('v3')])
+    const approved = evaluateAttendancePayrollMonth({
+      ...input,
+      decisionsByKey: decisions,
+    })
+    const approvedGps = (visitId: string) =>
+      approved.items.find(
+        (item) => item.itemKey === `gps_job_earning:${visitId}`,
+      )!
+    expect(approvedGps('v1').reviewStatus).toBe('approved')
+    expect(approvedGps('v3').reviewStatus).toBe('approved')
+    const clockIn = approved.items.find(
+      (item) => item.itemKind === 'hourly_earning',
+    )!
+    // 9h clock-in minus the 2h v1 paid by GPS: each second is paid once.
+    expect(clockIn.effectiveSeconds).toBe(7 * 3600)
+    expect(clockIn.effectiveAmountMinor).toBe(14000)
+    expect(clockIn.formula.carvedGpsSeconds).toBe(7200)
+    expect(approved.hourlyCalculatedMinor).toBe(14000 + 4667 + 4933)
+    expect(approved.hourlyPayableSeconds).toBe(
+      7 * 3600 + (7200 + 1200) + (7200 + 1200),
+    )
+    expect(approved.breakdown.gpsAmountMinor).toBe(4667 + 4933)
+    expect(approved.breakdown.gpsWaitingCount).toBe(2)
+    expect(approved.breakdown.pendingGpsAmountMinor).toBe(2000 + 2000)
+    expect(approved.breakdown.totalWorkedSeconds).toBe(
+      7 * 3600 + (7200 + 1200) + (7200 + 1200),
+    )
+
+    // A clock-in correction changes what the approval replaced, so it must be reviewed again.
+    const corrected = evaluateAttendancePayrollMonth({
+      ...input,
+      sessions: [
+        { ...input.sessions[0], endedAt: tbilisi('2026-11-17', '12:00') },
+      ],
+      decisionsByKey: decisions,
+    })
+    const staleV1 = corrected.items.find(
+      (item) => item.itemKey === 'gps_job_earning:v1',
+    )!
+    expect(staleV1.reviewStatus).toBe('needs_review')
+    expect(
+      corrected.items.find((item) => item.itemKind === 'hourly_earning')!
+        .effectiveSeconds,
+    ).toBe(2 * 3600)
   })
 
   it('detects stale HR overrides when underlying attendance changes', () => {
@@ -855,7 +993,7 @@ describe('attendance-payroll pure calculation rules', () => {
     expect(fixedResult.breakdown.fixedBaseNeedsConfirmation).toBe(false)
   })
 
-  it('subtracts overlapping exclusion intervals accurately across partial, full, and multiple ranges', () => {
+  it('subtracts overlapping intervals accurately across partial, full, and multiple ranges', () => {
     const t = (clock: string) => tbilisi('2026-11-17', clock).getTime()
 
     // Full middle carve-out: 09:00-18:00 minus 11:00-13:00 -> [09:00-11:00, 13:00-18:00]
@@ -885,8 +1023,7 @@ describe('attendance-payroll pure calculation rules', () => {
     expect(full.remaining).toEqual([])
   })
 
-  it('holds unreviewed GPS conflicts out of totals, then carves overlapping manual time when approved or keeps manual-only when voided', () => {
-    const schedule = buildMonthSchedule('2026-11')
+  it('uses the GPS rest-day and night rates and counts approved or overridden GPS without clock-in', () => {
     const baseInput = {
       month: '2026-11',
       today: '2026-11-25',
@@ -894,319 +1031,96 @@ describe('attendance-payroll pure calculation rules', () => {
       employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
       employmentConfirmed: true,
       salaryTerms: [hourly20],
-      scheduleDays: schedule,
+      scheduleDays: buildMonthSchedule('2026-11'),
       approvedLeaves: [],
       restDayPolicyTimeline: [],
-      sessions: [
-        {
-          id: 'manual-s1',
-          workDate: '2026-11-17',
-          timezone: TZ,
-          startedAt: tbilisi('2026-11-17', '09:00'),
-          endedAt: tbilisi('2026-11-17', '18:00'),
-          autoClosedAt: null,
-          reviewState: 'approved',
-          gpsVisitId: null,
-        },
-      ],
+      sessions: [],
       gpsVisits: [
         {
-          visitId: 'visit-conflict-1',
+          visitId: 'rest-day',
           jobId: 'job-1',
-          jobTitle: 'საბურთალოს ობიექტი',
-          workDate: '2026-11-17',
-          confirmedEntryAt: tbilisi('2026-11-17', '11:00'),
-          confirmedExitAt: tbilisi('2026-11-17', '13:00'),
+          jobTitle: 'შაბათის მონტაჟი',
+          workDate: '2026-11-21',
+          confirmedEntryAt: tbilisi('2026-11-21', '10:00'),
+          confirmedExitAt: tbilisi('2026-11-21', '12:00'),
           onSiteSeconds: 7200,
-          status: 'conflict' as const,
-          conflictReason: 'თანამშრომელს უკვე ჰქონდა ღია ხელით დასწრების სესია.',
+          status: 'completed' as const,
+        },
+        {
+          visitId: 'overnight',
+          jobId: 'job-2',
+          jobTitle: 'ღამის მონტაჟი',
+          workDate: '2026-11-18',
+          confirmedEntryAt: tbilisi('2026-11-18', '23:00'),
+          confirmedExitAt: tbilisi('2026-11-19', '01:00'),
+          onSiteSeconds: 7200,
+          status: 'completed' as const,
         },
       ],
     }
 
-    // 1. Before HR decides: manual 09:00-18:00 = 1h night (26 GEL) + 8h day (160 GEL) = 186 GEL, 9h total (no double counting!)
-    const pending = evaluateAttendancePayrollMonth({
+    const calculated = evaluateAttendancePayrollMonth({
       ...baseInput,
       decisionsByKey: new Map(),
     })
-    const pendingConflict = pending.items.find(
-      (item) => item.itemKind === 'gps_conflict',
+    const restDay = calculated.items.find(
+      (item) => item.itemKey === 'gps_job_earning:rest-day',
     )!
-    expect(pendingConflict.reviewStatus).toBe('needs_review')
-    expect(pendingConflict.calculatedSeconds).toBe(7200)
-    expect(pendingConflict.calculatedAmountMinor).toBe(5200)
-    expect(pendingConflict.effectiveSeconds).toBe(0)
-    expect(pendingConflict.effectiveAmountMinor).toBe(0)
-    expect(pendingConflict.formula.overlapSeconds).toBe(7200)
-    expect(pendingConflict.formula.overlappingSessions).toHaveLength(1)
-    expect(pending.salaryNeedsReviewCount).toBe(1)
-    expect(pending.hourlyPayableSeconds).toBe(9 * 3600)
-    expect(pending.hourlyCalculatedMinor).toBe(18600)
-    expect(pending.breakdown.gpsSeconds).toBe(0)
-    expect(pending.breakdown.pendingGpsSeconds).toBe(7200)
-    expect(pending.breakdown.totalWorkedSeconds).toBe(9 * 3600)
-    expect(pending.gpsVisits).toHaveLength(1)
-    expect(pending.gpsVisits[0].payrollReviewStatus).toBe('needs_review')
+    const overnight = calculated.items.find(
+      (item) => item.itemKey === 'gps_job_earning:overnight',
+    )!
+    // 2h + 20m, all at the GPS rest-day 130%.
+    expect(restDay.effectiveAmountMinor).toBe(5200 + 867)
+    // 1h evening at 110% + 1h night at 130% + 20m at the night exit band.
+    expect(overnight.effectiveAmountMinor).toBe(2200 + 2600 + 867)
+    expect(overnight.date).toBe('2026-11-18')
+    expect(calculated.hourlyCalculatedMinor).toBe(0)
+    expect(calculated.breakdown.gpsAmountMinor).toBe(0)
+    expect(calculated.breakdown.pendingGpsAmountMinor).toBe(6067 + 5667)
 
-    // 2. HR approves counting GPS zone hours: 11:00-13:00 carved from manual (7h = 146 GEL) + 2h GPS 1.30x (52 GEL) = 9h, 198 GEL!
-    const approved = evaluateAttendancePayrollMonth({
+    const decided = evaluateAttendancePayrollMonth({
       ...baseInput,
       decisionsByKey: new Map([
         [
-          pendingConflict.itemKey,
-          {
-            version: 1,
-            action: 'approved',
-            sourceHash: pendingConflict.sourceHash,
-            calculatedSeconds: 7200,
-            overrideSeconds: null,
-            calculatedAmountMinor: 5200,
-            overrideAmountMinor: null,
-            note: '',
-            reason: 'ობიექტზე მუშაობა დადასტურდა',
-            actorName: 'HR',
-            recordedAt: '2026-11-25T10:00:00Z',
-          },
-        ],
-      ]),
-    })
-    const approvedHourly = approved.items.find(
-      (item) => item.itemKind === 'hourly_earning',
-    )!
-    const approvedConflict = approved.items.find(
-      (item) => item.itemKind === 'gps_conflict',
-    )!
-    expect(approved.salaryNeedsReviewCount).toBe(0)
-    expect(approvedHourly.effectiveSeconds).toBe(7 * 3600)
-    expect(approvedHourly.effectiveAmountMinor).toBe(14600)
-    expect(approvedHourly.formula.carvedGpsSeconds).toBe(7200)
-    expect(approvedConflict.effectiveSeconds).toBe(7200)
-    expect(approvedConflict.effectiveAmountMinor).toBe(5200)
-    expect(approved.breakdown.gpsSeconds).toBe(7200)
-    expect(approved.breakdown.pendingGpsSeconds).toBe(0)
-    expect(approved.breakdown.totalWorkedSeconds).toBe(9 * 3600)
-    expect(approved.hourlyCalculatedMinor).toBe(19800)
-
-    // 3. HR voids GPS zone hours: manual stays full 9h = 186 GEL, GPS = 0, payout ready
-    const voided = evaluateAttendancePayrollMonth({
-      ...baseInput,
-      decisionsByKey: new Map([
-        [
-          pendingConflict.itemKey,
+          restDay.itemKey,
           {
             version: 1,
             action: 'voided',
-            sourceHash: pendingConflict.sourceHash,
-            calculatedSeconds: 7200,
+            sourceHash: restDay.sourceHash,
+            calculatedSeconds: restDay.calculatedSeconds,
             overrideSeconds: null,
-            calculatedAmountMinor: 5200,
+            calculatedAmountMinor: restDay.calculatedAmountMinor,
             overrideAmountMinor: null,
             note: '',
-            reason: 'ტრეკერი სხვა მანქანაში იყო',
+            reason: 'ობიექტზე არ ყოფილა',
             actorName: 'HR',
             recordedAt: '2026-11-25T10:00:00Z',
           },
         ],
-      ]),
-    })
-    expect(voided.salaryNeedsReviewCount).toBe(0)
-    expect(voided.breakdown.gpsSeconds).toBe(0)
-    expect(voided.breakdown.pendingGpsSeconds).toBe(0)
-    expect(voided.breakdown.totalWorkedSeconds).toBe(9 * 3600)
-    expect(voided.hourlyCalculatedMinor).toBe(18600)
-  })
-
-  it('handles partial overlap and 100% overlap cleanly on approved GPS conflicts without double counting', () => {
-    const schedule = buildMonthSchedule('2026-11')
-
-    // Partial overlap: manual 09:00-14:00 (5h) + GPS 13:00-15:00 (2h) -> 4h ordinary (86 GEL) + 2h GPS (52 GEL) = 6h, 138 GEL
-    const partialProbe = evaluateAttendancePayrollMonth({
-      month: '2026-11',
-      today: '2026-11-25',
-      timezone: TZ,
-      employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
-      employmentConfirmed: true,
-      salaryTerms: [hourly20],
-      scheduleDays: schedule,
-      approvedLeaves: [],
-      restDayPolicyTimeline: [],
-      sessions: [
-        {
-          id: 'p1',
-          workDate: '2026-11-17',
-          timezone: TZ,
-          startedAt: tbilisi('2026-11-17', '09:00'),
-          endedAt: tbilisi('2026-11-17', '14:00'),
-          autoClosedAt: null,
-          reviewState: 'approved',
-        },
-      ],
-      gpsVisits: [
-        {
-          visitId: 'vp1',
-          jobId: 'job-p',
-          jobTitle: 'ვაკის ობიექტი',
-          workDate: '2026-11-17',
-          confirmedEntryAt: tbilisi('2026-11-17', '13:00'),
-          confirmedExitAt: tbilisi('2026-11-17', '15:00'),
-          onSiteSeconds: 7200,
-          status: 'conflict',
-        },
-      ],
-      decisionsByKey: new Map(),
-    })
-    const partialConflict = partialProbe.items.find(
-      (i) => i.itemKind === 'gps_conflict',
-    )!
-    const partialApproved = evaluateAttendancePayrollMonth({
-      month: '2026-11',
-      today: '2026-11-25',
-      timezone: TZ,
-      employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
-      employmentConfirmed: true,
-      salaryTerms: [hourly20],
-      scheduleDays: schedule,
-      approvedLeaves: [],
-      restDayPolicyTimeline: [],
-      sessions: [
-        {
-          id: 'p1',
-          workDate: '2026-11-17',
-          timezone: TZ,
-          startedAt: tbilisi('2026-11-17', '09:00'),
-          endedAt: tbilisi('2026-11-17', '14:00'),
-          autoClosedAt: null,
-          reviewState: 'approved',
-        },
-      ],
-      gpsVisits: [
-        {
-          visitId: 'vp1',
-          jobId: 'job-p',
-          jobTitle: 'ვაკის ობიექტი',
-          workDate: '2026-11-17',
-          confirmedEntryAt: tbilisi('2026-11-17', '13:00'),
-          confirmedExitAt: tbilisi('2026-11-17', '15:00'),
-          onSiteSeconds: 7200,
-          status: 'conflict',
-        },
-      ],
-      decisionsByKey: new Map([
         [
-          partialConflict.itemKey,
+          overnight.itemKey,
           {
             version: 1,
-            action: 'approved',
-            sourceHash: partialConflict.sourceHash,
-            calculatedSeconds: 7200,
-            overrideSeconds: null,
-            calculatedAmountMinor: 5200,
-            overrideAmountMinor: null,
+            action: 'overridden',
+            sourceHash: overnight.sourceHash,
+            calculatedSeconds: overnight.calculatedSeconds,
+            overrideSeconds: 7200,
+            calculatedAmountMinor: overnight.calculatedAmountMinor,
+            overrideAmountMinor: 5000,
             note: '',
-            reason: 'ნაწილობრივი გადაკვეთა დადასტურდა',
+            reason: 'დამატებითი დრო არ ეკუთვნის',
             actorName: 'HR',
             recordedAt: '2026-11-25T10:00:00Z',
           },
         ],
       ]),
     })
-    expect(partialApproved.breakdown.totalWorkedSeconds).toBe(6 * 3600)
-    expect(partialApproved.hourlyCalculatedMinor).toBe(13800)
-
-    // 100% overlap: manual 11:00-13:00 + GPS 11:00-13:00 -> ordinary completely carved out (0), GPS = 2h (52 GEL)
-    const fullProbe = evaluateAttendancePayrollMonth({
-      month: '2026-11',
-      today: '2026-11-25',
-      timezone: TZ,
-      employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
-      employmentConfirmed: true,
-      salaryTerms: [hourly20],
-      scheduleDays: schedule,
-      approvedLeaves: [],
-      restDayPolicyTimeline: [],
-      sessions: [
-        {
-          id: 'f1',
-          workDate: '2026-11-17',
-          timezone: TZ,
-          startedAt: tbilisi('2026-11-17', '11:00'),
-          endedAt: tbilisi('2026-11-17', '13:00'),
-          autoClosedAt: null,
-          reviewState: 'approved',
-        },
-      ],
-      gpsVisits: [
-        {
-          visitId: 'vf1',
-          jobId: 'job-f',
-          jobTitle: 'დიღმის ობიექტი',
-          workDate: '2026-11-17',
-          confirmedEntryAt: tbilisi('2026-11-17', '11:00'),
-          confirmedExitAt: tbilisi('2026-11-17', '13:00'),
-          onSiteSeconds: 7200,
-          status: 'conflict',
-        },
-      ],
-      decisionsByKey: new Map(),
-    })
-    const fullConflict = fullProbe.items.find(
-      (i) => i.itemKind === 'gps_conflict',
-    )!
-    const fullApproved = evaluateAttendancePayrollMonth({
-      month: '2026-11',
-      today: '2026-11-25',
-      timezone: TZ,
-      employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
-      employmentConfirmed: true,
-      salaryTerms: [hourly20],
-      scheduleDays: schedule,
-      approvedLeaves: [],
-      restDayPolicyTimeline: [],
-      sessions: [
-        {
-          id: 'f1',
-          workDate: '2026-11-17',
-          timezone: TZ,
-          startedAt: tbilisi('2026-11-17', '11:00'),
-          endedAt: tbilisi('2026-11-17', '13:00'),
-          autoClosedAt: null,
-          reviewState: 'approved',
-        },
-      ],
-      gpsVisits: [
-        {
-          visitId: 'vf1',
-          jobId: 'job-f',
-          jobTitle: 'დიღმის ობიექტი',
-          workDate: '2026-11-17',
-          confirmedEntryAt: tbilisi('2026-11-17', '11:00'),
-          confirmedExitAt: tbilisi('2026-11-17', '13:00'),
-          onSiteSeconds: 7200,
-          status: 'conflict',
-        },
-      ],
-      decisionsByKey: new Map([
-        [
-          fullConflict.itemKey,
-          {
-            version: 1,
-            action: 'approved',
-            sourceHash: fullConflict.sourceHash,
-            calculatedSeconds: 7200,
-            overrideSeconds: null,
-            calculatedAmountMinor: 5200,
-            overrideAmountMinor: null,
-            note: '',
-            reason: 'სრული დამთხვევა გადატანილია GPS-ზე',
-            actorName: 'HR',
-            recordedAt: '2026-11-25T10:00:00Z',
-          },
-        ],
-      ]),
-    })
-    expect(fullApproved.breakdown.standardSeconds).toBe(0)
-    expect(fullApproved.breakdown.gpsSeconds).toBe(7200)
-    expect(fullApproved.breakdown.totalWorkedSeconds).toBe(7200)
-    expect(fullApproved.hourlyCalculatedMinor).toBe(5200)
+    // The void pays nothing; the override is added as is, with no clock-in to replace.
+    expect(decided.breakdown.gpsAmountMinor).toBe(5000)
+    expect(decided.breakdown.gpsSeconds).toBe(7200)
+    expect(decided.breakdown.gpsWaitingCount).toBe(0)
+    expect(decided.hourlyCalculatedMinor).toBe(5000)
+    expect(decided.hourlyPayableSeconds).toBe(7200)
+    expect(decided.breakdown.totalWorkedSeconds).toBe(7200)
   })
 })

@@ -11,7 +11,11 @@ import {
   rateRulesEqual,
   resolveRateRulesForMonth,
 } from './payroll-rates.rules'
-import { rateDifferences } from './payroll-rates.presentation'
+import {
+  changedRuleCount,
+  rateDifferences,
+  rateSectionOfField,
+} from './payroll-rates.presentation'
 import type { RateRules } from './payroll-rates.rules'
 
 const withEvening = (eveningPercent: number): RateRules => ({
@@ -155,7 +159,17 @@ describe('rateRulesEqual', () => {
     const reordered = JSON.parse(
       JSON.stringify({
         shortRestDayMinutes: 240,
-        gpsPercent: 130,
+        gps: {
+          allowanceMinutes: 20,
+          restDayPercent: 130,
+          nightPercent: 130,
+          eveningPercent: 110,
+          bands: {
+            nightStart: '00:00',
+            eveningStart: '21:00',
+            daytimeStart: '10:00',
+          },
+        },
         bands: {
           nightStart: '00:00',
           eveningStart: '21:00',
@@ -166,7 +180,6 @@ describe('rateRulesEqual', () => {
         hourlyRestDayPercent: 130,
         fixedRestDayBonusPercent: 130,
         fixedRestDayBasis: 'day',
-        gpsAllowanceMinutes: 20,
         daytimeAllowanceMinutes: 120,
       }),
     ) as RateRules
@@ -183,5 +196,106 @@ describe('rateRulesEqual', () => {
         DEFAULT_PAYROLL_RATE_RULES,
       ),
     ).toBe(false)
+  })
+})
+
+describe('GPS rules', () => {
+  it('reads versions saved before GPS had its own rules from that version', () => {
+    const {
+      gps: _added,
+      fixedRestDayBasis: _basis,
+      ...base
+    } = DEFAULT_PAYROLL_RATE_RULES
+    const legacy = {
+      ...base,
+      bands: {
+        daytimeStart: '09:00',
+        eveningStart: '20:00',
+        nightStart: '23:00',
+      },
+      eveningPercent: 115,
+      nightPercent: 135,
+      hourlyRestDayPercent: 140,
+      gpsPercent: 150,
+      gpsAllowanceMinutes: 25,
+    }
+    expect(normalizeStoredRateRules(legacy).gps).toEqual({
+      bands: {
+        daytimeStart: '09:00',
+        eveningStart: '20:00',
+        nightStart: '23:00',
+      },
+      eveningPercent: 115,
+      nightPercent: 135,
+      restDayPercent: 140,
+      allowanceMinutes: 25,
+    })
+    expect(normalizeStoredRateRules(base).gps).toEqual(
+      DEFAULT_PAYROLL_RATE_RULES.gps,
+    )
+  })
+
+  it('treats a GPS change as a real change that only managers see', () => {
+    const changed: RateRules = {
+      ...DEFAULT_PAYROLL_RATE_RULES,
+      gps: {
+        ...DEFAULT_PAYROLL_RATE_RULES.gps,
+        bands: {
+          ...DEFAULT_PAYROLL_RATE_RULES.gps.bands,
+          eveningStart: '20:00',
+        },
+        allowanceMinutes: 30,
+      },
+    }
+    expect(rateRulesEqual(changed, DEFAULT_PAYROLL_RATE_RULES)).toBe(false)
+    expect(
+      rateDifferences(DEFAULT_PAYROLL_RATE_RULES, changed, 'hourly'),
+    ).toEqual([])
+    const labels = rateDifferences(
+      DEFAULT_PAYROLL_RATE_RULES,
+      changed,
+      'all',
+    ).map((difference) => difference.label)
+    // Moving the evening start changes both the daytime and evening windows.
+    expect(labels).toHaveLength(3)
+    expect(labels.every((label) => label.includes('GPS'))).toBe(true)
+  })
+})
+
+describe('changedRuleCount', () => {
+  const rules = DEFAULT_PAYROLL_RATE_RULES
+  it('counts edits only in the group they belong to', () => {
+    const edited: RateRules = {
+      ...rules,
+      eveningPercent: 125,
+      bands: { ...rules.bands, nightStart: '23:00' },
+      gps: { ...rules.gps, allowanceMinutes: 30 },
+    }
+    expect(changedRuleCount('clock', rules, edited)).toBe(2)
+    expect(changedRuleCount('gps', rules, edited)).toBe(1)
+    expect(changedRuleCount('fixed', rules, edited)).toBe(0)
+    expect(changedRuleCount('review', rules, edited)).toBe(0)
+  })
+  it('counts a cleared number field and a changed basis as edits', () => {
+    const edited: RateRules = {
+      ...rules,
+      fixedRestDayBasis: 'hour',
+      shortRestDayMinutes: Number.NaN,
+    }
+    expect(changedRuleCount('fixed', rules, edited)).toBe(1)
+    expect(changedRuleCount('review', rules, edited)).toBe(1)
+  })
+})
+
+describe('rateSectionOfField', () => {
+  it('maps form field names to the editor tab that shows them', () => {
+    expect(rateSectionOfField('rules.bands.eveningStart')).toBe('clock')
+    expect(rateSectionOfField('rules.hourlyRestDayPercent')).toBe('clock')
+    expect(rateSectionOfField('rules.gps.bands.nightStart')).toBe('gps')
+    expect(rateSectionOfField('rules.gps.allowanceMinutes')).toBe('gps')
+    expect(rateSectionOfField('rules.fixedRestDayBasis')).toBe('fixed')
+    expect(rateSectionOfField('rules.shortRestDayMinutes')).toBe('review')
+    expect(rateSectionOfField('effectiveMonth')).toBeNull()
+    expect(rateSectionOfField('reason')).toBeNull()
   })
 })

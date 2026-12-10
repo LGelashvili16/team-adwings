@@ -107,6 +107,17 @@ it('refreshes the modal queue without a duplicate toast for modal announcements'
   expect(mocks.toast).not.toHaveBeenCalled()
 })
 
+it('skips the arrival toast for banner announcements, which appear in place', () => {
+  const { source, invalidate } = setup()
+  act(() =>
+    source.send({ unreadCount: 1, published: { ...published, banner: true } }),
+  )
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: ['announcements', 'worker'],
+  })
+  expect(mocks.toast).not.toHaveBeenCalled()
+})
+
 it('ignores malformed payloads and closes the source when the session ends', async () => {
   const { source, result } = setup()
   act(() => source.send({ unreadCount: -1, published }))

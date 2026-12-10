@@ -37,6 +37,7 @@ const defaults: z.input<typeof provisionAccountSchema> = {
   phone: '',
   workingWeek: null,
   dayOffAllowance: null,
+  employmentStartDate: '',
 }
 const textFields = [
   {
@@ -69,14 +70,12 @@ export function ProvisionAccountForm({
   onCode,
   canAssignAdmin = false,
   canConfigureSchedule = false,
-  canSetEmploymentDate = false,
   framed = true,
   onPendingChange,
 }: {
   onCode: (value: IssuedAccountCode) => void
   canAssignAdmin?: boolean
   canConfigureSchedule?: boolean
-  canSetEmploymentDate?: boolean
   framed?: boolean
   onPendingChange?: (pending: boolean) => void
 }) {
@@ -181,29 +180,31 @@ export function ProvisionAccountForm({
             />
           )}
         </form.Field>
-        {canSetEmploymentDate ? (
-          <form.Field name="employmentStartDate">
-            {(field) => (
-              <Field data-invalid={!field.state.meta.isValid}>
-                <FieldLabel htmlFor="provision-employment-start-date">
-                  მუშაობის დაწყების თარიღი
-                </FieldLabel>
-                <DatePicker
-                  id="provision-employment-start-date"
-                  value={field.state.value ?? ''}
-                  invalid={!field.state.meta.isValid}
-                  clearLabel="დაწყების თარიღის გასუფთავება"
-                  onChange={(date) => field.handleChange(date || undefined)}
-                  onBlur={field.handleBlur}
-                />
-                <FieldError
-                  id="provision-employment-start-date-error"
-                  errors={field.state.meta.errors}
-                />
-              </Field>
-            )}
-          </form.Field>
-        ) : null}
+        <form.Field name="employmentStartDate">
+          {(field) => (
+            <Field data-invalid={!field.state.meta.isValid}>
+              <FieldLabel htmlFor="provision-employment-start-date">
+                დასაქმების თარიღი
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
+              </FieldLabel>
+              <DatePicker
+                id="provision-employment-start-date"
+                value={field.state.value}
+                invalid={!field.state.meta.isValid}
+                required
+                clearLabel="დასაქმების თარიღის გასუფთავება"
+                onChange={field.handleChange}
+                onBlur={field.handleBlur}
+              />
+              <FieldError
+                id="provision-employment-start-date-error"
+                errors={field.state.meta.errors}
+              />
+            </Field>
+          )}
+        </form.Field>
         {canConfigureSchedule ? (
           <form.Field name="workingWeek">
             {(field) => (

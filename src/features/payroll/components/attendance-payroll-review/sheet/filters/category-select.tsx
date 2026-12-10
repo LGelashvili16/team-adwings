@@ -12,7 +12,7 @@ import {
   reviewSheetCategoryLabels,
 } from '../review-sheet.filters'
 import type { ReviewSheetCategoryFilter } from '../review-sheet.filters'
-import { REVIEW_SHEET_PILL_SELECT_CLASS } from './review-filter-styles'
+import { REVIEW_SHEET_SELECT_CLASS } from './review-filter-styles'
 
 export function CategorySelect({
   value,
@@ -31,10 +31,10 @@ export function CategorySelect({
     >
       <SelectTrigger
         aria-label="ჩანაწერების ტიპი"
-        className={REVIEW_SHEET_PILL_SELECT_CLASS}
+        className={REVIEW_SHEET_SELECT_CLASS}
       >
         <IconFilter
-          className="size-3.5 shrink-0 text-muted-foreground"
+          className="size-icon-sm shrink-0 text-muted-foreground"
           aria-hidden="true"
         />
         <SelectValue>{reviewSheetCategoryLabels[value]}</SelectValue>

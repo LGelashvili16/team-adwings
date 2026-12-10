@@ -42,7 +42,15 @@ function initialValues(view: PayrollRatesView): PayrollRatesFormValues {
   }
 }
 
-export function usePayrollRatesForm(actorId: string, view: PayrollRatesView) {
+/**
+ * `revealField` lets a tabbed editor show the panel that holds an invalid field before it is
+ * focused; a hidden field cannot receive focus.
+ */
+export function usePayrollRatesForm(
+  actorId: string,
+  view: PayrollRatesView,
+  revealField?: (field: HTMLElement) => void,
+) {
   const client = useQueryClient()
   const [defaults] = useState(() => initialValues(view))
   const [error, setError] = useState('')
@@ -80,12 +88,15 @@ export function usePayrollRatesForm(actorId: string, view: PayrollRatesView) {
       }
     },
     onSubmitInvalid: () =>
-      requestAnimationFrame(() =>
-        document
+      requestAnimationFrame(() => {
+        const field = document
           .getElementById(payrollRatesFormId)
           ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-          ?.focus(),
-      ),
+        if (!field) return
+        revealField?.(field)
+        // Wait one more frame so a newly shown panel is visible before focusing.
+        requestAnimationFrame(() => field.focus())
+      }),
   })
   return { form, error }
 }

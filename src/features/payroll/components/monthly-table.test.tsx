@@ -1,80 +1,50 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { MonthlyTable } from './monthly-table'
 import type { MonthlyDirectoryRow } from '../monthly.types'
 
-const salary = {
-  kind: 'monthly',
-  amountMinor: 150000,
-  amountBasis: 'net',
-  currency: 'GEL',
-  effectiveFrom: '2026-11-01',
-  version: 1,
-} as const
-
-const monthly: MonthlyDirectoryRow = {
+const record: MonthlyDirectoryRow = {
   userId: 'worker',
   employeeName: 'ანა თანამშრომელი',
-  salary,
   status: 'draft',
   version: 1,
-  baseMinor: 75000,
-  bonusMinor: null,
-  premiumMinor: null,
-  compensationMinor: null,
-  fineMinor: 0,
-  totalMinor: 75000,
-  paidMinor: null,
-  baseNeedsConfirmation: false,
+  bonusMinor: 10000,
+  premiumMinor: 0,
+  compensationMinor: 0,
+  fineMinor: 2000,
   paidAdjustments: null,
-  payoutDates: {},
-  adjustmentDates: [],
+  adjustments: [
+    {
+      kind: 'fine',
+      date: '2026-11-20',
+      amountMinor: 2000,
+      reason: 'დაგვიანება',
+    },
+    { kind: 'bonus', date: '2026-11-05', amountMinor: 5000, reason: '' },
+    { kind: 'bonus', amountMinor: 5000, reason: 'ძველი' },
+  ],
 }
 
-it('shows salary type by the name and an independent status for the selected installment', () => {
-  const hourly: MonthlyDirectoryRow = {
-    ...monthly,
-    userId: 'hourly',
-    employeeName: 'ნინო თანამშრომელი',
-    salary: { ...salary, kind: 'hourly', amountMinor: 1000 },
-    baseMinor: null,
-    totalMinor: null,
-    baseNeedsConfirmation: true,
-  }
-  const { rerender } = render(
-    <MonthlyTable
-      records={[monthly, hourly]}
-      period="salary"
-      onOpen={vi.fn()}
-    />,
-  )
-  const [employee, status] = within(
-    screen.getByRole('row', { name: /ანა თანამშრომელი/ }),
-  ).getAllByRole('cell')
-  expect(within(employee).getByText('ყოველთვიური')).toBeVisible()
-  expect(status).toHaveTextContent('არ არის გაცემული')
-  const [hourlyEmployee, hourlyStatus] = within(
-    screen.getByRole('row', { name: /ნინო თანამშრომელი/ }),
-  ).getAllByRole('cell')
-  expect(hourlyEmployee).toHaveTextContent('საათობრივი')
-  expect(hourlyStatus).toHaveTextContent('არ არის გაცემული')
-  expect(hourlyStatus).toHaveTextContent('თვის ხელფასი დასადასტურებელია')
+it('summarizes the lines in one row and lists them by date on demand', async () => {
+  const user = userEvent.setup()
+  render(<MonthlyTable records={[record]} onOpen={vi.fn()} />)
+  const row = screen.getByRole('row', { name: /ანა თანამშრომელი/ })
+  // The row keeps one line of height: a count, the dated span and the undated flag.
+  expect(within(row).queryAllByRole('listitem')).toHaveLength(0)
+  expect(row).toHaveTextContent('5 ნოე - 20 ნოე')
+  expect(within(row).getByText('1 თარიღის გარეშე')).toBeInTheDocument()
+  expect(row).toHaveTextContent('80,00 ₾')
 
-  rerender(
-    <MonthlyTable
-      period="first"
-      records={[
-        { ...monthly, paidMinor: 75000 },
-        {
-          ...hourly,
-          baseNeedsConfirmation: false,
-          payoutDates: { salary: { paidOn: '2026-12-10' } },
-        },
-      ]}
-      onOpen={vi.fn()}
-    />,
+  await user.click(
+    within(row).getByRole('button', {
+      name: 'ანა თანამშრომელი: 3 ჩანაწერის ნახვა',
+    }),
   )
-  expect(screen.getByText('გაცემულია 750,00 ₾')).toBeVisible()
-  expect(screen.getByText('ცალკე გაცემა არ არის')).toBeVisible()
-  expect(screen.queryByText('არ არის გაცემული')).not.toBeInTheDocument()
+  const items = await screen.findAllByRole('listitem')
+  expect(items.map((item) => item.textContent)).toEqual([
+    expect.stringMatching(/^ბონუსი5 ნოემბერი.*50,00/),
+    expect.stringMatching(/^ჯარიმა20 ნოემბერი.*დაგვიანება-20,00/),
+    expect.stringMatching(/^ბონუსითარიღის გარეშეძველი50,00/),
+  ])
 })

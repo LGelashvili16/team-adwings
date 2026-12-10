@@ -45,6 +45,7 @@ import {
   completeAccountSchema,
   employeeDetailsSchema,
   ownPhoneSchema,
+  accountProfileSchema,
   provisionAccountSchema,
   ownerRecoverySchema,
 } from '../access.schemas'
@@ -147,7 +148,11 @@ export async function issueChallenge(
 
 async function createEmployee(
   tx: repository.AccessTransaction,
-  input: z.infer<typeof provisionAccountSchema> & { code?: string | null },
+  // Only the first owner's bootstrap has no employment date; every manager-created account has one.
+  input: z.infer<typeof accountProfileSchema> & {
+    employmentStartDate?: string
+    code?: string | null
+  },
   manager: Actor | null,
   roles: ReadonlyArray<Role>,
 ) {
@@ -233,6 +238,8 @@ export async function provisionEmployee(
   const input = provisionAccountSchema.parse(untrusted)
   return repository.transactAccounts(async (tx) => {
     const manager = await currentEmployeeManager(tx, actor)
+    // Every new account gets its employment date, so only managers who may set it can create accounts.
+    assertPermissions(manager, ['employees.employment.manage'])
     assertAssignableRoles(manager, input.roles)
     return createEmployee(tx, input, manager, input.roles)
   })
@@ -683,7 +690,7 @@ async function bootstrapPrivilegedAccount(
 ) {
   const bootstrapInput = bootstrapOwnerSchema.parse(untrusted)
   const input = {
-    ...provisionAccountSchema.parse({
+    ...accountProfileSchema.parse({
       name: bootstrapInput.name,
       contactEmail: bootstrapInput.contactEmail,
       roles: ['employee'],

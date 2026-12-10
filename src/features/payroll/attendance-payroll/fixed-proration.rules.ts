@@ -23,13 +23,62 @@ type OpenSegment = {
  * Each contiguous run of one fixed agreement becomes one segment.
  */
 export function prorateMixedFixedSalary(ctx: MonthContext): FixedProration {
-  const result: FixedProration = {
+  if (!ctx.hasMixedSalaryKinds) return emptyProration()
+  return prorateFixedSalary(ctx)
+}
+
+function emptyProration(): FixedProration {
+  return {
     fixedProrationComplete: false,
     proratedFixedMinor: 0,
     firstHalfProratedFixedMinor: 0,
     fixedProrationSegments: [],
   }
-  if (!ctx.hasMixedSalaryKinds) return result
+}
+
+/**
+ * Fixed base for a month without hourly terms, so the live payroll never waits for a manual base.
+ * One net agreement covering the whole confirmed month pays its agreed amount, split evenly
+ * between the halves (the first half rounds down to the tetri). A partial month or a mid-month
+ * rate change is prorated by scheduled working days, exactly like a mixed month: each agreement
+ * earns its monthly amount times the working days it covers over the month's working days.
+ * Null means it cannot be calculated safely (no confirmed employment, gross terms or schedule gaps).
+ */
+export function resolveFixedOnlyBase(
+  ctx: MonthContext,
+): { amountMinor: number; firstHalfMinor: number; prorated: boolean } | null {
+  if (
+    ctx.hasMixedSalaryKinds ||
+    !ctx.hasFixed ||
+    !ctx.input.employmentConfirmed
+  )
+    return null
+  const terms = ctx.resolvedDailyTerms.map(({ term }) => term)
+  const allNet = terms.every((term) => term.amountBasis === 'net')
+  if (!allNet) return null
+  const singleRate = terms.every(
+    (term) => term.amountMinor === terms[0].amountMinor,
+  )
+  if (ctx.fullMonthEmployed && singleRate) {
+    const amountMinor = terms[0].amountMinor
+    return {
+      amountMinor,
+      firstHalfMinor: Math.floor(amountMinor / 2),
+      prorated: false,
+    }
+  }
+  const proration = prorateFixedSalary(ctx)
+  if (!proration.fixedProrationComplete) return null
+  return {
+    amountMinor: proration.proratedFixedMinor,
+    firstHalfMinor: proration.firstHalfProratedFixedMinor,
+    prorated: true,
+  }
+}
+
+/** Shared working-day proration over every fixed agreement active on an employed day of the month. */
+function prorateFixedSalary(ctx: MonthContext): FixedProration {
+  const result = emptyProration()
 
   const { scheduledWorkingDays } = ctx
   const allTermsNet = ctx.resolvedDailyTerms.every(

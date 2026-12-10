@@ -1,12 +1,21 @@
 import { format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
+import { isCountedGpsItem } from './attendance-payroll/gps-counted.rules'
 import type {
   AttendancePayrollBreakdown,
   AttendancePayrollDailySummary,
   AttendancePayrollItem,
   AttendancePayrollPeriod,
+  FixedMonthBase,
 } from './attendance-payroll.types'
+
+/** Items waiting for review that hold up the salary. Waiting GPS items never do. */
+function blocksSalaryReview(item: AttendancePayrollItem) {
+  return (
+    item.reviewStatus === 'needs_review' && item.itemKind !== 'gps_job_earning'
+  )
+}
 
 export const GEORGIAN_WEEKDAYS_SHORT = [
   'ორშ',
@@ -159,10 +168,6 @@ export function getWeekForDate(
   )
 }
 
-export function formatGeorgianDayMonthShort(date: string): string {
-  return format(parseISO(date), 'd MMM', { locale: ka })
-}
-
 export function formatGeorgianWeekdayDate(date: string): string {
   const parsed = parseISO(date)
   const weekdayIndex = (parsed.getDay() + 6) % 7
@@ -201,6 +206,8 @@ export type SliceBreakdownSource = {
   fixedProrationComplete: boolean
   proratedFixedMinor: number
   firstHalfProratedFixedMinor: number
+  /** Fixed base and its 1-15 share; absent or null falls back to an even split of the month's base. */
+  fixedBase?: FixedMonthBase | null
   breakdown: AttendancePayrollBreakdown
   dailySummaries: readonly AttendancePayrollDailySummary[]
   gpsVisits?: readonly EmployeeGpsZoneVisit[]
@@ -265,8 +272,8 @@ export function sliceAttendancePayrollSummary(
   const range = resolveReviewDateRange(source.month, period, week)
 
   if (range.activeWeek === null && range.activePeriod === 'all') {
-    const needsReviewCount = source.items.filter(
-      (item) => item.reviewStatus === 'needs_review',
+    const needsReviewCount = source.items.filter((item) =>
+      blocksSalaryReview(item),
     ).length
     const autoBonusMinor = source.items
       .filter(
@@ -275,13 +282,12 @@ export function sliceAttendancePayrollSummary(
           item.itemKind === 'fixed_rest_day_bonus',
       )
       .reduce((sum, item) => sum + (item.effectiveAmountMinor ?? 0), 0)
+    // Approved GPS items are paid like hourly work; waiting or voided ones are not.
     const hourlyItems = source.items.filter(
       (item) =>
-        item.reviewStatus !== 'voided' &&
-        (item.itemKind === 'hourly_earning' ||
-          item.itemKind === 'gps_job_earning' ||
-          (item.itemKind === 'gps_conflict' &&
-            item.reviewStatus !== 'needs_review')),
+        (item.reviewStatus !== 'voided' &&
+          item.itemKind === 'hourly_earning') ||
+        isCountedGpsItem(item),
     )
     return {
       salaryKind: source.salaryKind,
@@ -331,6 +337,8 @@ export function sliceAttendancePayrollSummary(
   let gpsSeconds = 0
   let gpsAmountMinor = 0
   let pendingGpsSeconds = 0
+  let pendingGpsAmountMinor = 0
+  let gpsWaitingCount = 0
   let totalWorkedSeconds = 0
   let fulfilledShiftDays = 0
   let scheduledShiftDays = 0
@@ -349,7 +357,9 @@ export function sliceAttendancePayrollSummary(
     restDayAmountMinor += day.restDayAmountMinor
     gpsSeconds += day.gpsSeconds
     gpsAmountMinor += day.gpsAmountMinor
-    pendingGpsSeconds += day.pendingGpsSeconds ?? 0
+    pendingGpsSeconds += day.pendingGpsSeconds
+    pendingGpsAmountMinor += day.pendingGpsAmountMinor
+    gpsWaitingCount += day.gpsWaitingCount
     totalWorkedSeconds += day.totalWorkedSeconds
     if (
       day.employed &&
@@ -364,19 +374,18 @@ export function sliceAttendancePayrollSummary(
     hourlyCalculatedMinor += day.hourlyEarnedMinor
   }
 
+  // Approved GPS items pay their time like hourly work; the overlapped clock-in time was removed.
   const hourlyPayableSeconds = items
     .filter(
       (item) =>
-        item.reviewStatus !== 'voided' &&
-        (item.itemKind === 'hourly_earning' ||
-          item.itemKind === 'gps_job_earning' ||
-          (item.itemKind === 'gps_conflict' &&
-            item.reviewStatus !== 'needs_review')),
+        (item.reviewStatus !== 'voided' &&
+          item.itemKind === 'hourly_earning') ||
+        isCountedGpsItem(item),
     )
     .reduce((sum, item) => sum + (item.effectiveSeconds ?? 0), 0)
 
-  const needsReviewCount = items.filter(
-    (item) => item.reviewStatus === 'needs_review',
+  const needsReviewCount = items.filter((item) =>
+    blocksSalaryReview(item),
   ).length
 
   let standardAmountMinor: number | null = null
@@ -401,7 +410,10 @@ export function sliceAttendancePayrollSummary(
     let halfFixedBase: number | null = null
 
     if (source.hasMixedSalaryKinds) {
-      if (sliceSalary.hasMixedSalaryKinds || sliceSalary.salaryKind === 'monthly') {
+      if (
+        sliceSalary.hasMixedSalaryKinds ||
+        sliceSalary.salaryKind === 'monthly'
+      ) {
         if (source.fixedProrationComplete) {
           halfFixedBase = isFirst
             ? source.firstHalfProratedFixedMinor
@@ -435,7 +447,9 @@ export function sliceAttendancePayrollSummary(
     } else if (sliceSalary.salaryKind === 'monthly') {
       const fullFixed = source.breakdown.standardAmountMinor
       if (fullFixed !== null) {
-        const firstHalf = Math.floor(fullFixed / 2)
+        // A prorated month splits by the working days covered in each half.
+        const firstHalf =
+          source.fixedBase?.firstHalfMinor ?? Math.floor(fullFixed / 2)
         halfFixedBase = isFirst ? firstHalf : fullFixed - firstHalf
       } else {
         fixedBaseNeedsConfirmation = source.breakdown.fixedBaseNeedsConfirmation
@@ -471,6 +485,8 @@ export function sliceAttendancePayrollSummary(
       gpsSeconds,
       gpsAmountMinor,
       pendingGpsSeconds,
+      pendingGpsAmountMinor,
+      gpsWaitingCount,
       totalWorkedSeconds,
       totalEarnedMinor,
       fixedBaseNeedsConfirmation,

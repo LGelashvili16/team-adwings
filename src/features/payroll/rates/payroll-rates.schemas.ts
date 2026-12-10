@@ -66,6 +66,18 @@ export const payrollRateBandsSchema = z
       })
   })
 
+/** The GPS counter's own bands and premiums; its daytime band is always the base rate, like clock-in time. */
+export const payrollGpsRateRulesSchema = z.strictObject(
+  {
+    bands: payrollRateBandsSchema,
+    eveningPercent: percent('GPS საღამოს კოეფიციენტი'),
+    nightPercent: percent('GPS ღამის კოეფიციენტი'),
+    restDayPercent: percent('GPS დასვენების დღის კოეფიციენტი'),
+    allowanceMinutes: minutes('დამატებითი წუთები', 120),
+  },
+  { error: 'GPS წესები არასწორია.' },
+)
+
 export const payrollRateRulesSchema = z.strictObject(
   {
     bands: payrollRateBandsSchema,
@@ -76,8 +88,7 @@ export const payrollRateRulesSchema = z.strictObject(
     fixedRestDayBasis: z.enum(fixedRestDayBases, {
       error: 'აირჩიეთ ბონუსის გამოთვლის წესი.',
     }),
-    gpsPercent: percent('GPS კოეფიციენტი'),
-    gpsAllowanceMinutes: minutes('დამატებითი წუთები', 120),
+    gps: payrollGpsRateRulesSchema,
     daytimeAllowanceMinutes: minutes('დამატებითი დღის დრო', 720),
     shortRestDayMinutes: minutes('მოკლე ცვლის ზღვარი', 720),
   },

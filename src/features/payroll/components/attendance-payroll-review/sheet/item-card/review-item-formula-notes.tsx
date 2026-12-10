@@ -16,38 +16,52 @@ const duration = (seconds: number) => formatMinutes(Math.round(seconds / 60))
 
 function FormulaNote({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground tabular-nums">
+    <p className="text-caption rounded-lg bg-muted/40 px-3 py-1.5 tabular-nums">
       {children}
     </p>
   )
 }
 
+/**
+ * Short facts for the card footer: the hourly rate and the day's schedule. Returned as separate
+ * nodes so the footer can join them with its own separators.
+ */
+export function reviewItemRateFacts(
+  item: AttendancePayrollItem,
+  daySummary: AttendancePayrollDailySummary | null,
+): ReactNode[] {
+  const facts: ReactNode[] = []
+  if (
+    item.itemKind === 'hourly_earning' &&
+    item.formula.hourlyRateMinor !== undefined
+  ) {
+    facts.push(
+      <span key="rate">
+        საათობრივი ტარიფი: {money(item.formula.hourlyRateMinor)} / სთ
+      </span>,
+    )
+    const scheduledSeconds = daySummary?.scheduledSeconds ?? 0
+    if (scheduledSeconds > 0) {
+      facts.push(
+        <span key="schedule">
+          განრიგი: {formatWorkedTime(scheduledSeconds)}
+        </span>,
+      )
+    }
+  }
+  return facts
+}
+
 /** Shows the inputs behind the calculated amount so HR can verify it without opening the rules. */
 export function ReviewItemFormulaNotes({
   item,
-  daySummary,
 }: {
   item: AttendancePayrollItem
-  daySummary: AttendancePayrollDailySummary | null
 }) {
   const { formula } = item
-  const scheduledSeconds = daySummary?.scheduledSeconds ?? 0
 
   return (
     <>
-      {item.itemKind === 'hourly_earning' &&
-      formula.hourlyRateMinor !== undefined ? (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
-          <span>საათობრივი ტარიფი: {money(formula.hourlyRateMinor)} / სთ</span>
-          {scheduledSeconds > 0 ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>განრიგი: {formatWorkedTime(scheduledSeconds)}</span>
-            </>
-          ) : null}
-        </p>
-      ) : null}
-
       {formula.monthlySalaryMinor !== undefined &&
       formula.workingDays !== undefined ? (
         <FormulaNote>
@@ -83,14 +97,14 @@ export function ReviewItemFormulaNotes({
         </FormulaNote>
       ) : null}
 
-      {formula.allowanceMinutes !== undefined &&
+      {item.itemKind === 'gps_job_earning' &&
       formula.hourlyRateMinor !== undefined ? (
         <FormulaNote>
-          ტარიფი: {money(formula.hourlyRateMinor)} / სთ · კოეფიციენტი{' '}
-          {multiplierLabel(
-            formula.multiplierPercent ?? DEFAULT_PAYROLL_RATE_RULES.gpsPercent,
-          )}{' '}
-          · დანამატი +{formula.allowanceMinutes} წთ
+          ტარიფი: {money(formula.hourlyRateMinor)} / სთ · GPS მონაკვეთების
+          კოეფიციენტებით
+          {formula.allowanceMinutes
+            ? ` · დანამატი +${formula.allowanceMinutes} წთ`
+            : ''}
         </FormulaNote>
       ) : null}
     </>

@@ -32,6 +32,19 @@ beforeEach(() => {
     .mockResolvedValue({ ok: true, value: { current: null } })
 })
 
+/** Picks the 15th of the current month in the required employment date field. */
+async function pickEmploymentDate(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByLabelText(/^დასაქმების თარიღი\*?$/))
+  const date = new Date()
+  date.setDate(15)
+  await user.click(
+    await screen.findByRole('button', {
+      name: format(date, 'EEEE, d MMMM yyyy', { locale: ka }),
+    }),
+  )
+  return format(date, 'yyyy-MM-dd')
+}
+
 describe('administrative account provisioning', () => {
   it('keeps ordinary access when an HR job title is entered without opening access settings', async () => {
     const user = userEvent.setup()
@@ -49,6 +62,7 @@ describe('administrative account provisioning', () => {
       'ანა მაისურაძე',
     )
     await user.type(screen.getByRole('textbox', { name: 'თანამდებობა' }), 'HR')
+    await pickEmploymentDate(user)
     await user.click(screen.getByRole('button', { name: 'ანგარიშის შექმნა' }))
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith({
@@ -56,32 +70,29 @@ describe('administrative account provisioning', () => {
       }),
     )
   })
-  it('submits the selected employment start date', async () => {
+  it('requires the employment date before creating an account', async () => {
     const user = userEvent.setup()
     create.mockResolvedValue({ ok: false, message: 'საცდელი პასუხი.' })
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProvisionAccountForm onCode={vi.fn()} canSetEmploymentDate />
+        <ProvisionAccountForm onCode={vi.fn()} />
       </QueryClientProvider>,
     )
     await user.type(
       screen.getByRole('textbox', { name: 'სახელი და გვარი' }),
       'ანა მაისურაძე',
     )
-    await user.click(screen.getByLabelText('მუშაობის დაწყების თარიღი'))
-    const date = new Date()
-    date.setDate(15)
-    await user.click(
-      await screen.findByRole('button', {
-        name: format(date, 'EEEE, d MMMM yyyy', { locale: ka }),
-      }),
-    )
+    await user.click(screen.getByRole('button', { name: 'ანგარიშის შექმნა' }))
+    expect(
+      await screen.findByText('მიუთითეთ დასაქმების თარიღი.'),
+    ).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+
+    const employmentDate = await pickEmploymentDate(user)
     await user.click(screen.getByRole('button', { name: 'ანგარიშის შექმნა' }))
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          employmentStartDate: format(date, 'yyyy-MM-dd'),
-        }),
+        data: expect.objectContaining({ employmentStartDate: employmentDate }),
       }),
     )
   })
@@ -135,6 +146,7 @@ describe('administrative account provisioning', () => {
       'ანა მაისურაძე',
     )
     await user.click(screen.getByRole('checkbox', { name: 'თანამშრომელი' }))
+    await pickEmploymentDate(user)
     await user.click(screen.getByRole('button', { name: 'ანგარიშის შექმნა' }))
     expect(await screen.findByText('აირჩიეთ მინიმუმ ერთი როლი.')).toBeVisible()
     expect(create).not.toHaveBeenCalled()
@@ -166,6 +178,7 @@ describe('administrative account provisioning', () => {
       screen.getByRole('textbox', { name: 'სახელი და გვარი' }),
       'ანა მაისურაძე',
     )
+    await pickEmploymentDate(user)
     await user.click(screen.getByRole('button', { name: 'ანგარიშის შექმნა' }))
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith({
@@ -218,6 +231,7 @@ describe('administrative account provisioning', () => {
     await user.click(
       screen.getByRole('switch', { name: 'შაბათი: სამუშაო დღე' }),
     )
+    await pickEmploymentDate(user)
     await user.click(screen.getByRole('button', { name: 'ანგარიშის შექმნა' }))
     await waitFor(() => expect(create).toHaveBeenCalledOnce())
     expect(create).toHaveBeenCalledWith({
@@ -254,6 +268,7 @@ describe('administrative account provisioning', () => {
       screen.getByRole('textbox', { name: 'სახელი და გვარი' }),
     ).toBeRequired()
     expect(screen.getByRole('textbox', { name: 'ელფოსტა' })).not.toBeRequired()
+    const employmentStartDate = await pickEmploymentDate(user)
     await user.click(screen.getByRole('button', { name: 'ანგარიშის შექმნა' }))
     await waitFor(() => expect(create).toHaveBeenCalledOnce())
     expect(create).toHaveBeenCalledWith({
@@ -265,6 +280,7 @@ describe('administrative account provisioning', () => {
         phone: '',
         workingWeek: null,
         dayOffAllowance: null,
+        employmentStartDate,
       },
     })
     expect(onCode).toHaveBeenCalledWith(secret)
@@ -288,6 +304,7 @@ describe('administrative account provisioning', () => {
       'ანა მაისურაძე',
     )
     await user.type(screen.getByRole('textbox', { name: 'ელფოსტა' }), 'invalid')
+    await pickEmploymentDate(user)
     await user.click(screen.getByRole('button', { name: 'ანგარიშის შექმნა' }))
     expect(await screen.findByText('ელფოსტა არასწორია.')).toBeVisible()
     expect(create).not.toHaveBeenCalled()
@@ -306,6 +323,7 @@ describe('administrative account provisioning', () => {
         <ProvisionAccountForm onCode={onCode} canAssignAdmin={false} />
       </QueryClientProvider>,
     )
+    await pickEmploymentDate(user)
     await user.click(screen.getByRole('button', { name: 'ანგარიშის შექმნა' }))
     expect(await screen.findByText('მიუთითეთ სახელი და გვარი.')).toBeVisible()
     expect(create).not.toHaveBeenCalled()

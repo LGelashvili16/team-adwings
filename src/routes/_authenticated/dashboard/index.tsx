@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { DashboardPage } from '#/features/dashboard/pages/dashboard-page'
 import { dashboardContent } from '#/features/dashboard/dashboard.content'
+import { hasEveryPermission } from '#/lib/authorization/permissions'
 import { pageHead } from '#/lib/page-head'
 
 export const Route = createFileRoute('/_authenticated/dashboard/')({
@@ -14,5 +15,16 @@ export const Route = createFileRoute('/_authenticated/dashboard/')({
 
 function DashboardRoute() {
   const { actor } = Route.useRouteContext()
-  return <DashboardPage actorId={actor.id} actorName={actor.name} />
+  return (
+    <DashboardPage
+      actorId={actor.id}
+      actorName={actor.name}
+      // GPS readers see every low tracker; everyone else sees trackers on their own open jobs.
+      gpsBatteryAudience={
+        hasEveryPermission(actor, ['manage.access', 'gps.read'])
+          ? 'fleet'
+          : 'crew'
+      }
+    />
+  )
 }

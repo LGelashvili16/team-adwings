@@ -46,6 +46,28 @@ describe('useReviewSheetFilters', () => {
     })
   })
 
+  it('drops the week and day but keeps the half and review filters when the month changes', () => {
+    const { result } = renderHook(() =>
+      useReviewSheetFilters({ initialWeek: 2, initialDate: '2026-11-05' }),
+    )
+    act(() => {
+      result.current.setStatus('needs_review')
+      result.current.changeMonth()
+    })
+    expect(result.current.filters).toMatchObject({
+      period: 'all',
+      week: null,
+      selectedDate: null,
+      status: 'needs_review',
+    })
+
+    act(() => {
+      result.current.selectPeriod('second')
+      result.current.changeMonth()
+    })
+    expect(result.current.filters.period).toBe('second')
+  })
+
   it('toggles a selected day and resets every filter', () => {
     const { result } = renderHook(() => useReviewSheetFilters({}))
     expect(result.current.hasActiveFilters).toBe(false)

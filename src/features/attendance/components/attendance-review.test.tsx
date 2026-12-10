@@ -88,15 +88,28 @@ beforeEach(() => {
 describe('manager attendance workflow', () => {
   it('shows correction controls without approval controls for company correctors', async () => {
     mount(false, true)
-    expect(screen.getByRole('button', { name: 'შესწორება' })).toBeVisible()
-    expect(
-      screen.queryByRole('button', { name: 'განხილვა' }),
-    ).not.toBeInTheDocument()
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'შესწორება' }))
+    await user.click(screen.getByRole('button', { name: 'რედაქტირება' }))
+    const sheet = screen.getByRole('dialog', { name: 'დასწრების ჩანაწერი' })
+    expect(sheet).toHaveAttribute('data-slot', 'sheet-content')
     expect(
-      screen.getByRole('dialog', { name: 'დროის შესწორება' }),
-    ).toHaveAttribute('data-slot', 'sheet-content')
+      within(sheet).getByRole('button', { name: 'შესწორების შენახვა' }),
+    ).toBeVisible()
+    expect(
+      within(sheet).queryByRole('radiogroup', { name: 'გადაწყვეტილება' }),
+    ).not.toBeInTheDocument()
+  })
+  it('shows only the decision to reviewers who cannot correct times', async () => {
+    mount(true, false)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'რედაქტირება' }))
+    const sheet = screen.getByRole('dialog', { name: 'დასწრების ჩანაწერი' })
+    expect(
+      within(sheet).getByRole('radiogroup', { name: 'გადაწყვეტილება' }),
+    ).toBeVisible()
+    expect(
+      within(sheet).queryByRole('button', { name: 'შესწორების შენახვა' }),
+    ).not.toBeInTheDocument()
   })
   it('shows deviations without actions when the server does not authorize review', () => {
     mount(false)
@@ -110,31 +123,24 @@ describe('manager attendance workflow', () => {
       screen.queryByRole('columnheader', { name: 'მოქმედებები' }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'შესწორება' }),
-    ).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'განხილვა' }),
+      screen.queryByRole('button', { name: 'რედაქტირება' }),
     ).not.toBeInTheDocument()
   })
-  it('validates the reason and keeps overtime approval separate from attendance approval', async () => {
+  it('saves a decision without a note and keeps overtime approval separate from attendance approval', async () => {
     const user = userEvent.setup()
     calls.review.mockResolvedValue({ ok: true, value: { id: session().id } })
     mount()
-    await user.click(await screen.findByRole('button', { name: 'განხილვა' }))
+    await user.click(await screen.findByRole('button', { name: 'რედაქტირება' }))
     const dialog = screen.getByRole('dialog')
-    await user.click(
-      within(dialog).getByRole('button', { name: 'გადაწყვეტილების შენახვა' }),
-    )
-    expect(calls.review).not.toHaveBeenCalled()
+    expect(within(dialog).getByLabelText('შენიშვნა')).not.toBeRequired()
+    // Overtime is offered with the actual time outside the schedule, unticked by default.
+    const overtime = within(dialog).getByRole('checkbox', {
+      name: 'ზეგანაკვეთურის დამტკიცება',
+    })
+    expect(overtime).not.toBeChecked()
     expect(
-      await within(dialog).findByText(
-        'მიზეზი უნდა შეიცავდეს სულ მცირე 5 სიმბოლოს.',
-      ),
+      within(dialog).getByText('განრიგს გარეთ აღრიცხულია 00:30'),
     ).toBeVisible()
-    await user.type(
-      within(dialog).getByLabelText('გადაწყვეტილების მიზეზი'),
-      'დრო გადამოწმებულია ხელმძღვანელის მიერ',
-    )
     await user.click(
       within(dialog).getByRole('button', { name: 'გადაწყვეტილების შენახვა' }),
     )
@@ -145,11 +151,29 @@ describe('manager attendance workflow', () => {
           revision: 1,
           decision: 'approve',
           approveOutside: false,
-          reason: 'დრო გადამოწმებულია ხელმძღვანელის მიერ',
+          reason: '',
         },
       }),
     )
     expect(calls.success).toHaveBeenCalledOnce()
+  })
+  it('rejects notes longer than 500 characters', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'რედაქტირება' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('შენიშვნა'), {
+      target: { value: 'ა'.repeat(501) },
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'გადაწყვეტილების შენახვა' }),
+    )
+    expect(
+      await within(dialog).findByText(
+        'შენიშვნა არ უნდა აღემატებოდეს 500 სიმბოლოს.',
+      ),
+    ).toBeVisible()
+    expect(calls.review).not.toHaveBeenCalled()
   })
   it('supports explicit rejection and prevents repeat actions or closing while saving', async () => {
     let complete: ((value: unknown) => void) | undefined
@@ -161,11 +185,11 @@ describe('manager attendance workflow', () => {
     )
     const user = userEvent.setup()
     mount()
-    await user.click(await screen.findByRole('button', { name: 'განხილვა' }))
+    await user.click(await screen.findByRole('button', { name: 'რედაქტირება' }))
     const dialog = screen.getByRole('dialog')
     await user.click(within(dialog).getByRole('radio', { name: 'უარყოფა' }))
     await user.type(
-      within(dialog).getByLabelText('გადაწყვეტილების მიზეზი'),
+      within(dialog).getByLabelText('შენიშვნა'),
       'მითითებული დრო ვერ დადასტურდა',
     )
     const save = within(dialog).getByRole('button', {
@@ -192,7 +216,7 @@ describe('manager attendance workflow', () => {
     const user = userEvent.setup()
     calls.correct.mockResolvedValue({ ok: true, value: { id: session().id } })
     mount()
-    await user.click(await screen.findByRole('button', { name: 'შესწორება' }))
+    await user.click(await screen.findByRole('button', { name: 'რედაქტირება' }))
     const dialog = screen.getByRole('dialog')
     const end = within(dialog).getByLabelText(/^დასრულება/)
     fireEvent.change(end, { target: { value: '09:00' } })
@@ -227,8 +251,8 @@ describe('manager attendance workflow', () => {
     const user = userEvent.setup()
     calls.correct.mockResolvedValue({ ok: true, value: { id: session().id } })
     mount(false, true)
-    await user.click(screen.getByRole('button', { name: 'შესწორება' }))
-    const sheet = screen.getByRole('dialog', { name: 'დროის შესწორება' })
+    await user.click(screen.getByRole('button', { name: 'რედაქტირება' }))
+    const sheet = screen.getByRole('dialog', { name: 'დასწრების ჩანაწერი' })
     expect(sheet).not.toHaveTextContent('შესწორება აუქმებს წინა დამტკიცებას.')
     await user.click(
       within(sheet).getByRole('button', { name: 'დაწყების თარიღი' }),
@@ -276,8 +300,8 @@ describe('manager attendance workflow', () => {
     )
     const user = userEvent.setup()
     mount(false, true)
-    await user.click(screen.getByRole('button', { name: 'შესწორება' }))
-    const sheet = screen.getByRole('dialog', { name: 'დროის შესწორება' })
+    await user.click(screen.getByRole('button', { name: 'რედაქტირება' }))
+    const sheet = screen.getByRole('dialog', { name: 'დასწრების ჩანაწერი' })
     await user.type(
       within(sheet).getByLabelText(/^შესწორების მიზეზი/),
       'დასრულება გადამოწმებულია',

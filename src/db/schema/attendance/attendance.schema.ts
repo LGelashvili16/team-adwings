@@ -76,8 +76,6 @@ export const attendanceSession = pgTable(
     earlyStartGraceMinutes: integer('early_start_grace_minutes')
       .notNull()
       .default(5),
-    /** Optional GPS job visit identifier when this attendance session was created automatically from a confirmed geofence entry; null for manual sessions. */
-    gpsVisitId: uuid('gps_visit_id'),
     /** Database-generated UTC insert time, distinct from actual worked times. */
     createdAt: createdAt(),
   },

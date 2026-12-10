@@ -19,6 +19,7 @@ import {
 import { NotificationsPopover } from '#/features/notifications/components/notifications-popover'
 import { NotificationsProvider } from '#/features/notifications/components/notifications-provider'
 import { LoginAnnouncement } from '#/features/announcements/components/login-announcement'
+import { ActiveAnnouncementBanner } from '#/features/announcements/components/active-announcement-banner'
 import { useAnnouncementRealtime } from '#/features/announcements/hooks/use-announcement-realtime'
 import ThemeToggle from '#/components/ThemeToggle'
 import { PwaInstallButton } from '#/components/common/pwa-install-button'
@@ -122,6 +123,7 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
           }
         />
         <SidebarInset className="m-2 min-h-0 min-w-0 overflow-hidden rounded-xl">
+          <ActiveAnnouncementBanner actorId={actor.id} />
           <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-transparent px-4">
             <SidebarTrigger aria-label="მენიუს გახსნა ან დახურვა" />
             <Separator

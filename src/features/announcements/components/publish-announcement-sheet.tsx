@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
 import { Textarea } from '#/components/ui/textarea'
-import { Switch } from '#/components/ui/switch'
 import { Spinner } from '#/components/ui/spinner'
 import {
   Field,
@@ -23,10 +22,32 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '#/components/ui/sheet'
-import { announcementFormSchema } from '../announcements.schemas'
+import {
+  announcementFormSchema,
+  announcementPublication,
+} from '../announcements.schemas'
+import type { AnnouncementForm } from '../announcements.schemas'
+import { DEFAULT_BANNER_ICON } from '../announcements.banner'
+import { AnnouncementDeliveryField } from './announcement-delivery-field'
+import {
+  BannerExpiryField,
+  BannerIconField,
+  BannerPreview,
+  BannerToneField,
+} from './announcement-banner-fields'
 import { announcementKeys } from '../announcements.queries'
 import { createAnnouncement } from '../announcements.functions'
 import { notificationKeys } from '#/features/notifications/notifications.queries'
+
+const DEFAULT_ANNOUNCEMENT_FORM: AnnouncementForm = {
+  title: '',
+  body: '',
+  delivery: 'modal',
+  bannerTone: 'info',
+  showBannerIcon: true,
+  bannerIcon: DEFAULT_BANNER_ICON.info,
+  bannerExpiresOn: '',
+}
 
 export function PublishAnnouncementSheet({
   actorId,
@@ -41,17 +62,18 @@ export function PublishAnnouncementSheet({
   const operation = useRef<{ id: string; signature: string } | null>(null)
   const client = useQueryClient()
   const form = useForm({
-    // New announcements open as a modal by default; publishers can switch to inbox-only delivery.
-    defaultValues: { title: '', body: '', showOnLogin: true },
+    // New announcements open as a modal by default; publishers can pick a banner or inbox delivery.
+    defaultValues: DEFAULT_ANNOUNCEMENT_FORM,
     validators: { onSubmit: announcementFormSchema },
     onSubmit: async ({ value }) => {
       setError('')
-      const signature = JSON.stringify(value)
+      // Only the selected delivery's settings take part in the retry signature and payload.
+      const signature = JSON.stringify(announcementPublication(value, ''))
       if (operation.current?.signature !== signature)
         operation.current = { id: crypto.randomUUID(), signature }
       try {
         const result = await createAnnouncement({
-          data: { ...value, requestId: operation.current.id },
+          data: announcementPublication(value, operation.current.id),
         })
         if (!result.ok) throw new Error(result.message)
         await Promise.all([
@@ -171,36 +193,73 @@ export function PublishAnnouncementSheet({
                   </Field>
                 )}
               </form.Field>
-              <form.Field name="showOnLogin">
+              <form.Field name="delivery">
                 {(field) => (
-                  <Field
-                    data-invalid={!field.state.meta.isValid}
-                    className="rounded-xl border border-border/60 bg-muted/25 p-4"
-                  >
-                    <div className="flex items-center justify-between gap-4">
-                      <FieldLabel htmlFor="announcement-login">
-                        ფანჯარაში ჩვენება
-                      </FieldLabel>
-                      <Switch
-                        id="announcement-login"
-                        disabled={pending}
-                        checked={field.state.value}
-                        onCheckedChange={field.handleChange}
-                        aria-describedby="announcement-delivery-help"
-                      />
-                    </div>
-                    <p
-                      id="announcement-delivery-help"
-                      className="text-caption leading-relaxed"
-                    >
-                      {field.state.value
-                        ? 'სისტემაში მყოფი თანამშრომელი ფანჯარას მაშინვე ნახავს, დანარჩენები შესვლის შემდეგ. დახურული განცხადება შემდეგი შესვლისას კვლავ გამოჩნდება, სანამ წაკითხულად არ მოინიშნება.'
-                        : 'თანამშრომლები განცხადების შესახებ შეტყობინებას ზარის მენიუში მიიღებენ.'}
-                    </p>
-                    <FieldError errors={field.state.meta.errors} />
-                  </Field>
+                  <AnnouncementDeliveryField
+                    value={field.state.value}
+                    disabled={pending}
+                    onChange={field.handleChange}
+                  />
                 )}
               </form.Field>
+              <form.Subscribe selector={(state) => state.values}>
+                {(values) =>
+                  values.delivery === 'banner' ? (
+                    <div className="flex flex-col gap-4 rounded-xl border border-border/60 bg-muted/25 p-4">
+                      <form.Field name="bannerTone">
+                        {(field) => (
+                          <BannerToneField
+                            value={field.state.value}
+                            disabled={pending}
+                            onChange={(tone) => {
+                              // Follow the tone's default icon until the publisher picks their own.
+                              if (
+                                values.bannerIcon ===
+                                DEFAULT_BANNER_ICON[field.state.value]
+                              )
+                                form.setFieldValue(
+                                  'bannerIcon',
+                                  DEFAULT_BANNER_ICON[tone],
+                                )
+                              field.handleChange(tone)
+                            }}
+                          />
+                        )}
+                      </form.Field>
+                      <form.Field name="showBannerIcon">
+                        {(field) => (
+                          <BannerIconField
+                            show={field.state.value}
+                            icon={values.bannerIcon}
+                            disabled={pending}
+                            onShowChange={field.handleChange}
+                            onIconChange={(icon) =>
+                              form.setFieldValue('bannerIcon', icon)
+                            }
+                          />
+                        )}
+                      </form.Field>
+                      <form.Field name="bannerExpiresOn">
+                        {(field) => (
+                          <BannerExpiryField
+                            value={field.state.value}
+                            disabled={pending}
+                            errors={field.state.meta.errors}
+                            onChange={field.handleChange}
+                            onBlur={field.handleBlur}
+                          />
+                        )}
+                      </form.Field>
+                      <BannerPreview
+                        title={values.title}
+                        body={values.body}
+                        tone={values.bannerTone}
+                        icon={values.showBannerIcon ? values.bannerIcon : null}
+                      />
+                    </div>
+                  ) : null
+                }
+              </form.Subscribe>
               {error ? (
                 <p role="alert" className="text-sm text-destructive">
                   {error}

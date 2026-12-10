@@ -8,6 +8,7 @@ import {
   formatWorkedTime,
   startOfWorkWeek,
   attendanceWeek,
+  sessionAwaitsReview,
 } from './attendance.rules'
 
 describe('attendance time display and calendar rules', () => {
@@ -99,5 +100,31 @@ describe('scheduleCheckoutCutoff', () => {
         graceMinutes: 30,
       }),
     ).toBeNull()
+  })
+})
+
+describe('sessionAwaitsReview', () => {
+  const base = {
+    startedAt: '2026-11-03T06:00:00Z',
+    endedAt: '2026-11-03T15:00:00Z',
+    autoClosedAt: null,
+    reviewState: 'pending',
+    maxOpenHours: 16,
+  }
+  const now = '2026-11-04T12:00:00Z'
+  it('ignores ordinary sessions that merely start as pending', () => {
+    expect(sessionAwaitsReview(base, now)).toBe(false)
+  })
+  it('flags undecided automatic closes only', () => {
+    const autoClosed = { ...base, autoClosedAt: '2026-11-03T22:00:00Z' }
+    expect(sessionAwaitsReview(autoClosed, now)).toBe(true)
+    expect(
+      sessionAwaitsReview({ ...autoClosed, reviewState: 'approved' }, now),
+    ).toBe(false)
+  })
+  it('flags open sessions beyond their allowed length', () => {
+    const open = { ...base, endedAt: null }
+    expect(sessionAwaitsReview(open, '2026-11-03T21:59:59Z')).toBe(false)
+    expect(sessionAwaitsReview(open, '2026-11-03T22:00:00Z')).toBe(true)
   })
 })

@@ -1,10 +1,11 @@
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
+import { isCountedGpsItem } from '#/features/payroll/attendance-payroll/gps-counted.rules'
 import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
 import { formatTimeRange } from './review-item.presentation'
 
-/** Confirmed GPS zone interval for GPS earnings and conflicts, with the overlapping manual sessions for conflicts. */
+/** Confirmed GPS zone interval of a GPS item, with the clock-in sessions that share its time. */
 export function GpsZoneDetails({
   item,
   dayGpsVisits,
@@ -19,7 +20,7 @@ export function GpsZoneDetails({
     ? dayGpsVisits.filter((visit) => visit.visitId === formula.visitId)
     : dayGpsVisits
   const overlappingSessions = formula.overlappingSessions ?? []
-  // The visit popover compares against the first overlapping manual session.
+  // The visit popover compares against the first overlapping clock-in session.
   const firstOverlap = overlappingSessions.at(0)
   const overlapSeconds = formula.overlapSeconds ?? 0
 
@@ -61,10 +62,10 @@ export function GpsZoneDetails({
           />
         ) : null}
       </div>
-      {item.itemKind === 'gps_conflict' && overlappingSessions.length > 0 ? (
+      {overlappingSessions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground tabular-nums">
           <span>
-            ხელით დასწრება:{' '}
+            ღილაკით დასწრება:{' '}
             <strong className="font-medium text-foreground">
               {overlappingSessions
                 .map((session) =>
@@ -75,7 +76,7 @@ export function GpsZoneDetails({
           </span>
           {overlapSeconds > 0 ? (
             <span>
-              გადაკვეთა:{' '}
+              {isCountedGpsItem(item) ? 'GPS-მა ჩაანაცვლა' : 'ჩანაცვლდება'}:{' '}
               <strong className="font-medium text-foreground">
                 {formatWorkedTime(overlapSeconds)}
               </strong>
@@ -88,26 +89,32 @@ export function GpsZoneDetails({
 }
 
 /**
- * Hourly earnings note when GPS time was moved out of manual attendance (so it
- * is not counted twice) or when the day has a GPS zone visit.
+ * Notes on an hourly earning that the day also has GPS zone time. Once a GPS item is approved,
+ * the clock-in seconds it took over are named so reviewers see why the hours dropped.
  */
-export function HourlyGpsCarveNote({
-  carvedGpsSeconds,
+export function HourlyGpsVisitNote({
   dayGpsVisits,
+  carvedGpsSeconds,
 }: {
-  carvedGpsSeconds: number
   dayGpsVisits: readonly EmployeeGpsZoneVisit[]
+  carvedGpsSeconds: number
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/25 px-2.5 py-2 text-xs">
-      <span className="text-muted-foreground tabular-nums">
-        {carvedGpsSeconds > 0
-          ? `GPS ზონაზე გადატანილია: ${formatWorkedTime(carvedGpsSeconds)} (ორმაგი დათვლის გარეშე)`
-          : 'ამ დღეს ფიქსირდება GPS ზონაში ვიზიტი'}
+      <span className="text-muted-foreground">
+        {carvedGpsSeconds > 0 ? (
+          <>
+            დადასტურებულმა GPS-მა ჩაანაცვლა{' '}
+            <strong className="font-medium text-foreground tabular-nums">
+              {formatWorkedTime(carvedGpsSeconds)}
+            </strong>{' '}
+            ღილაკით დასწრების დრო.
+          </>
+        ) : (
+          'ამ დღეს ფიქსირდება GPS ზონაში ვიზიტი. GPS დრო დადასტურებამდე ცალკე ითვლება.'
+        )}
       </span>
-      {dayGpsVisits.length > 0 ? (
-        <GpsZoneVisitsPopover visits={dayGpsVisits} compact align="end" />
-      ) : null}
+      <GpsZoneVisitsPopover visits={dayGpsVisits} compact align="end" />
     </div>
   )
 }

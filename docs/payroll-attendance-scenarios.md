@@ -28,7 +28,7 @@ Concise real-world reference covering every implemented scenario for fixed month
 
 ## 2. Hourly Salary (Time Bands & Rest Days)
 
-Non-stacking priority per time slice: `GPS job (1.30x + 20m)` -> `Rest day (1.30x)` -> `Night 00:00-10:00 (1.30x)` -> `Evening 21:00-00:00 (1.10x)` -> `Daytime 10:00-21:00 (1.00x)`. Exact elapsed seconds are priced in integer tetri with half-up rounding.
+Non-stacking priority per time slice: `Rest day (1.30x)` -> `Night 00:00-10:00 (1.30x)` -> `Evening 21:00-00:00 (1.10x)` -> `Daytime 10:00-21:00 (1.00x)`. Exact elapsed seconds are priced in integer tetri with half-up rounding.
 
 ### 2.1 Scheduled daytime + up to 2 extra hours
 - **Setup:** Dato earns `20 GEL/hour`, scheduled `10:00 - 19:00` (9h).
@@ -60,46 +60,47 @@ Non-stacking priority per time slice: `GPS job (1.30x + 20m)` -> `Rest day (1.30
 
 ---
 
-## 3. GPS Job Presence, Auto Attendance & Hourly Pay
+## 3. GPS Job Presence and the Separate GPS Counter
 
-Active mapped jobs (`pending`, `en_route`, `on_site`) with coordinates, an enabled tracker, and assigned crew are evaluated every minute by the server-side `gps:geofence-presence` task outside the TCP receiver's acknowledgment path.
+Since 2026-12-10 GPS is an independent counter. It never clocks crews in or out. Its amounts join salary only after a reviewer with `payroll.gps.review` approves them, and approval replaces overlapping clock-in time instead of adding to it. Active mapped jobs (`pending`, `en_route`, `on_site`) with coordinates, an enabled tracker, and assigned crew are evaluated every minute by the server-side `gps:geofence-presence` task outside the TCP receiver's acknowledgment path.
 
-### 3.1 Observation mode vs. Automatic mode
-- **Observation mode (default, `autoAttendanceEnabled = false` on `/manage/gps`):** Confirms entries/exits and records visits/crew outcomes as `observed` without creating attendance sessions or payroll earnings.
-- **Automatic mode (`autoAttendanceEnabled = true`):** Confirms entries/exits, automatically clocks eligible crew in/out with `gps_visit_id` provenance, and feeds hourly crew visits into payroll.
-
-### 3.2 Anti-drift dwell & tracker sleep mode
+### 3.1 Anti-drift dwell & tracker sleep mode
 - **Drive-by (< 3 min inside):** Ignored; returns to `outside`.
 - **Brief GPS jitter (< 5 min outside while inside):** Ignored; stays `inside`.
 - **Tracker enters sleep mode while parked at the job:** Silence never triggers an exit. Even if the tracker sent only 1 valid inside fix at `11:00`, slept for 2 hours, and woke up outside at `13:00` (confirmed outside at `13:05`), the system detects the full `11:00 - 13:00` (`2h 00m`) visit.
 
-### 3.3 Mixed crew calculation & `+20 minutes` once per job per day
-- **Job A (`2h 00m` confirmed visit), crew = Dato (`20 GEL/h`), Luka (`15 GEL/h`), Nino (fixed monthly):**
-  - Dato: `(2h + 20m) * 20 * 1.30 = 60.67 GEL` (ready).
-  - Luka: `(2h + 20m) * 15 * 1.30 = 45.50 GEL` (ready).
-  - Nino: attendance session recorded, `0.00 GEL` hourly GPS payout.
-- **Crew returns to the same Job A later the same day for `1h 00m`:** No duplicate `+20m` allowance -> `1h * 20 * 1.30 = 26.00 GEL`. Visiting a *different* Job B the same day grants `+20m` for Job B.
-- **No double counting:** GPS-linked attendance sessions are excluded from ordinary hourly bands so those seconds are priced exactly once.
+### 3.2 GPS bands, rest day & `+20 minutes` once per job per day
+Default GPS rules: daytime `10:00 - 21:00` at `1.00x`, evening `21:00 - 00:00` at `1.10x`, night `00:00 - 10:00` at `1.30x`, rest day `1.30x`, allowance `20m`. All are editable in the GPS card on `/manage/payroll/rates`.
+- **Job A (`11:00 - 13:00` confirmed visit), crew = Dato (`20 GEL/h`), Luka (`15 GEL/h`), Nino (fixed monthly):**
+  - Dato: `2h * 20 * 1.00 + 20m * 20 * 1.00 = 46.67 GEL` (waiting for approval).
+  - Luka: `(2h + 20m) * 15 * 1.00 = 35.00 GEL` (waiting for approval).
+  - Nino: visit recorded, no GPS amount (fixed salary).
+- **Evening visit `20:00 - 22:00`:** `1h` daytime + `1h` evening at `1.10x`; the `20m` allowance is priced at the exit minute's band (evening, `1.10x`): `20 + 22 + 7.33 = 49.33 GEL` for Dato.
+- **Rest-day visit:** the whole interval and the allowance use the GPS rest-day percentage (`1.30x`).
+- **Crew returns to the same Job A later the same day for `1h 00m`:** Counted again, without a second `+20m`. Visiting a *different* Job B the same day grants `+20m` for Job B.
 
-### 3.4 Conflict with open/overlapping manual punch
-- If Luka already had a manual shift (`10:00 - 19:00`, 9h) when the crew entered Job A (`11:00 - 13:00`, 2h):
-  - The system does **not** close or overwrite Luka's manual session.
-  - It records `conflict_open_session` / `conflict_overlap` AND preserves his exact `2h 00m` detected on-site duration, entry/exit timestamps, and job details.
-  - Attendance, Timesheets, and `/manage/payroll/review` display his manual clock-in (`09:00:00`) intact alongside a clickable GPS zone indicator (`GPS 02:00:00`) that opens the job title, date, exact entry/exit interval, duration, and status.
-  - Before HR decides, the unreviewed `gps_conflict` is held out of worked/earned totals (preventing double-counting) and blocks salary payout in `/manage/payroll/review`.
-  - HR then decides explicitly:
-    - **Approve (`ჩაითვალოს GPS საათებად (+30%)`):** Automatically carves the overlapping `11:00 - 13:00` interval out of manual hours (`7h` ordinary + `2h` GPS at `1.30x` = `9h` total, zero double-counting).
-    - **Void (`არ ჩაითვალოს GPS-ად (მხოლოდ ხელით დრო)`):** Keeps only the manual `9h` shift with `0` GPS bonus.
-    - **Override (`ხელით კორექტირება`):** Sets a custom GPS amount/hours with required audit reason.
+### 3.3 Approval replaces overlapping clock-in time
+- If Luka clocked in `10:00 - 19:00` (9h at 15 GEL) and the crew was in Job A's zone `11:00 - 13:00`:
+  - Before approval: salary is `9h = 135.00 GEL`. The GPS item waits with `2h 20m = 35.00 GEL`, shown muted with a waiting count. It never blocks the row or the month.
+  - After approval: clock-in pays `7h = 105.00 GEL` (the `2h` inside the zone are replaced) and GPS pays `35.00 GEL`, so salary is `140.00 GEL`. No second is paid twice.
+  - Adjusted to `30.00 GEL`: salary is `105.00 + 30.00 = 135.00 GEL`; the same `2h` stay replaced.
+  - Voided: clock-in pays the full `9h` again.
+- **GPS after clock-out:** Dato clocked in `10:00 - 19:00` and visits Job B `20:00 - 22:00`. Approval adds the GPS amount; no clock-in time is replaced.
+- **No clock-in that day:** an approved GPS item is added in full.
+- **Clock-in corrected after approval:** the GPS item's source hash includes the overlapping sessions, so the approval becomes stale, the item waits again and clock-in time is restored until a reviewer approves it again.
+- Only users with `payroll.gps.review` (HR, administrators and owners) can approve, adjust (`ხელით კორექტირება`) or void a GPS item, always with an audit entry and never for themselves.
 
-### 3.5 Overlapping active jobs on one tracker
-- If one tracker simultaneously enters two active jobs with overlapping geofences, the overlapping visit is marked `uncertain` and routed to HR/Admin review instead of double-clocking the crew.
+### 3.4 Overlapping active jobs on one tracker
+- If one tracker simultaneously enters two active jobs with overlapping geofences, the overlapping visit is marked `uncertain` with a note and flagged on its GPS item.
+
+### 3.5 Employee view
+- Employees see approved GPS hours and amounts on `/payroll` as part of their salary. Waiting or voided GPS items and visit details (job locations) stay hidden.
 
 ---
 
 ## 4. Review by Exception, Overrides & Audit Trail
 
 - **Clean items:** Immediately `ready` for payout in Monthly Payroll, while still inspectable and overridable by HR/Admin before payment publication.
-- **Flagged items:** Block only the affected payout stage (`adjustments` for rest-day bonuses; `salary` / `first` for missing scheduled days, hourly flags, or GPS conflicts) until HR/Admin acts in `/manage/payroll/review`.
-- **Stale override protection:** If HR overrides an item and someone later corrects the underlying attendance session (including admins correcting GPS punches via `attendance.gps.correct`) or changes the salary term, the SHA-256 `sourceHash` mismatch automatically flags `stale_override` for re-review.
+- **Flagged items:** Block only the affected payout stage (`adjustments` for rest-day bonuses; `salary` / `first` for missing scheduled days or hourly flags) until HR/Admin acts in `/manage/payroll/review`.
+- **Stale override protection:** If HR overrides an item and someone later corrects the underlying attendance session or changes the salary term, the SHA-256 `sourceHash` mismatch automatically flags `stale_override` for re-review.
 - **Security & immutability:** No user can edit their own rest-day switches or review their own payroll items. Already-published `payroll_payment` stages stay immutable; every decision requires a Georgian reason and keeps append-only versioned history.

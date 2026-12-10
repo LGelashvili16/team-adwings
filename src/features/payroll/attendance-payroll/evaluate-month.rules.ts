@@ -4,8 +4,12 @@ import { buildFixedSalaryItems } from './fixed-salary-items.rules'
 import { buildGpsVisitItems, sortGpsVisits } from './gps-items.rules'
 import { summarizeGpsVisits } from './gps-visit-summary.rules'
 import { buildHourlyEarningItems } from './hourly-items.rules'
-import { buildMonthBreakdown } from './month-breakdown.rules'
+import {
+  buildMonthBreakdown,
+  resolveFixedMonthBase,
+} from './month-breakdown.rules'
 import { createMonthContext } from './month-context.rules'
+import { findSplitSessions } from './split-sessions.rules'
 import { accumulateItems } from './month-totals.rules'
 import {
   addUnpricedSessionTime,
@@ -21,8 +25,11 @@ import type {
  * Pure, deterministic monthly attendance-based payroll evaluator covering fixed rest-day bonuses,
  * scheduled-day checks, hourly pay bands and GPS job visits, using the month's rate rules.
  *
- * Hourly precedence never stacks premiums: GPS job time first, then rest-day hours, then the
- * evening, night and daytime bands.
+ * Clock-in hours never stack premiums: rest-day hours first, then the evening, night and daytime
+ * bands. GPS job visits are a second counter priced with the GPS rules. A GPS item is only a
+ * reference until a reviewer approves it; then its zone interval is removed from the clock-in
+ * sessions before they are priced, and the GPS item pays that time instead. Clock-in time outside
+ * the visit is unchanged and GPS time outside any clock-in is added, so nothing is paid twice.
  */
 export function evaluateAttendancePayrollMonth(
   input: EvaluateMonthInput,
@@ -35,29 +42,17 @@ export function evaluateAttendancePayrollMonth(
   let gps: ReturnType<typeof buildGpsVisitItems> | null = null
   let hourly: ReturnType<typeof buildHourlyEarningItems> | null = null
   if (ctx.hasHourly && input.employmentConfirmed) {
-    const gpsSessionIds = new Set(
-      sortedVisits.flatMap((visit) =>
-        visit.attendanceSessionId ? [visit.attendanceSessionId] : [],
-      ),
-    )
-    // Sessions created by a GPS visit are priced through that visit, never as ordinary time.
-    const ordinarySessions = ctx.validSessions.filter(
-      (session) => !gpsSessionIds.has(session.id) && !session.gpsVisitId,
-    )
-    gps = buildGpsVisitItems(ctx, sortedVisits, ordinarySessions)
+    gps = buildGpsVisitItems(ctx, sortedVisits, ctx.validSessions)
     hourly = buildHourlyEarningItems(
       ctx,
-      ordinarySessions,
-      gps.countedConflictExclusions,
+      ctx.validSessions,
+      gps.countedIntervals,
     )
     items.push(...gps.items, ...hourly.items)
   }
 
   const ledger = createDailyLedger(ctx)
-  const { totals, hourlyEarningDates, gpsOwnedSessionIds } = accumulateItems(
-    items,
-    ledger,
-  )
+  const { totals, hourlyEarningDates } = accumulateItems(items, ledger)
   const gpsVisits = summarizeGpsVisits(
     ctx,
     sortedVisits,
@@ -68,7 +63,7 @@ export function evaluateAttendancePayrollMonth(
     ...hourlyEarningDates,
     ...(hourly?.processedDates ?? []),
   ])
-  addUnpricedSessionTime(ctx, pricedDates, gpsOwnedSessionIds, totals, ledger)
+  addUnpricedSessionTime(ctx, pricedDates, totals, ledger)
   const shifts = countFulfilledShifts(ctx, ledger)
 
   return {
@@ -79,12 +74,14 @@ export function evaluateAttendancePayrollMonth(
     hourlyCalculatedMinor: totals.hourlyCalculatedMinor,
     hourlyPayableSeconds: totals.hourlyPayableSeconds,
     firstHalfHourlyMinor:
-      (gps?.firstHalfMinor ?? 0) + (hourly?.firstHalfMinor ?? 0),
+      (hourly?.firstHalfMinor ?? 0) + (gps?.firstHalfMinor ?? 0),
     firstHalfHourlySeconds:
-      (gps?.firstHalfSeconds ?? 0) + (hourly?.firstHalfSeconds ?? 0),
+      (hourly?.firstHalfSeconds ?? 0) + (gps?.firstHalfSeconds ?? 0),
+    fixedBase: resolveFixedMonthBase(ctx, proration),
     breakdown: buildMonthBreakdown(ctx, proration, totals, shifts),
     dailySummaries: finalizeDailySummaries(ledger),
     gpsVisits,
+    splitSessions: findSplitSessions(ctx),
     salaryNeedsReviewCount: totals.salaryNeedsReviewCount,
     adjustmentsNeedsReviewCount: totals.adjustmentsNeedsReviewCount,
     items,

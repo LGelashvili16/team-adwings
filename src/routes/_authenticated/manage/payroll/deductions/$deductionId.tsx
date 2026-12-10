@@ -7,8 +7,8 @@ export const Route = createFileRoute(
   beforeLoad: ({ context }) => {
     requireSalaryWorkspace(context.actor)
     throw redirect({
-      to: '/manage/payroll/monthly',
-      search: { view: 'bonuses' },
+      to: '/manage/payroll/adjustments',
+      search: {},
       replace: true,
     })
   },

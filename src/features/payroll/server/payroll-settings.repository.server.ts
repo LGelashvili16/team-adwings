@@ -1,9 +1,9 @@
 import '@tanstack/react-start/server-only'
-import { desc, eq, sql } from 'drizzle-orm'
-import { db } from '#/db'
-import { employee, payrollPolicy, user } from '#/db/schema'
+import { eq } from 'drizzle-orm'
+import type { db } from '#/db'
+import { employee, user } from '#/db/schema'
 
-export const transactPayrollSettings = db.transaction.bind(db)
+/** Shared payroll transaction type and actor lookup. Payout schedules were retired; their history rows remain. */
 export type PayrollTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
 >[0]
@@ -29,35 +29,4 @@ export async function currentAccount(tx: PayrollTransaction, actorId: string) {
       .for('share')
   ).at(0)
   return { account, person }
-}
-
-export async function lockPolicy(tx: PayrollTransaction) {
-  // Also serializes the first save, when no policy row exists yet.
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtext('team-adwings-payroll-policy'))`,
-  )
-}
-export async function latestPolicy(tx: PayrollTransaction) {
-  return (
-    await tx
-      .select()
-      .from(payrollPolicy)
-      .orderBy(desc(payrollPolicy.version))
-      .limit(1)
-  ).at(0)
-}
-export async function policyVersion(tx: PayrollTransaction, version: number) {
-  return (
-    await tx
-      .select()
-      .from(payrollPolicy)
-      .where(eq(payrollPolicy.version, version))
-      .limit(1)
-  ).at(0)
-}
-export async function insertPolicy(
-  tx: PayrollTransaction,
-  data: typeof payrollPolicy.$inferInsert,
-) {
-  return (await tx.insert(payrollPolicy).values(data).returning())[0]
 }

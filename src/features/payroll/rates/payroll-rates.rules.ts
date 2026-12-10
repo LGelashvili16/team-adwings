@@ -23,6 +23,19 @@ export type RateBands = {
   nightStart: string
 }
 
+/**
+ * The GPS job counter's own rules. GPS time inside a job zone is priced like clock-in time: base
+ * rate in its daytime band, its own evening and night premiums, one rest-day premium, plus a paid
+ * allowance once per job per day. The bands are independent of the clock-in bands.
+ */
+export type GpsRateRules = {
+  bands: RateBands
+  eveningPercent: number
+  nightPercent: number
+  restDayPercent: number
+  allowanceMinutes: number
+}
+
 /** Every adjustable payroll multiplier, band edge and allowance. Percentages are of the base rate. */
 export type RateRules = {
   bands: RateBands
@@ -31,15 +44,15 @@ export type RateRules = {
   hourlyRestDayPercent: number
   fixedRestDayBonusPercent: number
   fixedRestDayBasis: FixedRestDayBasis
-  gpsPercent: number
-  gpsAllowanceMinutes: number
+  gps: GpsRateRules
   daytimeAllowanceMinutes: number
   shortRestDayMinutes: number
 }
 
 /**
  * Rules confirmed on 2026-11-27 and applied before rates became configurable. Months without
- * a saved version use these values, so historical calculations and their review hashes stay unchanged.
+ * a saved version use these values. GPS defaults mirror the clock-in rules since 2026-12-10, when
+ * GPS stopped using one flat multiplier.
  */
 export const DEFAULT_PAYROLL_RATE_RULES: RateRules = {
   bands: { daytimeStart: '10:00', eveningStart: '21:00', nightStart: '00:00' },
@@ -48,8 +61,17 @@ export const DEFAULT_PAYROLL_RATE_RULES: RateRules = {
   hourlyRestDayPercent: 130,
   fixedRestDayBonusPercent: 130,
   fixedRestDayBasis: 'day',
-  gpsPercent: 130,
-  gpsAllowanceMinutes: 20,
+  gps: {
+    bands: {
+      daytimeStart: '10:00',
+      eveningStart: '21:00',
+      nightStart: '00:00',
+    },
+    eveningPercent: 110,
+    nightPercent: 130,
+    restDayPercent: 130,
+    allowanceMinutes: 20,
+  },
   daytimeAllowanceMinutes: 120,
   shortRestDayMinutes: 240,
 }
@@ -127,17 +149,43 @@ export function multiplierLabel(percent: number) {
   return (percent / 100).toFixed(2)
 }
 
-/** A rule set as stored in `jsonb`: versions saved before a field existed do not contain it. */
-export type StoredRateRules = Omit<RateRules, 'fixedRestDayBasis'> & {
+/**
+ * A rule set as stored in `jsonb`. Versions saved before a field existed do not contain it:
+ * the fixed rest-day basis arrived on 2026-12-08, and before 2026-12-10 GPS had one flat
+ * `gpsPercent` with a top-level `gpsAllowanceMinutes` instead of its own `gps` rules.
+ */
+export type StoredRateRules = Omit<RateRules, 'fixedRestDayBasis' | 'gps'> & {
   fixedRestDayBasis?: FixedRestDayBasis
+  gps?: GpsRateRules
+  gpsPercent?: number
+  gpsAllowanceMinutes?: number
 }
 
 /**
- * Fills fields added after a version was saved. Versions stored before the hourly rest-day basis
- * existed were priced per day, so a missing basis reads as `day`.
+ * Fills fields added after a version was saved. A missing basis reads as `day`, the only method
+ * before it existed. Missing GPS rules mirror that version's clock-in bands and premiums, keeping
+ * its saved GPS allowance, so the GPS counter follows the same day parts as ordinary work.
  */
 export function normalizeStoredRateRules(rules: StoredRateRules): RateRules {
-  return { ...rules, fixedRestDayBasis: rules.fixedRestDayBasis ?? 'day' }
+  return {
+    bands: rules.bands,
+    eveningPercent: rules.eveningPercent,
+    nightPercent: rules.nightPercent,
+    hourlyRestDayPercent: rules.hourlyRestDayPercent,
+    fixedRestDayBonusPercent: rules.fixedRestDayBonusPercent,
+    fixedRestDayBasis: rules.fixedRestDayBasis ?? 'day',
+    gps: rules.gps ?? {
+      bands: { ...rules.bands },
+      eveningPercent: rules.eveningPercent,
+      nightPercent: rules.nightPercent,
+      restDayPercent: rules.hourlyRestDayPercent,
+      allowanceMinutes:
+        rules.gpsAllowanceMinutes ??
+        DEFAULT_PAYROLL_RATE_RULES.gps.allowanceMinutes,
+    },
+    daytimeAllowanceMinutes: rules.daytimeAllowanceMinutes,
+    shortRestDayMinutes: rules.shortRestDayMinutes,
+  }
 }
 
 const ruleNumberKeys = [
@@ -145,14 +193,27 @@ const ruleNumberKeys = [
   'nightPercent',
   'hourlyRestDayPercent',
   'fixedRestDayBonusPercent',
-  'gpsPercent',
-  'gpsAllowanceMinutes',
   'daytimeAllowanceMinutes',
   'shortRestDayMinutes',
 ] as const satisfies readonly (keyof Omit<
   RateRules,
-  'bands' | 'fixedRestDayBasis'
+  'bands' | 'fixedRestDayBasis' | 'gps'
 >)[]
+
+const gpsNumberKeys = [
+  'eveningPercent',
+  'nightPercent',
+  'restDayPercent',
+  'allowanceMinutes',
+] as const satisfies readonly (keyof Omit<GpsRateRules, 'bands'>)[]
+
+function bandsEqual(left: RateBands, right: RateBands) {
+  return (
+    left.daytimeStart === right.daytimeStart &&
+    left.eveningStart === right.eveningStart &&
+    left.nightStart === right.nightStart
+  )
+}
 
 /**
  * Compares every rule field by value. Key order is ignored on purpose: PostgreSQL `jsonb`
@@ -160,11 +221,11 @@ const ruleNumberKeys = [
  */
 export function rateRulesEqual(left: RateRules, right: RateRules) {
   return (
-    left.bands.daytimeStart === right.bands.daytimeStart &&
-    left.bands.eveningStart === right.bands.eveningStart &&
-    left.bands.nightStart === right.bands.nightStart &&
+    bandsEqual(left.bands, right.bands) &&
+    bandsEqual(left.gps.bands, right.gps.bands) &&
     left.fixedRestDayBasis === right.fixedRestDayBasis &&
-    ruleNumberKeys.every((key) => left[key] === right[key])
+    ruleNumberKeys.every((key) => left[key] === right[key]) &&
+    gpsNumberKeys.every((key) => left.gps[key] === right.gps[key])
   )
 }
 

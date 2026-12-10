@@ -101,10 +101,34 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
 
   async function provision(name = 'ტესტის თანამშრომელი') {
     return service.provisionEmployee(owner, {
+      employmentStartDate: '2026-01-01',
       name,
       contactEmail: '',
       roles: ['employee'],
     })
+  }
+  /** An account created before the employment date was required: it has no employment period. */
+  async function provisionWithoutEmployment(name: string) {
+    const issued = await provision(name)
+    const person = (
+      await testDatabase()
+        .select({ id: tables.employee.id })
+        .from(tables.employee)
+        .innerJoin(tables.user, eq(tables.user.id, tables.employee.userId))
+        .where(eq(tables.employee.fullName, name))
+    ).at(0)
+    if (!person) throw new Error('Provisioned employee missing')
+    await testDatabase()
+      .delete(tables.employeeEmploymentAudit)
+      .where(eq(tables.employeeEmploymentAudit.employeeId, person.id))
+    await testDatabase()
+      .delete(tables.employeeEmploymentPeriod)
+      .where(eq(tables.employeeEmploymentPeriod.employeeId, person.id))
+    await testDatabase()
+      .update(tables.employee)
+      .set({ employmentRevision: 0 })
+      .where(eq(tables.employee.id, person.id))
+    return issued
   }
   async function identity(code: string) {
     const [record] = await testDatabase()
@@ -181,6 +205,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
         ['allowance-custom', 2, 2],
       ] as const) {
         const issued = await service.provisionEmployee(owner, {
+          employmentStartDate: '2026-01-01',
           name: label,
           contactEmail: '',
           roles: ['employee'],
@@ -216,6 +241,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     'provisions and stores the %s role through the employee workflow for owner',
     async (role) => {
       const issued = await service.provisionEmployee(owner, {
+        employmentStartDate: '2026-01-01',
         name: `ტესტის ${role}`,
         contactEmail: '',
         roles: [role],
@@ -228,6 +254,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
   )
   it('lets HR manage employees and non-admin roles while protecting admin/owner grants, privileged targets, and revoked access', async () => {
     const issued = await service.provisionEmployee(owner, {
+      employmentStartDate: '2026-01-01',
       name: 'HR',
       contactEmail: '',
       roles: ['hr_manager'],
@@ -242,6 +269,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       name: 'ახალი თანამშრომელი',
       contactEmail: '',
       roles: ['employee' as const],
+      employmentStartDate: '2026-01-01',
     }
     const startDate = '2026-11-20'
     const activation = await service.provisionEmployee(hr, {
@@ -362,7 +390,8 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     const accountantRecord = await identityForCode(accountantCode.code)
     expect(accountantRecord.roles).toBe('accountant,hr_manager')
     const editRoles = {
-      ...input,
+      name: input.name,
+      contactEmail: input.contactEmail,
       userId: accountantRecord.id,
       expectedRoles: accountantRecord.roles,
       roles: ['accountant', 'supervisor'] as Array<'accountant' | 'supervisor'>,
@@ -444,6 +473,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
 
   it('edits employee details and username without a reason and audits the trusted actor and time', async () => {
     const editWorkerCode = await service.provisionEmployee(owner, {
+      employmentStartDate: '2026-01-01',
       name: 'რედაქტირების თანამშრომელი',
       contactEmail: 'edit-worker@example.com',
       roles: ['employee'],
@@ -586,6 +616,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
 
   it('stores optional profile details and signs in using either email or username after activation', async () => {
     const issued = await service.provisionEmployee(owner, {
+      employmentStartDate: '2026-01-01',
       name: 'ელფოსტის თანამშრომელი',
       contactEmail: '  Worker@Example.com  ',
       roles: ['employee'],
@@ -625,6 +656,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     )[0].count
     await expect(
       service.provisionEmployee(owner, {
+        employmentStartDate: '2026-01-01',
         name: 'დუბლიკატი',
         contactEmail: 'WORKER@example.com',
         roles: ['employee'],
@@ -658,6 +690,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       hours: index < 5 ? { start: '09:00', end: '18:00' } : null,
     }))
     const officeIssued = await service.provisionEmployee(owner, {
+      employmentStartDate: '2026-01-01',
       name: 'ოფისის თანამშრომელი',
       contactEmail: '',
       roles: ['employee'],
@@ -690,6 +723,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     )[0].count
     await expect(
       service.provisionEmployee(owner, {
+        employmentStartDate: '2026-01-01',
         name: 'არასწორი კვირა',
         contactEmail: '',
         roles: ['employee'],
@@ -777,6 +811,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       if (role !== 'owner') {
         const name = `პროფილის ტესტი ${role}`
         const issued = await service.provisionEmployee(owner, {
+          employmentStartDate: '2026-01-01',
           name,
           contactEmail: '',
           roles: [role],
@@ -878,6 +913,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     const hr: Actor = { ...owner, id: hrIdentity.id, roles: ['hr_manager'] }
     const name = 'დისტანციური თანამშრომელი'
     const issued = await service.provisionEmployee(hr, {
+      employmentStartDate: '2026-01-01',
       name,
       contactEmail: '',
       remoteWeekdays: [1],
@@ -1019,6 +1055,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     const forged = { ...owner, id: employee.id }
     await expect(
       service.provisionEmployee(forged, {
+        employmentStartDate: '2026-01-01',
         name: 'ტესტი',
         contactEmail: '',
         roles: ['employee'],
@@ -1152,6 +1189,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       }),
     ).rejects.toThrow()
     const provisionedAdmin = await service.provisionEmployee(owner, {
+      employmentStartDate: '2026-01-01',
       name: 'აღსადგენი ადმინისტრატორი',
       contactEmail: '',
       roles: ['admin'],
@@ -1208,6 +1246,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
   })
   it('administers every non-owner account, including identities without employee records, and protects self and owner access', async () => {
     const issued = await service.provisionEmployee(owner, {
+      employmentStartDate: '2026-01-01',
       name: 'წვდომის ადმინისტრატორი',
       contactEmail: '',
       roles: ['admin'],
@@ -1219,6 +1258,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     const adminRecord = await identity('access-admin')
     const adminActor: Actor = { ...owner, id: adminRecord.id, roles: ['admin'] }
     const createdByAdmin = await service.provisionEmployee(adminActor, {
+      employmentStartDate: '2026-01-01',
       name: 'ადმინის შექმნილი ადმინი',
       contactEmail: '',
       roles: ['admin'],
@@ -1335,6 +1375,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
   })
   it('persists permission exceptions, revokes sessions, rejects stale edits, and rechecks exceptions in domain services', async () => {
     const issued = await service.provisionEmployee(owner, {
+      employmentStartDate: '2026-01-01',
       name: 'უფლებების ტესტი',
       contactEmail: '',
       roles: ['employee'],
@@ -1653,7 +1694,9 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
   })
 
   it('requires an explicit start date for an employee with no confirmed periods', async () => {
-    const issued = await provision('თანამშრომელი დადასტურებული თარიღის გარეშე')
+    const issued = await provisionWithoutEmployment(
+      'თანამშრომელი დადასტურებული თარიღის გარეშე',
+    )
     const worker = await identityForCode(issued.code)
     const input = {
       userId: worker.id,
@@ -1677,7 +1720,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
   })
 
   it('records a company ending with compensation in the last month payroll atomically', async () => {
-    const issued = await provision('კომპენსაციით დასრულება')
+    const issued = await provisionWithoutEmployment('კომპენსაციით დასრულება')
     const worker = await identityForCode(issued.code)
     const input = {
       userId: worker.id,
@@ -1760,7 +1803,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
   })
 
   it('prices a month-based compensation from the fixed salary on the last working day', async () => {
-    const issued = await provision('თვის ხელფასით კომპენსაცია')
+    const issued = await provisionWithoutEmployment('თვის ხელფასით კომპენსაცია')
     const worker = await identityForCode(issued.code)
     const [person] = await testDatabase()
       .select()

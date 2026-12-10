@@ -1,20 +1,28 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import {
-  getAttendancePayrollReview,
   getEmployeeAttendancePayroll,
+  getLivePayroll,
+  getMyLivePayroll,
 } from './attendance-payroll.functions'
-import type { AttendancePayrollReviewSearch } from './attendance-payroll.schemas'
+import type {
+  LivePayrollRequest,
+  MyLivePayrollRequest,
+} from './live-payroll.schemas'
 
 export const attendancePayrollKey = (actorId: string) =>
   ['payroll-attendance-review', actorId] as const
 
-export const attendancePayrollReviewQuery = (
+/**
+ * Live salaries. It shares the attendance key prefix so an approved or adjusted proposal in the
+ * employee sheet refreshes the table immediately.
+ */
+export const livePayrollQuery = (
   actorId: string,
-  search: AttendancePayrollReviewSearch,
+  request: LivePayrollRequest,
 ) =>
   queryOptions({
-    queryKey: [...attendancePayrollKey(actorId), 'directory', search] as const,
-    queryFn: () => getAttendancePayrollReview({ data: search }),
+    queryKey: [...attendancePayrollKey(actorId), 'live', request] as const,
+    queryFn: () => getLivePayroll({ data: request }),
     placeholderData: keepPreviousData,
     staleTime: 0,
     retry: false,
@@ -34,5 +42,18 @@ export const employeeAttendancePayrollQuery = (
     ] as const,
     queryFn: () => getEmployeeAttendancePayroll({ data: { month, userId } }),
     staleTime: 0,
+    retry: false,
+  })
+
+/** The employee's own live month on /payroll. Refreshes with the window so new work shows up. */
+export const myLivePayrollQuery = (
+  actorId: string,
+  request: MyLivePayrollRequest,
+) =>
+  queryOptions({
+    queryKey: ['my-live-payroll', actorId, request] as const,
+    queryFn: () => getMyLivePayroll({ data: request }),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
     retry: false,
   })

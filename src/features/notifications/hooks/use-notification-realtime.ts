@@ -32,6 +32,10 @@ export function useNotificationRealtime(actorId: string) {
     )
     toast(notification.title, {
       id: `notification:${notification.id}`,
+      // Reviewers need to know whose record changed; the server omits it for the reader's own.
+      ...(notification.subjectName
+        ? { description: notification.subjectName }
+        : {}),
       duration: 6000,
       position: 'bottom-right',
       classNames: { actionButton: buttonVariants({ size: 'sm' }) },

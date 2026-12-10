@@ -1,27 +1,8 @@
-import { useState } from 'react'
-import {
-  IconAlertTriangle,
-  IconArrowUpRight,
-  IconCheck,
-  IconClock,
-} from '@tabler/icons-react'
 import { cn } from 'cn'
 import { Badge } from '#/components/ui/badge'
-import { Button } from '#/components/ui/button'
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from '#/components/ui/popover'
-import { Separator } from '#/components/ui/separator'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
-import { formatGeorgianWeekdayDate } from '../attendance-payroll.calendar'
 import { formatSalary } from '../salary.presentation'
 import { hourlyBandDetails } from '../attendance-payroll.presentation'
-import { formatMinutes } from '../rates/payroll-rates.presentation'
 import { premiumLabel } from '../rates/payroll-rates.rules'
 import type { AttendancePayrollDailySummary } from '../attendance-payroll.types'
 import type { RateRules } from '../rates/payroll-rates.rules'
@@ -122,27 +103,29 @@ export function buildDailyBreakdownRows(
     })
   }
 
-  const pendingGps = day.pendingGpsSeconds ?? 0
-  if (day.gpsSeconds > 0 || day.gpsAmountMinor > 0 || pendingGps > 0) {
+  // Approved GPS time is part of the day; waiting GPS time is shown muted, outside the total.
+  const gpsWindow = hourlyBandDetails(rates, 'gps').gps_allowance.window
+  if (day.gpsSeconds > 0 || day.gpsAmountMinor > 0) {
     rows.push({
       key: 'gps',
       title: 'GPS ობიექტი',
-      window:
-        pendingGps > 0 && day.gpsSeconds === 0
-          ? 'გადასამოწმებელია'
-          : `+${formatMinutes(rates.gpsAllowanceMinutes)}`,
-      rateLabel: bands.gps_job.rateLabel,
+      window: gpsWindow,
+      rateLabel: 'GPS წესებით',
       badgeVariant: 'purple',
-      seconds: day.gpsSeconds > 0 ? day.gpsSeconds : pendingGps,
-      amountMinor:
-        day.gpsSeconds > 0 || day.gpsAmountMinor > 0
-          ? hasSalary
-            ? day.gpsAmountMinor
-            : null
-          : null,
-      muted: day.gpsSeconds === 0 && day.gpsAmountMinor === 0,
-      note:
-        pendingGps > 0 && day.gpsSeconds === 0 ? 'ჯამში არ შედის' : undefined,
+      seconds: day.gpsSeconds,
+      amountMinor: hasSalary ? day.gpsAmountMinor : null,
+    })
+  }
+  if (day.pendingGpsSeconds > 0 || day.pendingGpsAmountMinor > 0) {
+    rows.push({
+      key: 'gps-pending',
+      title: 'GPS დასადასტურებელი',
+      window: 'დადასტურებამდე ჯამში არ შედის',
+      rateLabel: 'GPS წესებით',
+      badgeVariant: 'purple',
+      seconds: day.pendingGpsSeconds,
+      amountMinor: hasSalary ? day.pendingGpsAmountMinor : null,
+      muted: true,
     })
   }
 
@@ -157,6 +140,7 @@ export function DayBreakdownRows({
   totalNote,
   showTotal = false,
   compact = false,
+  embedded = false,
 }: {
   rows: readonly BreakdownRowData[]
   totalSeconds?: number
@@ -164,11 +148,18 @@ export function DayBreakdownRows({
   totalNote?: string
   showTotal?: boolean
   compact?: boolean
+  /** Drops the frame so the rows can sit inside a surrounding panel, such as a review day card. */
+  embedded?: boolean
 }) {
   if (rows.length === 0) return null
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border/70 bg-muted/20">
+    <div
+      className={cn(
+        !embedded &&
+          'overflow-hidden rounded-lg border border-border/70 bg-muted/20',
+      )}
+    >
       <ul className="divide-y divide-border/60">
         {rows.map((row) => (
           <li
@@ -241,167 +232,5 @@ export function DayBreakdownRows({
         </div>
       ) : null}
     </div>
-  )
-}
-
-/** Interactive popover on a worked weekday cell in the weekly table showing per-band hours and earned salary. */
-export function WeeklyDayBreakdownPopover({
-  employeeName,
-  salaryKind,
-  day,
-  rates,
-  onOpenSheetForDate,
-}: {
-  employeeName: string
-  salaryKind: 'monthly' | 'hourly' | null
-  day: AttendancePayrollDailySummary
-  rates: RateRules
-  onOpenSheetForDate: (date: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const isRestWorked =
-    day.totalWorkedSeconds > 0 && day.scheduleKind === 'day_off'
-  const hasBonusTag =
-    day.eveningSeconds > 0 ||
-    day.nightSeconds > 0 ||
-    isRestWorked ||
-    day.gpsSeconds > 0
-  const rows = buildDailyBreakdownRows(day, salaryKind, rates, true)
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        aria-label={`${employeeName}, ${formatGeorgianWeekdayDate(day.date)}: ${formatWorkedTime(day.totalWorkedSeconds)}`}
-        render={
-          <button
-            type="button"
-            onClick={(event) => event.stopPropagation()}
-            className={cn(
-              '-mx-1.5 -my-1 flex min-h-15 w-[calc(100%+0.75rem)] cursor-pointer flex-col items-start justify-start gap-0.5 rounded-lg border border-transparent px-1.5 py-1.5 text-left transition-colors hover:border-primary/40 hover:bg-primary/12 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:hover:border-primary/45 dark:hover:bg-primary/15',
-              open &&
-                'border-primary/55 bg-primary/18 dark:border-primary/55 dark:bg-primary/20',
-            )}
-          />
-        }
-      >
-        <div className="flex items-center gap-1 leading-4 tabular-nums">
-          <span className="text-xs font-medium text-foreground">
-            {formatWorkedTime(day.totalWorkedSeconds)}
-          </span>
-          {day.needsReviewCount > 0 ? (
-            <IconAlertTriangle
-              className="size-3 shrink-0 text-badge-yellow-foreground"
-              aria-label="გადასამოწმებელია"
-              title="გადასამოწმებელია"
-            />
-          ) : null}
-        </div>
-        {day.earnedMinor > 0 ? (
-          <span className="text-[11px] leading-3.5 font-medium text-muted-foreground tabular-nums">
-            {formatSalary({ amountMinor: day.earnedMinor })}
-          </span>
-        ) : null}
-        {hasBonusTag ? (
-          <div className="flex flex-wrap items-center gap-1 leading-3.5">
-            {day.eveningSeconds > 0 ? (
-              <span className="text-[10px] font-medium text-muted-foreground tabular-nums">
-                {premiumLabel(rates.eveningPercent)}
-              </span>
-            ) : null}
-            {day.nightSeconds > 0 ? (
-              <span className="text-[10px] font-medium text-muted-foreground tabular-nums">
-                {premiumLabel(rates.nightPercent)}
-              </span>
-            ) : null}
-            {isRestWorked ? (
-              <span className="text-[10px] font-medium text-badge-blue-foreground">
-                დასვ.
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </PopoverTrigger>
-      <PopoverContent
-        align="center"
-        sideOffset={6}
-        onClick={(event) => event.stopPropagation()}
-        className="w-[min(23rem,calc(100vw-2rem))] gap-3 rounded-xl p-3.5"
-      >
-        <PopoverHeader className="gap-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <PopoverTitle className="text-sm font-semibold">
-              {formatGeorgianWeekdayDate(day.date)}
-            </PopoverTitle>
-            <div className="flex flex-wrap items-center gap-1">
-              {day.needsReviewCount > 0 ? (
-                <Badge variant="yellow">
-                  გადასამოწმებელია ({day.needsReviewCount})
-                </Badge>
-              ) : day.fulfilledShift ? (
-                <Badge variant="green">
-                  <IconCheck data-icon="inline-start" aria-hidden="true" />
-                  სრული ცვლა
-                </Badge>
-              ) : day.scheduleKind === 'day_off' ? (
-                <Badge variant="blue">დასვენების დღე</Badge>
-              ) : null}
-            </div>
-          </div>
-          <PopoverDescription className="flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
-            <span>{employeeName}</span>
-            {day.scheduledSeconds > 0 ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <IconClock className="size-3" aria-hidden="true" />
-                  განრიგი: {formatWorkedTime(day.scheduledSeconds)}
-                </span>
-              </>
-            ) : null}
-          </PopoverDescription>
-        </PopoverHeader>
-
-        <DayBreakdownRows
-          rows={rows}
-          totalSeconds={day.totalWorkedSeconds}
-          totalAmountMinor={
-            day.earnedMinor > 0
-              ? day.earnedMinor
-              : salaryKind === 'hourly'
-                ? 0
-                : null
-          }
-          totalNote={salaryKind === 'monthly' ? 'ფიქს. ტარიფი' : '-'}
-          showTotal
-          compact
-        />
-
-        {salaryKind === 'monthly' && day.autoBonusMinor === 0 ? (
-          <p className="text-[11px] leading-snug text-muted-foreground">
-            ფიქსირებული ყოველთვიური ხელფასი დღეებზე არ იყოფა; დასვენების დღის
-            ავტომატური ბონუსი აისახება ჩართული პოლიტიკის შემთხვევაში.
-          </p>
-        ) : null}
-
-        <Separator />
-
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            depth="raised"
-            size="sm"
-            className="h-8 text-xs"
-            onClick={() => {
-              setOpen(false)
-              onOpenSheetForDate(day.date)
-            }}
-          >
-            დეტალების გახსნა
-            <IconArrowUpRight data-icon="inline-end" aria-hidden="true" />
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
   )
 }

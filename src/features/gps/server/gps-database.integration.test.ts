@@ -7,12 +7,7 @@ import {
   createGpsDecodeErrorRecorder,
   createGpsIngest,
 } from './gps-ingest.server'
-import {
-  gpsHistoryInput,
-  gpsMapLimit,
-  gpsMapSchema,
-  gpsPageSize,
-} from '../gps.schemas'
+import { gpsHistoryInput, gpsMapLimit, gpsMapSchema } from '../gps.schemas'
 import type { Actor } from '#/lib/authorization/actor'
 import type { Position } from './protocols/protocol'
 
@@ -162,7 +157,6 @@ it.skipIf(!url)(
         deviceId: row.id,
         from: '2026-11-20',
         to: '2026-11-20',
-        page: 1,
       }),
     )
     expect(history?.battery).toEqual({
@@ -231,7 +225,7 @@ it.skipIf(!url)(
 )
 
 it.skipIf(!url)(
-  'reads only the selected tracker and Tbilisi dates with stable paging',
+  'reads only the selected tracker and Tbilisi dates as one thinned track',
   async () => {
     const { readGpsHistory, saveGpsDevice } =
       await import('./gps-management.service.server')
@@ -256,7 +250,8 @@ it.skipIf(!url)(
       `insert into gps_position
        (device_id, fingerprint, fix_at, received_at, valid, latitude, longitude, speed_kmh, course)
      select $1, n::text, '2026-11-20T20:00:00Z'::timestamptz + n * interval '1 second',
-       '2026-11-21T17:00:00Z'::timestamptz, n <> 20, 41.7, 44.8, 0, 0
+       '2026-11-21T17:00:00Z'::timestamptz, n <> 20, 41.7, 44.8,
+       case when n between 5 and 7 then 20 else 0 end, 0
      from generate_series(-1, 20) n`,
       [device.id],
     )
@@ -276,18 +271,27 @@ it.skipIf(!url)(
       deviceId: device.id,
       from: '2026-11-21',
       to: '2026-11-21',
-      page: 1,
     })
     const first = await readGpsHistory(owner, search)
-    const second = await readGpsHistory(owner, { ...search, page: 99 })
-    expect(first?.total).toBe(gpsPageSize + 1)
-    expect(first?.rows).toHaveLength(gpsPageSize)
-    expect(first?.rows[0].valid).toBe(false)
-    expect(second?.page).toBe(2)
-    expect(second?.rows.map((row) => row.fixAt.toISOString())).toEqual([
-      '2026-11-20T20:00:00.000Z',
+    expect(first?.total).toBe(21)
+    expect(first?.invalid).toBe(1)
+    expect(first?.truncated).toBe(false)
+    // Parked fixes collapse; movement, its neighbours and the period ends stay.
+    expect(
+      first?.track.map((fix) => [
+        fix.fixAt.toISOString().slice(17, 19),
+        fix.valid,
+        fix.speedKmh,
+      ]),
+    ).toEqual([
+      ['00', true, 0],
+      ['04', true, 0],
+      ['05', true, 20],
+      ['06', true, 20],
+      ['07', true, 20],
+      ['08', true, 0],
+      ['20', false, 0],
     ])
-    expect(second?.track).toEqual(first?.track)
     expect(first?.device.lastContactAt?.toISOString()).toBe(
       '2026-11-21T20:00:01.000Z',
     )
@@ -396,5 +400,73 @@ it.skipIf(!url)(
     const directory = await readGpsMapDevices(owner, all({ q }))
     expect(directory.total).toBe(gpsMapLimit + 2)
     expect(directory.devices).toHaveLength(gpsMapLimit)
+  },
+)
+
+it.skipIf(!url)(
+  'lists enabled trackers whose latest battery report is low, most depleted first',
+  async () => {
+    const { readGpsLowBatteryDevices } =
+      await import('./gps-management.service.server')
+    const { rows } = await client.query<{ id: string; reported_id: string }>(
+      `insert into gps_device (name, reported_id, enabled) values
+       ('Low battery fixture critical', '97000001', true),
+       ('Low battery fixture low', '97000002', true),
+       ('Low battery fixture recharged', '97000003', true),
+       ('Low battery fixture disabled', '97000004', false),
+       ('Low battery fixture boundary', '97000005', true)
+       returning id, reported_id`,
+    )
+    const ids = new Map(rows.map((row) => [row.reported_id, row.id]))
+    const report = (reported: string, fixAt: string, battery: number | null) =>
+      client.query(
+        `insert into gps_position (device_id, fingerprint, fix_at, received_at, valid, latitude, longitude, speed_kmh, course, battery_percent)
+         values ($1, $2, $3, $3, true, 41, 44, 0, 0, $4)`,
+        [ids.get(reported), `battery-${reported}-${fixAt}`, fixAt, battery],
+      )
+    await report('97000001', '2026-11-21T08:00:00Z', 60)
+    await report('97000001', '2026-11-21T09:00:00Z', 4)
+    // A newer frame without a battery reading keeps the last known level.
+    await report('97000001', '2026-11-21T09:30:00Z', null)
+    await report('97000002', '2026-11-21T09:00:00Z', 18)
+    await report('97000003', '2026-11-21T08:00:00Z', 5)
+    await report('97000003', '2026-11-21T09:00:00Z', 90)
+    await report('97000004', '2026-11-21T09:00:00Z', 2)
+    await report('97000005', '2026-11-21T09:00:00Z', 25)
+
+    const result = await readGpsLowBatteryDevices(owner)
+    const fixtures = result.devices.filter((device) =>
+      device.name.startsWith('Low battery fixture'),
+    )
+    expect(fixtures.map((device) => device.reportedId)).toEqual([
+      '97000001',
+      '97000002',
+    ])
+    expect(fixtures[0]).toMatchObject({
+      batteryPercent: 4,
+      batteryReportedAt: new Date('2026-11-21T09:00:00Z'),
+    })
+    expect(result.total).toBeGreaterThanOrEqual(2)
+    expect(Object.keys(fixtures[0]).sort()).toEqual([
+      'batteryPercent',
+      'batteryReportedAt',
+      'id',
+      'lastContactAt',
+      'name',
+      'reportedId',
+    ])
+
+    await expect(
+      readGpsLowBatteryDevices({ ...owner, roles: ['production_specialist'] }),
+    ).rejects.toThrow()
+    expect(
+      (
+        await readGpsLowBatteryDevices({
+          ...owner,
+          roles: ['supervisor'],
+          permissionOverrides: { allow: [], deny: ['gps.manage'] },
+        })
+      ).total,
+    ).toBe(result.total)
   },
 )
