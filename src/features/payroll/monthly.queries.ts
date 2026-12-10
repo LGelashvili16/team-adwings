@@ -8,28 +8,18 @@ export const monthlyPayrollQuery = (actorId: string, search: MonthlySearch) =>
   queryOptions({
     queryKey: [...monthlyKey(actorId), 'directory', search] as const,
     queryFn: () => getMonthlyPayroll({ data: search }),
+    // Paging and sorting keep the previous rows on screen until the next page arrives.
     placeholderData: (previous, query) => {
       const previousSearch = query?.queryKey[3]
       return previous?.ok &&
         query?.queryKey[1] === actorId &&
         previousSearch &&
         previousSearch.month === search.month &&
-        previousSearch.view === search.view &&
-        previousSearch.q === search.q &&
-        previousSearch.sort === search.sort &&
-        previousSearch.period !== search.period
+        previousSearch.q === search.q
         ? previous
         : undefined
     },
     staleTime: 0,
-    refetchInterval: ({ state }) => {
-      const boundary = state.data?.ok
-        ? state.data.value.nextPeriodChangeAt
-        : null
-      return boundary && state.status !== 'error'
-        ? Math.max(1000, boundary - Date.now())
-        : false
-    },
     retry: false,
   })
 export const monthlyEmployeeQuery = (

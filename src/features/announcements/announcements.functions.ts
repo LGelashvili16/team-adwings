@@ -17,6 +17,7 @@ import {
   acknowledgeAnnouncement,
   AnnouncementError,
   deleteAnnouncement,
+  getActiveBanners,
   getAnnouncement,
   getLoginAnnouncement,
   listAnnouncements,
@@ -61,6 +62,9 @@ export const getPendingAnnouncement = createServerFn({ method: 'GET' })
       ),
     ),
   )
+export const getAnnouncementBanners = createServerFn({ method: 'GET' })
+  .middleware([authenticatedMiddleware])
+  .handler(({ context }) => safely(() => getActiveBanners(context.actor)))
 export const createAnnouncement = createServerFn({ method: 'POST' })
   .middleware([permissionsMiddleware('announcements.manage')])
   .validator(publishAnnouncementSchema)

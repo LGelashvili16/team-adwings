@@ -1,7 +1,11 @@
 # Team Adwings GPS implementation plan
 
 Status: planned work, not implemented unless explicitly marked complete below.
-Updated: 2026-11-21.
+Updated: 2026-12-10. Server-side zone detection in section 6 was delivered with
+the payroll GPS work: the `gps:geofence-presence` task records per-device, per-job
+presence and zone visits, and payroll prices them as a separate counter that HR
+approves. GPS never clocks anyone in or out. See the
+[GPS counter](payroll.md#gps-counter).
 
 This document preserves the agreed next steps for permanent GPS storage, device
 management, live tracking, telemetry inspection, and automatic geofence presence
@@ -160,12 +164,13 @@ validation messages must follow the Georgian language requirements and
       A connected tracker can still have an old position or a decoder error.
 - [x] Prevent invalid fixes from replacing a valid current marker. Clearly label
       an old marker rather than presenting it as a fresh location.
-- [x] Add up to seven calendar days of history (Tbilisi time), a route map, and
-      paginated report details. Break the route at invalid fixes or reporting gaps
-      longer than five minutes. The map uses up to the newest 2,000 reports in the
-      selected range. All reports in that range are accessible in the table.
-- [x] Add Today, Last 3 Days, and Last 7 Days shortcuts alongside the custom
-      date range. Apply the same range to the route and position table.
+- [x] Add up to seven calendar days of history (Tbilisi time) and a route map.
+      Break the route at invalid fixes or reporting gaps longer than five minutes.
+- [x] Replace the paginated raw report table with period totals, route playback
+      and a trips and stops timeline (2026-12-11). The server returns one thinned
+      track (parked reports sampled every four minutes, all movement kept, at most
+      8,000 points); trips start at 5 km/h and the stop threshold is a URL filter.
+      The Last 3 Days and Last 7 Days shortcuts were removed.
 
 ## 6. Automatic geofencing on the jobs map
 
@@ -180,20 +185,26 @@ types. Do not introduce separate competing task or measurement modules.
 ### Areas and device presence
 
 - [x] Display a circular geofence at every mapped job location. The job
-  coordinates give its center. The company diameter defaults to 200 m and GPS
-  managers can enter and save a whole-meter diameter from 1 through 32767 in the
-  map legend on `/manage/gps`. Saved revisions retain the author and timestamp,
-  and open jobs maps redraw through the existing jobs live topic.
+      coordinates give its center. The company diameter defaults to 200 m and GPS
+      managers can enter and save a whole-meter diameter from 1 through 32767 in the
+      map legend on `/manage/gps`. Saved revisions retain the author and timestamp,
+      and open jobs maps redraw through the existing jobs live topic.
 - [x] Jobs without map coordinates have no zone. The map tools can hide or show
-  the geofence layer, which is visible initially.
-- [ ] Define eligible devices/targets and their relationship explicitly. Track
+      the geofence layer, which is visible initially.
+- [x] Define eligible devices/targets and their relationship explicitly. Track
       presence per device and area, rather than one global status on the device.
-- [ ] Evaluate all relevant enabled areas. Overlapping areas can legitimately
+      A job qualifies while it is `pending`, `en_route` or `on_site`, has map
+      coordinates and an enabled assigned tracker; `gps_job_presence` holds one row
+      per device and job.
+- [x] Evaluate all relevant enabled areas. Overlapping areas can legitimately
       contain the same device, and several devices can be at the same task location.
-- [ ] Keep automatic location presence distinct from job execution/completion,
+      Every qualifying job of a device is evaluated for each fix; a visit that
+      overlaps another open visit of the same device is marked uncertain.
+- [x] Keep automatic location presence distinct from job execution/completion,
       employee attendance, and timesheet approval. The automatic status requested
       here means the device is at or outside the location; it does not establish
-      that a person started or completed the work.
+      that a person started or completed the work. Since migration
+      `0093_gps_reference_counter.sql` GPS writes no attendance sessions.
 
 ### Automatic transitions
 
@@ -210,27 +221,44 @@ types. Do not introduce separate competing task or measurement modules.
 - [ ] Store area configuration/version, current device-area presence, and immutable
       entry/exit events linked to the source position, device, and job/task. Include
       observed device time and receipt/processing times for traceability.
-- [ ] Calculate presence server-side using validated positions and meter-based
+      Partly done: presence rows store the geofence version and diameter, and
+      `gps_job_visit` rows keep the entry and exit fix IDs and times. A visit is
+      completed in place at exit rather than stored as separate immutable events.
+- [x] Calculate presence server-side using validated positions and meter-based
       distances. Reuse PostgreSQL/PostGIS capabilities where appropriate; do not
-      compare latitude/longitude degrees as if they were meters.
-- [ ] Define boundary tolerance and confirmation/dwell rules to avoid status
+      compare latitude/longitude degrees as if they were meters. Haversine meters
+      in `gps-geofence.rules.ts`.
+- [x] Define boundary tolerance and confirmation/dwell rules to avoid status
       flicker caused by GPS drift. Make any confirmation delay explicit to the UI.
+      Entry needs 3 minutes inside, exit 5 minutes outside with a small outer
+      margin, and tracker sleep never manufactures an exit.
 - [ ] Use suitable fresh, valid fixes. Reject implausible positions for presence
-      decisions without discarding the original diagnostic evidence.
-- [ ] Apply transitions atomically and idempotently, including concurrent reports.
+      decisions without discarding the original diagnostic evidence. Partly done:
+      only valid fixes are used; implausible jumps are not yet rejected.
+- [x] Apply transitions atomically and idempotently, including concurrent reports.
       Duplicate or older packets must not reverse current presence or duplicate events.
+      Each device is processed under an advisory lock from a fix-time watermark, and
+      visit and crew inserts are conflict-safe.
 - [ ] Historical replay/backfill may create explicitly historical results but must
       not trigger current live transitions, notifications, or overwrite newer state.
 - [ ] Handle area edits, task relocation, device disablement, and removed areas
       explicitly. Re-evaluation caused by configuration is not a physical crossing;
       preserve its distinct cause and the historical area version.
 - [ ] Publish committed transitions through the existing realtime mechanism so
-      both GPS details and the jobs map update without a manual refresh.
+      both GPS details and the jobs map update without a manual refresh. Partly
+      done: a confirmed entry or exit signals the `jobs` realtime topic; the GPS
+      device pages are not signalled yet.
 - [ ] Show explicit Georgian presence labels and arrival/departure times. Preserve
       existing job kind colors and execution status; do not communicate presence by
       color alone or overwrite existing job workflow badges.
 
 ### Geofence verification
+
+Current coverage: rule tests for Haversine distance, drive-bys under 3 minutes,
+entry and exit dwell, drift under 5 minutes, tracker sleep inside the zone, and
+invalid or out-of-order fixes; PostgreSQL tests for idempotent crew visits,
+ineligible crew members and GPS staying out of attendance. The items below stay
+open until the remaining cases are covered.
 
 - [ ] Test initial inside/outside observations, entry, exit, and re-entry.
 - [ ] Test GPS drift, boundary tolerance, confirmation rules, and inaccurate fixes.

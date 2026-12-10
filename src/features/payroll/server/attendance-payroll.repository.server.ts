@@ -45,7 +45,6 @@ export async function readMonthAttendanceSessionsBatch(
           endedAt: attendanceSession.endedAt,
           autoClosedAt: attendanceSession.autoClosedAt,
           reviewState: attendanceSession.reviewState,
-          gpsVisitId: attendanceSession.gpsVisitId,
         })
         .from(attendanceSession)
         .where(
@@ -205,6 +204,20 @@ export function insertAttendancePayrollDecision(
   values: typeof payrollAttendanceDecision.$inferInsert,
 ) {
   return tx.insert(payrollAttendanceDecision).values(values)
+}
+
+/** The signed-in person's own employee record, matched by the session's user id. */
+export async function ownEmployee(tx: PayrollTransaction, userId: string) {
+  return (
+    await tx
+      .select({
+        employeeId: employee.id,
+        userId: employee.userId,
+        fullName: employee.fullName,
+      })
+      .from(employee)
+      .where(eq(employee.userId, userId))
+  ).at(0)
 }
 
 export function listReviewEmployees(

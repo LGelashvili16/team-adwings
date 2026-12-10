@@ -23,20 +23,23 @@ import {
   attendancePayrollActionSchema,
   attendancePayrollDecisionFormSchema,
 } from '#/features/payroll/attendance-payroll.schemas'
-import { gpsConflictActionDescriptions } from '#/features/payroll/attendance-payroll.presentation'
+import { attendancePayrollActionLabels } from '#/features/payroll/attendance-payroll.presentation'
 import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
 import { salaryAmountInput } from '#/features/payroll/salary.schemas'
-import { useAttendancePayrollDecision } from '../hooks/use-attendance-payroll-decision'
+import {
+  decisionPrefillSeconds,
+  useAttendancePayrollDecision,
+} from '../hooks/use-attendance-payroll-decision'
+import {
+  formatPayrollDuration,
+  normalizePayrollDurationDraft,
+} from '#/features/payroll/payroll-duration.rules'
 import type {
   DecisionFormValues,
   ReviewDecisionTarget,
 } from '../hooks/use-attendance-payroll-decision'
-import {
-  decisionActionLabels,
-  itemMultiplierPercent,
-} from '../item-card/review-item.presentation'
-import { DEFAULT_PAYROLL_RATE_RULES } from '#/features/payroll/rates/payroll-rates.rules'
 import { DecimalInputField } from '#/features/payroll/components/shared/decimal-input-field'
+import { OverrideRecalculation } from './override-recalculation'
 
 /** Missing scheduled days carry no money, so they can only be resolved. */
 function allowedDecisionActions(
@@ -47,24 +50,16 @@ function allowedDecisionActions(
     : ['approved', 'overridden', 'voided']
 }
 
-/** An undecided GPS conflict has no effective value yet, so the form starts from its calculation. */
 function initialDecisionValues(
   item: AttendancePayrollItem,
   action: PayrollAttendanceDecisionAction,
 ): DecisionFormValues {
-  const usesCalculation =
-    item.itemKind === 'gps_conflict' && item.reviewStatus === 'needs_review'
-  const amountMinor = usesCalculation
-    ? item.calculatedAmountMinor
-    : item.effectiveAmountMinor
-  const seconds = usesCalculation
-    ? item.calculatedSeconds
-    : item.effectiveSeconds
+  const amountMinor = item.effectiveAmountMinor
+  const seconds = decisionPrefillSeconds(item)
   return {
     action,
     overrideAmount: amountMinor !== null ? salaryAmountInput(amountMinor) : '',
-    overrideHours:
-      seconds !== null ? String(Math.round((seconds / 3600) * 100) / 100) : '',
+    overrideHours: seconds !== null ? formatPayrollDuration(seconds) : '',
     note: item.note,
     reason: '',
   }
@@ -82,8 +77,8 @@ export function ReviewDecisionForm({
   onPendingChange: (pending: boolean) => void
 }) {
   const allowedActions = allowedDecisionActions(item)
-  const actionLabels = decisionActionLabels(item)
-  const isGpsConflict = item.itemKind === 'gps_conflict'
+  const actionLabels = attendancePayrollActionLabels
+  const isGpsItem = item.itemKind === 'gps_job_earning'
   const fieldId = (name: string) => `decision-${name}-${item.itemKey}`
   const { saveDecision, error, isSaving } = useAttendancePayrollDecision({
     target,
@@ -140,16 +135,11 @@ export function ReviewDecisionForm({
                     </SelectGroup>
                   </SelectContent>
                 </Select>
-                {isGpsConflict ? (
+                {isGpsItem ? (
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    {
-                      gpsConflictActionDescriptions(
-                        itemMultiplierPercent(
-                          item,
-                          DEFAULT_PAYROLL_RATE_RULES.gpsPercent,
-                        ),
-                      )[field.state.value]
-                    }
+                    დადასტურებისას GPS დრო ჩაანაცვლებს იმავე დროის ღილაკით
+                    დასწრებას, დანარჩენი კი ხელფასს დაემატება. გაუქმებული GPS
+                    ხელფასში არ ითვლება.
                   </p>
                 ) : null}
               </Field>
@@ -179,14 +169,40 @@ export function ReviewDecisionForm({
                       <DecimalInputField
                         id={fieldId('hours')}
                         label="შესწორებული საათები"
+                        inputMode="numeric"
+                        placeholder="სს:წწ"
                         value={field.state.value}
                         isValid={field.state.meta.isValid}
                         errors={field.state.meta.errors}
                         onChange={field.handleChange}
-                        onBlur={field.handleBlur}
+                        onBlur={() => {
+                          field.handleChange(
+                            normalizePayrollDurationDraft(field.state.value),
+                          )
+                          field.handleBlur()
+                        }}
                       />
                     )}
                   </form.Field>
+                  <form.Subscribe
+                    selector={(state) =>
+                      [
+                        state.values.overrideHours,
+                        state.values.overrideAmount,
+                      ] as const
+                    }
+                  >
+                    {([hours, amount]) => (
+                      <OverrideRecalculation
+                        item={item}
+                        hours={hours}
+                        amount={amount}
+                        onApply={(next) =>
+                          form.setFieldValue('overrideAmount', next)
+                        }
+                      />
+                    )}
+                  </form.Subscribe>
                 </div>
               ) : null
             }
@@ -196,11 +212,13 @@ export function ReviewDecisionForm({
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
                 <FieldLabel htmlFor={fieldId('reason')}>
-                  მიზეზი <span aria-hidden="true">*</span>
+                  მიზეზი
+                  <span className="font-normal text-muted-foreground">
+                    (არასავალდებულო)
+                  </span>
                 </FieldLabel>
                 <Textarea
                   id={fieldId('reason')}
-                  required
                   className="min-h-14"
                   maxLength={500}
                   value={field.state.value}

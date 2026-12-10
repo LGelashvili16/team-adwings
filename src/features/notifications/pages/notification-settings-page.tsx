@@ -25,6 +25,7 @@ import { Checkbox } from '#/components/ui/checkbox'
 import { roleSchema, roleLabels } from '#/lib/authorization/permissions'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
+import { NotificationCleanupCard } from '../components/notification-cleanup-card'
 import { notificationSettingsSchema } from '../notification-settings.schemas'
 import { updateNotificationSettings } from '../notification-settings.functions'
 import {
@@ -43,7 +44,7 @@ export function NotificationSettingsPage() {
       <h1 className="text-2xl font-semibold tracking-tight">
         შეტყობინებების პარამეტრები
       </h1>
-      <div className="w-full max-w-2xl">
+      <div className="flex w-full max-w-2xl flex-col gap-6">
         {query.isPending ? (
           <div
             role="status"
@@ -61,6 +62,7 @@ export function NotificationSettingsPage() {
             </AlertDescription>
           </Alert>
         )}
+        <NotificationCleanupCard actorId={actor.id} />
       </div>
     </div>
   )

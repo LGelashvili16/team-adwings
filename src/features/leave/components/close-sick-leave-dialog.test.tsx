@@ -31,6 +31,7 @@ const item: LeaveItem = {
   revision: 1,
   reviewReason: '',
   reviewerName: 'HR',
+  unread: false,
   createdAt: '2026-11-01T12:00:00Z',
 }
 function view() {

@@ -5,15 +5,10 @@ import {
   count,
   desc,
   eq,
-  exists,
-  getTableColumns,
   gt,
   ilike,
   lte,
   ne,
-  isNotNull,
-  isNull,
-  gte,
   inArray,
   or,
   sql,
@@ -21,7 +16,6 @@ import {
 import { db } from '#/db'
 import {
   employee,
-  employeeEmploymentPeriod,
   employeeSalaryTerm,
   payrollMonthlyEntry as entry,
   payrollPayment as payment,
@@ -35,17 +29,6 @@ export const transactMonthly = db.transaction.bind(db)
 export const pageSize = 20,
   historyPageSize = 10
 const newestRevision = sql`${entry.version} desc nulls last`
-
-export async function periodBoundary(
-  tx: PayrollTransaction,
-  date: string,
-  timezone: string,
-) {
-  const result = await tx.execute<{ timestamp: number }>(sql`
-    select (extract(epoch from (${date}::date::timestamp at time zone ${timezone})) * 1000)::float8 as timestamp
-  `)
-  return result.rows[0].timestamp
-}
 
 export async function employeeStatements(
   tx: PayrollTransaction,
@@ -208,54 +191,6 @@ export function employeePayments(
     )
     .orderBy(payment.paidOn, payment.createdAt, payment.id)
 }
-export function monthPayments(
-  tx: PayrollTransaction,
-  month: string,
-  employeeId?: string,
-) {
-  return tx
-    .select({
-      employeeId: payment.employeeId,
-      policyVersion: payment.policyVersion,
-      ...paymentAmounts,
-    })
-    .from(payment)
-    .where(
-      and(
-        eq(payment.month, `${month}-01`),
-        employeeId === undefined
-          ? undefined
-          : eq(payment.employeeId, employeeId),
-      ),
-    )
-}
-export async function monthPaymentPolicy(
-  tx: PayrollTransaction,
-  month: string,
-) {
-  const records = await tx
-    .select({ version: payment.policyVersion })
-    .from(payment)
-    .where(eq(payment.month, `${month}-01`))
-    .limit(1)
-  return records.at(0)?.version
-}
-export function paymentRetries(
-  tx: PayrollTransaction,
-  actorId: string,
-  requestId: string,
-) {
-  return tx
-    .select({ commandHash: payment.commandHash })
-    .from(payment)
-    .where(and(eq(payment.actorId, actorId), eq(payment.requestId, requestId)))
-}
-export function insertPayments(
-  tx: PayrollTransaction,
-  values: (typeof payment.$inferInsert)[],
-) {
-  return tx.insert(payment).values(values)
-}
 export async function lockMonth(tx: PayrollTransaction, month: string) {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtext('payroll-month'), hashtext(${month}))`,
@@ -288,43 +223,25 @@ const latest = (tx: PayrollTransaction, month: string) =>
     .where(eq(entry.month, `${month}-01`))
     .orderBy(entry.employeeId, newestRevision)
     .as('latest_monthly_entry')
-export function paymentCandidates(
+export async function monthAdjustmentLines(
   tx: PayrollTransaction,
   month: string,
-  end: string,
-  userId?: string,
+  employeeIds: readonly string[],
 ) {
+  const lines = new Map<string, (typeof entry.$inferSelect)['adjustments']>()
+  if (!employeeIds.length) return lines
   const current = latest(tx, month)
-  return tx
+  const rows = await tx
     .select({
-      employeeId: employee.id,
-      userId: employee.userId,
-      name: employee.fullName,
-      draft: getTableColumns(entry),
+      employeeId: current.employeeId,
+      status: current.status,
+      adjustments: current.adjustments,
     })
-    .from(employee)
-    .leftJoin(current, eq(current.employeeId, employee.id))
-    .leftJoin(entry, eq(entry.id, current.id))
-    .where(
-      userId === undefined
-        ? or(
-            isNotNull(current.id),
-            exists(
-              tx
-                .select({ id: employeeSalaryTerm.id })
-                .from(employeeSalaryTerm)
-                .where(
-                  and(
-                    eq(employeeSalaryTerm.employeeId, employee.id),
-                    lte(employeeSalaryTerm.effectiveFrom, end),
-                  ),
-                ),
-            ),
-          )
-        : eq(employee.userId, userId),
-    )
-    .orderBy(employee.userId)
-    .limit(1001)
+    .from(current)
+    .where(inArray(current.employeeId, [...new Set(employeeIds)]))
+  for (const row of rows)
+    if (row.status !== 'voided') lines.set(row.employeeId, row.adjustments)
+  return lines
 }
 export function monthState(tx: PayrollTransaction, month: string) {
   const current = latest(tx, month)
@@ -473,54 +390,19 @@ export async function employees(
     pageSize,
   }
 }
+/**
+ * Employees whose latest non-voided revision for the month holds any bonus, premium, compensation
+ * or fine, with whether a recorded payment already settled those lines.
+ */
 export async function directory(
   tx: PayrollTransaction,
   month: string,
   search: MonthlySearch,
-  includeUnpreparedFor: string | undefined,
-  limit = pageSize,
 ) {
   const current = latest(tx, month)
-  const issued = tx
+  const settled = tx
     .select({
       employeeId: payment.employeeId,
-      paidMinor: sql<number>`sum(${payment.totalMinor})::int`.as('paid_minor'),
-      firstPaidOn: sql<
-        string | null
-      >`(max(${payment.paidOn}) filter (where ${payment.stage} = 'first'))::text`.as(
-        'first_paid_on',
-      ),
-      salaryPaidOn:
-        sql<string>`(max(${payment.paidOn}) filter (where ${payment.stage} = 'salary'))::text`.as(
-          'salary_paid_on',
-        ),
-      salaryBaseMinor: sql<number>`sum(${payment.baseMinor})::int`.as(
-        'salary_base_minor',
-      ),
-      firstPaidBase: sql<
-        number | null
-      >`(sum(${payment.baseMinor}) filter (where ${payment.stage} = 'first'))::int`.as(
-        'first_paid_base',
-      ),
-      salaryPaidFine: sql<
-        number | null
-      >`(sum(${payment.fineMinor}) filter (where ${payment.stage} = 'salary'))::int`.as(
-        'salary_paid_fine',
-      ),
-      salaryPaidCompensation: sql<
-        number | null
-      >`(sum(${payment.compensationMinor}) filter (where ${payment.stage} = 'salary'))::int`.as(
-        'salary_paid_compensation',
-      ),
-      adjustmentsPaidOn:
-        sql<string>`(max(${payment.paidOn}) filter (where ${payment.stage} = 'adjustments'))::text`.as(
-          'adjustments_paid_on',
-        ),
-      // Salary payments that also settled adjustment lines (a fine or a termination compensation).
-      salaryAdjustmentsPaidOn:
-        sql<string>`(max(${payment.paidOn}) filter (where ${payment.stage} = 'salary' and (${payment.fineMinor} > 0 or ${payment.compensationMinor} > 0)))::text`.as(
-          'salary_adjustments_paid_on',
-        ),
       paidAdjustments:
         sql<boolean>`bool_or(${payment.stage} = 'adjustments' or ${payment.fineMinor} > 0 or ${payment.compensationMinor} > 0)`.as(
           'paid_adjustments',
@@ -529,22 +411,13 @@ export async function directory(
     .from(payment)
     .where(eq(payment.month, `${month}-01`))
     .groupBy(payment.employeeId)
-    .as('issued_payroll')
+    .as('settled_payroll')
   const join = and(
     eq(employee.id, current.employeeId),
     ne(current.status, 'voided'),
   )
   const where = and(
-    includeUnpreparedFor
-      ? or(
-          isNotNull(current.id),
-          isNotNull(issued.employeeId),
-          ne(employee.userId, includeUnpreparedFor),
-        )
-      : or(isNotNull(current.id), isNotNull(issued.employeeId)),
-    search.view === 'bonuses'
-      ? sql`(${current.bonusMinor} > 0 or ${current.premiumMinor} > 0 or ${current.compensationMinor} > 0 or ${current.fineMinor} > 0)`
-      : undefined,
+    sql`(${current.bonusMinor} > 0 or ${current.premiumMinor} > 0 or ${current.compensationMinor} > 0 or ${current.fineMinor} > 0)`,
     search.q
       ? or(
           ilike(employee.fullName, pattern(search.q)),
@@ -559,32 +432,16 @@ export async function directory(
       userId: employee.userId,
       version: current.version,
       status: current.status,
-      salary: current.salary,
-      sourceToken: current.sourceToken,
-      manualBase: current.manualBase,
-      firstPaymentMinor: current.firstPaymentMinor,
-      fineStage: current.fineStage,
-      paymentDates: current.paymentDates,
-      baseMinor: current.baseMinor,
       bonusMinor: current.bonusMinor,
       premiumMinor: current.premiumMinor,
       compensationMinor: current.compensationMinor,
       fineMinor: current.fineMinor,
-      totalMinor: current.totalMinor,
-      paidMinor: issued.paidMinor,
-      paidAdjustments: issued.paidAdjustments,
-      firstPaidOn: issued.firstPaidOn,
-      salaryPaidOn: issued.salaryPaidOn,
-      salaryBaseMinor: issued.salaryBaseMinor,
-      firstPaidBase: issued.firstPaidBase,
-      salaryPaidFine: issued.salaryPaidFine,
-      salaryPaidCompensation: issued.salaryPaidCompensation,
-      adjustmentsPaidOn: issued.adjustmentsPaidOn,
-      salaryAdjustmentsPaidOn: issued.salaryAdjustmentsPaidOn,
+      adjustments: current.adjustments,
+      paidAdjustments: settled.paidAdjustments,
     })
     .from(employee)
-    .leftJoin(current, join)
-    .leftJoin(issued, eq(issued.employeeId, employee.id))
+    .innerJoin(current, join)
+    .leftJoin(settled, eq(settled.employeeId, employee.id))
     .where(where)
     .orderBy(
       search.sort === 'name_desc'
@@ -592,55 +449,16 @@ export async function directory(
         : asc(employee.fullName),
       employee.id,
     )
-    .limit(limit)
+    .limit(pageSize)
     .offset((search.page - 1) * pageSize)
   const total = (
     await tx
       .select({ total: count() })
       .from(employee)
-      .leftJoin(current, join)
-      .leftJoin(issued, eq(issued.employeeId, employee.id))
+      .innerJoin(current, join)
       .where(where)
   )[0].total
   return { records, total }
-}
-export function directorySalaryTerms(
-  tx: PayrollTransaction,
-  employeeIds: string[],
-  start: string,
-  end: string,
-) {
-  const term = employeeSalaryTerm
-  const period = employeeEmploymentPeriod
-  const coveringEmployment = tx
-    .select({ id: period.id })
-    .from(period)
-    .where(
-      and(
-        eq(period.employeeId, term.employeeId),
-        isNull(period.voidedAt),
-        lte(period.startDate, start),
-        or(isNull(period.endDate), gte(period.endDate, end)),
-      ),
-    )
-  return tx
-    .selectDistinctOn([term.employeeId], {
-      employeeId: term.employeeId,
-      salary: {
-        version: term.version,
-        effectiveFrom: term.effectiveFrom,
-        kind: term.kind,
-        amountMinor: term.amountMinor,
-        amountBasis: term.amountBasis,
-        currency: term.currency,
-      },
-      fullEmployment: sql<boolean>`exists (${coveringEmployment})`,
-    })
-    .from(term)
-    .where(
-      and(inArray(term.employeeId, employeeIds), lte(term.effectiveFrom, end)),
-    )
-    .orderBy(term.employeeId, desc(term.effectiveFrom), desc(term.version))
 }
 export async function history(
   tx: PayrollTransaction,

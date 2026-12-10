@@ -55,6 +55,7 @@ const item: LeaveItem = {
   revision: 2,
   reviewReason: '',
   reviewerName: null,
+  unread: false,
   createdAt: '2026-11-01T12:00:00Z',
 }
 

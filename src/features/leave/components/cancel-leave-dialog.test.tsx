@@ -30,6 +30,7 @@ const item: LeaveItem = {
   revision: 0,
   reviewReason: '',
   reviewerName: null,
+  unread: false,
   createdAt: '2026-11-09T12:00:00Z',
 }
 function setup(value = item, review = false) {

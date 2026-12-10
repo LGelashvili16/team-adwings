@@ -59,6 +59,12 @@ describe('role and permission boundaries', () => {
       ),
     ).toBe(false)
   })
+  it('grants GPS salary approval only to HR and platform administrators by default', () => {
+    for (const role of roleSchema.options)
+      expect(hasPermission([role], 'payroll.gps.review')).toBe(
+        ['hr_manager', 'admin', 'owner'].includes(role),
+      )
+  })
   it('grants announcement publishing only to HR and platform administrators by default', () => {
     for (const role of roleSchema.options)
       expect(hasPermission([role], 'announcements.manage')).toBe(

@@ -14,10 +14,6 @@ import {
   getHistoricalEmployeesSchedule,
 } from '#/features/scheduling/server/scheduling.service.server'
 import { monthlyBounds } from '../monthly.rules'
-import {
-  resolveReviewDateRange,
-  sliceAttendancePayrollSummary,
-} from '../attendance-payroll.calendar'
 import { evaluateAttendancePayrollMonth } from '../attendance-payroll/evaluate-month.rules'
 import {
   resolveRestDayPolicy,
@@ -25,7 +21,6 @@ import {
 } from '../attendance-payroll/effective-terms.rules'
 import {
   attendancePayrollDetailSchema,
-  attendancePayrollReviewSearchSchema,
   saveAttendancePayrollDecisionSchema,
 } from '../attendance-payroll.schemas'
 import { resolveRatesForMonth } from '../rates/server/payroll-rates.timeline.server'
@@ -36,15 +31,26 @@ import * as policyRepository from './rest-day-policy.repository.server'
 import * as repository from './attendance-payroll.repository.server'
 import type { PayrollTransaction } from './payroll-settings.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
+import type { Permission } from '#/lib/authorization/permissions'
 import type {
   AttendancePayrollDecisionRecord,
   AttendancePayrollEmployeeDetail,
-  AttendancePayrollReviewDirectory,
   EmployeeAttendancePayrollEvaluation,
 } from '../attendance-payroll.types'
 import type { GpsJobVisitPayrollInput } from '../attendance-payroll/evaluation.types'
+import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payroll-attendance.schema'
 
 export class AttendancePayrollError extends Error {}
+
+// The reviewer's reason is optional; the audit row still needs a note (5-500 characters in the
+// database), so an empty reason records the default for the chosen action.
+const DEFAULT_DECISION_NOTES: Record<PayrollAttendanceDecisionAction, string> =
+  {
+    approved: 'გამოთვლა დადასტურდა.',
+    overridden: 'თანხა ან საათები შესწორდა.',
+    voided: 'ჩანაწერი გაუქმდა.',
+    resolved: 'ჩანაწერი განხილულია.',
+  }
 
 function shiftDate(date: string, delta: number) {
   const dt = new Date(`${date}T12:00:00Z`)
@@ -67,32 +73,14 @@ async function authorize(
     throw new AuthorizationError()
   const current = { ...actor, ...currentAuthorization(account) }
   assertPermission(current, 'manage.access')
-  if (write) {
-    assertPermission(current, 'payroll.attendance.review')
-  } else if (
-    !hasAnyPermission(current, [
-      'payroll.attendance.review',
-      'payroll.read.all',
-    ])
-  ) {
-    throw new AuthorizationError()
-  }
+  const allowed: Permission[] = write
+    ? ['payroll.attendance.review', 'payroll.gps.review']
+    : ['payroll.attendance.review', 'payroll.gps.review', 'payroll.read.all']
+  if (!hasAnyPermission(current, allowed)) throw new AuthorizationError()
   return current
 }
 
 /** Optional hook populated once GPS job visits are enabled (Phase 4). */
-export type GpsVisitsReader = (
-  tx: PayrollTransaction,
-  employeeId: string,
-  startDate: string,
-  endDate: string,
-) => Promise<GpsJobVisitPayrollInput[]>
-
-let registeredGpsVisitsReader: GpsVisitsReader | null = null
-export function registerGpsVisitsPayrollReader(reader: GpsVisitsReader) {
-  registeredGpsVisitsReader = reader
-}
-
 export type AttendancePayrollEvaluationResult = {
   evaluation: EmployeeAttendancePayrollEvaluation
   history: Record<string, AttendancePayrollDecisionRecord[]>
@@ -163,25 +151,9 @@ export async function evaluateEmployeesAttendancePayroll(
     employeeIds,
     params.month,
   )
-  const gpsVisitsByEmployee = new Map<string, GpsJobVisitPayrollInput[]>()
-  if (registeredGpsVisitsReader) {
-    for (const employeeId of new Set(employeeIds)) {
-      gpsVisitsByEmployee.set(
-        employeeId,
-        await registeredGpsVisitsReader(tx, employeeId, start, end),
-      )
-    }
-  } else {
-    const batchedVisits = await readGpsVisitsForPayrollBatch(
-      tx,
-      employeeIds,
-      start,
-      end,
-    )
-    for (const [employeeId, visits] of batchedVisits) {
-      gpsVisitsByEmployee.set(employeeId, visits)
-    }
-  }
+  const gpsVisitsByEmployee = new Map<string, GpsJobVisitPayrollInput[]>(
+    await readGpsVisitsForPayrollBatch(tx, employeeIds, start, end),
+  )
 
   const effectiveToday = params.today < end ? params.today : end
 
@@ -267,6 +239,12 @@ export async function evaluateEmployeesAttendancePayroll(
         month: params.month,
         timezone: params.timezone,
         salary: latestSalary,
+        employment:
+          eligibility.status !== 'confirmed'
+            ? 'unknown'
+            : eligibility.periods.length
+              ? 'confirmed'
+              : 'not_employed',
         restDayClockInAllowed: currentPolicy.restDayClockInAllowed,
         autoRestDayBonusEnabled: currentPolicy.autoRestDayBonusEnabled,
         ...computed,
@@ -305,102 +283,6 @@ export async function evaluateEmployeeAttendancePayroll(
   return results.get(params.employeeId)!
 }
 
-export async function readAttendancePayrollReview(
-  actor: Actor | null,
-  input: unknown,
-): Promise<AttendancePayrollReviewDirectory> {
-  const data = attendancePayrollReviewSearchSchema.parse(input)
-  return repository.transactAttendancePayroll(
-    async (tx) => {
-      const currentActor = await authorize(tx, actor, false)
-      const workday = await getCompanyWorkday(new Date(), tx)
-      const month = data.month ?? workday.date.slice(0, 7)
-      const range = resolveReviewDateRange(month, data.period, data.week)
-      const people = await repository.listReviewEmployees(tx, data.q)
-
-      const { rules: rates } = await resolveRatesForMonth(tx, month)
-      const evaluatedByEmployee = await evaluateEmployeesAttendancePayroll(tx, {
-        employees: people.map((person) => ({
-          employeeId: person.employeeId,
-          userId: person.userId,
-          employeeName: person.fullName,
-        })),
-        month,
-        today: workday.date,
-        timezone: workday.timezone,
-      })
-      const evaluated = people.map((person) => {
-        const { evaluation } = evaluatedByEmployee.get(person.employeeId)!
-        const salaryKind = evaluation.salary?.kind ?? null
-        const sliced = sliceAttendancePayrollSummary(
-          {
-            month,
-            salaryKind,
-            hasMixedSalaryKinds: evaluation.hasMixedSalaryKinds,
-            fixedProrationComplete: evaluation.fixedProrationComplete,
-            proratedFixedMinor: evaluation.proratedFixedMinor,
-            firstHalfProratedFixedMinor: evaluation.firstHalfProratedFixedMinor,
-            breakdown: evaluation.breakdown,
-            dailySummaries: evaluation.dailySummaries,
-            gpsVisits: evaluation.gpsVisits,
-            items: evaluation.items,
-          },
-          range.activePeriod,
-          range.activeWeek?.weekNumber ?? null,
-        )
-        return {
-          userId: evaluation.userId,
-          employeeName: evaluation.employeeName,
-          salaryKind: sliced.salaryKind,
-          hasMixedSalaryKinds: sliced.hasMixedSalaryKinds,
-          proratedFixedMinor: evaluation.proratedFixedMinor,
-          autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
-          restDayClockInAllowed: evaluation.restDayClockInAllowed,
-          autoBonusMinor: sliced.autoBonusMinor,
-          hourlyCalculatedMinor: sliced.hourlyCalculatedMinor,
-          hourlyPayableSeconds: sliced.hourlyPayableSeconds,
-          breakdown: sliced.breakdown,
-          ...(range.activeWeek ? { days: sliced.days } : {}),
-          gpsVisits: sliced.gpsVisits,
-          needsReviewCount: sliced.needsReviewCount,
-          totalItems: sliced.totalItems,
-        }
-      })
-
-      const filtered = data.onlyFlagged
-        ? evaluated.filter((row) => row.needsReviewCount > 0)
-        : evaluated
-
-      // Put employees needing review first, then alphabetically.
-      filtered.sort(
-        (a, b) =>
-          (b.needsReviewCount > 0 ? 1 : 0) - (a.needsReviewCount > 0 ? 1 : 0) ||
-          b.needsReviewCount - a.needsReviewCount ||
-          a.employeeName.localeCompare(b.employeeName, 'ka'),
-      )
-
-      const total = filtered.length
-      const startIndex = (data.page - 1) * repository.reviewPageSize
-      const records = filtered.slice(
-        startIndex,
-        startIndex + repository.reviewPageSize,
-      )
-
-      return {
-        month,
-        period: range.activePeriod,
-        week: range.activeWeek?.weekNumber ?? null,
-        records,
-        total,
-        pageSize: repository.reviewPageSize,
-        canReview: hasPermission(currentActor, 'payroll.attendance.review'),
-        rates,
-      }
-    },
-    { isolationLevel: 'repeatable read' },
-  )
-}
-
 export async function readEmployeeAttendancePayrollDetail(
   actor: Actor | null,
   input: unknown,
@@ -429,6 +311,9 @@ export async function readEmployeeAttendancePayrollDetail(
         canReview:
           currentActor.id !== target.userId &&
           hasPermission(currentActor, 'payroll.attendance.review'),
+        canReviewGps:
+          currentActor.id !== target.userId &&
+          hasPermission(currentActor, 'payroll.gps.review'),
         canEditSelf: currentActor.id === target.userId,
         history,
       }
@@ -480,6 +365,13 @@ export async function saveAttendancePayrollDecision(
       throw new AttendancePayrollError(
         'გამოთვლილი ჩანაწერი აღარ არსებობს. განაახლეთ გვერდი.',
       )
+    // GPS approval moves money into salary, so it has its own grant.
+    assertPermission(
+      currentActor,
+      item.itemKind === 'gps_job_earning'
+        ? 'payroll.gps.review'
+        : 'payroll.attendance.review',
+    )
     if (item.sourceHash !== data.sourceHash)
       throw new AttendancePayrollError(
         'წყარო მონაცემები შეიცვალა. განაახლეთ და ხელახლა გადაამოწმეთ ჩანაწერი.',
@@ -494,17 +386,15 @@ export async function saveAttendancePayrollDecision(
       throw new AttendancePayrollError(
         'ეს ჩანაწერი უკვე გადაამოწმა სხვა მომხმარებელმა. განაახლეთ გვერდი.',
       )
-    // Protect already-published payment stages from silent retroactive overrides.
+    // Protect already-published payment stages from silent retroactive overrides. GPS items are a
+    // reference that no payment contains, so their review stays open.
     const payments = await monthlyRepository.employeePayments(
       tx,
       target.id,
       data.month,
     )
-    if (
-      (item.stage === 'adjustments' &&
-        payments.some((p) => p.stage === 'adjustments')) ||
-      (item.stage === 'salary' && payments.some((p) => p.stage === 'salary'))
-    ) {
+    // Approved GPS moves money into salary, so a paid stage locks GPS items too.
+    if (payments.some((payment) => payment.stage === item.stage)) {
       throw new AttendancePayrollError(
         'ამ ეტაპის თანხა უკვე გაცემულია და ვერ შეიცვლება. გაცემის შემდეგ კორექტირება უნდა აისახოს მომდევნო ეტაპზე.',
       )
@@ -528,7 +418,7 @@ export async function saveAttendancePayrollDecision(
           ? (data.overrideAmountMinor ?? null)
           : null,
       note: data.note ?? '',
-      reason: data.reason,
+      reason: data.reason || DEFAULT_DECISION_NOTES[data.action],
       actorId: currentActor.id,
       requestId: data.requestId,
       commandHash,

@@ -152,3 +152,21 @@ export function hasValidLeaveRange(value: {
 }) {
   return validRange(value)
 }
+
+/** Revisions the requester's own list displayed; at most one page of requests per receipt. */
+export const acknowledgeLeaveSchema = z.object(
+  {
+    items: z
+      .array(cancelLeaveSchema, { error: 'მოთხოვნების სია არასწორია.' })
+      .min(1, 'მოთხოვნების სია არასწორია.')
+      .max(20, 'მოთხოვნების სია არასწორია.'),
+  },
+  { error: 'ნახვის მონაცემები არასწორია.' },
+)
+
+/** Live leave indicator state; carries flags only, never request content. */
+export const leaveRealtimeSchema = z.object({
+  changed: z.boolean(),
+  hasPendingLeaveRequests: z.boolean(),
+  hasUnreadOwnLeave: z.boolean(),
+})

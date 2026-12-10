@@ -1,6 +1,5 @@
 import { IconX } from '@tabler/icons-react'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
-import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import {
   SheetDescription,
@@ -9,83 +8,68 @@ import {
 } from '#/components/ui/sheet'
 import { accountInitials } from '#/features/access/access.presentation'
 import { formatGeorgianMonth } from '#/lib/date-format'
+import { ReviewMonthStepper } from './review-month-stepper'
 
-/** Review progress for the visible scope; hidden on mobile, where the summary strip repeats it. */
-export type ReviewProgress = { needsReviewCount: number; totalItems: number }
-
+/**
+ * Fixed sheet header: who is being reviewed, their pay term, and the month. The month stays
+ * here rather than in the scrolling body so it remains reachable while a month loads or fails.
+ */
 export function ReviewSheetHeader({
   employeeName,
   month,
   salaryDescription,
-  progress,
-  closeDisabled,
+  busy,
+  onMonthChange,
   onClose,
 }: {
   employeeName: string
   month: string
   /** Null until the employee detail loads. */
   salaryDescription: string | null
-  progress: ReviewProgress | null
-  closeDisabled: boolean
+  /** A decision is saving: the sheet can neither close nor change month. */
+  busy: boolean
+  onMonthChange: (month: string) => void
   onClose: () => void
 }) {
   return (
-    <SheetHeader className="shrink-0 border-b border-border/60 p-4 pr-14 sm:px-6 sm:py-4 sm:pr-14">
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar
-            aria-hidden="true"
-            className="size-9 shrink-0 ring-1 ring-border md:size-10"
-          >
-            <AvatarFallback className="bg-primary/10 font-semibold text-primary">
-              {accountInitials(employeeName)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0">
-            <SheetTitle className="text-section-title wrap-anywhere">
+    <SheetHeader className="shrink-0 gap-3 border-b border-border/60 p-4 pr-14 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pr-16">
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar
+          aria-hidden="true"
+          className="size-10 shrink-0 ring-1 ring-border"
+        >
+          <AvatarFallback className="bg-primary/10 font-semibold text-primary">
+            {accountInitials(employeeName)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <SheetTitle>
+            {/* The token sits on a span: the primitive's own text size would otherwise win. */}
+            <span className="text-card-title font-semibold wrap-anywhere">
               {employeeName}
-            </SheetTitle>
-            <SheetDescription className="text-caption flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>{formatGeorgianMonth(month)}</span>
-              {salaryDescription !== null ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{salaryDescription}</span>
-                </>
-              ) : null}
-            </SheetDescription>
-          </div>
+            </span>
+          </SheetTitle>
+          <SheetDescription className="text-caption tabular-nums">
+            <span className="sr-only">{formatGeorgianMonth(month)} · </span>
+            {salaryDescription ?? 'ტარიფი იტვირთება'}
+          </SheetDescription>
         </div>
-        {progress ? (
-          <div className="hidden shrink-0 sm:block">
-            <ReviewProgressBadge progress={progress} />
-          </div>
-        ) : null}
       </div>
+      <ReviewMonthStepper
+        month={month}
+        onChange={onMonthChange}
+        disabled={busy}
+      />
       <Button
         variant="ghost"
         size="icon-sm"
-        className="absolute top-3.5 right-3.5 md:top-4 md:right-4"
+        className="absolute top-4 right-3.5 sm:right-4"
         aria-label="დახურვა"
-        disabled={closeDisabled}
+        disabled={busy}
         onClick={onClose}
       >
         <IconX aria-hidden="true" />
       </Button>
     </SheetHeader>
   )
-}
-
-function ReviewProgressBadge({ progress }: { progress: ReviewProgress }) {
-  if (progress.needsReviewCount > 0) {
-    return (
-      <Badge variant="yellow">
-        გადასამოწმებელია ({progress.needsReviewCount})
-      </Badge>
-    )
-  }
-  if (progress.totalItems > 0) {
-    return <Badge variant="green">მზადაა ({progress.totalItems})</Badge>
-  }
-  return null
 }

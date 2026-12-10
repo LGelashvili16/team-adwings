@@ -15,6 +15,7 @@ import {
   formatRateValue,
   isPercentField,
   rateFieldLabels,
+  rateFieldMaxMinutes,
 } from '../payroll-rates.presentation'
 import type { PayrollRatesForm } from '../hooks/use-payroll-rates-form'
 import type { RateNumberField as RateField } from '../payroll-rates.presentation'
@@ -30,18 +31,21 @@ export function RateNumberField({
   baseline,
   label = rateFieldLabels[name],
   description,
+  labelClassName,
 }: {
   form: PayrollRatesForm
   name: RateField
   baseline: number
   label?: string
   description?: ReactNode
+  /** Lets a table row hide the label visually while keeping it as the accessible name. */
+  labelClassName?: string
 }) {
   const percent = isPercentField(name)
   return (
     <form.Field name={`rules.${name}`}>
       {(field) => {
-        const id = `rate-${name}`
+        const id = `rate-${name.replace('.', '-')}`
         const invalid = !field.state.meta.isValid
         const changed = field.state.value !== baseline
         const describedBy =
@@ -52,12 +56,13 @@ export function RateNumberField({
             .filter(Boolean)
             .join(' ') || undefined
         return (
-          <Field data-invalid={invalid} className="min-w-0">
-            <FieldLabel htmlFor={id}>
+          <Field data-invalid={invalid} className="min-w-0 gap-2">
+            <FieldLabel htmlFor={id} className={labelClassName}>
               {label} <span aria-hidden="true">*</span>
             </FieldLabel>
             <InputGroup
               className={cn(
+                'transition-colors duration-(--duration-normal)',
                 changed && !invalid && 'border-primary/50 bg-primary/5',
               )}
             >
@@ -67,7 +72,7 @@ export function RateNumberField({
                 inputMode="numeric"
                 required
                 min={percent ? 100 : 0}
-                max={percent ? 300 : name === 'gpsAllowanceMinutes' ? 120 : 720}
+                max={percent ? 300 : rateFieldMaxMinutes(name)}
                 step={percent ? 1 : 5}
                 className="tabular-nums"
                 value={Number.isNaN(field.state.value) ? '' : field.state.value}
@@ -87,7 +92,7 @@ export function RateNumberField({
               </InputGroupAddon>
             </InputGroup>
             {description || changed ? (
-              <FieldDescription id={`${id}-help`}>
+              <FieldDescription id={`${id}-help`} className="tabular-nums">
                 {changed
                   ? `ამჟამად: ${formatRateValue(name, baseline)}`
                   : description}

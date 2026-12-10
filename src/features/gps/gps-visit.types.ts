@@ -1,9 +1,6 @@
-import type {
-  GpsVisitCrewOutcome,
-  GpsVisitMode,
-  GpsVisitStatus,
-} from '#/db/schema/gps/gps-geofence.schema'
+import type { GpsVisitStatus } from '#/db/schema/gps/gps-geofence.schema'
 
+/** One employee's GPS job visit as screens show it. GPS time is counted apart from clock-in attendance. */
 export type EmployeeGpsZoneVisit = {
   visitId: string
   jobId: string
@@ -13,11 +10,9 @@ export type EmployeeGpsZoneVisit = {
   confirmedEntryAt: string
   confirmedExitAt: string | null
   onSiteSeconds: number
-  mode: GpsVisitMode
   visitStatus: GpsVisitStatus
-  crewOutcome: GpsVisitCrewOutcome
-  conflictReason: string | null
-  attendanceSessionId: string | null
+  /** Georgian diagnostic when the visit needs review, such as overlapping job zones. */
+  note: string | null
   /** Populated in payroll review contexts to show HR decision state. */
   payrollReviewStatus?:
     | 'ready'
@@ -27,7 +22,7 @@ export type EmployeeGpsZoneVisit = {
     | 'voided'
     | 'resolved'
     | null
-  /** Populated in payroll review contexts for calculated or effective GPS amount in minor units. */
+  /** Populated in payroll review contexts: the GPS reference amount in tetri, never added to salary. */
   payrollAmountMinor?: number | null
 }
 
@@ -60,7 +55,7 @@ export function totalGpsZoneSeconds(
   )
 }
 
-/** Matches GPS zone visits belonging to or overlapping one attendance session. */
+/** GPS zone visits whose time overlaps one clock-in attendance session. */
 export function matchGpsVisitsForSession(
   session: {
     id: string
@@ -80,9 +75,6 @@ export function matchGpsVisitsForSession(
   if (Number.isNaN(sessionStartMs) || Number.isNaN(sessionEndMs)) return []
 
   return visits.filter((visit) => {
-    if (visit.attendanceSessionId) {
-      return visit.attendanceSessionId === session.id
-    }
     const visitStartMs = new Date(visit.confirmedEntryAt).getTime()
     const visitEndMs = visit.confirmedExitAt
       ? new Date(visit.confirmedExitAt).getTime()

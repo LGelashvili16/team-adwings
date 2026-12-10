@@ -236,7 +236,10 @@
       "treeSha256": "82a5121f2e70fd0008900bae34e520a7b18741ae17ba7ad0d3d330d96977a77f",
       "fileCount": 5,
       "upstreamLicenseNotice": "UPSTREAM-LICENSE.txt",
-      "supportingFor": ["grill-with-docs", "improve-codebase-architecture"]
+      "supportingFor": [
+        "grill-with-docs",
+        "improve-codebase-architecture"
+      ]
     },
     {
       "name": "subagent-driven-development",
@@ -322,6 +325,30 @@
       "skillSha256": "1292f0ce14794a5bc49af58e99d5f6d4edf10acd9472cade94ab0c5590892716",
       "treeSha256": "5149414c7d300c2125a9d3a740193273eeafb127fa301231f059732aacafb28c",
       "fileCount": 212,
+      "upstreamLicenseNotice": "UPSTREAM-LICENSE.txt"
+    },
+    {
+      "name": "emil-design-eng",
+      "repository": "https://github.com/emilkowalski/skills",
+      "commit": "17a34418ac3085aa806f09be5669100ad13117a5",
+      "sourcePath": "skills/emil-design-eng",
+      "sourceUrl": "https://github.com/emilkowalski/skills/tree/17a34418ac3085aa806f09be5669100ad13117a5/skills/emil-design-eng",
+      "localPath": ".agents/skills/emil-design-eng",
+      "skillSha256": "7a8c28e5b2a018663d90ecf6cad9878a7ea329b1deffe4ce45e82228e7691851",
+      "treeSha256": "e4215b0dbfde58ca1f293229526037278386bbdb5ec8a624e438d1fbd9ce6be3",
+      "fileCount": 2,
+      "upstreamLicenseNotice": "UPSTREAM-LICENSE.txt"
+    },
+    {
+      "name": "apple-design",
+      "repository": "https://github.com/emilkowalski/skills",
+      "commit": "17a34418ac3085aa806f09be5669100ad13117a5",
+      "sourcePath": "skills/apple-design",
+      "sourceUrl": "https://github.com/emilkowalski/skills/tree/17a34418ac3085aa806f09be5669100ad13117a5/skills/apple-design",
+      "localPath": ".agents/skills/apple-design",
+      "skillSha256": "7b9bf493419e57e3c3ed89edc58db0131fe31f4021bee59f16c9d17c9edf0fa4",
+      "treeSha256": "2498239a72a5becd9c4d1d67a6031f994fdfcb6cabd37239bf37cb50c5458f89",
+      "fileCount": 2,
       "upstreamLicenseNotice": "UPSTREAM-LICENSE.txt"
     }
   ]

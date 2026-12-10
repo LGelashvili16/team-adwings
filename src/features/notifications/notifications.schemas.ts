@@ -60,6 +60,8 @@ export const notificationRealtimeSchema = z
         title: z.string().min(1).max(160),
         destination: notificationDestinationSchema.nullable(),
         liveToast: z.boolean().optional(),
+        /** Person the notification is about, present only when the reader may currently see them. */
+        subjectName: z.string().min(1).nullable().optional(),
       })
       .strict()
       .optional(),

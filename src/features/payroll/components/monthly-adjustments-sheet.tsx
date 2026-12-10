@@ -21,11 +21,14 @@ import {
 } from '#/components/ui/sheet'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
-import { formatGeorgianMonth } from '#/lib/date-format'
+import { formatGeorgianDate, formatGeorgianMonth } from '#/lib/date-format'
 import { monthlyEmployeeQuery } from '../monthly.queries'
 import { monthlyAdjustmentLabels } from '../monthly.rules'
 import { formatSalary } from '../salary.presentation'
-import { MonthlyEntryForm } from './monthly-entry/form/monthly-entry-form'
+import {
+  ADJUSTMENTS_FORM_ID,
+  AdjustmentsForm,
+} from './adjustments-form/adjustments-form'
 import { PayrollEmployeePicker } from './payroll-employee-picker'
 
 export function MonthlyAdjustmentsSheet({
@@ -51,7 +54,13 @@ export function MonthlyAdjustmentsSheet({
     enabled: open && employee !== null,
   })
   const view = query.data?.ok ? query.data.value : null
-  const editable = canEdit && view && !view.closed && employee?.id !== actorId
+  const editable =
+    canEdit &&
+    view &&
+    !view.closed &&
+    // Lines settled by a payment recorded before payouts were retired stay as paid.
+    !view.adjustmentsSettled &&
+    employee?.id !== actorId
 
   return (
     <DraftSheet
@@ -63,7 +72,7 @@ export function MonthlyAdjustmentsSheet({
       <SheetContent
         ref={popupRef}
         initialFocus={popupRef}
-        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
         showCloseButton={!pending}
       >
         <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border/60 p-4 pr-14 sm:px-6 sm:py-4 sm:pr-16">
@@ -71,8 +80,13 @@ export function MonthlyAdjustmentsSheet({
             <IconReceipt className="size-5" aria-hidden="true" />
           </div>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <SheetTitle className="text-section-title leading-snug wrap-anywhere">
-              {initialEmployee?.label ?? 'ბონუსის, პრემიის ან ჯარიმის დამატება'}
+            <SheetTitle className="wrap-anywhere">
+              {/* cn does not treat the type tokens as font sizes, so the token sits on an inner
+                  span where the primitive's text-base cannot override it. */}
+              <span className="text-card-title">
+                {initialEmployee?.label ??
+                  'ბონუსის, პრემიის ან ჯარიმის დამატება'}
+              </span>
             </SheetTitle>
             <SheetDescription className="text-caption">
               {formatGeorgianMonth(month)}
@@ -113,23 +127,26 @@ export function MonthlyAdjustmentsSheet({
             </Alert>
           ) : employee && view ? (
             editable ? (
-              <MonthlyEntryForm
+              <AdjustmentsForm
                 key={employee.id}
                 actorId={actorId}
                 month={month}
                 userId={employee.id}
-                source={null}
+                today={view.today}
                 current={view.current}
-                firstPaymentEnabled={view.firstPaymentEnabled}
-                defaultFineStage={view.defaultFineStage}
-                paymentWindows={view.paymentWindows}
-                payments={view.payments}
-                showSubmit={false}
                 onSaved={onClose}
                 onPending={setPending}
               />
             ) : (
               <>
+                {canEdit && view.adjustmentsSettled ? (
+                  <Alert variant="info" role="status">
+                    <IconInfoCircle aria-hidden="true" />
+                    <AlertDescription>
+                      ამ თვის ჩანაწერები უკვე გაცემულ თანხაშია და აღარ იცვლება.
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
                 {canEdit && employee.id === actorId && !view.closed ? (
                   <Alert variant="info" role="status">
                     <IconInfoCircle aria-hidden="true" />
@@ -153,6 +170,11 @@ export function MonthlyAdjustmentsSheet({
                           >
                             {monthlyAdjustmentLabels[item.kind]}
                           </Badge>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {item.date
+                              ? formatGeorgianDate(item.date)
+                              : 'თარიღის გარეშე'}
+                          </span>
                           {item.reason ? (
                             <span className="block wrap-anywhere text-muted-foreground">
                               {item.reason}
@@ -192,7 +214,7 @@ export function MonthlyAdjustmentsSheet({
             <Button
               type="submit"
               depth="raised"
-              form="monthly-entry-form"
+              form={ADJUSTMENTS_FORM_ID}
               disabled={pending}
               aria-busy={pending}
             >

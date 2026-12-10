@@ -15,16 +15,16 @@ Team Adwings uses Better Auth 1.7.15 for session identity and its `better-auth/p
 
 Management access comes from the account's assigned roles. Each management page and its operations also require feature permissions.
 
-| Role | Management workspace |
-| --- | --- |
-| Production supervisor | გუნდები and GPS მოწყობილობები |
-| Accountant | ხელფასები |
-| HR | დასწრებები, თანამშრომლები, GPS მოწყობილობები, დასწრების მოწყობილობები, შვებულება & ბიულეტინი, სამუშაო განრიგი, განცხადებების მართვა, and საჩივრების მართვა |
-| Employee, production specialist, sales manager | Personal workspace |
-| Administrator | All declared permissions across personal, management and administration workspaces, subject to resource policies and owner-account protection |
-| Owner | All declared permissions, subject to resource policies |
+| Role                                           | Management workspace                                                                                                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Production supervisor                          | გუნდები and GPS მოწყობილობები                                                                                                                              |
+| Accountant                                     | ხელფასები                                                                                                                                                  |
+| HR                                             | დასწრებები, თანამშრომლები, GPS მოწყობილობები, დასწრების მოწყობილობები, შვებულება & ბიულეტინი, სამუშაო განრიგი, განცხადებების მართვა, and საჩივრების მართვა |
+| Employee, production specialist, sales manager | Personal workspace                                                                                                                                         |
+| Administrator                                  | All declared permissions across personal, management and administration workspaces, subject to resource policies and owner-account protection              |
+| Owner                                          | All declared permissions, subject to resource policies                                                                                                     |
 
-Supervisors continue to manage supported jobs from the shared jobs workspace. GPS reads require `gps.read` and registry updates additionally require `gps.manage`. Both grants belong to supervisors, HR, administrators, and owners.
+Supervisors continue to manage supported jobs from the shared jobs workspace. GPS reads require `gps.read` and registry updates additionally require `gps.manage`. Both grants belong to supervisors, HR, administrators, and owners. One narrow exception needs no GPS grant: any account can read the charge level, name and last contact time of low-battery trackers on its own open jobs (as planned crew or claimant), scoped to the session account on the server, for the dashboard charging reminder. It exposes no location, history or reported identifier.
 
 Account roles combine across assignments. Authorized employee managers can select one or more roles when creating or editing an employee. Assigning or removing the accountant or administrator role requires `admin.access`, `users.manage`, and `roles.manage`. The owner role is managed through protected platform administration or bootstrap. Employee role edits verify the previous role set under lock, audit changes and revoke sessions. Self-access edits are forbidden.
 
@@ -84,3 +84,7 @@ Access mutations serialize before taking actor/target locks, recheck active acto
 The management attendance layout requires any of `attendance.read.all`, `attendance.read.team`, or `timesheets.review.team`, in addition to the inherited `manage.access` check. This is navigation protection only. Directory/detail services reload current access from persistence. Company readers see all authorized accounts; other readers require active employment and direct reviewer assignments. Assignment predicates also constrain search, totals, pagination and detail lookup, and exclude the reviewer's own account.
 
 Employee detail returns independent attendance/hour capabilities. Hours-only readers receive subject metadata but no attendance sessions. The monthly-hours service falls back to assignment-scoped SQL for actors without company-wide read access. Review/correction controls use persisted assignment facts plus attendance read/review grants and exclude self-review. Mutation services still recheck active access, assignment locks, revisions and workflow state atomically. Retired management pages and their list server-function wrappers are removed.
+
+## Payroll permissions
+
+Payroll uses its own permissions, all requiring `manage.access` and checked again in each server function. `payroll.read.all` (HR, accountants, administrators, owners) reads salaries and manual bonus, premium and fine lines. `payroll.configure`, `payroll.terms.manage` and `payroll.manage` change pay rules, salary agreements and monthly lines. `payroll.attendance.review` (HR, administrators, owners) decides attendance-based pay items. `payroll.gps.review` (HR, administrators, owners) approves, adjusts or voids GPS items, which change salary once approved; the decision service checks the item kind inside its transaction. Nobody reviews or assigns their own pay. See [payroll](payroll.md) and the [GPS counter](payroll.md#gps-counter).

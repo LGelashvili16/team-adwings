@@ -15,6 +15,7 @@ import { SalarySummary } from '../components/salary-summary'
 import { SalaryHistory } from '../components/salary-history'
 import { SalaryEditor } from '../components/salary-editor'
 import { EmployeeRestDayPolicyCard } from '../components/employee-rest-day-policy-card'
+import { SalaryStartDateNotice } from '../components/salary-start-date-notice'
 import type { Actor } from '#/lib/authorization/actor'
 import type { SalaryEmployee } from '../salary.types'
 
@@ -123,6 +124,14 @@ export function SalaryWorkspace({
         </Alert>
       ) : (
         <>
+          {view.employment ? (
+            <SalaryStartDateNotice
+              actor={actor}
+              userId={userId}
+              name={view.employee.name}
+              hasStartDate={view.employment.hasStartDate}
+            />
+          ) : null}
           <SalarySummary
             employee={view.employee}
             extra={<EmployeeRestDayPolicyCard actor={actor} userId={userId} />}

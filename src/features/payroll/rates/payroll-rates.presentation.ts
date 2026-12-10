@@ -1,15 +1,25 @@
 import { formatGeorgianMonth } from '#/lib/date-format'
 import { bandWindowLabel, premiumLabel } from './payroll-rates.rules'
-import type { FixedRestDayBasis, RateRules } from './payroll-rates.rules'
+import type {
+  FixedRestDayBasis,
+  HourlyBandName,
+  RateBands,
+  RateRules,
+} from './payroll-rates.rules'
 
-/** Every numeric rule field, in the order it appears in summaries and change comparisons. */
+/**
+ * Every numeric rule field as a path inside `RateRules`, in the order it appears in summaries and
+ * change comparisons. GPS fields live under `gps.` because the GPS counter has its own rules.
+ */
 export const rateNumberFields = [
   'eveningPercent',
   'nightPercent',
   'hourlyRestDayPercent',
   'fixedRestDayBonusPercent',
-  'gpsPercent',
-  'gpsAllowanceMinutes',
+  'gps.eveningPercent',
+  'gps.nightPercent',
+  'gps.restDayPercent',
+  'gps.allowanceMinutes',
   'daytimeAllowanceMinutes',
   'shortRestDayMinutes',
 ] as const
@@ -20,10 +30,39 @@ export const rateFieldLabels: Record<RateNumberField, string> = {
   nightPercent: 'ღამის საათები',
   hourlyRestDayPercent: 'დასვენების დღე (საათობრივი)',
   fixedRestDayBonusPercent: 'დასვენების დღის ბონუსი (ფიქსირებული)',
-  gpsPercent: 'GPS სამუშაო',
-  gpsAllowanceMinutes: 'GPS დამატებითი დრო',
+  'gps.eveningPercent': 'GPS საღამოს საათები',
+  'gps.nightPercent': 'GPS ღამის საათები',
+  'gps.restDayPercent': 'GPS დასვენების დღე',
+  'gps.allowanceMinutes': 'GPS დამატებითი დრო',
   daytimeAllowanceMinutes: 'დამატებითი დღის საათები',
   shortRestDayMinutes: 'მოკლე ცვლის ზღვარი',
+}
+
+/** Reads one numeric rule by its path. */
+export function rateFieldValue(rules: RateRules, field: RateNumberField) {
+  switch (field) {
+    case 'gps.eveningPercent':
+      return rules.gps.eveningPercent
+    case 'gps.nightPercent':
+      return rules.gps.nightPercent
+    case 'gps.restDayPercent':
+      return rules.gps.restDayPercent
+    case 'gps.allowanceMinutes':
+      return rules.gps.allowanceMinutes
+    default:
+      return rules[field]
+  }
+}
+
+/** Upper bound of a minutes field, matching the Zod schema. */
+export function rateFieldMaxMinutes(field: RateNumberField) {
+  return field === 'gps.allowanceMinutes' ? 120 : 720
+}
+
+export const bandNames: Record<HourlyBandName, string> = {
+  daytime: 'დღის საათები',
+  evening: 'საღამოს საათები',
+  night: 'ღამის საათები',
 }
 
 export const fixedRestDayBasisLabels: Record<FixedRestDayBasis, string> = {
@@ -68,16 +107,31 @@ export type RateDifference = { label: string; before: string; after: string }
 /** Who a rule list is for. Employees see only what affects their pay type, never review limits. */
 export type RateAudience = 'all' | 'hourly' | 'monthly'
 
+// GPS rules are left out for employees while GPS pay is a review-only reference amount.
 const audienceFields: Record<RateAudience, readonly RateNumberField[]> = {
   all: rateNumberFields,
-  hourly: [
-    'eveningPercent',
-    'nightPercent',
-    'hourlyRestDayPercent',
-    'gpsPercent',
-    'gpsAllowanceMinutes',
-  ],
+  hourly: ['eveningPercent', 'nightPercent', 'hourlyRestDayPercent'],
   monthly: ['fixedRestDayBonusPercent'],
+}
+
+function bandDifferences(
+  before: RateBands,
+  after: RateBands,
+  prefix: string,
+): RateDifference[] {
+  return (['daytime', 'evening', 'night'] as const).flatMap((band) => {
+    const was = bandWindowLabel(before, band)
+    const now = bandWindowLabel(after, band)
+    return was === now
+      ? []
+      : [
+          {
+            label: `${prefix}${bandNames[band]} (დრო)`,
+            before: was,
+            after: now,
+          },
+        ]
+  })
 }
 
 /** Field-by-field differences, including band edges, for history and the save preview. */
@@ -86,31 +140,20 @@ export function rateDifferences(
   after: RateRules,
   audience: RateAudience = 'all',
 ): RateDifference[] {
-  const differences: RateDifference[] = []
-  const fields = audienceFields[audience]
-  const bandNames = {
-    daytime: 'დღის საათები',
-    evening: 'საღამოს საათები',
-    night: 'ღამის საათები',
-  } as const
-  const bandNamesShown =
-    audience === 'monthly' ? [] : (['daytime', 'evening', 'night'] as const)
-  for (const band of bandNamesShown) {
-    const was = bandWindowLabel(before.bands, band)
-    const now = bandWindowLabel(after.bands, band)
+  const differences: RateDifference[] =
+    audience === 'monthly' ? [] : bandDifferences(before.bands, after.bands, '')
+  if (audience === 'all')
+    differences.push(
+      ...bandDifferences(before.gps.bands, after.gps.bands, 'GPS '),
+    )
+  for (const field of audienceFields[audience]) {
+    const was = rateFieldValue(before, field)
+    const now = rateFieldValue(after, field)
     if (was !== now)
       differences.push({
-        label: `${bandNames[band]} (დრო)`,
-        before: was,
-        after: now,
-      })
-  }
-  for (const field of fields) {
-    if (before[field] !== after[field])
-      differences.push({
         label: rateFieldLabels[field],
-        before: formatRateValue(field, before[field]),
-        after: formatRateValue(field, after[field]),
+        before: formatRateValue(field, was),
+        after: formatRateValue(field, now),
       })
   }
   if (
@@ -134,4 +177,78 @@ export function startsFromLabel(month: string) {
 export function exampleHourlyAmount(baseMinor: number, percent: number) {
   const minor = Math.round((baseMinor * percent) / 100)
   return `${(minor / 100).toFixed(2)} ₾`
+}
+
+/** The editor's rule groups, one card each, ordered by who they affect. */
+export type RateSection = 'clock' | 'gps' | 'fixed' | 'review'
+
+function sectionValues(section: RateSection, rules: RateRules) {
+  switch (section) {
+    case 'clock':
+      return [
+        rules.bands.daytimeStart,
+        rules.bands.eveningStart,
+        rules.bands.nightStart,
+        rules.eveningPercent,
+        rules.nightPercent,
+        rules.hourlyRestDayPercent,
+      ]
+    case 'gps':
+      return [
+        rules.gps.bands.daytimeStart,
+        rules.gps.bands.eveningStart,
+        rules.gps.bands.nightStart,
+        rules.gps.eveningPercent,
+        rules.gps.nightPercent,
+        rules.gps.restDayPercent,
+        rules.gps.allowanceMinutes,
+      ]
+    case 'fixed':
+      return [rules.fixedRestDayBonusPercent, rules.fixedRestDayBasis]
+    case 'review':
+      return [rules.daytimeAllowanceMinutes, rules.shortRestDayMinutes]
+  }
+}
+
+/**
+ * How many fields of one group differ from the rules that would otherwise apply, so each card
+ * can say it holds unsaved edits. A cleared number field (NaN) counts as changed.
+ */
+export function changedRuleCount(
+  section: RateSection,
+  before: RateRules,
+  after: RateRules,
+) {
+  const was = sectionValues(section, before)
+  const now = sectionValues(section, after)
+  return now.filter((value, index) => !Object.is(value, was[index])).length
+}
+
+export const rateSections = [
+  'clock',
+  'gps',
+  'fixed',
+  'review',
+] as const satisfies readonly RateSection[]
+
+/**
+ * The editor group a form field belongs to, from its TanStack Form name, so a tab can show
+ * that it holds a validation error. Fields outside the rules (month, reason) have no group.
+ */
+export function rateSectionOfField(name: string): RateSection | null {
+  if (name.startsWith('rules.gps')) return 'gps'
+  if (
+    name.startsWith('rules.bands') ||
+    name === 'rules.eveningPercent' ||
+    name === 'rules.nightPercent' ||
+    name === 'rules.hourlyRestDayPercent'
+  )
+    return 'clock'
+  if (name.startsWith('rules.fixedRestDay')) return 'fixed'
+  if (
+    name === 'rules.daytimeAllowanceMinutes' ||
+    name === 'rules.shortRestDayMinutes'
+  )
+    return 'review'
+  return null
 }

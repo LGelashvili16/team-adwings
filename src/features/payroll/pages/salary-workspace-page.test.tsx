@@ -22,11 +22,14 @@ vi.mock('../attendance-payroll.functions', () => ({
   getAttendancePayrollReview: vi.fn(),
   getEmployeeAttendancePayroll: vi.fn(),
   decideAttendancePayrollItem: vi.fn(),
+  getMyLivePayroll: vi.fn().mockResolvedValue({
+    ok: false,
+    message: 'თანამშრომლის ჩანაწერი ვერ მოიძებნა.',
+  }),
 }))
 vi.mock('../rates/payroll-rates.functions', async () => {
-  const { DEFAULT_PAYROLL_RATE_RULES } = await import(
-    '../rates/payroll-rates.rules'
-  )
+  const { DEFAULT_PAYROLL_RATE_RULES } =
+    await import('../rates/payroll-rates.rules')
   return {
     getOwnPayrollRates: vi.fn().mockResolvedValue({
       currentMonth: '2026-11',
@@ -43,6 +46,10 @@ vi.mock('../monthly.functions', () => ({
   getMonthlyEmployee: vi.fn(),
 }))
 vi.mock('../components/salary-editor', () => ({ SalaryEditor: () => null }))
+vi.mock('#/features/employees/employment.functions', () => ({
+  updateEmployeeEmployment: vi.fn(),
+  discardEmployeeEmployment: vi.fn(),
+}))
 vi.mock('@tanstack/react-router', () => ({
   getRouteApi: () => ({
     useRouteContext: () => ({ actor }),
@@ -106,7 +113,13 @@ it('reads only the authenticated employee salary and presents missing agreements
   expect(
     screen.queryByRole('button', { name: 'ხელფასის განსაზღვრა' }),
   ).not.toBeInTheDocument()
-  expect(screen.getByText('გაცემული თანხები ჯერ არ არის')).toBeVisible()
+  // The live month has its own card; the empty payment archive stays hidden now that payouts are not recorded.
+  expect(
+    screen.getByRole('heading', { name: 'გამომუშავებული ხელფასი' }),
+  ).toBeVisible()
+  expect(
+    screen.queryByText('გაცემული თანხები ჯერ არ არის'),
+  ).not.toBeInTheDocument()
 })
 it('shows the real agreed rate and upcoming change without inventing monthly take-home totals', async () => {
   vi.mocked(getMySalary).mockResolvedValue({
@@ -139,9 +152,7 @@ it('shows the real agreed rate and upcoming change without inventing monthly tak
   ).toBeVisible()
   expect(screen.getByText('21:00-00:00')).toBeVisible()
   expect(screen.queryByText('მოკლე ცვლის ზღვარი')).not.toBeInTheDocument()
-  expect(
-    screen.queryByText('დასვენების დღის ბონუსი'),
-  ).not.toBeInTheDocument()
+  expect(screen.queryByText('დასვენების დღის ბონუსი')).not.toBeInTheDocument()
   expect(screen.getByText(/წესები იცვლება/)).toBeVisible()
   expect(screen.getByText('საღამოს საათები: +10% → +15%')).toBeVisible()
 })

@@ -1,17 +1,10 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { requirePagePermission } from '#/lib/auth/auth.functions'
-import { pageHead } from '#/lib/page-head'
-import { PayrollSettingsPage } from '#/features/payroll/pages/payroll-settings-page'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
+/** Payout schedules were retired with payout recording; the remaining pay rules live on the rates tab. */
 export const Route = createFileRoute('/_authenticated/manage/payroll/settings')(
   {
-    beforeLoad: () =>
-      requirePagePermission({ data: { permission: 'payroll.configure' } }),
-    head: () =>
-      pageHead(
-        'ხელფასების პარამეტრები',
-        'ხელფასის, ბონუსებისა და პრემიების გაცემის გრაფიკი.',
-      ),
-    component: PayrollSettingsPage,
+    beforeLoad: () => {
+      throw redirect({ to: '/manage/payroll/rates', replace: true })
+    },
   },
 )

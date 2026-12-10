@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import {
@@ -12,11 +13,15 @@ import { Badge } from '#/components/ui/badge'
 import {
   attendanceWeek,
   formatWorkedTime,
+  sessionAwaitsReview,
   sessionMetrics,
 } from '../attendance.rules'
 import type { CompanyAttendanceUser } from '../company-attendance.types'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { cn } from '#/lib/utils'
+import { AttendanceDayActions } from './attendance-day-actions'
+import { GpsPayrollReviewLink } from './gps-payroll-review-link'
+import { AttendanceRecordSheet } from './attendance-record-sheet'
 
 const monthStartColumns = [
   'xl:first:col-start-7',
@@ -31,10 +36,21 @@ const monthStartColumns = [
 export function EmployeeAttendanceSummary({
   result,
   monthly = false,
+  gpsPayrollUserId = null,
 }: {
   monthly?: boolean
   result: CompanyAttendanceUser
+  /** Employee whose GPS chips link to their payroll sheet; null hides the link. */
+  gpsPayrollUserId?: string | null
 }) {
+  // The sheet stays mounted, closed, whenever the period has an editable session: mounting it already open
+  // would skip its slide-in, and keeping the last session lets it animate closed.
+  const [editing, setEditing] = useState<{ id: string; open: boolean } | null>(
+    null,
+  )
+  const editingSession =
+    result.sessions.find((session) => session.id === editing?.id) ??
+    result.sessions.find((session) => session.canReview || session.canCorrect)
   const start = monthly ? result.date : attendanceWeek(result.date).start
   const length = monthly
     ? differenceInCalendarDays(parseISO(result.endDate), parseISO(start)) + 1
@@ -53,6 +69,9 @@ export function EmployeeAttendanceSummary({
       sessions,
       gpsVisits,
       open: sessions.some((session) => !session.endedAt),
+      needsReview: sessions.some((session) =>
+        sessionAwaitsReview(session, result.serverNow),
+      ),
       seconds: sessions.reduce(
         (sum, session) =>
           sum +
@@ -144,9 +163,16 @@ export function EmployeeAttendanceSummary({
                   day.date === result.today && 'border-primary/40 bg-primary/5',
                 )}
               >
-                <time dateTime={day.date} className="text-xs font-medium">
-                  {format(parseISO(day.date), 'EEE, d', { locale: ka })}
-                </time>
+                <div className="flex items-center justify-between gap-2">
+                  <time dateTime={day.date} className="text-xs font-medium">
+                    {format(parseISO(day.date), 'EEE, d', { locale: ka })}
+                  </time>
+                  <AttendanceDayActions
+                    date={day.date}
+                    sessions={day.sessions}
+                    onEdit={(id) => setEditing({ id, open: true })}
+                  />
+                </div>
                 <div className="flex items-center gap-2">
                   <span
                     className={cn(
@@ -175,16 +201,27 @@ export function EmployeeAttendanceSummary({
                     serverNow={result.serverNow}
                     compact
                     className="h-5 px-1.5 text-[11px]"
+                    footer={
+                      gpsPayrollUserId ? (
+                        <GpsPayrollReviewLink
+                          userId={gpsPayrollUserId}
+                          visits={day.gpsVisits}
+                        />
+                      ) : null
+                    }
                   />
                 ) : null}
-                {day.open ? (
-                  <Badge variant="green" className="w-fit">
-                    მიმდინარე
-                  </Badge>
-                ) : day.late ? (
-                  <Badge variant="orange" className="w-fit">
-                    გვიანი დაწყება
-                  </Badge>
+                {day.open || day.late || day.needsReview ? (
+                  <div className="flex flex-wrap gap-1">
+                    {day.open ? (
+                      <Badge variant="green">მიმდინარე</Badge>
+                    ) : day.late ? (
+                      <Badge variant="orange">გვიანი დაწყება</Badge>
+                    ) : null}
+                    {day.needsReview ? (
+                      <Badge variant="yellow">გადასამოწმებელია</Badge>
+                    ) : null}
+                  </div>
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     {day.sessions.length
@@ -199,6 +236,15 @@ export function EmployeeAttendanceSummary({
           </ol>
         </CardContent>
       </Card>
+      {editingSession ? (
+        <AttendanceRecordSheet
+          session={editingSession}
+          open={editing?.open ?? false}
+          onClose={() =>
+            setEditing((current) => current && { ...current, open: false })
+          }
+        />
+      ) : null}
     </div>
   )
 }

@@ -164,6 +164,28 @@ export function needsSessionReview(
   return elapsedSeconds(startedAt, now) >= maxOpenHours * 3600
 }
 
+/**
+ * A session waits for a reviewer when the system closed it automatically and nobody has decided
+ * it yet, or while it stays open beyond its allowed length. Ordinary sessions also start as
+ * `pending`, so the review state alone does not mean anything needs attention.
+ */
+export function sessionAwaitsReview(
+  session: {
+    startedAt: string
+    endedAt: string | null
+    autoClosedAt: string | null
+    reviewState: string
+    maxOpenHours: number
+  },
+  now: string,
+) {
+  if (session.autoClosedAt) return session.reviewState === 'pending'
+  return (
+    session.endedAt === null &&
+    needsSessionReview(session.startedAt, now, session.maxOpenHours)
+  )
+}
+
 export function formatAttendanceLocalInput(instant: string, timezone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,

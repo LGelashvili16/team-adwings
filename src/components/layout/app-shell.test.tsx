@@ -36,6 +36,12 @@ vi.mock('#/features/complaints/hooks/use-complaint-realtime', () => ({
 vi.mock('#/features/attendance-security/hooks/use-device-realtime', () => ({
   useDeviceRealtime: () => ({ hasPendingDeviceRequests: false }),
 }))
+vi.mock('#/features/leave/hooks/use-leave-realtime', () => ({
+  useLeaveRealtime: () => ({
+    hasPendingLeaveRequests: false,
+    hasUnreadOwnLeave: false,
+  }),
+}))
 vi.mock('#/features/notifications/hooks/use-notification-realtime', () => ({
   useNotificationRealtime: () => undefined,
 }))

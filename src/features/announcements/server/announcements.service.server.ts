@@ -16,6 +16,16 @@ import {
   publishAnnouncementSchema,
 } from '../announcements.schemas'
 import * as repository from './announcements.repository.server'
+import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
+import { ANNOUNCEMENT_TIMEZONE } from '../announcements.banner'
+import type {
+  AnnouncementBannerIcon,
+  AnnouncementBannerTone,
+} from '../announcements.banner'
+import type {
+  ActiveAnnouncementBanner,
+  AnnouncementBanner,
+} from '../announcements.types'
 import type { Actor } from '#/lib/authorization/actor'
 
 export class AnnouncementError extends Error {}
@@ -39,14 +49,40 @@ async function authorized(
     )
   return actor.id
 }
-function serialize<T extends { publishedAt: Date; readAt: Date | null }>(
-  row: T,
-) {
+type BannerColumns = {
+  bannerTone: AnnouncementBannerTone | null
+  bannerIcon: AnnouncementBannerIcon | null
+  bannerExpiresOn: string | null
+}
+function bannerOf(row: BannerColumns): AnnouncementBanner | null {
+  return row.bannerTone
+    ? {
+        tone: row.bannerTone,
+        icon: row.bannerIcon,
+        expiresOn: row.bannerExpiresOn,
+      }
+    : null
+}
+function serialize<
+  T extends { publishedAt: Date; readAt: Date | null } & BannerColumns,
+>({ bannerTone, bannerIcon, bannerExpiresOn, ...row }: T) {
   return {
     ...row,
     publishedAt: row.publishedAt.toISOString(),
     readAt: row.readAt?.toISOString() ?? null,
+    banner: bannerOf({ bannerTone, bannerIcon, bannerExpiresOn }),
   }
+}
+function sameBanner(
+  stored: BannerColumns,
+  requested: AnnouncementBanner | null,
+) {
+  const banner = bannerOf(stored)
+  return (
+    banner?.tone === requested?.tone &&
+    banner?.icon === requested?.icon &&
+    banner?.expiresOn === requested?.expiresOn
+  )
 }
 export async function listAnnouncements(actor: Actor | null, input: unknown) {
   const data = announcementSearchSchema.parse(input)
@@ -81,8 +117,30 @@ export async function getLoginAnnouncement(actor: Actor | null, loginAt: Date) {
     { isolationLevel: 'repeatable read' },
   )
 }
+export async function getActiveBanners(
+  actor: Actor | null,
+): Promise<Array<ActiveAnnouncementBanner>> {
+  return repository.transact(async (tx) => {
+    const actorId = await authorized(tx, actor)
+    const rows = await repository.activeBanners(tx, actorId)
+    return rows.flatMap(
+      ({ bannerTone, bannerIcon, bannerExpiresOn, publishedAt, ...row }) => {
+        const banner = bannerOf({ bannerTone, bannerIcon, bannerExpiresOn })
+        return banner
+          ? [{ ...row, publishedAt: publishedAt.toISOString(), banner }]
+          : []
+      },
+    )
+  })
+}
 export async function publishAnnouncement(actor: Actor | null, input: unknown) {
   const data = publishAnnouncementSchema.parse(input)
+  // The client cannot know the company day reliably, so the past-expiry rule lives here.
+  if (
+    data.banner?.expiresOn &&
+    data.banner.expiresOn < companyLocalDate(new Date(), ANNOUNCEMENT_TIMEZONE)
+  )
+    throw new AnnouncementError('ჩვენების ბოლო დღე წარსულში ვერ იქნება.')
   return repository.transact(async (tx) => {
     const actorId = await authorized(tx, actor, true)
     // Serialize retries from the same publisher; publication and delivery commit together.
@@ -97,7 +155,8 @@ export async function publishAnnouncement(actor: Actor | null, input: unknown) {
         !existing ||
         existing.title !== data.title ||
         existing.body !== data.body ||
-        existing.showOnLogin !== data.showOnLogin
+        existing.showOnLogin !== data.showOnLogin ||
+        !sameBanner(existing, data.banner)
       )
         throw new AnnouncementError(
           'მოთხოვნა შეიცვალა. განაახლეთ გვერდი და სცადეთ ხელახლა.',
@@ -105,7 +164,8 @@ export async function publishAnnouncement(actor: Actor | null, input: unknown) {
       return { id: existing.id }
     }
     await repository.snapshotRecipients(tx, created.id, actorId)
-    if (!data.showOnLogin)
+    // Modal and banner deliveries announce themselves; only inbox delivery uses the bell.
+    if (!data.showOnLogin && !data.banner)
       await deliverAnnouncementNotifications(tx, {
         id: created.id,
         title: data.title,
@@ -170,6 +230,7 @@ export async function announcementRealtimeState(
               id: publication.id,
               title: publication.title,
               showOnLogin: publication.showOnLogin,
+              banner: publication.bannerTone !== null,
             },
           }
         : {}),

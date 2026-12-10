@@ -87,8 +87,28 @@ describe('account action reasons', () => {
   )
 })
 
+it('requires an employment date for manager-created accounts', () => {
+  const input = { name: 'ანა მაისურაძე', contactEmail: '' }
+  for (const employmentStartDate of [undefined, ''])
+    expect(
+      provisionAccountSchema.safeParse({ ...input, employmentStartDate }).error
+        ?.issues[0]?.message,
+    ).toBe('მიუთითეთ დასაქმების თარიღი.')
+  expect(
+    provisionAccountSchema.safeParse({
+      ...input,
+      employmentStartDate: '2026-12-01',
+    }).success,
+  ).toBe(true)
+})
+
 it('defaults omitted system access to employee without inferring it from the position', () => {
-  const input = { name: 'ანა მაისურაძე', contactEmail: '', jobTitle: 'HR' }
+  const input = {
+    name: 'ანა მაისურაძე',
+    contactEmail: '',
+    jobTitle: 'HR',
+    employmentStartDate: '2026-12-01',
+  }
   expect(provisionAccountSchema.parse(input).roles).toEqual(['employee'])
   expect(
     provisionAccountSchema.safeParse({ ...input, roles: [] }).success,

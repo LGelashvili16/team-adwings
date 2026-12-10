@@ -7,6 +7,7 @@ import { useNotificationRealtime } from '#/features/notifications/hooks/use-noti
 import { notificationsQueryOptions } from '#/features/notifications/notifications.queries'
 import { useComplaintRealtime } from '#/features/complaints/hooks/use-complaint-realtime'
 import { useDeviceRealtime } from '#/features/attendance-security/hooks/use-device-realtime'
+import { useLeaveRealtime } from '#/features/leave/hooks/use-leave-realtime'
 import { RealtimeProvider } from '#/providers/realtime-provider'
 import { Link, Outlet, useLocation, useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -18,6 +19,7 @@ import {
 import { NotificationsPopover } from '#/features/notifications/components/notifications-popover'
 import { NotificationsProvider } from '#/features/notifications/components/notifications-provider'
 import { LoginAnnouncement } from '#/features/announcements/components/login-announcement'
+import { ActiveAnnouncementBanner } from '#/features/announcements/components/active-announcement-banner'
 import { useAnnouncementRealtime } from '#/features/announcements/hooks/use-announcement-realtime'
 import ThemeToggle from '#/components/ThemeToggle'
 import { PwaInstallButton } from '#/components/common/pwa-install-button'
@@ -62,6 +64,9 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
   )
   const { hasUnreadAnnouncements } = useAnnouncementRealtime(actor.id)
   const { hasPendingDeviceRequests } = useDeviceRealtime(actor.id)
+  const { hasPendingLeaveRequests, hasUnreadOwnLeave } = useLeaveRealtime(
+    actor.id,
+  )
   const router = useRouter()
   const pathname = useLocation({ select: (location) => location.pathname })
   const pageTitle =
@@ -106,6 +111,8 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
             !unreadJobs.isError && Boolean(unreadJobs.data?.hasUnread)
           }
           hasPendingDeviceRequests={hasPendingDeviceRequests}
+          hasPendingLeaveRequests={hasPendingLeaveRequests}
+          hasUnreadOwnLeave={hasUnreadOwnLeave}
           inset
           footer={
             <WorkspaceUserMenu
@@ -116,6 +123,7 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
           }
         />
         <SidebarInset className="m-2 min-h-0 min-w-0 overflow-hidden rounded-xl">
+          <ActiveAnnouncementBanner actorId={actor.id} />
           <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-transparent px-4">
             <SidebarTrigger aria-label="მენიუს გახსნა ან დახურვა" />
             <Separator

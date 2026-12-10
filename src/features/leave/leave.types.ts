@@ -12,6 +12,8 @@ export type LeaveItem = {
   revision: number
   reviewReason: string
   reviewerName: string | null
+  /** Reviewers: still awaiting a decision. Requesters: reviewed since they last saw it. */
+  unread: boolean
   createdAt: string
 }
 export type LeaveList = {

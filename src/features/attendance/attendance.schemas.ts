@@ -26,15 +26,17 @@ export const checkOutSchema = z.object(
   { error: 'გასვლის მოთხოვნა არასწორია.' },
 )
 
-const reason = z
-  .string({ error: 'მიუთითეთ მიზეზი.' })
-  .trim()
-  .min(5, 'მიზეზი უნდა შეიცავდეს სულ მცირე 5 სიმბოლოს.')
-  .max(500, 'მიზეზი არ უნდა აღემატებოდეს 500 სიმბოლოს.')
 export const optionalAttendanceReasonSchema = z
   .string({ error: 'მიზეზი არასწორია.' })
   .trim()
   .max(500, 'მიზეზი არ უნდა აღემატებოდეს 500 სიმბოლოს.')
+  .optional()
+  .default('')
+/** Optional reviewer note (შენიშვნა); the review audit keeps it as the decision's reason. */
+const reviewNote = z
+  .string({ error: 'შენიშვნა არასწორია.' })
+  .trim()
+  .max(500, 'შენიშვნა არ უნდა აღემატებოდეს 500 სიმბოლოს.')
   .optional()
   .default('')
 const revision = z
@@ -54,7 +56,7 @@ const localTime = z
 export const attendanceReviewSchema = z.object({
   sessionId: identifier,
   revision,
-  reason,
+  reason: reviewNote,
   decision: z.enum(['approve', 'reject'], { error: 'აირჩიეთ გადაწყვეტილება.' }),
   approveOutside: z.boolean({ error: 'მიუთითეთ დამატებითი დროის დამტკიცება.' }),
 })

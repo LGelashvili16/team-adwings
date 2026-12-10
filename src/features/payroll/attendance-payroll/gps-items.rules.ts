@@ -1,12 +1,18 @@
-import { DEFAULT_PAYROLL_RATE_RULES } from '../rates/payroll-rates.rules'
+import { bandAtLocalMinute } from '../rates/payroll-rates.rules'
 import { resolveSalaryTermOnDate } from './effective-terms.rules'
-import { findManualOverlaps } from './gps-conflict-overlap.rules'
+import { findClockInOverlaps } from './gps-clock-in-overlap.rules'
+import { isCountedGpsItem } from './gps-counted.rules'
+import { splitIntervalByLocalBands } from './hourly-bands.rules'
+import { getLocalParts } from './local-time.rules'
 import { calculateHourlySegmentMinor } from './pay-amounts.rules'
 import { applyDecision, hashSource } from './review-decision.rules'
 import type {
   AttendancePayrollFlag,
   AttendancePayrollItem,
+  HourlyBandKind,
+  HourlyBandSegment,
 } from '../attendance-payroll.types'
+import type { HourlyBandName } from '../rates/payroll-rates.rules'
 import type {
   AttendanceSessionInput,
   GpsJobVisitPayrollInput,
@@ -17,8 +23,8 @@ import type { MonthContext } from './month-context.rules'
 export type GpsVisitItems = {
   items: AttendancePayrollItem[]
   itemByVisitId: Map<string, AttendancePayrollItem>
-  /** Visit intervals HR counted as GPS time; ordinary hourly sessions exclude them to avoid double pay. */
-  countedConflictExclusions: UtcInterval[]
+  /** Zone intervals of approved visits; overlapping clock-in time is not paid again. */
+  countedIntervals: UtcInterval[]
   firstHalfMinor: number
   firstHalfSeconds: number
 }
@@ -32,22 +38,29 @@ export function sortGpsVisits(visits: readonly GpsJobVisitPayrollInput[]) {
   )
 }
 
-/** GPS job visits have the highest hourly precedence: one multiplier plus a once-per-job-per-day paid allowance. */
+/**
+ * Prices every GPS job visit as the separate GPS counter: time inside the zone is split at the
+ * GPS bands like clock-in time (base rate by day, its own evening and night premiums, one
+ * rest-day premium), and a completed visit adds the paid allowance once per job per day.
+ *
+ * Every item waits for a reviewer. Until it is approved or adjusted it is only a reference. Once
+ * counted, its zone interval replaces the overlapping clock-in time and the rest is added, so
+ * each second is paid by exactly one counter.
+ */
 export function buildGpsVisitItems(
   ctx: MonthContext,
   sortedVisits: readonly GpsJobVisitPayrollInput[],
-  ordinarySessions: readonly AttendanceSessionInput[],
+  clockInSessions: readonly AttendanceSessionInput[],
 ): GpsVisitItems {
   const result: GpsVisitItems = {
     items: [],
     itemByVisitId: new Map(),
-    countedConflictExclusions: [],
+    countedIntervals: [],
     firstHalfMinor: 0,
     firstHalfSeconds: 0,
   }
   const allowanceGranted = new Set<string>()
-  const multiplierPercent = ctx.rates.gpsPercent
-  const allowancePerVisitSeconds = ctx.rates.gpsAllowanceMinutes * 60
+  const gpsRules = ctx.rates.gps
 
   for (const visit of sortedVisits) {
     const termOnDay = resolveSalaryTermOnDate(
@@ -61,118 +74,171 @@ export function buildGpsVisitItems(
     const grantAllowance =
       visit.status === 'completed' && !allowanceGranted.has(allowanceKey)
     if (grantAllowance) allowanceGranted.add(allowanceKey)
-    const allowanceSeconds = grantAllowance ? allowancePerVisitSeconds : 0
-    const payableSeconds =
-      visit.status === 'completed'
-        ? visit.onSiteSeconds + allowanceSeconds
-        : visit.onSiteSeconds
 
-    const flags: AttendancePayrollFlag[] = []
-    if (visit.status === 'conflict') flags.push('gps_conflict_manual_punch')
-    else if (visit.status === 'uncertain' || visit.status === 'open')
-      flags.push('gps_uncertain_visit')
-
-    const isConflict = visit.status === 'conflict'
-    const itemKind = isConflict ? 'gps_conflict' : 'gps_job_earning'
-    const itemKey = `${itemKind}:${visit.visitId}`
-    const overlap = isConflict
-      ? findManualOverlaps(visit, ordinarySessions)
-      : null
+    const segments = priceGpsVisit(
+      ctx,
+      visit,
+      termOnDay.amountMinor,
+      grantAllowance ? gpsRules.allowanceMinutes * 60 : 0,
+    )
+    const payableSeconds = segments.reduce((sum, seg) => sum + seg.seconds, 0)
+    const flags: AttendancePayrollFlag[] =
+      visit.status === 'completed' ? [] : ['gps_uncertain_visit']
+    const itemKey = `gps_job_earning:${visit.visitId}`
+    const overlap = findClockInOverlaps(visit, clockInSessions)
 
     const decided = applyDecision(
       {
         itemKey,
-        itemKind,
+        itemKind: 'gps_job_earning',
         date: visit.workDate,
-        title: isConflict
-          ? `GPS დასწრების კონფლიქტი · ${visit.jobTitle} (${visit.workDate})`
-          : `GPS სამუშაო · ${visit.jobTitle} (${visit.workDate})`,
-        note: isConflict
-          ? visit.conflictReason ||
-            `GPS ვიზიტი დაემთხვა ხელით დასწრებას (${visit.jobTitle})`
-          : `GPS ობიექტზე მუშაობა (${visit.jobTitle}, ${visit.workDate})`,
+        title: `GPS სამუშაო · ${visit.jobTitle} (${visit.workDate})`,
+        note:
+          visit.note ||
+          `GPS ობიექტზე მუშაობა (${visit.jobTitle}, ${visit.workDate})`,
         sourceHash: hashSource({
-          kind: itemKind,
+          kind: 'gps_job_earning',
           visitId: visit.visitId,
           jobId: visit.jobId,
           workDate: visit.workDate,
-          onSiteSeconds: visit.onSiteSeconds,
-          ...(isConflict
-            ? {
-                confirmedEntryAt: visit.confirmedEntryAt.toISOString(),
-                confirmedExitAt: visit.confirmedExitAt?.toISOString() ?? null,
-              }
-            : {}),
-          allowanceSeconds,
+          confirmedEntryAt: visit.confirmedEntryAt.toISOString(),
+          confirmedExitAt: visit.confirmedExitAt?.toISOString() ?? null,
           status: visit.status,
           rateMinor: termOnDay.amountMinor,
-          // Added only for non-default rates so decisions saved before rates became configurable stay valid.
-          ...(multiplierPercent !== DEFAULT_PAYROLL_RATE_RULES.gpsPercent
-            ? { multiplierPercent }
-            : {}),
+          // An approval replaces exactly this clock-in time, so a correction to it reopens review.
+          clockIn: overlap.overlappingSessions.map((session) => [
+            session.id,
+            session.startedAt,
+            session.endedAt,
+          ]),
+          // Band seconds and multipliers change whenever the GPS rules or the schedule change.
+          segments: segments.map((seg) => ({
+            date: seg.date,
+            band: seg.band,
+            seconds: seg.seconds,
+            multiplierPercent: seg.multiplierPercent,
+          })),
         }),
         calculatedSeconds: payableSeconds,
-        calculatedAmountMinor: calculateHourlySegmentMinor(
-          termOnDay.amountMinor,
-          payableSeconds,
-          multiplierPercent,
+        calculatedAmountMinor: segments.reduce(
+          (sum, seg) => sum + seg.amountMinor,
+          0,
         ),
         flags,
         stage: 'salary',
         formula: {
           hourlyRateMinor: termOnDay.amountMinor,
-          multiplierPercent,
-          allowanceMinutes: allowanceSeconds / 60,
+          allowanceMinutes: grantAllowance ? gpsRules.allowanceMinutes : 0,
           jobId: visit.jobId,
           jobTitle: visit.jobTitle,
           visitId: visit.visitId,
           confirmedEntryAt: visit.confirmedEntryAt.toISOString(),
           confirmedExitAt: visit.confirmedExitAt?.toISOString() ?? null,
           onSiteSeconds: visit.onSiteSeconds,
-          ...(overlap ?? {}),
-          sessionIds: visit.attendanceSessionId
-            ? [visit.attendanceSessionId]
-            : [],
+          ...overlap,
+          segments,
         },
       },
       ctx.input.decisionsByKey.get(itemKey) ?? null,
     )
 
-    const pendingConflict =
-      isConflict && decided.reviewStatus === 'needs_review'
-    // Unreviewed GPS conflicts stay out of worked/earned totals until HR decides, preventing double counting against the overlapping manual session.
-    if (pendingConflict) {
-      decided.effectiveSeconds = 0
-      decided.effectiveAmountMinor = 0
-    }
+    // Without a current decision the item waits for review, even when it has no warning flags.
+    const item: AttendancePayrollItem =
+      decided.reviewStatus === 'ready'
+        ? { ...decided, reviewStatus: 'needs_review' }
+        : decided
 
-    // When HR counts a GPS conflict visit, carve its confirmed UTC interval out of overlapping manual sessions so overlapping hours are priced once at GPS rate.
-    if (
-      isConflict &&
-      (decided.reviewStatus === 'approved' ||
-        (decided.reviewStatus === 'overridden' &&
-          ((decided.effectiveSeconds ?? 0) > 0 ||
-            (decided.effectiveAmountMinor ?? 0) > 0))) &&
-      visit.confirmedExitAt !== null &&
-      visit.confirmedExitAt.getTime() > visit.confirmedEntryAt.getTime()
-    ) {
-      result.countedConflictExclusions.push({
+    result.itemByVisitId.set(visit.visitId, item)
+    result.items.push(item)
+    if (isCountedGpsItem(item) && visit.confirmedExitAt) {
+      result.countedIntervals.push({
         startMs: visit.confirmedEntryAt.getTime(),
         endMs: visit.confirmedExitAt.getTime(),
       })
-    }
-
-    result.itemByVisitId.set(visit.visitId, decided)
-    result.items.push(decided)
-
-    if (
-      decided.reviewStatus !== 'voided' &&
-      !pendingConflict &&
-      visit.workDate <= ctx.firstHalfCutoff
-    ) {
-      result.firstHalfMinor += decided.effectiveAmountMinor ?? 0
-      result.firstHalfSeconds += decided.effectiveSeconds ?? 0
+      if (item.date <= ctx.firstHalfCutoff) {
+        result.firstHalfMinor += item.effectiveAmountMinor ?? 0
+        result.firstHalfSeconds += item.effectiveSeconds ?? 0
+      }
     }
   }
   return result
+}
+
+/**
+ * Splits one visit's confirmed zone time at the GPS band edges and local midnight. A slice on a
+ * scheduled rest day uses the single GPS rest-day premium instead of its band. The allowance is
+ * priced like the minute the crew left the zone, in its own segment so reviewers can see it.
+ */
+function priceGpsVisit(
+  ctx: MonthContext,
+  visit: GpsJobVisitPayrollInput,
+  rateMinor: number,
+  allowanceSeconds: number,
+): HourlyBandSegment[] {
+  if (!visit.confirmedExitAt) return []
+  const gpsRules = ctx.rates.gps
+  const timezone = visit.timezone ?? ctx.input.timezone
+  const priced = (date: string, band: HourlyBandName) => {
+    if (ctx.scheduleByDate.get(date)?.kind === 'day_off')
+      return { band: 'rest_day' as const, percent: gpsRules.restDayPercent }
+    const percent =
+      band === 'evening'
+        ? gpsRules.eveningPercent
+        : band === 'night'
+          ? gpsRules.nightPercent
+          : 100
+    return { band, percent }
+  }
+
+  const merged = new Map<string, HourlyBandSegment>()
+  const add = (
+    date: string,
+    band: HourlyBandKind,
+    percent: number,
+    seconds: number,
+  ) => {
+    if (seconds <= 0) return
+    const key = `${date}:${band}:${percent}`
+    const current = merged.get(key)
+    merged.set(key, {
+      date,
+      band,
+      multiplierPercent: percent,
+      rateMinor,
+      seconds: (current?.seconds ?? 0) + seconds,
+      amountMinor: 0,
+      sessionIds: [],
+    })
+  }
+
+  const slices = splitIntervalByLocalBands(
+    visit.confirmedEntryAt.getTime(),
+    visit.confirmedExitAt.getTime(),
+    ctx.monthStartMs,
+    ctx.nextMonthStartMs,
+    timezone,
+    gpsRules.bands,
+  )
+  for (const slice of slices) {
+    const { band, percent } = priced(slice.date, slice.band)
+    add(slice.date, band, percent, slice.seconds)
+  }
+
+  if (allowanceSeconds > 0) {
+    const exit = getLocalParts(visit.confirmedExitAt.getTime(), timezone)
+    const { percent } = priced(
+      exit.date,
+      bandAtLocalMinute(gpsRules.bands, exit.hour * 60 + exit.minute),
+    )
+    add(exit.date, 'gps_allowance', percent, allowanceSeconds)
+  }
+
+  return [...merged.values()].map((segment) => ({
+    ...segment,
+    amountMinor: calculateHourlySegmentMinor(
+      rateMinor,
+      segment.seconds,
+      segment.multiplierPercent,
+    ),
+  }))
 }

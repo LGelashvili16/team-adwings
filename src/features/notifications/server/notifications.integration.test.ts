@@ -442,7 +442,7 @@ describe.runIf(enabled)('notification inbox against PostgreSQL', () => {
     const leave =
       await import('#/features/leave/server/leave.repository.server')
     const own = await database!.transaction((tx) =>
-      leave.list(tx, 'inbox-a', { requestId: result.rows[0].id }),
+      leave.list(tx, 'inbox-a', { requestId: result.rows[0].id }, 'inbox-a'),
     )
     expect(own.items).toEqual([])
   })
@@ -540,5 +540,80 @@ describe.runIf(enabled)('notification inbox against PostgreSQL', () => {
     expect(await service.deleteAllOwnNotifications(actor)).toEqual({
       deletedCount: 0,
     })
+  })
+  it('permanently deletes only notifications older than the retention for every recipient and audits it', async () => {
+    const cleanup = await import('./notification-cleanup.service.server')
+    await sql().query(
+      `INSERT INTO "user" (id, name, email, roles) VALUES ('cleanup-admin', 'ადმინი', 'admin@cleanup.invalid', 'admin')`,
+    )
+    const cleanupAdmin: Actor = {
+      ...actor,
+      id: 'cleanup-admin',
+      roles: ['admin'],
+    }
+    // Two old rows per inbox, seen and unseen, plus one still inside the retention window.
+    await sql().query(
+      `INSERT INTO notification (recipient_id, title, body, created_at, seen_at)
+       SELECT recipient, 'ძველი', 'ძველი შეტყობინება', now() - make_interval(days => age), CASE WHEN age > 50 THEN now() END
+       FROM unnest(array['inbox-a', 'inbox-b']) recipient CROSS JOIN unnest(array[40, 60, 20]) age`,
+    )
+    const totalBefore = Number(
+      (await sql().query('SELECT count(*) AS count FROM notification')).rows[0]
+        .count,
+    )
+    await expect(
+      cleanup.runNotificationCleanup(actor, { retentionPeriod: '1m' }),
+    ).rejects.toThrow()
+    const preview = await cleanup.readNotificationCleanupPreview(
+      cleanupAdmin,
+      { retentionPeriod: '1m' },
+    )
+    expect(preview).toEqual({
+      cutoffAt: expect.stringMatching(/Z$/),
+      totalCount: totalBefore,
+      deletableCount: 4,
+    })
+    const result = await cleanup.runNotificationCleanup(cleanupAdmin, {
+      retentionPeriod: '1m',
+    })
+    expect(result.deletedCount).toBe(4)
+    expect(
+      (
+        await sql().query(
+          `SELECT recipient_id, count(*)::int AS count FROM notification WHERE title = 'ძველი' GROUP BY recipient_id ORDER BY recipient_id`,
+        )
+      ).rows,
+    ).toEqual([
+      { recipient_id: 'inbox-a', count: 1 },
+      { recipient_id: 'inbox-b', count: 1 },
+    ])
+    expect(
+      Number(
+        (await sql().query('SELECT count(*) AS count FROM notification'))
+          .rows[0].count,
+      ),
+    ).toBe(totalBefore - 4)
+    expect(
+      (
+        await sql().query(
+          'SELECT actor_id, retention_period, deleted_count, cutoff_at FROM notification_cleanup_audit',
+        )
+      ).rows,
+    ).toEqual([
+      {
+        actor_id: 'cleanup-admin',
+        retention_period: '1m',
+        deleted_count: 4,
+        cutoff_at: new Date(result.cutoffAt),
+      },
+    ])
+    // A repeated cleanup finds nothing new but is still recorded.
+    expect(
+      (
+        await cleanup.runNotificationCleanup(cleanupAdmin, {
+          retentionPeriod: '1m',
+        })
+      ).deletedCount,
+    ).toBe(0)
   })
 })

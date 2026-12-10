@@ -1,6 +1,5 @@
 import { z } from 'zod'
 
-export const gpsPageSize = 20
 export const gpsSearchText = z
   .string()
   .trim()
@@ -30,27 +29,42 @@ export const gpsHistoryRange = z
     },
     { path: ['to'], error: 'აირჩიეთ პერიოდი ერთიდან შვიდ დღემდე.' },
   )
-const historyPage = z.number().int().min(1)
-export const gpsHistoryInput = gpsHistoryRange.safeExtend({
-  ...gpsDeviceParams.shape,
-  page: historyPage,
+export const gpsHistoryInput = gpsHistoryRange.safeExtend(gpsDeviceParams.shape)
+
+/** Shortest standstill, in minutes, that the trips and stops timeline reports as a stop. */
+export const gpsMinStopMinutes = [3, 5, 10, 15, 30] as const
+export const gpsMinStopSchema = z.literal(gpsMinStopMinutes, {
+  error: 'აირჩიეთ გაჩერების ხანგრძლივობა.',
 })
+export const gpsDefaultMinStop = 5 satisfies z.output<typeof gpsMinStopSchema>
+export const gpsHistoryFilterSchema = z.object({
+  from: historyDay,
+  to: historyDay,
+  minStop: gpsMinStopSchema,
+})
+
+export function gpsTodayInTbilisi(now = new Date()) {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: gpsTimeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
 export const gpsHistorySearch = z
   .object({
     from: z.unknown().optional(),
     to: z.unknown().optional(),
-    page: historyPage.catch(1).default(1),
+    minStop: gpsMinStopSchema
+      .catch(gpsDefaultMinStop)
+      .default(gpsDefaultMinStop),
   })
-  .transform(({ page, ...dates }) => {
+  .transform(({ minStop, ...dates }) => {
     const range = gpsHistoryRange.safeParse(dates)
-    if (range.success) return { ...range.data, page }
-    const today = new Intl.DateTimeFormat('sv-SE', {
-      timeZone: gpsTimeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date())
-    return { from: today, to: today, page: 1 }
+    if (range.success) return { ...range.data, minStop }
+    const today = gpsTodayInTbilisi()
+    return { from: today, to: today, minStop }
   })
 export type GpsHistorySearch = z.output<typeof gpsHistorySearch>
 

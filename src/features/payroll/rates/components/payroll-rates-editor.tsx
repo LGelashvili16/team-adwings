@@ -1,21 +1,20 @@
+import { useState } from 'react'
 import {
   payrollRatesFormId,
   usePayrollRatesForm,
   viewTimeline,
 } from '../hooks/use-payroll-rates-form'
 import { resolveRateRulesForMonth } from '../payroll-rates.rules'
-import { HourlyBandsCard } from './hourly-bands-card'
-import {
-  GpsRulesCard,
-  RestDayRulesCard,
-  ReviewLimitsCard,
-} from './premium-rules-cards'
 import { RateChangeCard } from './rate-change-card'
+import { RateRulesTabs, isRateSection } from './rate-rules-tabs'
+import { RatesOverviewCard } from './rates-overview-card'
+import type { RateSection } from '../payroll-rates.presentation'
 import type { PayrollRatesView } from '../payroll-rates.types'
 
 /**
- * The editable rule groups plus the save card. Changed fields are compared with the rules that
- * would otherwise apply in the chosen start month, so a later scheduled change is never hidden.
+ * The rule groups in one tabbed card, beside the rules in force and a pinned save panel.
+ * Changed fields are compared with the rules that would otherwise apply in the chosen start
+ * month, so a later scheduled change is never hidden.
  */
 export function PayrollRatesEditor({
   actorId,
@@ -24,7 +23,12 @@ export function PayrollRatesEditor({
   actorId: string
   view: PayrollRatesView
 }) {
-  const { form, error } = usePayrollRatesForm(actorId, view)
+  const [section, setSection] = useState<RateSection>('clock')
+  const { form, error } = usePayrollRatesForm(actorId, view, (field) => {
+    const owner = field.closest<HTMLElement>('[data-rate-section]')?.dataset
+      .rateSection
+    if (isRateSection(owner)) setSection(owner)
+  })
   const timeline = viewTimeline(view)
   return (
     <form
@@ -33,6 +37,9 @@ export function PayrollRatesEditor({
       aria-label="ანაზღაურების წესების ცვლილება"
       onSubmit={(event) => {
         event.preventDefault()
+        // React bubbles submit events through portals, so the cancel dialog's own form in the
+        // status card would otherwise also save the rules. Only this form's submit counts.
+        if (event.target !== event.currentTarget) return
         void form.handleSubmit()
       }}
     >
@@ -43,21 +50,27 @@ export function PayrollRatesEditor({
             effectiveMonth,
           ).rules
           return (
-            <div className="flex min-w-0 flex-col gap-group-gap">
-              <HourlyBandsCard form={form} baseline={baseline} />
-              <div className="grid min-w-0 gap-group-gap 2xl:grid-cols-2">
-                <RestDayRulesCard form={form} baseline={baseline} />
-                <GpsRulesCard form={form} baseline={baseline} />
-              </div>
-              <ReviewLimitsCard form={form} baseline={baseline} />
-              <RateChangeCard
+            <div className="grid min-w-0 items-start gap-group-gap xl:grid-cols-[minmax(0,1fr)_22rem]">
+              <RateRulesTabs
                 form={form}
                 baseline={baseline}
-                earliestMonth={view.earliestMonth}
-                currentMonth={view.currentMonth}
-                hourlyEmployeeCount={view.hourlyEmployeeCount}
-                error={error}
+                section={section}
+                onSectionChange={setSection}
               />
+              {/* The column stretches to the row so the save panel can stay pinned in it. */}
+              <div className="flex min-w-0 flex-col gap-group-gap xl:self-stretch">
+                <RatesOverviewCard actorId={actorId} view={view} />
+                <div className="min-w-0 xl:sticky xl:top-4">
+                  <RateChangeCard
+                    form={form}
+                    baseline={baseline}
+                    earliestMonth={view.earliestMonth}
+                    currentMonth={view.currentMonth}
+                    hourlyEmployeeCount={view.hourlyEmployeeCount}
+                    error={error}
+                  />
+                </div>
+              </div>
             </div>
           )
         }}

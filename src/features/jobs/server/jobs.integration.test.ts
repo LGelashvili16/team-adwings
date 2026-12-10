@@ -114,6 +114,84 @@ async function transition(id: string, status: string, by = worker, note = '') {
 }
 
 describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
+  it('lists only low trackers on the crew member or claimant own open jobs', async () => {
+    const gps =
+      await import('#/features/gps/server/gps-management.service.server')
+    const devices = (
+      await sql().query<{ id: string; reported_id: string }>(
+        `INSERT INTO gps_device (name, reported_id, enabled) VALUES
+         ('ეკიპაჟის GPS', '96000001', true),
+         ('აღებული სამუშაოს GPS', '96000002', true),
+         ('დასრულებული სამუშაოს GPS', '96000003', true),
+         ('სხვისი GPS', '96000004', true),
+         ('დამუხტული GPS', '96000005', true),
+         ('გამორთული GPS', '96000006', false)
+         RETURNING id, reported_id`,
+      )
+    ).rows
+    const device = new Map(devices.map((row) => [row.reported_id, row.id]))
+    const battery: Array<[string, number]> = [
+      ['96000001', 10],
+      ['96000002', 15],
+      ['96000003', 5],
+      ['96000004', 8],
+      ['96000005', 80],
+      ['96000006', 3],
+    ]
+    for (const [reported, percent] of battery)
+      await sql().query(
+        `INSERT INTO gps_position (device_id, fingerprint, fix_at, received_at, valid, latitude, longitude, speed_kmh, course, battery_percent)
+         VALUES ($1, 'crew-battery', '2026-12-10T08:00:00Z', '2026-12-10T08:00:00Z', true, 41.7, 44.8, 0, 0, $2)`,
+        [device.get(reported), percent],
+      )
+    const addJob = async (
+      reported: string,
+      status: string,
+      assigneeId: string | null,
+      crew: Array<string>,
+    ) => {
+      const { rows } = await sql().query<{ id: string }>(
+        `INSERT INTO job (request_id, title, kind, status, created_by, assignee_id, gps_device_id)
+         VALUES ($1, 'GPS ბატარეის სამუშაო', 'installation', $2, $3, $4, $5) RETURNING id`,
+        [randomUUID(), status, manager.id, assigneeId, device.get(reported)],
+      )
+      for (const userId of crew)
+        await sql().query(
+          'INSERT INTO job_employee (job_id, user_id) VALUES ($1, $2)',
+          [rows[0].id, userId],
+        )
+    }
+    await addJob('96000001', 'pending', null, [worker.id])
+    await addJob('96000002', 'en_route', worker.id, [])
+    await addJob('96000003', 'completed', worker.id, [worker.id])
+    await addJob('96000004', 'pending', null, [other.id])
+    await addJob('96000005', 'pending', null, [worker.id])
+    await addJob('96000006', 'pending', null, [worker.id])
+
+    const own = await gps.readOwnJobGpsLowBatteryDevices(worker)
+    expect(own.total).toBe(2)
+    expect(own.devices.map((row) => [row.name, row.batteryPercent])).toEqual([
+      ['ეკიპაჟის GPS', 10],
+      ['აღებული სამუშაოს GPS', 15],
+    ])
+    // Crew members never receive the reported tracker identifier or location.
+    expect(Object.keys(own.devices[0]).sort()).toEqual([
+      'batteryPercent',
+      'batteryReportedAt',
+      'id',
+      'lastContactAt',
+      'name',
+    ])
+    expect(
+      (await gps.readOwnJobGpsLowBatteryDevices(other)).devices.map(
+        (row) => row.name,
+      ),
+    ).toEqual(['სხვისი GPS'])
+    expect(
+      (await gps.readOwnJobGpsLowBatteryDevices(ordinaryEmployee)).total,
+    ).toBe(0)
+  })
+
   it('counts only current eligible team members and includes empty teams', async () => {
     const teams = (
       await sql().query(
@@ -1589,7 +1667,6 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     const { id } = await createPin()
     expect(await service.getCompanyJobGeofenceSettings(worker)).toEqual({
       diameter: 200,
-      autoAttendanceEnabled: false,
       version: 0,
     })
     await expect(service.getCompanyJobGeofenceSettings(null)).rejects.toThrow()
@@ -1601,8 +1678,8 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         diameter: 32768,
       }),
     ).rejects.toThrow('მოთხოვნა არასწორია')
-    // Saving only a diameter keeps the current auto attendance flag (off).
-    const setting = { diameter: 350, autoAttendanceEnabled: false, version: 1 }
+    // Two identical concurrent saves record one version.
+    const setting = { diameter: 350, version: 1 }
     expect(
       await Promise.all([
         service.saveCompanyJobGeofenceSettings(platformAdmin, {
@@ -1620,14 +1697,13 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect(
       (
         await sql().query(
-          'SELECT version, diameter, auto_attendance_enabled, actor_id FROM job_geofence_setting',
+          'SELECT version, diameter, actor_id FROM job_geofence_setting',
         )
       ).rows,
     ).toEqual([
       {
         version: setting.version,
         diameter: setting.diameter,
-        auto_attendance_enabled: setting.autoAttendanceEnabled,
         actor_id: platformAdmin.id,
       },
     ])

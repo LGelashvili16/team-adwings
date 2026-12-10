@@ -11,7 +11,12 @@ import {
   IconSun,
 } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
-import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
+import {
+  Avatar,
+  AvatarBadge,
+  AvatarFallback,
+  AvatarImage,
+} from '#/components/ui/avatar'
 import { Button } from '#/components/ui/button'
 import {
   Table,
@@ -75,8 +80,19 @@ export function LeaveTable({
                           .join('')
                           .toLocaleUpperCase('ka')}
                       </AvatarFallback>
+                      {info.row.original.unread ? (
+                        <AvatarBadge
+                          data-slot="leave-unread-dot"
+                          className="top-0 right-0 bottom-auto bg-destructive ring-card"
+                        />
+                      ) : null}
                     </Avatar>
-                    <span className="font-medium">{info.getValue()}</span>
+                    <span className="font-medium">
+                      {info.row.original.unread ? (
+                        <span className="sr-only">განსახილველი:</span>
+                      ) : null}
+                      {info.getValue()}
+                    </span>
                   </div>
                 ),
               }),
@@ -88,7 +104,7 @@ export function LeaveTable({
             const kind = info.getValue()
             const Icon = kindIcons[kind]
             return (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/25 py-1 pr-2.5 pl-1.5 text-xs font-medium whitespace-nowrap text-foreground">
+              <span className="relative inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/25 py-1 pr-2.5 pl-1.5 text-xs font-medium whitespace-nowrap text-foreground">
                 <span
                   className={cn(
                     'flex size-5 shrink-0 items-center justify-center rounded-md ring-1 ring-inset',
@@ -98,6 +114,16 @@ export function LeaveTable({
                   <Icon className="size-icon-xs" aria-hidden="true" />
                 </span>
                 {kindLabels[kind]}
+                {!review && info.row.original.unread ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      data-slot="own-leave-unread-dot"
+                      className="absolute -top-1 -right-1 size-2.5 rounded-full bg-destructive ring-2 ring-card"
+                    />
+                    <span className="sr-only">, ახალი განახლება</span>
+                  </>
+                ) : null}
               </span>
             )
           },

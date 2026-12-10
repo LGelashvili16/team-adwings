@@ -170,9 +170,6 @@ export function EmployeeSessionSheet({
                         {!session.endedAt ? (
                           <Badge variant="green">მიმდინარე</Badge>
                         ) : null}
-                        {session.gpsVisitId ? (
-                          <Badge variant="secondary">ავტომატური GPS</Badge>
-                        ) : null}
                         {session.scheduleClosedAt ? (
                           <Badge variant="secondary">
                             {scheduleClosedSessionLabel}
@@ -211,15 +208,11 @@ export function EmployeeSessionSheet({
                           <GpsZoneVisitsPopover
                             visits={matchedGpsVisits}
                             serverNow={result.value.serverNow}
-                            manualSession={
-                              session.gpsVisitId
-                                ? null
-                                : {
-                                    startedAt: session.startedAt,
-                                    endedAt: session.endedAt,
-                                    timezone: session.timezone,
-                                  }
-                            }
+                            manualSession={{
+                              startedAt: session.startedAt,
+                              endedAt: session.endedAt,
+                              timezone: session.timezone,
+                            }}
                             compact
                           />
                         ) : null}
@@ -253,17 +246,11 @@ export function EmployeeSessionSheet({
                             : session.originalEndedAt
                         const recorder =
                           field === 'startedAt'
-                            ? (session.startedBy ??
-                              (session.gpsVisitId
-                                ? 'GPS სისტემა'
-                                : 'ისტორიული ჩანაწერი'))
+                            ? (session.startedBy ?? 'ისტორიული ჩანაწერი')
                             : (session.endedBy ??
-                              (session.gpsVisitId
-                                ? 'GPS სისტემა'
-                                : session.autoClosedAt ||
-                                    session.scheduleClosedAt
-                                  ? 'სისტემა'
-                                  : 'ისტორიული ჩანაწერი'))
+                              (session.autoClosedAt || session.scheduleClosedAt
+                                ? 'სისტემა'
+                                : 'ისტორიული ჩანაწერი'))
                         return (
                           <div
                             key={field}

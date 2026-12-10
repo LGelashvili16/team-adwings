@@ -22,8 +22,8 @@ import type { RateRules } from '../rates/payroll-rates.rules'
 function hourlyBandRules(rates: RateRules) {
   const allowance = formatMinutes(rates.daytimeAllowanceMinutes)
   const restDay = premiumLabel(rates.hourlyRestDayPercent)
-  const gps = premiumLabel(rates.gpsPercent)
-  const gpsAllowance = formatMinutes(rates.gpsAllowanceMinutes)
+  const gps = rates.gps
+  const gpsAllowance = formatMinutes(gps.allowanceMinutes)
   return [
     {
       title: 'დღის საათები',
@@ -55,10 +55,10 @@ function hourlyBandRules(rates: RateRules) {
     },
     {
       title: 'GPS ობიექტზე მუშაობა',
-      window: 'უპირატესი ტარიფი',
-      rate: `${gps} და +${gpsAllowance}`,
+      window: 'ცალკე მთვლელი',
+      rate: `+${gpsAllowance}`,
       variant: 'purple' as const,
-      note: `GPS-ით დაფიქსირებული დრო ითვლება ${gps}-ით. დამატებითი ${gpsAllowance} ემატება დღეში ერთხელ თითო ობიექტზე.`,
+      note: `GPS ზონის დრო ცალკე ითვლება: დღე ${bandWindowLabel(gps.bands, 'daytime')} საბაზისო, საღამო ${bandWindowLabel(gps.bands, 'evening')} ${premiumLabel(gps.eveningPercent)}, ღამე ${bandWindowLabel(gps.bands, 'night')} ${premiumLabel(gps.nightPercent)}, დასვენების დღე ${premiumLabel(gps.restDayPercent)}. დამატებითი ${gpsAllowance} ემატება ერთხელ სამუშაოზე დღეში. დადასტურებამდე თანხა ხელფასს არ ემატება, დადასტურებისას კი GPS დრო ჩაანაცვლებს იმავე დროის ღილაკით დასწრებას.`,
     },
   ]
 }

@@ -15,6 +15,7 @@ import {
   PopoverTrigger,
 } from '#/components/ui/popover'
 import { formatGeorgianDate } from '#/lib/date-format'
+import { cn } from '#/lib/utils'
 import { gpsHistoryRange } from '../gps.schemas'
 import type { z } from 'zod'
 
@@ -23,9 +24,11 @@ type Range = z.output<typeof gpsHistoryRange>
 export function GpsHistoryRange({
   value,
   onChange,
+  className,
 }: {
   value: Range
   onChange: (range: Range) => void
+  className?: string
 }) {
   const [open, setOpen] = useState(false)
   const [selectingEnd, setSelectingEnd] = useState(false)
@@ -53,16 +56,22 @@ export function GpsHistoryRange({
           <Button
             variant="outline"
             depth="raised"
-            className="h-control-md w-full sm:w-auto"
+            className={cn(
+              'h-control-md w-full rounded-full px-3 text-xs md:w-auto md:text-sm',
+              className,
+            )}
           />
         }
       >
-        <IconCalendar aria-hidden="true" />
+        <IconCalendar
+          className="size-icon-sm md:size-icon-md"
+          aria-hidden="true"
+        />
         {formatGeorgianDate(value.from)}
         {value.to !== value.from && ` - ${formatGeorgianDate(value.to)}`}
       </PopoverTrigger>
       <PopoverContent
-        align="end"
+        align="start"
         className="w-auto max-w-[calc(100vw-2rem)] rounded-2xl p-3 shadow-popover"
       >
         <PopoverHeader>

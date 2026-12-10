@@ -1,8 +1,12 @@
 import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import '@tanstack/react-start/server-only'
+import { signalRealtime } from '#/lib/realtime/postgres-events.server'
+import type { RealtimeSignal } from '#/lib/realtime/realtime.schemas'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { formatGeorgianDate } from '#/lib/date-format'
+import { leaveNotificationTitle } from '../leave.presentation'
+import type { LeaveNotificationAction } from '../leave.presentation'
 import {
   currentAuthorization,
   hasPermission,
@@ -17,6 +21,7 @@ import {
   cancelLeaveSchema,
   closeSickLeaveSchema,
   hasValidLeaveRange,
+  acknowledgeLeaveSchema,
 } from '../leave.schemas'
 import * as repository from './leave.repository.server'
 import type { ApprovedLeave } from '../leave.types'
@@ -66,7 +71,7 @@ export async function listLeave(
   return repository.transact(
     async (tx) => {
       const current = await authorize(tx, actor, review)
-      return repository.list(tx, review ? null : current.id, search)
+      return repository.list(tx, review ? null : current.id, search, current.id)
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   )
@@ -111,14 +116,7 @@ export async function createLeave(actor: Actor | null, input: unknown) {
       before: null,
       after: facts(saved),
     })
-    await notifyLeave(
-      tx,
-      saved,
-      current.id,
-      'created',
-      'არყოფნის მოთხოვნა მიღებულია',
-      true,
-    )
+    await notifyLeave(tx, saved, current.id, 'created', true)
     return { id: saved.id }
   })
 }
@@ -210,19 +208,7 @@ export async function reviewLeave(actor: Actor | null, input: unknown) {
       before: facts(request),
       after: facts(saved),
     })
-    await notifyLeave(
-      tx,
-      saved,
-      current.id,
-      data.action,
-      {
-        approved: 'არყოფნის მოთხოვნა დამტკიცდა',
-        rejected: 'არყოფნის მოთხოვნა უარყოფილია',
-        modified: 'არყოფნის თარიღები შეიცვალა',
-      }[data.action],
-      false,
-      data.reason,
-    )
+    await notifyLeave(tx, saved, current.id, data.action, false, data.reason)
     return { id: saved.id }
   })
 }
@@ -260,14 +246,7 @@ export async function cancelLeave(actor: Actor | null, input: unknown) {
       before: facts(request),
       after: facts(saved),
     })
-    await notifyLeave(
-      tx,
-      saved,
-      current.id,
-      'cancelled',
-      'არყოფნის მოთხოვნა გაუქმდა',
-      true,
-    )
+    await notifyLeave(tx, saved, current.id, 'cancelled', true)
     return { id: saved.id }
   })
 }
@@ -302,6 +281,7 @@ export async function closeSickLeave(actor: Actor | null, input: unknown) {
       request.id,
       data.revision,
       data.endDate,
+      request.requesterId === current.id,
     )
     if (!saved)
       throw new LeaveWorkflowError('ბიულეტენი შეიცვალა. განაახლეთ სია.')
@@ -318,10 +298,69 @@ export async function closeSickLeave(actor: Actor | null, input: unknown) {
       saved,
       current.id,
       'closed',
-      'არყოფნის დასრულება დაფიქსირდა',
       saved.requesterId === current.id,
     )
     return { id: saved.id }
+  })
+}
+
+/** Reviewer indicators follow the same grants as the review notifications and sidebar link. */
+function canReviewLeave(
+  account: NonNullable<Awaited<ReturnType<typeof repository.currentAccount>>>,
+) {
+  const authorization = currentAuthorization(account)
+  return (
+    hasPermission(authorization, 'leave.review') &&
+    hasPermission(authorization, 'manage.access')
+  )
+}
+
+/**
+ * Indicator flags for one account, recomputed from current grants on every event. A change to
+ * someone else's request yields nothing for an account that may not review it, so streams
+ * never learn about requests outside their scope.
+ */
+export async function leaveRealtimeState(
+  actor: Actor,
+  signal?: RealtimeSignal,
+) {
+  return repository.transact(
+    async (tx) => {
+      const account = await repository.currentAccount(tx, actor.id)
+      if (
+        !account ||
+        account.state !== 'active' ||
+        (account.employment && account.employment !== 'active')
+      )
+        return null
+      const reviewer = canReviewLeave(account)
+      let changed = false
+      if (signal?.subjectId) {
+        const requesterId = await repository.requesterOf(tx, signal.subjectId)
+        if (!requesterId || (!reviewer && requesterId !== actor.id)) return null
+        changed = true
+      }
+      return {
+        changed,
+        hasPendingLeaveRequests:
+          reviewer && (await repository.hasPendingReview(tx, actor.id)),
+        hasUnreadOwnLeave: await repository.hasUnreadOwn(tx, actor.id),
+      }
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  )
+}
+
+/** Records the revisions the requester's own list displayed; idempotent and owner-scoped. */
+export async function acknowledgeOwnLeave(actor: Actor | null, input: unknown) {
+  const data = acknowledgeLeaveSchema.parse(input)
+  return repository.transact(async (tx) => {
+    const current = await authorize(tx, actor)
+    const changed = await repository.acknowledgeOwn(tx, current.id, data.items)
+    // Only this account's streams need to clear their dot; no subject means no list refresh.
+    if (changed)
+      await signalRealtime(tx, { topic: 'leave', recipientId: current.id })
+    return { changed }
   })
 }
 
@@ -329,21 +368,23 @@ async function notifyLeave(
   tx: repository.LeaveTransaction,
   saved: {
     id: string
+    kind: 'day_off' | 'vacation' | 'sick_leave'
     revision: number
     requesterId: string
     startDate: string
     endDate: string | null
   },
   actorId: string,
-  action: string,
-  title: string,
+  action: LeaveNotificationAction,
   review: boolean,
   reason = '',
 ) {
+  // Every connected account recomputes its own indicator state once this transaction commits.
+  await signalRealtime(tx, { topic: 'leave', subjectId: saved.id })
   const input = {
     eventKey: `leave:${saved.id}:${saved.revision}:${action}`,
     actorId,
-    title,
+    title: leaveNotificationTitle(saved.kind, action),
     body: `${formatGeorgianDate(saved.startDate)}${saved.endDate ? ` - ${formatGeorgianDate(saved.endDate)}` : ''}.${reason ? ` ${reason}` : ''}`,
     destination: { kind: 'leave' as const, requestId: saved.id, review },
     // Reviewers see whose request it is; the requester's own copy carries no subject.

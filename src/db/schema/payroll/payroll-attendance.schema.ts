@@ -18,13 +18,9 @@ export type PayrollAttendanceItemKind =
   | 'missing_scheduled_day'
   | 'hourly_earning'
   | 'gps_job_earning'
-  | 'gps_conflict'
 
 export type PayrollAttendanceDecisionAction =
-  | 'approved'
-  | 'overridden'
-  | 'voided'
-  | 'resolved'
+  'approved' | 'overridden' | 'voided' | 'resolved'
 
 /** Immutable HR/admin review and override history for attendance-based payroll calculation items. Latest version per (employee, month, item_key) wins; source_hash detects stale overrides if underlying attendance or salary terms change. */
 export const payrollAttendanceDecision = pgTable(
@@ -40,7 +36,7 @@ export const payrollAttendanceDecision = pgTable(
     month: date('month', { mode: 'string' }).notNull(),
     /** Stable deterministic key identifying the calculated item within the employee and month. */
     itemKey: text('item_key').notNull(),
-    /** Classification of the calculated item: fixed rest-day bonus, missing scheduled day, hourly earning, GPS job earning, or GPS conflict. */
+    /** Classification of the calculated item: fixed rest-day bonus, missing scheduled day, hourly earning or GPS job earning. Rows written before 2026-12-10 may hold the retired `gps_conflict` kind; no current item uses that key, so they stay only as audit history. */
     itemKind: text('item_kind').$type<PayrollAttendanceItemKind>().notNull(),
     /** Monotonic per-item revision preventing concurrent overwrites. */
     version: integer('version').notNull(),
@@ -58,7 +54,7 @@ export const payrollAttendanceDecision = pgTable(
     overrideAmountMinor: integer('override_amount_minor'),
     /** Optional Georgian display note override for bonus/earning lines; empty preserves the automatic note. */
     note: text('note').notNull().default(''),
-    /** Mandatory Georgian audit reason explaining the approval, override, void, or resolution. */
+    /** Georgian audit reason for the approval, override, void, or resolution; when the reviewer leaves it empty the service stores a default note for the action, so it is never blank. */
     reason: text('reason').notNull(),
     /** Trusted reviewer account (HR, admin, or owner); never the target employee. */
     actorId: text('actor_id')
@@ -92,6 +88,7 @@ export const payrollAttendanceDecision = pgTable(
       'payroll_attendance_decision_scope',
       sql`${table.version} > 0 and ${table.month} between date '2000-01-01' and date '2100-12-01' and extract(day from ${table.month}) = 1 and length(trim(${table.itemKey})) between 3 and 160`,
     ),
+    // Keeps accepting the retired `gps_conflict` kind so earlier immutable decisions stay valid.
     check(
       'payroll_attendance_decision_kind_action',
       sql`${table.itemKind} in ('fixed_rest_day_bonus', 'missing_scheduled_day', 'hourly_earning', 'gps_job_earning', 'gps_conflict') and ${table.action} in ('approved', 'overridden', 'voided', 'resolved')`,

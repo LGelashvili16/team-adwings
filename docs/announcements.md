@@ -16,6 +16,16 @@ Published announcement content is immutable. Managers can delete any announcemen
 - Voluntary viewing remains available after dismissal or reading. Closing a delivered, unread modal announcement also defers its automatic reminder for the current sign-in, avoiding immediate reopening behind the reader. Closing ordinary or historical undelivered content changes no reading state. Explicit reading also marks that employee's corresponding bell notification seen. Marking a bell item seen does not itself claim the announcement was read.
 - Publication targets currently active or invited accounts with active employee records. Suspended/inactive accounts do not receive new delivery records. Future employees can browse historical announcements voluntarily without receiving a backlog of old login popups.
 
+## Banner delivery
+
+Publishers choose one of three deliveries as choice cards: ფანჯარა (modal), ბანერი (banner) or შეტყობინება (bell inbox). The API keeps `showOnLogin` for modal delivery and adds an optional `banner` object; a banner combined with modal delivery is rejected by Zod and by the `announcement_banner_delivery` check constraint.
+
+- A banner stores `banner_tone` (`info`, `success`, `warning`, `critical`), an optional `banner_icon` from the curated list in `announcements.banner.ts`, and an optional `banner_expires_on`, the last company-local (Asia/Tbilisi) day it is shown. Migration `0095_announcement_banners.sql` adds these nullable columns and their check constraints; existing announcements are unaffected.
+- Publication snapshots recipients exactly like other deliveries but creates no bell notification and no arrival toast. Live SSE invalidation makes the banner appear immediately for signed-in recipients.
+- `getAnnouncementBanners` returns the actor's unread, unexpired banners (critical, then warning, then newest; at most 20) with a 280-character body excerpt. Authors never receive their own banner. An expiry day earlier than today is rejected on the server.
+- Recipients see one banner at a time above the app header and switch between several with the pager. გასაგებია records `read_at` through the existing acknowledgement, so the banner stays hidden on every device and the unread dot updates. დაწვრილებით opens the full announcement in the reader. Deleting the announcement removes the banner for everyone.
+- The management table shows a purple ბანერი badge with a tone dot for banner publications.
+
 ## Deletion
 
 Anyone holding `announcements.manage` (HR, admins and the owner) can delete any announcement, including one another manager published. The management table shows a ghost trash button in its final column. It opens the shared confirmation dialog, which names the announcement and states that it disappears for every user, including from notification inboxes, and cannot be restored. Success and failure each show one Georgian Sonner toast; a failure also stays in the dialog.

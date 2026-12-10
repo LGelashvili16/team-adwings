@@ -84,7 +84,8 @@ export const provisionableRolesSchema = z
   .min(1, 'აირჩიეთ მინიმუმ ერთი როლი.')
   .max(provisionableRoleSchema.options.length, 'როლების რაოდენობა არასწორია.')
 
-export const provisionAccountSchema = z.object({
+/** Profile fields shared by manager-created accounts and the first owner's bootstrap. */
+export const accountProfileSchema = z.object({
   name: fullNameSchema,
   contactEmail: contactEmailSchema,
   jobTitle: jobTitleSchema,
@@ -92,8 +93,18 @@ export const provisionAccountSchema = z.object({
   workingWeek: employeeWorkingWeekSchema.nullable().default(null),
   remoteWeekdays: remoteWeekdaysSchema.optional(),
   dayOffAllowance: dayOffDaysSchema.nullable().default(null),
-  employmentStartDate: employmentDateSchema.optional(),
   roles: provisionableRolesSchema.default(['employee']),
+})
+const employmentDateRequiredMessage = 'მიუთითეთ დასაქმების თარიღი.'
+/**
+ * A manager-created account always gets its employment date, because payroll
+ * cannot calculate a salary for an employee without one.
+ */
+export const provisionAccountSchema = accountProfileSchema.extend({
+  employmentStartDate: z
+    .string({ error: employmentDateRequiredMessage })
+    .min(1, employmentDateRequiredMessage)
+    .pipe(employmentDateSchema),
 })
 export const bootstrapOwnerSchema = z.object({
   code: employeeCodeSchema,

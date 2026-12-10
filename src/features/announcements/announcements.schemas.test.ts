@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  announcementFormSchema,
   announcementLookupSchema,
+  announcementPublication,
   announcementSearchSchema,
   publishAnnouncementSchema,
 } from './announcements.schemas'
@@ -17,6 +19,16 @@ describe('announcement validation language', () => {
       announcementSearchSchema,
       { page: 'invalid', q: 1, sort: 'invalid', status: 'invalid' },
     ],
+    [
+      publishAnnouncementSchema,
+      {
+        requestId: '019aac01-0000-7000-8000-000000000001',
+        title: 'სათაური',
+        body: 'ტექსტი',
+        showOnLogin: false,
+        banner: { tone: 'purple', icon: 'emoji', expiresOn: '11/12/2026' },
+      },
+    ],
     [announcementLookupSchema, null],
     [announcementLookupSchema, { id: 'invalid' }],
   ])('returns Georgian errors for malformed input', (schema, input) => {
@@ -26,5 +38,61 @@ describe('announcement validation language', () => {
       for (const issue of result.error.issues)
         expect(issue.message).toMatch(/[\u10a0-\u10ff]/)
     }
+  })
+})
+
+describe('announcement banner publication', () => {
+  const base = {
+    requestId: '019aac01-0000-7000-8000-000000000001',
+    title: 'სიახლე',
+    body: 'ახალი ფუნქცია',
+  }
+  it('defaults to no banner and rejects a banner combined with modal delivery', () => {
+    expect(
+      publishAnnouncementSchema.parse({ ...base, showOnLogin: false }).banner,
+    ).toBeNull()
+    const result = publishAnnouncementSchema.safeParse({
+      ...base,
+      showOnLogin: true,
+      banner: { tone: 'info', icon: null, expiresOn: null },
+    })
+    expect(result.success).toBe(false)
+    if (!result.success)
+      expect(result.error.issues[0]).toMatchObject({
+        path: ['banner'],
+        message: expect.stringMatching(/[\u10a0-\u10ff]/),
+      })
+  })
+  it('sends only the selected delivery settings', () => {
+    const form = announcementFormSchema.parse({
+      title: base.title,
+      body: base.body,
+      delivery: 'banner',
+      bannerTone: 'warning',
+      showBannerIcon: false,
+      bannerIcon: 'alert',
+      bannerExpiresOn: '',
+    })
+    expect(announcementPublication(form, base.requestId)).toEqual({
+      ...base,
+      showOnLogin: false,
+      banner: { tone: 'warning', icon: null, expiresOn: null },
+    })
+    expect(
+      announcementPublication(
+        { ...form, delivery: 'modal', bannerExpiresOn: '2026-12-20' },
+        base.requestId,
+      ),
+    ).toEqual({ ...base, showOnLogin: true, banner: null })
+    expect(
+      announcementPublication(
+        {
+          ...form,
+          showBannerIcon: true,
+          bannerExpiresOn: '2026-12-20',
+        },
+        base.requestId,
+      ).banner,
+    ).toEqual({ tone: 'warning', icon: 'alert', expiresOn: '2026-12-20' })
   })
 })

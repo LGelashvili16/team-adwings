@@ -19,6 +19,7 @@ import {
 } from '#/components/ui/table'
 import { formatAnnouncementDate } from '../announcements.format'
 import type { AnnouncementListItem } from '../announcements.types'
+import { BANNER_TONES } from './announcement-banner.presentation'
 import { cn } from '#/lib/utils'
 
 const features = tableFeatures({})
@@ -117,13 +118,30 @@ export function AnnouncementsTable({
           ? [
               helper.accessor('showOnLogin', {
                 header: 'ტიპი',
-                cell: ({ row }) => (
-                  <Badge
-                    variant={row.original.showOnLogin ? 'blue' : 'secondary'}
-                  >
-                    {row.original.showOnLogin ? 'მოდალი' : 'შეტყობინება'}
-                  </Badge>
-                ),
+                cell: ({ row }) => {
+                  const { banner, showOnLogin } = row.original
+                  if (banner)
+                    return (
+                      <Badge variant="purple">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'size-1.5 rounded-full',
+                            BANNER_TONES[banner.tone].swatch,
+                          )}
+                        />
+                        ბანერი
+                        <span className="sr-only">
+                          , {BANNER_TONES[banner.tone].label}
+                        </span>
+                      </Badge>
+                    )
+                  return (
+                    <Badge variant={showOnLogin ? 'blue' : 'secondary'}>
+                      {showOnLogin ? 'მოდალი' : 'შეტყობინება'}
+                    </Badge>
+                  )
+                },
               }),
             ]
           : []),

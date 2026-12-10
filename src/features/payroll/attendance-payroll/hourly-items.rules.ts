@@ -27,11 +27,14 @@ export type HourlyEarningItems = {
   firstHalfSeconds: number
 }
 
-/** One hourly earning item per local work date, priced by band without stacking premiums. */
+/**
+ * One hourly earning item per local work date, priced by band without stacking premiums. Time
+ * inside an approved GPS visit is left out because the GPS item pays it.
+ */
 export function buildHourlyEarningItems(
   ctx: MonthContext,
-  ordinarySessions: readonly AttendanceSessionInput[],
-  exclusions: readonly UtcInterval[],
+  sessions: readonly AttendanceSessionInput[],
+  approvedGpsIntervals: readonly UtcInterval[],
 ): HourlyEarningItems {
   const result: HourlyEarningItems = {
     items: [],
@@ -39,7 +42,7 @@ export function buildHourlyEarningItems(
     firstHalfMinor: 0,
     firstHalfSeconds: 0,
   }
-  const buckets = collectHourlyDayBuckets(ctx, ordinarySessions, exclusions)
+  const buckets = collectHourlyDayBuckets(ctx, sessions, approvedGpsIntervals)
 
   for (const date of [...buckets.keys()].sort()) {
     const bucket = buckets.get(date)
@@ -99,10 +102,10 @@ export function buildHourlyEarningItems(
             seconds: s.seconds,
             multiplierPercent: s.multiplierPercent,
           })),
+          incompleteSessionIds: bucket.incompleteSessionIds,
           ...(bucket.carvedGpsSeconds > 0
             ? { carvedGpsSeconds: bucket.carvedGpsSeconds }
             : {}),
-          incompleteSessionIds: bucket.incompleteSessionIds,
         }),
         calculatedSeconds: totalSeconds,
         calculatedAmountMinor: segments.reduce(
@@ -113,10 +116,10 @@ export function buildHourlyEarningItems(
         stage: 'salary',
         formula: {
           hourlyRateMinor: termOnDay.amountMinor,
+          sessionIds: [...bucket.allSessionIds],
           ...(bucket.carvedGpsSeconds > 0
             ? { carvedGpsSeconds: bucket.carvedGpsSeconds }
             : {}),
-          sessionIds: [...bucket.allSessionIds],
           segments,
         },
       },

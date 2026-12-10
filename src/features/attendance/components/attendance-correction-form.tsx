@@ -30,10 +30,12 @@ export function AttendanceCorrectionForm({
   session,
   close,
   onPending,
+  onSaved,
 }: {
   session: ReviewSession
   close: () => void
   onPending: (pending: boolean) => void
+  onSaved?: () => void
 }) {
   const call = useServerFn(amendAttendance)
   const client = useQueryClient()
@@ -69,6 +71,7 @@ export function AttendanceCorrectionForm({
       }
       toast.success('დრო შესწორებულია. ჩანაწერი კვლავ განხილვის მოლოდინშია.')
       close()
+      onSaved?.()
       await Promise.all([
         client.invalidateQueries({ queryKey: ['team-attendance'] }),
         client.invalidateQueries({ queryKey: ['company-attendance-user'] }),
@@ -87,9 +90,7 @@ export function AttendanceCorrectionForm({
     >
       <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-card">
         <CardHeader className="border-b border-border/60 bg-muted/20 px-4 py-3 md:px-5">
-          <CardTitle className="text-card-title">
-            {session.employeeName}
-          </CardTitle>
+          <CardTitle className="text-card-title">დროის შესწორება</CardTitle>
         </CardHeader>
         <CardContent className="p-4 md:p-5">
           <FieldGroup className="gap-group-gap">

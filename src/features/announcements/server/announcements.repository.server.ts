@@ -5,6 +5,7 @@ import {
   count,
   desc,
   eq,
+  gte,
   ilike,
   isNotNull,
   isNull,
@@ -20,6 +21,10 @@ import {
   employee,
   user,
 } from '#/db/schema'
+import {
+  ANNOUNCEMENT_TIMEZONE,
+  BANNER_EXCERPT_LENGTH,
+} from '../announcements.banner'
 import type {
   AnnouncementSearch,
   publishAnnouncementSchema,
@@ -45,6 +50,9 @@ export async function insertPublication(
         title: data.title,
         body: data.body,
         showOnLogin: data.showOnLogin,
+        bannerTone: data.banner?.tone ?? null,
+        bannerIcon: data.banner?.icon ?? null,
+        bannerExpiresOn: data.banner?.expiresOn ?? null,
       })
       .onConflictDoNothing({
         target: [announcement.authorId, announcement.requestId],
@@ -64,6 +72,9 @@ export async function publicationForRequest(
         title: announcement.title,
         body: announcement.body,
         showOnLogin: announcement.showOnLogin,
+        bannerTone: announcement.bannerTone,
+        bannerIcon: announcement.bannerIcon,
+        bannerExpiresOn: announcement.bannerExpiresOn,
       })
       .from(announcement)
       .where(
@@ -100,6 +111,9 @@ const summary = {
   title: announcement.title,
   publishedAt: announcement.publishedAt,
   showOnLogin: announcement.showOnLogin,
+  bannerTone: announcement.bannerTone,
+  bannerIcon: announcement.bannerIcon,
+  bannerExpiresOn: announcement.bannerExpiresOn,
 }
 // Authors already know their publication; keep it visible with read status, without delivery.
 const reading = (actorId: string) =>
@@ -201,6 +215,49 @@ export async function nextLogin(
     .where(where)
   return { item: items.at(0) ?? null, remaining: total.value }
 }
+/** Upper bound of simultaneously shown banners; older ones surface as newer ones are read. */
+const ACTIVE_BANNER_LIMIT = 20
+/**
+ * The recipient's unread banners that have not passed their company-local last day.
+ * Critical banners come first, then warnings, then newest. Only a bounded excerpt of the body
+ * is returned; the reader loads the full text on demand.
+ */
+export async function activeBanners(
+  tx: AnnouncementTransaction,
+  actorId: string,
+) {
+  const today = sql`(now() at time zone ${ANNOUNCEMENT_TIMEZONE})::date`
+  return tx
+    .select({
+      id: announcement.id,
+      title: announcement.title,
+      excerpt: sql<string>`left(${announcement.body}, ${BANNER_EXCERPT_LENGTH})`,
+      publishedAt: announcement.publishedAt,
+      bannerTone: announcement.bannerTone,
+      bannerIcon: announcement.bannerIcon,
+      bannerExpiresOn: announcement.bannerExpiresOn,
+    })
+    .from(announcement)
+    .innerJoin(announcementRecipient, recipientJoin(actorId))
+    .where(
+      and(
+        visible,
+        isNotNull(announcement.bannerTone),
+        ne(announcement.authorId, actorId),
+        isNull(announcementRecipient.readAt),
+        or(
+          isNull(announcement.bannerExpiresOn),
+          gte(announcement.bannerExpiresOn, today),
+        ),
+      ),
+    )
+    .orderBy(
+      sql`case ${announcement.bannerTone} when 'critical' then 0 when 'warning' then 1 else 2 end`,
+      desc(announcement.publishedAt),
+      desc(announcement.id),
+    )
+    .limit(ACTIVE_BANNER_LIMIT)
+}
 export async function snapshotRecipients(
   tx: AnnouncementTransaction,
   id: string,
@@ -283,6 +340,7 @@ export async function deliveredPublication(
         title: announcement.title,
         authorId: announcement.authorId,
         showOnLogin: announcement.showOnLogin,
+        bannerTone: announcement.bannerTone,
       })
       .from(announcement)
       .innerJoin(announcementRecipient, recipientJoin(actorId))
