@@ -98,6 +98,8 @@ export function CancelRateChangeDialog({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
+            // The dialog is portaled but still inside the editor form in the React tree.
+            event.stopPropagation()
             void form.handleSubmit()
           }}
         >
@@ -108,9 +110,6 @@ export function CancelRateChangeDialog({
                 <Field data-invalid={invalid}>
                   <FieldLabel htmlFor={`cancel-rate-${version}`}>
                     მიზეზი
-                    <span className="font-normal text-muted-foreground">
-                      (არასავალდებულო)
-                    </span>
                   </FieldLabel>
                   <Textarea
                     id={`cancel-rate-${version}`}

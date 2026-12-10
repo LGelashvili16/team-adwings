@@ -45,7 +45,6 @@ export async function readMonthAttendanceSessionsBatch(
           endedAt: attendanceSession.endedAt,
           autoClosedAt: attendanceSession.autoClosedAt,
           reviewState: attendanceSession.reviewState,
-          gpsVisitId: attendanceSession.gpsVisitId,
         })
         .from(attendanceSession)
         .where(

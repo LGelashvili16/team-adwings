@@ -97,14 +97,14 @@ export function ReviewItemFormulaNotes({
         </FormulaNote>
       ) : null}
 
-      {formula.allowanceMinutes !== undefined &&
+      {item.itemKind === 'gps_job_earning' &&
       formula.hourlyRateMinor !== undefined ? (
         <FormulaNote>
-          ტარიფი: {money(formula.hourlyRateMinor)} / სთ · კოეფიციენტი{' '}
-          {multiplierLabel(
-            formula.multiplierPercent ?? DEFAULT_PAYROLL_RATE_RULES.gpsPercent,
-          )}{' '}
-          · დანამატი +{formula.allowanceMinutes} წთ
+          ტარიფი: {money(formula.hourlyRateMinor)} / სთ · GPS მონაკვეთების
+          კოეფიციენტებით
+          {formula.allowanceMinutes
+            ? ` · დანამატი +${formula.allowanceMinutes} წთ`
+            : ''}
         </FormulaNote>
       ) : null}
     </>

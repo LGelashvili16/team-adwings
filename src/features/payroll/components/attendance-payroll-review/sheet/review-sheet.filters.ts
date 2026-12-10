@@ -57,7 +57,7 @@ export function isDecidedStatus(
 }
 
 export function isGpsItem(item: AttendancePayrollItem): boolean {
-  return item.itemKind === 'gps_job_earning' || item.itemKind === 'gps_conflict'
+  return item.itemKind === 'gps_job_earning'
 }
 
 export function matchesItemCategory(
@@ -103,9 +103,7 @@ export function matchesDayCategory(
     case 'rest_day':
       return day.scheduleKind === 'day_off' || day.restDaySeconds > 0
     case 'gps':
-      return (
-        day.hasGps || day.gpsSeconds > 0 || (day.pendingGpsSeconds ?? 0) > 0
-      )
+      return day.hasGps || day.gpsSeconds > 0 || day.pendingGpsSeconds > 0
     case 'missing':
       return day.hasMissingAttendance
   }

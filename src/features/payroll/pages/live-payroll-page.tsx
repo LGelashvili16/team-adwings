@@ -44,7 +44,25 @@ export function LivePayrollPage() {
   const month = directory?.month ?? search.month
   const period = directory?.period ?? search.period
   const isSliceLoading = query.isFetching && query.isPlaceholderData
-  const sheet = usePayrollSheetSelection(directory)
+  // A link (for example from an attendance GPS chip) can open one employee's sheet on a day.
+  // The permission is a display hint only; the server checks every read and decision.
+  const linkedMonth = search.month ?? search.date?.slice(0, 7)
+  const sheet = usePayrollSheetSelection(
+    directory,
+    search.employee && linkedMonth
+      ? {
+          month: linkedMonth,
+          userId: search.employee,
+          date: search.date?.startsWith(linkedMonth) ? search.date : undefined,
+          canReadPayroll: hasPermission(actor, 'payroll.read.all'),
+        }
+      : null,
+  )
+  const closeSheet = () => {
+    sheet.close()
+    // Drop the link so refresh or Back does not reopen a sheet the user closed.
+    if (search.employee || search.date) controls.clearLinkedSheet()
+  }
   const startDate = useStartDateEditor(actor)
   const salaryTerms = useSalaryTermsEditor(actor)
 
@@ -125,8 +143,9 @@ export function LivePayrollPage() {
           userId={sheet.selection.userId}
           employeeName={sheet.selection.employeeName}
           initialPeriod={sheet.selection.initialPeriod}
+          initialDate={sheet.selection.initialDate}
           open={sheet.open}
-          onClose={sheet.close}
+          onClose={closeSheet}
           finalFocus={sheet.triggerRef}
         />
       ) : null}

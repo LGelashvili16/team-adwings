@@ -31,18 +31,14 @@ const sampleVisit: EmployeeGpsZoneVisit = {
   confirmedEntryAt: '2026-11-21T07:00:00.000Z',
   confirmedExitAt: '2026-11-21T09:00:00.000Z',
   onSiteSeconds: 7200,
-  mode: 'automatic',
-  visitStatus: 'completed',
-  crewOutcome: 'conflict_open_session',
-  conflictReason:
-    'თანამშრომელს უკვე ჰქონდა ღია ხელით დასწრების სესია. ობიექტზე გატარებული დრო ცალკე დაფიქსირდა.',
-  attendanceSessionId: null,
+  visitStatus: 'uncertain',
+  note: 'ზონა სხვა სამუშაოს ემთხვევა.',
   payrollReviewStatus: 'needs_review',
   payrollAmountMinor: 5200,
 }
 
 describe('GpsZoneVisitsPopover', () => {
-  it('opens detailed job info with date, entry/exit interval, duration, manual context, and stops parent row clicks', async () => {
+  it('opens detailed job info with date, entry/exit interval, duration, clock-in context and a reference amount, and stops parent row clicks', async () => {
     const parentClick = vi.fn()
     render(
       <div onClick={parentClick}>
@@ -75,8 +71,12 @@ describe('GpsZoneVisitsPopover', () => {
     )
     expect(screen.getByText(/11:00 - 13:00/)).toBeInTheDocument()
     expect(screen.getByText(/09:00 - 18:00/)).toBeInTheDocument()
-    expect(screen.getByText('ხელით დასწრებასთან დამთხვევა')).toBeInTheDocument()
+    expect(screen.getByText('საჭიროებს გადამოწმებას')).toBeInTheDocument()
+    expect(screen.getByText('ზონა სხვა სამუშაოს ემთხვევა.')).toBeInTheDocument()
     expect(screen.getByText('HR გადასამოწმებელია')).toBeInTheDocument()
     expect(screen.getByText('52,00 ₾')).toBeInTheDocument()
+    expect(
+      screen.getByText('GPS თანხა ხელფასს ემატება მხოლოდ დადასტურების შემდეგ.'),
+    ).toBeInTheDocument()
   })
 })

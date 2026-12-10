@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { recordIdSchema } from '#/lib/route-schemas'
 import { attendancePayrollPeriodSchema } from './attendance-payroll.schemas'
 import {
   payrollMonthSchema,
@@ -23,6 +24,16 @@ export const livePayrollSearchSchema = z.object(
     /** Shows the hourly band columns (standard, evening, night, rest day, GPS). */
     details: searchFlag,
     page: salaryDirectorySchema.shape.page,
+    /** Opens this employee's sheet on arrival, for links such as the attendance GPS chip. */
+    employee: recordIdSchema.optional(),
+    /** Day the opened sheet starts on. Ignored without `employee` or outside the month. */
+    date: z
+      .string()
+      .regex(
+        /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
+        'თარიღი არასწორია.',
+      )
+      .optional(),
   },
   { error: 'ხელფასების ფილტრები არასწორია.' },
 )
@@ -31,6 +42,8 @@ export const livePayrollSearchSchema = z.object(
 export const livePayrollRequestSchema = livePayrollSearchSchema.omit({
   view: true,
   details: true,
+  employee: true,
+  date: true,
 })
 
 export type LivePayrollSearch = z.infer<typeof livePayrollSearchSchema>

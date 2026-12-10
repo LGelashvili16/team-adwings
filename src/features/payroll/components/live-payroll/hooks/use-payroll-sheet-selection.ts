@@ -13,20 +13,46 @@ export type PayrollSheetSelection = {
   userId: string
   employeeName: string
   initialPeriod: AttendancePayrollPeriod
+  /** Day the sheet starts filtered to, when a link asked for one. */
+  initialDate?: string
   /** The actor may see manual bonuses, premiums, compensations and fines. */
+  canReadPayroll: boolean
+}
+
+/** A sheet requested by the page URL, such as a link from an attendance GPS chip. */
+export type LinkedPayrollSheet = {
+  month: string
+  userId: string
+  date?: string
   canReadPayroll: boolean
 }
 
 /**
  * Tracks which employee's sheet is open. The selection stays mounted after closing so the sheet
- * can play its exit transition, and focus returns to the button that opened it.
+ * can play its exit transition, and focus returns to the button that opened it. A linked sheet
+ * only seeds the first render: the page arrives with it open, then rows take over.
  */
 export function usePayrollSheetSelection(
   directory: LivePayrollDirectory | null,
+  linked: LinkedPayrollSheet | null = null,
 ) {
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const [selection, setSelection] = useState<PayrollSheetSelection | null>(null)
-  const [open, setOpen] = useState(false)
+  const [selection, setSelection] = useState<PayrollSheetSelection | null>(
+    () =>
+      linked
+        ? {
+            key: 1,
+            month: linked.month,
+            userId: linked.userId,
+            // The sheet shows the name from its own data until a row supplies one.
+            employeeName: '',
+            initialPeriod: 'all',
+            initialDate: linked.date,
+            canReadPayroll: linked.canReadPayroll,
+          }
+        : null,
+  )
+  const [open, setOpen] = useState(linked !== null)
 
   const openEmployee = (row: LivePayrollRow, trigger?: HTMLButtonElement) => {
     if (!directory) return

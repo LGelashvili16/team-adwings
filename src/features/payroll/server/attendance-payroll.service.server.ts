@@ -31,6 +31,7 @@ import * as policyRepository from './rest-day-policy.repository.server'
 import * as repository from './attendance-payroll.repository.server'
 import type { PayrollTransaction } from './payroll-settings.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
+import type { Permission } from '#/lib/authorization/permissions'
 import type {
   AttendancePayrollDecisionRecord,
   AttendancePayrollEmployeeDetail,
@@ -72,16 +73,10 @@ async function authorize(
     throw new AuthorizationError()
   const current = { ...actor, ...currentAuthorization(account) }
   assertPermission(current, 'manage.access')
-  if (write) {
-    assertPermission(current, 'payroll.attendance.review')
-  } else if (
-    !hasAnyPermission(current, [
-      'payroll.attendance.review',
-      'payroll.read.all',
-    ])
-  ) {
-    throw new AuthorizationError()
-  }
+  const allowed: Permission[] = write
+    ? ['payroll.attendance.review', 'payroll.gps.review']
+    : ['payroll.attendance.review', 'payroll.gps.review', 'payroll.read.all']
+  if (!hasAnyPermission(current, allowed)) throw new AuthorizationError()
   return current
 }
 
@@ -316,6 +311,9 @@ export async function readEmployeeAttendancePayrollDetail(
         canReview:
           currentActor.id !== target.userId &&
           hasPermission(currentActor, 'payroll.attendance.review'),
+        canReviewGps:
+          currentActor.id !== target.userId &&
+          hasPermission(currentActor, 'payroll.gps.review'),
         canEditSelf: currentActor.id === target.userId,
         history,
       }
@@ -367,6 +365,13 @@ export async function saveAttendancePayrollDecision(
       throw new AttendancePayrollError(
         'გამოთვლილი ჩანაწერი აღარ არსებობს. განაახლეთ გვერდი.',
       )
+    // GPS approval moves money into salary, so it has its own grant.
+    assertPermission(
+      currentActor,
+      item.itemKind === 'gps_job_earning'
+        ? 'payroll.gps.review'
+        : 'payroll.attendance.review',
+    )
     if (item.sourceHash !== data.sourceHash)
       throw new AttendancePayrollError(
         'წყარო მონაცემები შეიცვალა. განაახლეთ და ხელახლა გადაამოწმეთ ჩანაწერი.',
@@ -381,17 +386,15 @@ export async function saveAttendancePayrollDecision(
       throw new AttendancePayrollError(
         'ეს ჩანაწერი უკვე გადაამოწმა სხვა მომხმარებელმა. განაახლეთ გვერდი.',
       )
-    // Protect already-published payment stages from silent retroactive overrides.
+    // Protect already-published payment stages from silent retroactive overrides. GPS items are a
+    // reference that no payment contains, so their review stays open.
     const payments = await monthlyRepository.employeePayments(
       tx,
       target.id,
       data.month,
     )
-    if (
-      (item.stage === 'adjustments' &&
-        payments.some((p) => p.stage === 'adjustments')) ||
-      (item.stage === 'salary' && payments.some((p) => p.stage === 'salary'))
-    ) {
+    // Approved GPS moves money into salary, so a paid stage locks GPS items too.
+    if (payments.some((payment) => payment.stage === item.stage)) {
       throw new AttendancePayrollError(
         'ამ ეტაპის თანხა უკვე გაცემულია და ვერ შეიცვლება. გაცემის შემდეგ კორექტირება უნდა აისახოს მომდევნო ეტაპზე.',
       )

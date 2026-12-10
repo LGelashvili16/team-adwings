@@ -14,14 +14,12 @@ import type { MonthTotals } from './month-totals.rules'
 export function addUnpricedSessionTime(
   ctx: MonthContext,
   pricedDates: ReadonlySet<string>,
-  gpsOwnedSessionIds: ReadonlySet<string>,
   totals: MonthTotals,
   ledger: DailyLedger,
 ) {
   const { input } = ctx
   for (const session of ctx.validSessions) {
     if (session.endedAt === null) continue
-    if (gpsOwnedSessionIds.has(session.id)) continue
     const slices = splitIntervalByLocalBands(
       session.startedAt.getTime(),
       session.endedAt.getTime(),

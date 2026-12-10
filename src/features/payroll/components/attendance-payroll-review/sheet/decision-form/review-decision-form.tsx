@@ -23,7 +23,7 @@ import {
   attendancePayrollActionSchema,
   attendancePayrollDecisionFormSchema,
 } from '#/features/payroll/attendance-payroll.schemas'
-import { gpsConflictActionDescriptions } from '#/features/payroll/attendance-payroll.presentation'
+import { attendancePayrollActionLabels } from '#/features/payroll/attendance-payroll.presentation'
 import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
 import { salaryAmountInput } from '#/features/payroll/salary.schemas'
 import {
@@ -38,11 +38,6 @@ import type {
   DecisionFormValues,
   ReviewDecisionTarget,
 } from '../hooks/use-attendance-payroll-decision'
-import {
-  decisionActionLabels,
-  itemMultiplierPercent,
-} from '../item-card/review-item.presentation'
-import { DEFAULT_PAYROLL_RATE_RULES } from '#/features/payroll/rates/payroll-rates.rules'
 import { DecimalInputField } from '#/features/payroll/components/shared/decimal-input-field'
 import { OverrideRecalculation } from './override-recalculation'
 
@@ -55,16 +50,11 @@ function allowedDecisionActions(
     : ['approved', 'overridden', 'voided']
 }
 
-/** An undecided GPS conflict has no effective value yet, so the form starts from its calculation. */
 function initialDecisionValues(
   item: AttendancePayrollItem,
   action: PayrollAttendanceDecisionAction,
 ): DecisionFormValues {
-  const usesCalculation =
-    item.itemKind === 'gps_conflict' && item.reviewStatus === 'needs_review'
-  const amountMinor = usesCalculation
-    ? item.calculatedAmountMinor
-    : item.effectiveAmountMinor
+  const amountMinor = item.effectiveAmountMinor
   const seconds = decisionPrefillSeconds(item)
   return {
     action,
@@ -87,8 +77,8 @@ export function ReviewDecisionForm({
   onPendingChange: (pending: boolean) => void
 }) {
   const allowedActions = allowedDecisionActions(item)
-  const actionLabels = decisionActionLabels(item)
-  const isGpsConflict = item.itemKind === 'gps_conflict'
+  const actionLabels = attendancePayrollActionLabels
+  const isGpsItem = item.itemKind === 'gps_job_earning'
   const fieldId = (name: string) => `decision-${name}-${item.itemKey}`
   const { saveDecision, error, isSaving } = useAttendancePayrollDecision({
     target,
@@ -145,16 +135,11 @@ export function ReviewDecisionForm({
                     </SelectGroup>
                   </SelectContent>
                 </Select>
-                {isGpsConflict ? (
+                {isGpsItem ? (
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    {
-                      gpsConflictActionDescriptions(
-                        itemMultiplierPercent(
-                          item,
-                          DEFAULT_PAYROLL_RATE_RULES.gpsPercent,
-                        ),
-                      )[field.state.value]
-                    }
+                    დადასტურებისას GPS დრო ჩაანაცვლებს იმავე დროის ღილაკით
+                    დასწრებას, დანარჩენი კი ხელფასს დაემატება. გაუქმებული GPS
+                    ხელფასში არ ითვლება.
                   </p>
                 ) : null}
               </Field>

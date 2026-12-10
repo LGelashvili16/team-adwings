@@ -1,10 +1,14 @@
 import { cn } from 'cn'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
+import { isCountedGpsItem } from '#/features/payroll/attendance-payroll/gps-counted.rules'
 import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
 import { formatSalary } from '#/features/payroll/salary.presentation'
 import type { ReviewItemDisplay } from './review-item.presentation'
 
-/** Right-hand amount column: payable amount, the replaced calculation when overridden, and time. */
+/**
+ * Right-hand amount column: payable amount, the replaced calculation when overridden, and time.
+ * A GPS amount is muted and marked as outside the total until a reviewer approves it.
+ */
 export function ReviewItemAmount({
   item,
   display,
@@ -12,6 +16,8 @@ export function ReviewItemAmount({
   item: AttendancePayrollItem
   display: ReviewItemDisplay
 }) {
+  const isReference =
+    item.itemKind === 'gps_job_earning' && !isCountedGpsItem(item)
   return (
     <>
       {display.amountMinor !== null ? (
@@ -19,7 +25,8 @@ export function ReviewItemAmount({
           className={cn(
             'text-card-title font-semibold',
             display.isVoided && 'text-muted-foreground line-through',
-            display.isHeldForApproval && 'text-muted-foreground',
+            (display.isHeldForApproval || isReference) &&
+              'text-muted-foreground',
           )}
         >
           {formatSalary({ amountMinor: display.amountMinor })}
@@ -33,10 +40,10 @@ export function ReviewItemAmount({
       {display.seconds !== null && display.seconds > 0 ? (
         <p className="text-caption">{formatWorkedTime(display.seconds)}</p>
       ) : null}
-      {display.isHeldForApproval ? (
+      {isReference || display.isHeldForApproval ? (
         <p className="text-caption max-w-36">
-          {item.itemKind === 'gps_conflict'
-            ? 'ჯამში არ შედის'
+          {isReference
+            ? 'დადასტურებამდე ჯამში არ შედის'
             : 'დადასტურებამდე ჯამში არ შედის'}
         </p>
       ) : null}

@@ -27,14 +27,9 @@ export type DecisionFormValues = {
 
 const SAVE_FAILED_MESSAGE = 'გადაწყვეტილების შენახვა ვერ მოხერხდა.'
 
-/**
- * Seconds the decision form starts from: the calculation for an unresolved GPS conflict,
- * otherwise what the item currently pays.
- */
+/** Seconds the decision form starts from: what the item currently counts. */
 export function decisionPrefillSeconds(item: AttendancePayrollItem) {
-  const usesCalculation =
-    item.itemKind === 'gps_conflict' && item.reviewStatus === 'needs_review'
-  return usesCalculation ? item.calculatedSeconds : item.effectiveSeconds
+  return item.effectiveSeconds
 }
 
 /**

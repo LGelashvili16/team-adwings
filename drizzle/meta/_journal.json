@@ -652,6 +652,13 @@
       "when": 1796854469505,
       "tag": "0092_attendance_review_note_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796897352746,
+      "tag": "0093_gps_reference_counter",
+      "breakpoints": true
     }
   ]
 }

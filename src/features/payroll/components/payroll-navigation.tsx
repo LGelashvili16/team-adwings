@@ -19,7 +19,11 @@ const tabs = [
     to: '/manage/payroll/monthly',
     label: 'თვის ხელფასები',
     icon: IconCalendarDollar,
-    permission: ['payroll.read.all', 'payroll.attendance.review'],
+    permission: [
+      'payroll.read.all',
+      'payroll.attendance.review',
+      'payroll.gps.review',
+    ],
   },
   {
     value: 'employees',

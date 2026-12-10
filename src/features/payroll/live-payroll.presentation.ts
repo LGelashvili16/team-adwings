@@ -2,12 +2,13 @@ import type { LivePayrollRow } from './live-payroll.types'
 
 export type LivePayrollBadge = {
   label: string
-  variant: 'yellow' | 'orange' | 'green' | 'secondary'
+  variant: 'yellow' | 'orange' | 'green' | 'secondary' | 'purple'
 }
 
 /**
  * Status badges of one live salary row, most urgent first. A row without problems is either
- * still accruing (the month is not over) or ready; neither means the amount was paid.
+ * still accruing (the month is not over) or ready; neither means the amount was paid. GPS items
+ * waiting for approval never block the row, so their count follows the status.
  */
 export function livePayrollBadges(
   row: Pick<
@@ -40,12 +41,18 @@ export function livePayrollBadges(
       label: `თარიღის გარეშე ჩანაწერი (${row.adjustments.undatedCount})`,
       variant: 'orange',
     })
-  if (badges.length) return badges
-  return [
-    inProgress
-      ? { label: 'მიმდინარე', variant: 'secondary' }
-      : { label: 'მზადაა', variant: 'green' },
-  ]
+  if (!badges.length)
+    badges.push(
+      inProgress
+        ? { label: 'მიმდინარე', variant: 'secondary' }
+        : { label: 'მზადაა', variant: 'green' },
+    )
+  if (row.breakdown.gpsWaitingCount > 0)
+    badges.push({
+      label: `GPS მოლოდინში (${row.breakdown.gpsWaitingCount})`,
+      variant: 'purple',
+    })
+  return badges
 }
 
 /** Why a salary cell has no amount, matching the most specific status badge. */

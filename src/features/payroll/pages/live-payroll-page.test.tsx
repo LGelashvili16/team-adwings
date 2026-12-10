@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AnchorHTMLAttributes } from 'react'
 import { DEFAULT_PAYROLL_RATE_RULES } from '../rates/payroll-rates.rules'
 import { LivePayrollPage } from './live-payroll-page'
 
 type ReviewTestSearch = {
+  month?: string
+  employee?: string
+  date?: string
   q: string
   period: 'all' | 'first' | 'second'
   details: boolean
@@ -851,8 +854,9 @@ describe('LivePayrollPage', () => {
     )
   })
 
-  it('shows clickable GPS zone conflict details in the table and explicit HR choices in the review sheet', async () => {
-    const conflictVisit = {
+  /** One hourly employee with a waiting GPS visit on 2026-11-17 that overlaps a clock-in. */
+  function mockWaitingGpsEmployee() {
+    const gpsVisit = {
       visitId: 'visit-1',
       jobId: '019a365d-37cc-7a5c-bfe1-1e0752235b68',
       jobTitle: 'ვაკის ბანერის მონტაჟი',
@@ -861,13 +865,10 @@ describe('LivePayrollPage', () => {
       confirmedEntryAt: '2026-11-17T07:00:00.000Z',
       confirmedExitAt: '2026-11-17T09:00:00.000Z',
       onSiteSeconds: 7200,
-      mode: 'automatic' as const,
       visitStatus: 'completed' as const,
-      crewOutcome: 'conflict_open_session' as const,
-      conflictReason: 'თანამშრომელს უკვე ჰქონდა ღია ხელით დასწრების სესია.',
-      attendanceSessionId: null,
+      note: null,
       payrollReviewStatus: 'needs_review' as const,
-      payrollAmountMinor: 5200,
+      payrollAmountMinor: 4667,
     }
     calls.getReview.mockResolvedValue({
       ok: true,
@@ -904,13 +905,15 @@ describe('LivePayrollPage', () => {
               restDayAmountMinor: 0,
               gpsSeconds: 0,
               gpsAmountMinor: 0,
-              pendingGpsSeconds: 7200,
+              pendingGpsSeconds: 8400,
+              pendingGpsAmountMinor: 4667,
+              gpsWaitingCount: 1,
               totalWorkedSeconds: 9 * 3600,
               totalEarnedMinor: 18000,
               fixedBaseNeedsConfirmation: false,
             },
-            gpsVisits: [conflictVisit],
-            needsReviewCount: 1,
+            gpsVisits: [gpsVisit],
+            needsReviewCount: 0,
             totalItems: 2,
           },
         ],
@@ -960,43 +963,64 @@ describe('LivePayrollPage', () => {
           restDayAmountMinor: 0,
           gpsSeconds: 0,
           gpsAmountMinor: 0,
-          pendingGpsSeconds: 7200,
+          pendingGpsSeconds: 8400,
+          pendingGpsAmountMinor: 4667,
+          gpsWaitingCount: 1,
           totalWorkedSeconds: 9 * 3600,
           totalEarnedMinor: 18000,
           fixedBaseNeedsConfirmation: false,
         },
         dailySummaries: [],
-        gpsVisits: [conflictVisit],
-        salaryNeedsReviewCount: 1,
+        gpsVisits: [gpsVisit],
+        salaryNeedsReviewCount: 0,
         adjustmentsNeedsReviewCount: 0,
         canReview: true,
+        canReviewGps: true,
         canEditSelf: false,
         history: {},
         items: [
           {
-            itemKey: 'gps_conflict:visit-1',
-            itemKind: 'gps_conflict',
+            itemKey: 'gps_job_earning:visit-1',
+            itemKind: 'gps_job_earning',
             date: '2026-11-17',
-            title:
-              'GPS დასწრების კონფლიქტი · ვაკის ბანერის მონტაჟი (2026-11-17)',
-            note: 'თანამშრომელს უკვე ჰქონდა ღია ხელით დასწრების სესია.',
+            title: 'GPS სამუშაო · ვაკის ბანერის მონტაჟი (2026-11-17)',
+            note: 'GPS ობიექტზე მუშაობა (ვაკის ბანერის მონტაჟი, 2026-11-17)',
             sourceHash: 'a'.repeat(64),
-            calculatedSeconds: 7200,
-            effectiveSeconds: 0,
-            calculatedAmountMinor: 5200,
-            effectiveAmountMinor: 0,
-            flags: ['gps_conflict_manual_punch'],
+            calculatedSeconds: 8400,
+            effectiveSeconds: 8400,
+            calculatedAmountMinor: 4667,
+            effectiveAmountMinor: 4667,
+            flags: [],
             reviewStatus: 'needs_review',
             stage: 'salary',
             formula: {
               hourlyRateMinor: 2000,
-              multiplierPercent: 130,
-              allowanceMinutes: 0,
-              jobId: conflictVisit.jobId,
-              jobTitle: conflictVisit.jobTitle,
-              visitId: conflictVisit.visitId,
-              confirmedEntryAt: conflictVisit.confirmedEntryAt,
-              confirmedExitAt: conflictVisit.confirmedExitAt,
+              allowanceMinutes: 20,
+              segments: [
+                {
+                  date: '2026-11-17',
+                  band: 'daytime',
+                  multiplierPercent: 100,
+                  rateMinor: 2000,
+                  seconds: 7200,
+                  amountMinor: 4000,
+                  sessionIds: [],
+                },
+                {
+                  date: '2026-11-17',
+                  band: 'gps_allowance',
+                  multiplierPercent: 100,
+                  rateMinor: 2000,
+                  seconds: 1200,
+                  amountMinor: 667,
+                  sessionIds: [],
+                },
+              ],
+              jobId: gpsVisit.jobId,
+              jobTitle: gpsVisit.jobTitle,
+              visitId: gpsVisit.visitId,
+              confirmedEntryAt: gpsVisit.confirmedEntryAt,
+              confirmedExitAt: gpsVisit.confirmedExitAt,
               onSiteSeconds: 7200,
               overlapSeconds: 7200,
               overlappingSessions: [
@@ -1014,6 +1038,10 @@ describe('LivePayrollPage', () => {
         ],
       },
     })
+  }
+
+  it('shows waiting GPS outside the total until a GPS reviewer approves it', async () => {
+    mockWaitingGpsEmployee()
 
     render(
       <QueryClientProvider
@@ -1025,23 +1053,76 @@ describe('LivePayrollPage', () => {
       </QueryClientProvider>,
     )
 
-    // Clickable pending GPS zone time directly in the table opens the detailed job popover without opening the sheet
-    const tableGpsButton = await screen.findByRole('button', {
-      name: /გადასამოწმ\. 02:00:00/,
+    // Waiting GPS never blocks the row: its count follows the status, outside the total.
+    expect(await screen.findByText('GPS მოლოდინში (1)')).toBeInTheDocument()
+    expect(screen.getByText('მოლოდინში: 1')).toBeInTheDocument()
+    // GPS zone time in the table opens the detailed job popover without opening the sheet.
+    const tableGpsButton = screen.getByRole('button', {
+      name: /GPS ზონის დეტალების ნახვა/,
     })
     fireEvent.click(tableGpsButton)
     expect(await screen.findByText('ვაკის ბანერის მონტაჟი')).toBeInTheDocument()
     expect(screen.getByText(/11:00 - 13:00/)).toBeInTheDocument()
     expect(calls.getEmployeeDetail).not.toHaveBeenCalled()
 
-    // Opening the employee sheet shows overlapping manual attendance + GPS zone interval + clear HR decision action
+    // The sheet shows the clock-in time approval would replace and keeps the amount outside the total.
     fireEvent.click(screen.getByRole('button', { name: 'ლუკა მაისურაძე' }))
     expect(await screen.findByText(/10:00 - 19:00/)).toBeInTheDocument()
-    expect(screen.getByText('ჯამში არ შედის')).toBeInTheDocument()
+    expect(screen.getByText(/ჩანაცვლდება/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/ხელფასს დადასტურების შემდეგ დაემატება/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('დადასტურებამდე ჯამში არ შედის'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/მოლოდინში \(1\):/)).toBeInTheDocument()
 
+    // A GPS reviewer adjusts the item; the form explains replacement and addition.
     fireEvent.click(screen.getByRole('button', { name: 'გადამოწმება' }))
     expect(
-      await screen.findByText('ჩაითვალოს GPS საათებად (+30%)'),
+      await screen.findByText(/ჩაანაცვლებს იმავე დროის ღილაკით/),
     ).toBeInTheDocument()
+  })
+  it('opens the linked employee sheet on the GPS day and clears the link on close', async () => {
+    mockWaitingGpsEmployee()
+    calls.search = {
+      ...calls.search,
+      month: '2026-11',
+      employee: 'u-gps',
+      date: '2026-11-17',
+    }
+
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <LivePayrollPage />
+      </QueryClientProvider>,
+    )
+
+    // The sheet opens without a row click, named from its own data, on the linked day.
+    const sheet = await screen.findByRole('dialog')
+    expect(await within(sheet).findByText('ლუკა მაისურაძე')).toBeInTheDocument()
+    expect(
+      await within(sheet).findByText(/ხელფასს დადასტურების შემდეგ დაემატება/),
+    ).toBeInTheDocument()
+    expect(calls.getEmployeeDetail).toHaveBeenCalledWith({
+      data: { month: '2026-11', userId: 'u-gps' },
+    })
+
+    fireEvent.keyDown(sheet, { key: 'Escape' })
+    expect(calls.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ replace: true }),
+    )
+    const update = calls.navigate.mock.calls.at(-1)?.[0] as {
+      search: (current: Record<string, unknown>) => Record<string, unknown>
+    }
+    expect(update.search(calls.search)).toMatchObject({
+      month: '2026-11',
+      employee: undefined,
+      date: undefined,
+    })
   })
 })

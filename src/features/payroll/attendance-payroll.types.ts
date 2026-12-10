@@ -13,15 +13,20 @@ export type AttendancePayrollFlag =
   | 'divisor_needs_review'
   | 'excess_daytime_hours'
   | 'schedule_unknown'
-  | 'gps_conflict_manual_punch'
   | 'gps_uncertain_visit'
   | 'stale_override'
 
 export type AttendancePayrollReviewStatus =
   'ready' | 'needs_review' | 'approved' | 'overridden' | 'voided' | 'resolved'
 
+/** Priced band of a segment. `gps_allowance` is the GPS counter's paid extra time after a completed visit. */
 export type HourlyBandKind =
-  'daytime' | 'daytime_excess' | 'evening' | 'night' | 'rest_day' | 'gps_job'
+  | 'daytime'
+  | 'daytime_excess'
+  | 'evening'
+  | 'night'
+  | 'rest_day'
+  | 'gps_allowance'
 
 export type HourlyBandSegment = {
   date: string
@@ -47,6 +52,7 @@ export type AttendancePayrollDecisionRecord = {
   recordedAt: string
 }
 
+/** A clock-in session that shares time with a GPS visit. */
 export type OverlappingManualSessionSummary = {
   id: string
   workDate: string
@@ -86,10 +92,12 @@ export type AttendancePayrollItem = {
     confirmedEntryAt?: string
     confirmedExitAt?: string | null
     onSiteSeconds?: number
+    /** GPS seconds that were also clock-in time; an approved GPS item pays them instead of clock-in. */
     overlapSeconds?: number
     overlappingSessions?: OverlappingManualSessionSummary[]
-    carvedGpsSeconds?: number
     sessionIds?: string[]
+    /** Clock-in seconds on this date removed because an approved GPS visit pays that time. */
+    carvedGpsSeconds?: number
     segments?: HourlyBandSegment[]
   }
   decision: AttendancePayrollDecisionRecord | null
@@ -137,14 +145,20 @@ export type AttendancePayrollBreakdown = {
   /** Rest-day (day_off) worked seconds and earned amount (hourly rest-day premium and/or fixed automatic rest-day bonus). */
   restDaySeconds: number
   restDayAmountMinor: number
-  /** GPS job visit payable seconds (including the daily allowance) and earned amount at the GPS rate. */
+  /**
+   * Approved GPS counter: zone seconds (including allowances) and their amount at the GPS rules.
+   * Part of worked time and earnings; the clock-in time they overlap is not paid again.
+   */
   gpsSeconds: number
   gpsAmountMinor: number
-  /** Detected GPS conflict zone seconds awaiting HR review (held out of worked/earned totals until decided). */
-  pendingGpsSeconds?: number
-  /** Total worked/payable seconds across all sections. */
+  /** GPS time and amount still waiting for a decision; a reference outside every total. */
+  pendingGpsSeconds: number
+  pendingGpsAmountMinor: number
+  /** GPS items waiting for a decision. They never block the month. */
+  gpsWaitingCount: number
+  /** Total worked/payable seconds across all sections, including approved GPS time. */
   totalWorkedSeconds: number
-  /** Total earned salary + bonuses in integer tetri (null when salary is unconfigured and no bonuses apply). */
+  /** Total earned salary + bonuses in integer tetri, including approved GPS (null when salary is unconfigured and no bonuses apply). */
   totalEarnedMinor: number | null
   /** True when fixed base could not be resolved automatically (partial month, rate change, or gross term). */
   fixedBaseNeedsConfirmation: boolean
@@ -178,12 +192,16 @@ export type AttendancePayrollDailySummary = {
   nightAmountMinor: number
   restDaySeconds: number
   restDayAmountMinor: number
+  /** Approved GPS time and amount for this date; part of worked time and earnings. */
   gpsSeconds: number
   gpsAmountMinor: number
-  pendingGpsSeconds?: number
+  /** GPS time and amount waiting for a decision; a reference outside the totals. */
+  pendingGpsSeconds: number
+  pendingGpsAmountMinor: number
+  gpsWaitingCount: number
   gpsVisits?: EmployeeGpsZoneVisit[]
   totalWorkedSeconds: number
-  /** Attendance-driven earnings on this date (hourly + GPS + fixed rest-day bonus). */
+  /** Attendance-driven earnings on this date (hourly, approved GPS and the fixed rest-day bonus). */
   earnedMinor: number
   autoBonusMinor: number
   hourlyEarnedMinor: number
@@ -219,9 +237,9 @@ export type EmployeeAttendancePayrollEvaluation = {
   fixedBase: FixedMonthBase | null
   /** Sum of non-voided automatic fixed rest-day bonuses in integer tetri. */
   autoBonusMinor: number
-  /** Sum of non-voided calculated hourly earnings (ordinary + GPS) in integer tetri. */
+  /** Sum of non-voided calculated clock-in hourly earnings in integer tetri; GPS is excluded. */
   hourlyCalculatedMinor: number
-  /** Total non-voided payable hourly seconds (ordinary + GPS including 20m allowances). */
+  /** Total non-voided payable clock-in hourly seconds; GPS is excluded. */
   hourlyPayableSeconds: number
   /** First-half (days 1..15) calculated hourly earnings for split schedules. */
   firstHalfHourlyMinor: number
@@ -231,7 +249,7 @@ export type EmployeeAttendancePayrollEvaluation = {
   breakdown: AttendancePayrollBreakdown
   /** Per-day breakdown across the earning month for half-month and weekly inspection. */
   dailySummaries: AttendancePayrollDailySummary[]
-  /** Automatic GPS job visits detected in the earning month for clickable detail inspection. */
+  /** GPS job visits detected in the earning month for clickable detail inspection. */
   gpsVisits?: EmployeeGpsZoneVisit[]
   /** Closed sessions that cross midnight, so the review sheet can show their parts as one session. */
   splitSessions?: SplitAttendanceSession[]
@@ -258,7 +276,7 @@ export type AttendancePayrollReviewRow = {
   breakdown: AttendancePayrollBreakdown
   /** Per-day summaries for the active week when weekly view is selected. */
   days?: AttendancePayrollDailySummary[]
-  /** Automatic GPS job visits within the selected period/week for clickable detail inspection. */
+  /** GPS job visits within the selected period/week for clickable detail inspection. */
   gpsVisits?: EmployeeGpsZoneVisit[]
   needsReviewCount: number
   totalItems: number
@@ -266,7 +284,10 @@ export type AttendancePayrollReviewRow = {
 
 export type AttendancePayrollEmployeeDetail =
   EmployeeAttendancePayrollEvaluation & {
+    /** Attendance items other than GPS. */
     canReview: boolean
+    /** GPS items, which count toward salary once approved. */
+    canReviewGps: boolean
     canEditSelf: boolean
     history: Record<string, AttendancePayrollDecisionRecord[]>
   }

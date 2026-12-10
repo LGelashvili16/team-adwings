@@ -29,14 +29,16 @@ import { matchGpsVisitsForSession } from '#/features/gps/gps-visit.types'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { AttendanceDeviationBadges } from './attendance-deviation-badges'
 import { AttendanceRecordButton } from './attendance-record-sheet'
+import { GpsPayrollReviewLink } from './gps-payroll-review-link'
 import { useMemo } from 'react'
 
-type SessionRowInput = Omit<CompanyAttendanceSession, 'gpsVisitId'> & {
-  gpsVisitId?: string | null
+type SessionRowInput = CompanyAttendanceSession & {
   serverNow: string
 }
 type Row = SessionRowInput & {
   matchedGpsVisits: EmployeeGpsZoneVisit[]
+  /** Employee whose GPS chip links to their payroll sheet; null hides the link. */
+  gpsPayrollUserId: string | null
 }
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, Row>()
@@ -52,9 +54,7 @@ const columns = helper.columns([
           )}
         </span>
         <span className="text-xs text-muted-foreground">
-          აღრიცხა:{' '}
-          {row.original.startedBy ??
-            (row.original.gpsVisitId ? 'GPS სისტემა' : 'ისტორიული ჩანაწერი')}
+          აღრიცხა: {row.original.startedBy ?? 'ისტორიული ჩანაწერი'}
         </span>
       </div>
     ),
@@ -75,11 +75,9 @@ const columns = helper.columns([
           <span className="text-xs text-muted-foreground">
             აღრიცხა:{' '}
             {row.original.endedBy ??
-              (row.original.gpsVisitId
-                ? 'GPS სისტემა'
-                : row.original.autoClosedAt || row.original.scheduleClosedAt
-                  ? 'სისტემა'
-                  : 'ისტორიული ჩანაწერი')}
+              (row.original.autoClosedAt || row.original.scheduleClosedAt
+                ? 'სისტემა'
+                : 'ისტორიული ჩანაწერი')}
           </span>
         ) : null}
       </div>
@@ -106,16 +104,20 @@ const columns = helper.columns([
           <GpsZoneVisitsPopover
             visits={row.original.matchedGpsVisits}
             serverNow={row.original.serverNow}
-            manualSession={
-              row.original.gpsVisitId
-                ? null
-                : {
-                    startedAt: row.original.startedAt,
-                    endedAt: row.original.endedAt,
-                    timezone: row.original.timezone,
-                  }
-            }
+            manualSession={{
+              startedAt: row.original.startedAt,
+              endedAt: row.original.endedAt,
+              timezone: row.original.timezone,
+            }}
             compact
+            footer={
+              row.original.gpsPayrollUserId ? (
+                <GpsPayrollReviewLink
+                  userId={row.original.gpsPayrollUserId}
+                  visits={row.original.matchedGpsVisits}
+                />
+              ) : null
+            }
           />
         ) : null}
       </div>
@@ -135,9 +137,6 @@ const columns = helper.columns([
       )
       return (
         <div className="flex min-w-36 flex-col gap-1.5">
-          {item.gpsVisitId ? (
-            <Badge variant="secondary">ავტომატური GPS</Badge>
-          ) : null}
           {item.manuallyRecorded ? (
             <Badge variant="secondary">ხელით აღრიცხული</Badge>
           ) : null}
@@ -218,9 +217,11 @@ const columns = helper.columns([
 export function CompanyAttendanceSessionsTable({
   rows,
   gpsVisits = [],
+  gpsPayrollUserId = null,
 }: {
   rows: Array<SessionRowInput>
   gpsVisits?: readonly EmployeeGpsZoneVisit[]
+  gpsPayrollUserId?: string | null
 }) {
   const enrichedRows = useMemo<Array<Row>>(
     () =>
@@ -231,8 +232,9 @@ export function CompanyAttendanceSessionsTable({
           gpsVisits,
           session.serverNow,
         ),
+        gpsPayrollUserId,
       })),
-    [rows, gpsVisits],
+    [rows, gpsVisits, gpsPayrollUserId],
   )
   const visibleColumns = useMemo(
     () =>

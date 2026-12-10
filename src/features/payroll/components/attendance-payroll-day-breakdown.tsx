@@ -3,7 +3,6 @@ import { Badge } from '#/components/ui/badge'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import { formatSalary } from '../salary.presentation'
 import { hourlyBandDetails } from '../attendance-payroll.presentation'
-import { formatMinutes } from '../rates/payroll-rates.presentation'
 import { premiumLabel } from '../rates/payroll-rates.rules'
 import type { AttendancePayrollDailySummary } from '../attendance-payroll.types'
 import type { RateRules } from '../rates/payroll-rates.rules'
@@ -104,27 +103,29 @@ export function buildDailyBreakdownRows(
     })
   }
 
-  const pendingGps = day.pendingGpsSeconds ?? 0
-  if (day.gpsSeconds > 0 || day.gpsAmountMinor > 0 || pendingGps > 0) {
+  // Approved GPS time is part of the day; waiting GPS time is shown muted, outside the total.
+  const gpsWindow = hourlyBandDetails(rates, 'gps').gps_allowance.window
+  if (day.gpsSeconds > 0 || day.gpsAmountMinor > 0) {
     rows.push({
       key: 'gps',
       title: 'GPS ობიექტი',
-      window:
-        pendingGps > 0 && day.gpsSeconds === 0
-          ? 'გადასამოწმებელია'
-          : `+${formatMinutes(rates.gpsAllowanceMinutes)}`,
-      rateLabel: bands.gps_job.rateLabel,
+      window: gpsWindow,
+      rateLabel: 'GPS წესებით',
       badgeVariant: 'purple',
-      seconds: day.gpsSeconds > 0 ? day.gpsSeconds : pendingGps,
-      amountMinor:
-        day.gpsSeconds > 0 || day.gpsAmountMinor > 0
-          ? hasSalary
-            ? day.gpsAmountMinor
-            : null
-          : null,
-      muted: day.gpsSeconds === 0 && day.gpsAmountMinor === 0,
-      note:
-        pendingGps > 0 && day.gpsSeconds === 0 ? 'ჯამში არ შედის' : undefined,
+      seconds: day.gpsSeconds,
+      amountMinor: hasSalary ? day.gpsAmountMinor : null,
+    })
+  }
+  if (day.pendingGpsSeconds > 0 || day.pendingGpsAmountMinor > 0) {
+    rows.push({
+      key: 'gps-pending',
+      title: 'GPS დასადასტურებელი',
+      window: 'დადასტურებამდე ჯამში არ შედის',
+      rateLabel: 'GPS წესებით',
+      badgeVariant: 'purple',
+      seconds: day.pendingGpsSeconds,
+      amountMinor: hasSalary ? day.pendingGpsAmountMinor : null,
+      muted: true,
     })
   }
 

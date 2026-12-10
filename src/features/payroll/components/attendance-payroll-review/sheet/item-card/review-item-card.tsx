@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import {
+  attendancePayrollActionLabels,
   attendancePayrollFlagLabels,
   attendancePayrollKindLabels,
   attendancePayrollStatusPresentation,
@@ -31,10 +32,9 @@ import {
   ReviewItemFormulaNotes,
   reviewItemRateFacts,
 } from './review-item-formula-notes'
-import { GpsZoneDetails, HourlyGpsCarveNote } from './review-item-gps-details'
+import { GpsZoneDetails, HourlyGpsVisitNote } from './review-item-gps-details'
 import {
   buildReviewItemBreakdownRows,
-  decisionActionLabels,
   resolveReviewItemDisplay,
   reviewCardTone,
   reviewItemSubtitle,
@@ -78,10 +78,8 @@ export function ReviewItemCard({
   const display = resolveReviewItemDisplay(item)
   const breakdownRows = buildReviewItemBreakdownRows(item, display, rates)
   const subtitle = reviewItemSubtitle(item)
-  const carvedGpsSeconds = item.formula.carvedGpsSeconds ?? 0
   const showHourlyGpsNote =
-    item.itemKind === 'hourly_earning' &&
-    (carvedGpsSeconds > 0 || dayGpsVisits.length > 0)
+    item.itemKind === 'hourly_earning' && dayGpsVisits.length > 0
 
   const rateFacts = reviewItemRateFacts(item, daySummary)
 
@@ -141,9 +139,9 @@ export function ReviewItemCard({
       ) : null}
 
       {showHourlyGpsNote ? (
-        <HourlyGpsCarveNote
-          carvedGpsSeconds={carvedGpsSeconds}
+        <HourlyGpsVisitNote
           dayGpsVisits={dayGpsVisits}
+          carvedGpsSeconds={item.formula.carvedGpsSeconds ?? 0}
         />
       ) : null}
 
@@ -157,7 +155,7 @@ export function ReviewItemCard({
           />
           <span>
             <span className="font-medium text-foreground">
-              {decisionActionLabels(item)[item.decision.action]}
+              {attendancePayrollActionLabels[item.decision.action]}
             </span>{' '}
             · {item.decision.actorName} · {item.decision.reason}
           </span>

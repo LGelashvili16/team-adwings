@@ -20,6 +20,7 @@ import type { CompanyAttendanceUser } from '../company-attendance.types'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { cn } from '#/lib/utils'
 import { AttendanceDayActions } from './attendance-day-actions'
+import { GpsPayrollReviewLink } from './gps-payroll-review-link'
 import { AttendanceRecordSheet } from './attendance-record-sheet'
 
 const monthStartColumns = [
@@ -35,9 +36,12 @@ const monthStartColumns = [
 export function EmployeeAttendanceSummary({
   result,
   monthly = false,
+  gpsPayrollUserId = null,
 }: {
   monthly?: boolean
   result: CompanyAttendanceUser
+  /** Employee whose GPS chips link to their payroll sheet; null hides the link. */
+  gpsPayrollUserId?: string | null
 }) {
   // The sheet stays mounted, closed, whenever the period has an editable session: mounting it already open
   // would skip its slide-in, and keeping the last session lets it animate closed.
@@ -197,6 +201,14 @@ export function EmployeeAttendanceSummary({
                     serverNow={result.serverNow}
                     compact
                     className="h-5 px-1.5 text-[11px]"
+                    footer={
+                      gpsPayrollUserId ? (
+                        <GpsPayrollReviewLink
+                          userId={gpsPayrollUserId}
+                          visits={day.gpsVisits}
+                        />
+                      ) : null
+                    }
                   />
                 ) : null}
                 {day.open || day.late || day.needsReview ? (

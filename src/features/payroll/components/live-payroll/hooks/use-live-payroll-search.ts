@@ -46,6 +46,17 @@ export function useLivePayrollSearch() {
     selectMonth: (month: string) => updateSearch({ month }),
     selectPeriod: (period: AttendancePayrollPeriod) => updateSearch({ period }),
     setOnlyFlagged: (onlyFlagged: boolean) => updateSearch({ onlyFlagged }),
+    // Closing a linked sheet replaces the history entry instead of adding one.
+    clearLinkedSheet: () =>
+      void navigate({
+        search: (current) => ({
+          ...current,
+          employee: undefined,
+          date: undefined,
+        }),
+        replace: true,
+        resetScroll: false,
+      }),
     // Details only change the columns, so the page stays where it is.
     setDetails: (details: boolean) =>
       void navigate({

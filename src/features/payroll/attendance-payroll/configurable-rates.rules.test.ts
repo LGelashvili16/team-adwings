@@ -322,37 +322,59 @@ describe('configurable payroll rates', () => {
     })
   })
 
-  it('uses the stored GPS premium and daily allowance', () => {
-    const result = evaluateAttendancePayrollMonth({
-      ...hourlyInput({
-        ...DEFAULT_PAYROLL_RATE_RULES,
-        gpsPercent: 150,
-        gpsAllowanceMinutes: 30,
-      }),
-      sessions: [
-        {
-          ...session('gps', '2026-11-17', '11:00', '2026-11-17', '13:00'),
-          gpsVisitId: 'v1',
+  it('prices GPS visits by the stored GPS rules without changing clock-in pay', () => {
+    const rates: RateRules = {
+      ...DEFAULT_PAYROLL_RATE_RULES,
+      gps: {
+        bands: {
+          daytimeStart: '08:00',
+          eveningStart: '18:00',
+          nightStart: '23:00',
         },
-      ],
+        eveningPercent: 120,
+        nightPercent: 140,
+        restDayPercent: 150,
+        allowanceMinutes: 30,
+      },
+    }
+    const withoutGps = evaluateAttendancePayrollMonth(hourlyInput(rates))
+    const result = evaluateAttendancePayrollMonth({
+      ...hourlyInput(rates),
       gpsVisits: [
         {
           visitId: 'v1',
           jobId: 'job-1',
           jobTitle: 'მონტაჟი',
           workDate: '2026-11-17',
-          confirmedEntryAt: tbilisi('2026-11-17', '11:00'),
-          confirmedExitAt: tbilisi('2026-11-17', '13:00'),
+          confirmedEntryAt: tbilisi('2026-11-17', '17:00'),
+          confirmedExitAt: tbilisi('2026-11-17', '19:00'),
           onSiteSeconds: 7200,
           status: 'completed',
-          attendanceSessionId: 'gps',
+        },
+        {
+          visitId: 'v2',
+          jobId: 'job-2',
+          jobTitle: 'შაბათის მონტაჟი',
+          workDate: '2026-11-28',
+          confirmedEntryAt: tbilisi('2026-11-28', '12:00'),
+          confirmedExitAt: tbilisi('2026-11-28', '13:00'),
+          onSiteSeconds: 3600,
+          status: 'completed',
         },
       ],
     })
-    const [item] = result.items
-    // 2h + 30 min at 20 GEL and 150% = 75 GEL.
-    expect(item.effectiveAmountMinor).toBe(7500)
-    expect(item.formula.allowanceMinutes).toBe(30)
-    expect(item.formula.multiplierPercent).toBe(150)
+    const gps = (visitId: string) =>
+      result.items.find(
+        (item) => item.itemKey === `gps_job_earning:${visitId}`,
+      )!
+    // 1h daytime + 1h evening at 120% + 30 min at the evening exit band.
+    expect(gps('v1').effectiveAmountMinor).toBe(2000 + 2400 + 1200)
+    expect(gps('v1').formula.allowanceMinutes).toBe(30)
+    // A rest day uses the GPS rest-day percentage for the time and the allowance.
+    expect(gps('v2').effectiveAmountMinor).toBe(3000 + 1500)
+    expect(result.hourlyCalculatedMinor).toBe(withoutGps.hourlyCalculatedMinor)
+    expect(result.breakdown.totalWorkedSeconds).toBe(
+      withoutGps.breakdown.totalWorkedSeconds,
+    )
   })
 })

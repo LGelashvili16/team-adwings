@@ -1589,7 +1589,6 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     const { id } = await createPin()
     expect(await service.getCompanyJobGeofenceSettings(worker)).toEqual({
       diameter: 200,
-      autoAttendanceEnabled: false,
       version: 0,
     })
     await expect(service.getCompanyJobGeofenceSettings(null)).rejects.toThrow()
@@ -1601,8 +1600,8 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         diameter: 32768,
       }),
     ).rejects.toThrow('მოთხოვნა არასწორია')
-    // Saving only a diameter keeps the current auto attendance flag (off).
-    const setting = { diameter: 350, autoAttendanceEnabled: false, version: 1 }
+    // Two identical concurrent saves record one version.
+    const setting = { diameter: 350, version: 1 }
     expect(
       await Promise.all([
         service.saveCompanyJobGeofenceSettings(platformAdmin, {
@@ -1620,14 +1619,13 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect(
       (
         await sql().query(
-          'SELECT version, diameter, auto_attendance_enabled, actor_id FROM job_geofence_setting',
+          'SELECT version, diameter, actor_id FROM job_geofence_setting',
         )
       ).rows,
     ).toEqual([
       {
         version: setting.version,
         diameter: setting.diameter,
-        auto_attendance_enabled: setting.autoAttendanceEnabled,
         actor_id: platformAdmin.id,
       },
     ])

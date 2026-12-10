@@ -349,7 +349,8 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
     })
 
     it('prices an hour-based rest-day bonus from stored rules, holds it until HR approves, then pays it', async () => {
-      // A saved company rule switches November to per-hour rest-day pricing.
+      // A saved company rule switches November to per-hour rest-day pricing. It keeps the stored
+      // shape used before 2026-12-10, with a flat GPS percent, which must still read correctly.
       await sql().query(
         `insert into payroll_rate_policy(version, effective_month, rules, actor_id, reason)
          values (1, '2026-11-01', $1::jsonb, 'ap-accountant', 'საათობრივი ბონუსი')`,

@@ -56,6 +56,9 @@ function buildDay(
     restDayAmountMinor: 0,
     gpsSeconds: 0,
     gpsAmountMinor: 0,
+    pendingGpsSeconds: 0,
+    pendingGpsAmountMinor: 0,
+    gpsWaitingCount: 0,
     totalWorkedSeconds: 0,
     earnedMinor: 0,
     autoBonusMinor: 0,
@@ -99,14 +102,12 @@ describe('review sheet categories', () => {
       ),
     ).toBe(true)
     expect(
-      matchesItemCategory(buildItem({ itemKind: 'gps_conflict' }), 'gps'),
+      matchesItemCategory(buildItem({ itemKind: 'gps_job_earning' }), 'gps'),
     ).toBe(true)
   })
 
-  it('matches worked days by pending GPS time and day-off schedules', () => {
-    expect(matchesDayCategory(buildDay({ pendingGpsSeconds: 60 }), 'gps')).toBe(
-      true,
-    )
+  it('matches worked days by GPS time and day-off schedules', () => {
+    expect(matchesDayCategory(buildDay({ gpsSeconds: 60 }), 'gps')).toBe(true)
     expect(
       matchesDayCategory(buildDay({ scheduleKind: 'day_off' }), 'rest_day'),
     ).toBe(true)

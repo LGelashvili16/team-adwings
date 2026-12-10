@@ -19,8 +19,8 @@ import type {
   AttendancePayrollDecisionRecord,
   AttendancePayrollItem,
 } from '#/features/payroll/attendance-payroll.types'
+import { attendancePayrollActionLabels } from '#/features/payroll/attendance-payroll.presentation'
 import { formatSalary } from '#/features/payroll/salary.presentation'
-import { decisionActionLabels } from './review-item.presentation'
 
 /**
  * Card footer: quiet facts on the left, history and the review action on the right. An item
@@ -100,11 +100,7 @@ export function ReviewItemActions({
       </div>
       {history.length > 0 ? (
         <CollapsibleContent className="mt-2">
-          <DecisionHistoryList
-            item={item}
-            history={history}
-            timezone={timezone}
-          />
+          <DecisionHistoryList history={history} timezone={timezone} />
         </CollapsibleContent>
       ) : null}
     </Collapsible>
@@ -112,15 +108,13 @@ export function ReviewItemActions({
 }
 
 function DecisionHistoryList({
-  item,
   history,
   timezone,
 }: {
-  item: AttendancePayrollItem
   history: readonly AttendancePayrollDecisionRecord[]
   timezone: string
 }) {
-  const actionLabels = decisionActionLabels(item)
+  const actionLabels = attendancePayrollActionLabels
   return (
     <ul className="divide-y rounded-lg border bg-muted/20 text-xs">
       {history.map((entry) => (

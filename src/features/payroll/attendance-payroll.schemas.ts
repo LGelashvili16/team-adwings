@@ -15,7 +15,6 @@ export const attendancePayrollItemKindSchema = z.enum(
     'missing_scheduled_day',
     'hourly_earning',
     'gps_job_earning',
-    'gps_conflict',
   ],
   { error: 'ჩანაწერის ტიპი არასწორია.' },
 )

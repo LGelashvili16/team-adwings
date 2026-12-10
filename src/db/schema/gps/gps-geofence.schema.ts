@@ -16,26 +16,21 @@ import { employee } from '../employees/employee.schema'
 import { user } from '../auth/auth.schema'
 import { job } from '../jobs/job.schema'
 import { gpsDevice, gpsPosition } from './gps.schema'
-import { attendanceSession } from '../attendance/attendance.schema'
 
 export type GpsPresenceState =
-  | 'outside'
-  | 'pending_entry'
-  | 'inside'
-  | 'pending_exit'
+  'outside' | 'pending_entry' | 'inside' | 'pending_exit'
 
-export type GpsVisitMode = 'observation' | 'automatic'
 export type GpsVisitStatus = 'open' | 'completed' | 'uncertain'
 
-export type GpsVisitCrewOutcome =
-  | 'observed'
-  | 'clocked_in'
-  | 'completed'
-  | 'conflict_open_session'
-  | 'conflict_overlap'
-  | 'ineligible'
+/** `recorded`: the crew member's GPS time counts for review. `ineligible`: their account was inactive at entry. */
+export type GpsVisitCrewOutcome = 'recorded' | 'ineligible'
 
-/** Confirmed tracker visits inside a mapped job's circular geofence. Immutable evidence retains the triggering entry/exit fixes, zone revision, and elapsed on-site seconds (including across tracker sleep mode). */
+/**
+ * Confirmed tracker visits inside a mapped job's circular geofence. Immutable evidence retains the
+ * triggering entry/exit fixes, zone revision, and elapsed on-site seconds (including across tracker
+ * sleep mode). Visits form the GPS job counter, which is independent of clock-in attendance: they
+ * never create, close or change attendance sessions.
+ */
 export const gpsJobVisit = pgTable(
   'gps_job_visit',
   {
@@ -73,8 +68,6 @@ export const gpsJobVisit = pgTable(
     confirmedExitAt: timestamp('confirmed_exit_at', { withTimezone: true }),
     /** Exact elapsed seconds spent on site between confirmed entry and confirmed exit; zero while open. */
     onSiteSeconds: integer('on_site_seconds').notNull().default(0),
-    /** Whether this visit ran in observation-only mode or automatic crew attendance mode. */
-    mode: text('mode').$type<GpsVisitMode>().notNull(),
     /** Lifecycle state: open while on site, completed after confirmed exit, or uncertain when overlapping jobs/anomalies require review. */
     status: text('status').$type<GpsVisitStatus>().notNull(),
     /** Optional Georgian diagnostic or conflict summary when review is needed. */
@@ -99,7 +92,7 @@ export const gpsJobVisit = pgTable(
     index('gps_job_visit_date').on(table.workDate, table.deviceId),
     check(
       'gps_job_visit_state_valid',
-      sql`${table.mode} in ('observation', 'automatic') and ${table.status} in ('open', 'completed', 'uncertain') and ${table.onSiteSeconds} >= 0 and ${table.geofenceDiameter} > 0 and ${table.geofenceVersion} >= 0`,
+      sql`${table.status} in ('open', 'completed', 'uncertain') and ${table.onSiteSeconds} >= 0 and ${table.geofenceDiameter} > 0 and ${table.geofenceVersion} >= 0`,
     ),
     check(
       'gps_job_visit_interval_valid',
@@ -156,7 +149,7 @@ export const gpsJobPresence = pgTable(
   ],
 )
 
-/** Per-employee attendance and on-site duration outcome captured for each GPS job visit. Preserves on-site duration even when a manual attendance conflict prevents automatic clock-in. */
+/** One assigned crew member of a GPS job visit, snapshotted at confirmed entry. Holds that person's on-site seconds for the separate GPS counter. */
 export const gpsJobVisitCrew = pgTable(
   'gps_job_visit_crew',
   {
@@ -174,17 +167,10 @@ export const gpsJobVisitCrew = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
-    /** Attendance session automatically created by this GPS visit; null in observation mode or on conflict. */
-    attendanceSessionId: uuid('attendance_session_id').references(
-      () => attendanceSession.id,
-      { onDelete: 'restrict' },
-    ),
-    /** Outcome for this crew member: observed, clocked_in, completed, conflict_open_session, conflict_overlap, or ineligible. */
+    /** Whether this person's GPS time counts: recorded, or ineligible because the account was inactive at entry. */
     outcome: text('outcome').$type<GpsVisitCrewOutcome>().notNull(),
-    /** Detected seconds spent on site for this job, retained even when a manual punch conflict occurred. */
+    /** Seconds spent on site between confirmed entry and exit; zero while the visit is open. */
     onSiteSeconds: integer('on_site_seconds').notNull().default(0),
-    /** Georgian explanation when automatic clock-in could not proceed due to a conflict or eligibility issue. */
-    conflictReason: text('conflict_reason').notNull().default(''),
     ...timestamps(),
   },
   (table) => [
@@ -192,7 +178,7 @@ export const gpsJobVisitCrew = pgTable(
     index('gps_job_visit_crew_employee').on(table.employeeId, table.visitId),
     check(
       'gps_job_visit_crew_outcome_valid',
-      sql`${table.outcome} in ('observed', 'clocked_in', 'completed', 'conflict_open_session', 'conflict_overlap', 'ineligible') and ${table.onSiteSeconds} >= 0 and length(${table.conflictReason}) <= 500`,
+      sql`${table.outcome} in ('recorded', 'ineligible') and ${table.onSiteSeconds} >= 0`,
     ),
   ],
 )

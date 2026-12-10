@@ -117,7 +117,11 @@ export function ReviewEntries({
           (visit) => visit.workDate === item.date,
         )}
         history={detail.history[item.itemKey] ?? []}
-        canReview={detail.canReview}
+        canReview={
+          item.itemKind === 'gps_job_earning'
+            ? detail.canReviewGps
+            : detail.canReview
+        }
         editing={editingItemKey === item.itemKey}
         onToggleEdit={() =>
           setEditingItemKey((current) =>

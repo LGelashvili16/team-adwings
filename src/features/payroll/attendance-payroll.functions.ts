@@ -43,11 +43,17 @@ async function safely<T>(action: () => Promise<T>) {
 
 const reviewReader = [
   permissionsMiddleware('manage.access'),
-  anyPermissionMiddleware('payroll.attendance.review', 'payroll.read.all'),
+  anyPermissionMiddleware(
+    'payroll.attendance.review',
+    'payroll.gps.review',
+    'payroll.read.all',
+  ),
 ] as const
 
+// The service checks the item: GPS items need `payroll.gps.review`, the rest attendance review.
 const reviewWriter = [
-  permissionsMiddleware('manage.access', 'payroll.attendance.review'),
+  permissionsMiddleware('manage.access'),
+  anyPermissionMiddleware('payroll.attendance.review', 'payroll.gps.review'),
 ] as const
 
 /** Live salaries table: attendance-based pay with dated bonuses, premiums and fines. */

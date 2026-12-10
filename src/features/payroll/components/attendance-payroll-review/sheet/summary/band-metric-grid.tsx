@@ -5,9 +5,10 @@ import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type { AttendancePayrollBreakdown } from '#/features/payroll/attendance-payroll.types'
 import { premiumLabel } from '#/features/payroll/rates/payroll-rates.rules'
 import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
+import { formatSalary } from '#/features/payroll/salary.presentation'
 import { BandMetricTile } from './band-metric-tile'
 
-/** The GPS tile only appears when the scope has GPS time, earnings, pending conflicts or visits. */
+/** The GPS tile only appears when the scope has approved or waiting GPS time, or visits. */
 function hasGpsActivity(
   breakdown: AttendancePayrollBreakdown,
   gpsVisits: readonly EmployeeGpsZoneVisit[],
@@ -15,7 +16,7 @@ function hasGpsActivity(
   return (
     breakdown.gpsSeconds > 0 ||
     breakdown.gpsAmountMinor > 0 ||
-    (breakdown.pendingGpsSeconds ?? 0) > 0 ||
+    breakdown.pendingGpsSeconds > 0 ||
     gpsVisits.length > 0
   )
 }
@@ -38,7 +39,6 @@ export function BandMetricGrid({
   const showGps = hasGpsActivity(breakdown, gpsVisits)
   const premiumAmount = (amountMinor: number) =>
     hasSalary ? amountMinor : null
-  const pendingGpsSeconds = breakdown.pendingGpsSeconds ?? 0
 
   return (
     // One panel with hairline dividers (the 1px gap shows the border colour between tiles).
@@ -74,26 +74,36 @@ export function BandMetricGrid({
         seconds={breakdown.restDaySeconds}
       />
       {showGps ? (
+        // Approved GPS is part of the total; waiting GPS is named below it as outside the total.
         <BandMetricTile
           label="GPS"
           // The fifth tile spans the row on phones so the panel has no empty corner.
           className="col-span-2 sm:col-span-1"
-          rateLabel={premiumLabel(rates.gpsPercent)}
+          rateLabel="დადასტურებული"
           amountMinor={premiumAmount(breakdown.gpsAmountMinor)}
           seconds={breakdown.gpsSeconds}
           footer={
-            gpsVisits.length > 0 ? (
-              <GpsZoneVisitsPopover
-                visits={gpsVisits}
-                compact
-                align="end"
-                label={
-                  pendingGpsSeconds > 0
-                    ? `გადასამოწმ. ${formatWorkedTime(pendingGpsSeconds)}`
-                    : `ვიზიტები (${gpsVisits.length})`
-                }
-                className="mt-1 self-start"
-              />
+            breakdown.gpsWaitingCount > 0 || gpsVisits.length > 0 ? (
+              <div className="mt-1 flex flex-col items-start gap-1">
+                {breakdown.gpsWaitingCount > 0 ? (
+                  <span className="text-caption">
+                    მოლოდინში ({breakdown.gpsWaitingCount}):{' '}
+                    {hasSalary
+                      ? formatSalary({
+                          amountMinor: breakdown.pendingGpsAmountMinor,
+                        })
+                      : formatWorkedTime(breakdown.pendingGpsSeconds)}
+                  </span>
+                ) : null}
+                {gpsVisits.length > 0 ? (
+                  <GpsZoneVisitsPopover
+                    visits={gpsVisits}
+                    compact
+                    align="end"
+                    label={`ვიზიტები (${gpsVisits.length})`}
+                  />
+                ) : null}
+              </div>
             ) : null
           }
         />

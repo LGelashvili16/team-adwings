@@ -30,7 +30,7 @@ export function FixedRestDayBasisField({
       {(field) => {
         const changed = field.state.value !== baseline
         return (
-          <FieldSet className="min-w-0 gap-2 @lg:col-span-2">
+          <FieldSet className="min-w-0 gap-2">
             <FieldLegend id="rate-fixed-rest-day-basis" variant="label">
               ფიქსირებული ხელფასის ბონუსის გამოთვლა
             </FieldLegend>

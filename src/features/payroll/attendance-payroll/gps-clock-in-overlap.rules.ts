@@ -6,16 +6,17 @@ import type {
 } from './evaluation.types'
 import type { UtcInterval } from './intervals.rules'
 
-/** Open manual sessions started more than this long before a visit are not treated as overlapping it. */
+/** Open clock-in sessions started more than this long before a visit are not treated as overlapping it. */
 const OPEN_SESSION_LOOKBACK_MS = 48 * 3600 * 1000
 
 /**
- * Manual sessions that overlap a conflicting GPS visit, and the exact seconds they share with it,
- * so HR can see what would be double counted before deciding the conflict.
+ * Clock-in sessions that overlap a GPS visit, and the exact seconds both counters share. GPS pay is
+ * a separate reference today; these seconds are what would be replaced if GPS time later took
+ * the place of overlapping clock-in time.
  */
-export function findManualOverlaps(
-  visit: GpsJobVisitPayrollInput,
-  ordinarySessions: readonly AttendanceSessionInput[],
+export function findClockInOverlaps(
+  visit: Pick<GpsJobVisitPayrollInput, 'confirmedEntryAt' | 'confirmedExitAt'>,
+  clockInSessions: readonly AttendanceSessionInput[],
 ): {
   overlappingSessions: OverlappingManualSessionSummary[]
   overlapSeconds: number
@@ -25,7 +26,7 @@ export function findManualOverlaps(
   const closedManualIntervals: UtcInterval[] = []
   const overlappingSessions: OverlappingManualSessionSummary[] = []
 
-  for (const session of ordinarySessions) {
+  for (const session of clockInSessions) {
     const sessionStart = session.startedAt.getTime()
     const sessionEnd = session.endedAt?.getTime() ?? null
     if (sessionEnd !== null && visitEndMs !== null) {

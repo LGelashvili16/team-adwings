@@ -1,4 +1,3 @@
-import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { hourlyBandDetails } from '#/features/payroll/attendance-payroll.presentation'
 import { formatMinutes } from '#/features/payroll/rates/payroll-rates.presentation'
@@ -12,13 +11,13 @@ import { livePayrollColumnHelper } from './live-payroll-columns.types'
 const premiumAmount = (row: LivePayrollRow, amountMinor: number) =>
   row.salaryKind !== null ? amountMinor : null
 
-/** The GPS column appears only when some visible employee has GPS time, pay, pending conflicts or visits. */
+/** The GPS column appears only when some visible employee has approved or waiting GPS time, or visits. */
 export function hasGpsActivity(rows: readonly LivePayrollRow[]) {
   return rows.some(
     ({ breakdown, gpsVisits }) =>
       breakdown.gpsSeconds > 0 ||
       breakdown.gpsAmountMinor > 0 ||
-      (breakdown.pendingGpsSeconds ?? 0) > 0 ||
+      breakdown.pendingGpsSeconds > 0 ||
       (gpsVisits?.length ?? 0) > 0,
   )
 }
@@ -33,9 +32,9 @@ function ShiftFulfillmentNote({ row }: { row: LivePayrollRow }) {
   )
 }
 
+/** Approved GPS pay, which the row total includes, with a count of items still waiting. */
 function GpsCell({ row }: { row: LivePayrollRow }) {
   const { breakdown } = row
-  const pendingSeconds = breakdown.pendingGpsSeconds ?? 0
   const visits = row.gpsVisits ?? []
   return (
     <AmountCell
@@ -43,17 +42,11 @@ function GpsCell({ row }: { row: LivePayrollRow }) {
       seconds={breakdown.gpsSeconds}
       gapClassName="gap-1"
     >
+      {breakdown.gpsWaitingCount > 0 ? (
+        <CellNote>მოლოდინში: {breakdown.gpsWaitingCount}</CellNote>
+      ) : null}
       {visits.length > 0 ? (
-        <GpsZoneVisitsPopover
-          visits={visits}
-          compact
-          align="end"
-          label={
-            pendingSeconds > 0
-              ? `გადასამოწმ. ${formatWorkedTime(pendingSeconds)}`
-              : undefined
-          }
-        />
+        <GpsZoneVisitsPopover visits={visits} compact align="end" />
       ) : null}
     </AmountCell>
   )
@@ -161,8 +154,8 @@ export function buildDayPartColumns({
         id: 'gps',
         header: () => (
           <TwoLineHeader
-            title={`GPS (${bands.gps_job.rateLabel})`}
-            subtitle={`+${formatMinutes(rates.gpsAllowanceMinutes)}`}
+            title={`GPS (+${formatMinutes(rates.gps.allowanceMinutes)})`}
+            subtitle="დადასტურებული"
           />
         ),
         cell: ({ row }) => <GpsCell row={row.original} />,

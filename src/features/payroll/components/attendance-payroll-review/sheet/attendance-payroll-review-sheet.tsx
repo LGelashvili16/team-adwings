@@ -143,7 +143,8 @@ export function AttendancePayrollReviewSheet({
         className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
       >
         <ReviewSheetHeader
-          employeeName={employeeName}
+          // A sheet opened from a link has no row name; it uses the loaded detail's.
+          employeeName={employeeName || (detail?.employeeName ?? '')}
           month={month}
           salaryDescription={salaryDescription}
           busy={savingDecision}

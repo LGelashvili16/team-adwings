@@ -15,6 +15,7 @@ export const Route = createFileRoute('/_authenticated/manage/payroll/monthly')({
       !hasAnyPermission(context.actor, [
         'payroll.read.all',
         'payroll.attendance.review',
+        'payroll.gps.review',
       ])
     ) {
       throw { status: 403, code: 'FORBIDDEN' }

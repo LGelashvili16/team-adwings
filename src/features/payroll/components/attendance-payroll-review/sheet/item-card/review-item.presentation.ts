@@ -1,18 +1,12 @@
 import { formatAttendanceTime } from '#/features/attendance/attendance.rules'
-import {
-  attendancePayrollActionLabels,
-  gpsConflictActionLabels,
-  hourlyBandDetails,
-} from '#/features/payroll/attendance-payroll.presentation'
+import { isCountedGpsItem } from '#/features/payroll/attendance-payroll/gps-counted.rules'
+import { hourlyBandDetails } from '#/features/payroll/attendance-payroll.presentation'
 import type {
   AttendancePayrollItem,
   AttendancePayrollReviewStatus,
 } from '#/features/payroll/attendance-payroll.types'
 import type { BreakdownRowData } from '#/features/payroll/components/attendance-payroll-day-breakdown'
-import {
-  DEFAULT_PAYROLL_RATE_RULES,
-  premiumLabel,
-} from '#/features/payroll/rates/payroll-rates.rules'
+import { premiumLabel } from '#/features/payroll/rates/payroll-rates.rules'
 import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import type { ReviewEntryTone } from '../entries/review-entry-card'
 
@@ -35,31 +29,19 @@ export function reviewCardTone(
 }
 
 /** The premium an item was calculated with. Items keep their own multiplier, so old months read correctly. */
-export function itemMultiplierPercent(
+function itemMultiplierPercent(
   item: AttendancePayrollItem,
   fallbackPercent: number,
 ) {
   return item.formula.multiplierPercent ?? fallbackPercent
 }
 
-/** GPS conflicts use wording that explains what each HR choice does to the overlapping manual time. */
-export function decisionActionLabels(item: AttendancePayrollItem) {
-  return item.itemKind === 'gps_conflict'
-    ? gpsConflictActionLabels(
-        itemMultiplierPercent(item, DEFAULT_PAYROLL_RATE_RULES.gpsPercent),
-      )
-    : attendancePayrollActionLabels
-}
-
 export function reviewItemSubtitle(item: AttendancePayrollItem): string | null {
   if (item.decision?.note) return item.decision.note
-  if (
-    (item.itemKind === 'gps_job_earning' || item.itemKind === 'gps_conflict') &&
-    item.formula.jobTitle
-  ) {
-    return item.itemKind === 'gps_conflict'
-      ? `ობიექტი: ${item.formula.jobTitle} · კონფლიქტი ხელით დასწრებასთან`
-      : `ობიექტი: ${item.formula.jobTitle}`
+  if (item.itemKind === 'gps_job_earning' && item.formula.jobTitle) {
+    return isCountedGpsItem(item)
+      ? `ობიექტი: ${item.formula.jobTitle} · ხელფასში ჩაითვალა`
+      : `ობიექტი: ${item.formula.jobTitle} · ხელფასს დადასტურების შემდეგ დაემატება`
   }
   if (item.itemKind === 'missing_scheduled_day') {
     return item.flags.includes('incomplete_attendance')
@@ -71,8 +53,8 @@ export function reviewItemSubtitle(item: AttendancePayrollItem): string | null {
 
 export type ReviewItemDisplay = {
   /**
-   * An undecided GPS conflict or hour-based rest-day bonus is held out of totals until HR decides,
-   * so its calculated values are shown muted instead.
+   * An undecided hour-based rest-day bonus is held out of totals until HR decides, so its
+   * calculated values are shown muted instead.
    */
   isHeldForApproval: boolean
   isOverridden: boolean
@@ -87,9 +69,8 @@ export function resolveReviewItemDisplay(
 ): ReviewItemDisplay {
   const isHeldForApproval =
     item.reviewStatus === 'needs_review' &&
-    (item.itemKind === 'gps_conflict' ||
-      (item.itemKind === 'fixed_rest_day_bonus' &&
-        item.formula.restDayBasis === 'hour'))
+    item.itemKind === 'fixed_rest_day_bonus' &&
+    item.formula.restDayBasis === 'hour'
   return {
     isHeldForApproval,
     isOverridden:
@@ -105,14 +86,18 @@ export function resolveReviewItemDisplay(
   }
 }
 
-/** Builds band rows for the item's breakdown table from hourly segments, the rest-day bonus or the GPS visit. */
+/** Builds band rows for the item's breakdown table from band segments or the rest-day bonus. */
 export function buildReviewItemBreakdownRows(
   item: AttendancePayrollItem,
   display: ReviewItemDisplay,
   rates: RateRules,
 ): BreakdownRowData[] {
   if (item.formula.segments?.length) {
-    const bands = hourlyBandDetails(rates)
+    // GPS visits are priced with the GPS counter's own bands, so label them from its rules.
+    const bands = hourlyBandDetails(
+      rates,
+      item.itemKind === 'gps_job_earning' ? 'gps' : 'clock',
+    )
     return item.formula.segments.map((segment, index) => {
       const band = bands[segment.band]
       return {
@@ -145,23 +130,18 @@ export function buildReviewItemBreakdownRows(
       },
     ]
   }
-  if (item.itemKind === 'gps_job_earning' || item.itemKind === 'gps_conflict') {
-    const allowanceMinutes = item.formula.allowanceMinutes ?? 0
+  if (item.itemKind === 'gps_job_earning') {
+    // A visit still on site has no priced time yet.
     return [
       {
         key: item.itemKind,
         title: 'GPS ობიექტი',
-        window:
-          allowanceMinutes > 0
-            ? `+${allowanceMinutes} წთ დანამატი`
-            : display.isHeldForApproval
-              ? 'კონფლიქტის გადამოწმება'
-              : 'ობიექტზე დრო',
-        rateLabel: premiumLabel(itemMultiplierPercent(item, rates.gpsPercent)),
+        window: 'ვიზიტი ჯერ არ დასრულებულა',
+        rateLabel: 'GPS წესებით',
         badgeVariant: 'purple',
         seconds: display.seconds ?? 0,
         amountMinor: display.amountMinor,
-        muted: display.isHeldForApproval,
+        muted: true,
       },
     ]
   }

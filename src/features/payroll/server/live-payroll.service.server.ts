@@ -51,6 +51,7 @@ async function authorize(tx: PayrollTransaction, actor: Actor | null) {
     !hasAnyPermission(current, [
       'payroll.read.all',
       'payroll.attendance.review',
+      'payroll.gps.review',
     ])
   )
     throw new AuthorizationError()
@@ -270,10 +271,16 @@ export async function readMyLivePayroll(
           (sum, day) => sum + day.totalWorkedSeconds,
           0,
         ),
-        breakdown: sliced.breakdown,
+        // Employees see approved GPS pay, which is part of their salary. Waiting GPS items and
+        // visit details (job locations) stay with managers.
+        breakdown: {
+          ...sliced.breakdown,
+          pendingGpsSeconds: 0,
+          pendingGpsAmountMinor: 0,
+          gpsWaitingCount: 0,
+        },
         needsReviewCount: sliced.needsReviewCount,
         lines: linesInPeriod(allLines, month, data.period),
-        // GPS visit details carry job locations meant for managers; the day keeps its GPS totals.
         days: sliced.days
           .filter(
             (day) =>
@@ -281,7 +288,13 @@ export async function readMyLivePayroll(
               day.earnedMinor > 0 ||
               day.needsReviewCount > 0,
           )
-          .map(({ gpsVisits: _visits, ...day }) => day),
+          .map(({ gpsVisits: _visits, ...day }) => ({
+            ...day,
+            pendingGpsSeconds: 0,
+            pendingGpsAmountMinor: 0,
+            gpsWaitingCount: 0,
+            hasGps: day.gpsSeconds > 0,
+          })),
         rates,
       }
     },

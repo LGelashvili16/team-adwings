@@ -1,8 +1,4 @@
-import type {
-  GpsVisitCrewOutcome,
-  GpsVisitMode,
-  GpsVisitStatus,
-} from '#/db/schema/gps/gps-geofence.schema'
+import type { GpsVisitStatus } from '#/db/schema/gps/gps-geofence.schema'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 import type { RateRules } from '../rates/payroll-rates.rules'
@@ -32,7 +28,6 @@ export type AttendanceSessionInput = {
   endedAt: Date | null
   autoClosedAt: Date | null
   reviewState: string
-  gpsVisitId?: string | null
 }
 
 export type ApprovedLeaveRange = {
@@ -46,6 +41,7 @@ export type EmploymentPeriodInput = {
   endDate: string | null
 }
 
+/** One crew member's GPS job visit, the input of the separate GPS counter. */
 export type GpsJobVisitPayrollInput = {
   visitId: string
   jobId: string
@@ -55,12 +51,9 @@ export type GpsJobVisitPayrollInput = {
   confirmedEntryAt: Date
   confirmedExitAt: Date | null
   onSiteSeconds: number
-  status: 'open' | 'completed' | 'uncertain' | 'conflict'
-  mode?: GpsVisitMode
-  visitStatus?: GpsVisitStatus
-  crewOutcome?: GpsVisitCrewOutcome
-  conflictReason?: string | null
-  attendanceSessionId?: string | null
+  status: GpsVisitStatus
+  /** Georgian diagnostic from the presence worker, such as overlapping job zones. */
+  note?: string | null
 }
 
 export type EvaluateMonthInput = {

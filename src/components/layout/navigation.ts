@@ -110,7 +110,7 @@ export const navigationItems = [
     to: '/manage/payroll/monthly',
     icon: IconChecklist,
     label: 'ხელფასების გადამოწმება',
-    permission: 'payroll.attendance.review',
+    permission: ['payroll.attendance.review', 'payroll.gps.review'],
     hideWhenHasPermission: 'payroll.read.all',
   },
   {
