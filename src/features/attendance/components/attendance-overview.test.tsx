@@ -83,6 +83,7 @@ vi.mock('@number-flow/react', () => ({
 vi.mock('motion/react', () => ({
   useReducedMotion: () => true,
   MotionConfig: ({ children }: { children: ReactNode }) => children,
+  AnimatePresence: ({ children }: { children: ReactNode }) => children,
   motion: {
     div: ({
       children,
@@ -91,6 +92,21 @@ vi.mock('motion/react', () => ({
       children: ReactNode
       className: string
     }) => <div className={className}>{children}</div>,
+    time: ({
+      children,
+      className,
+      dateTime,
+      'aria-label': ariaLabel,
+    }: {
+      children: ReactNode
+      className: string
+      dateTime: string
+      'aria-label': string
+    }) => (
+      <time className={className} dateTime={dateTime} aria-label={ariaLabel}>
+        {children}
+      </time>
+    ),
   },
 }))
 
@@ -776,7 +792,7 @@ describe('persisted attendance dashboard', () => {
         { date: '2026-11-04', seconds: 3600 },
       ],
     }
-    render(<AttendanceWeeklyWidget overview={state} compact />)
+    render(<AttendanceWeeklyWidget overview={state} />)
     const chart = screen.getByRole('figure', {
       name: 'კვირის განმავლობაში აღრიცხული დრო',
     })
@@ -796,7 +812,9 @@ describe('persisted attendance dashboard', () => {
         name: '5 ნოემბერი 2026, მომავალი დღე',
       }),
     ).toBeVisible()
-    expect(screen.getByText('00:01')).toBeVisible()
+    expect(screen.getByText(/^2 - 8 /)).toBeVisible()
+    expect(screen.getByText('2 სამუშაო დღე')).toBeVisible()
+    expect(screen.getByText('დაგვიანება 00:01')).toBeVisible()
   })
   it('keeps existing weekly totals usable while an older cached response awaits refresh', async () => {
     const state = working()

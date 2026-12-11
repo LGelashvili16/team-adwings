@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -215,9 +215,84 @@ describe('DashboardSalaryWidget', () => {
     expect(screen.getByText('2 750,00 ₾')).toBeVisible()
     expect(screen.getByText('+300,00 ₾')).toBeVisible()
     expect(screen.getByText('-50,00 ₾')).toBeVisible()
+    // A single statement has no trend yet, so neither the chart nor the change badge appears.
+    expect(
+      screen.queryByRole('figure', { name: 'ბოლო თვეების გაცემული ხელფასი' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/წინა თვესთან შედარებით/)).not.toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'ხელფასის გვერდზე გადასვლა' }),
     ).toHaveAttribute('href', '/payroll')
+  })
+
+  it('charts recent payouts and the change against the previous month', async () => {
+    const statement = (month: string, totalMinor: number) => ({
+      month,
+      amountBasis: 'net' as const,
+      baseMinor: totalMinor,
+      bonusMinor: 0,
+      premiumMinor: 0,
+      compensationMinor: 0,
+      fineMinor: 0,
+      totalMinor,
+    })
+    mocks.salary.mockResolvedValue({
+      ok: true,
+      value: {
+        employee: {
+          userId: 'emp-1',
+          name: 'ლადო',
+          jobTitle: null,
+          username: 'lado',
+          status: 'active',
+          version: 2,
+          current: {
+            version: 1,
+            effectiveFrom: '2026-01-01',
+            kind: 'monthly',
+            amountBasis: 'net',
+            amountMinor: 250000,
+            currency: 'GEL',
+          },
+          next: {
+            version: 2,
+            effectiveFrom: '2027-01-01',
+            kind: 'monthly',
+            amountBasis: 'net',
+            amountMinor: 280000,
+            currency: 'GEL',
+          },
+        },
+        today: '2026-11-30',
+        timezone: 'Asia/Tbilisi',
+        history: [],
+        total: 0,
+        pageSize: 10,
+        statements: {
+          records: [statement('2026-11', 264000), statement('2026-10', 240000)],
+          total: 2,
+          page: 1,
+          pageSize: 10,
+        },
+      },
+    })
+
+    renderWidget(<DashboardSalaryWidget actorId="emp-1" />)
+
+    const chart = await screen.findByRole('figure', {
+      name: 'ბოლო თვეების გაცემული ხელფასი',
+    })
+    expect(within(chart).getAllByRole('listitem')).toHaveLength(2)
+    expect(
+      within(chart).getByRole('listitem', {
+        name: /^ოქტომბერი 2026: 2\s400,00 ₾$/,
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('წინა თვესთან შედარებით +10%')).toHaveClass(
+      'sr-only',
+    )
+    expect(screen.getByText('შემდეგი ცვლილება')).toBeVisible()
+    expect(screen.getByText('2 800,00 ₾')).toBeVisible()
   })
 
   it('shows honest empty states when salary or statements are not yet recorded', async () => {

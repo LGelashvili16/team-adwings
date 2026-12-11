@@ -56,7 +56,7 @@ function AllowanceBarRow({
     : 'bg-gradient-to-r from-badge-orange-foreground/75 to-badge-orange-foreground'
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-border/60 bg-muted/25 p-3">
+    <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <span className="flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-foreground/90">
           <Icon
@@ -187,20 +187,20 @@ export function DashboardLeaveWidget({ actorId }: { actorId: string }) {
           </Link>
         </div>
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col justify-center gap-3">
+      <CardContent className="flex flex-1 flex-col justify-center gap-2.5">
         {query.isPending ? (
           <div
             role="status"
             aria-busy="true"
             aria-label="Day off და შვებულება იტვირთება"
-            className="flex flex-col gap-3"
+            className="flex flex-col gap-2.5"
           >
             <Skeleton
-              className="h-[5.75rem] w-full rounded-xl"
+              className="h-[5.25rem] w-full rounded-xl"
               aria-hidden="true"
             />
             <Skeleton
-              className="h-[5.75rem] w-full rounded-xl"
+              className="h-[5.25rem] w-full rounded-xl"
               aria-hidden="true"
             />
           </div>

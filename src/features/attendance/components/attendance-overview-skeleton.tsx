@@ -45,10 +45,10 @@ export function AttendanceOverviewSkeleton({
           />
           {dashboardLayout ? (
             <>
-              <Skeleton className="h-64 rounded-2xl" />
-              <Skeleton className="h-64 rounded-2xl" />
-              <Skeleton className={cn('h-64 rounded-2xl', dashboardSummary)} />
-              <Skeleton className={cn('h-64 rounded-2xl', dashboardSummary)} />
+              <Skeleton className="h-70 rounded-2xl" />
+              <Skeleton className="h-70 rounded-2xl" />
+              <Skeleton className={cn('h-70 rounded-2xl', dashboardSummary)} />
+              <Skeleton className={cn('h-70 rounded-2xl', dashboardSummary)} />
             </>
           ) : null}
         </div>

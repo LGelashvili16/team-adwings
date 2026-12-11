@@ -48,37 +48,61 @@ export function buildLeaveMeters(balance: DayOffBalanceView) {
 
 export type SalaryAdjustmentSummary = {
   month: string
-  baseMinor: number
   bonusMinor: number
   premiumMinor: number
   rewardsMinor: number
   fineMinor: number
   totalMinor: number
-  baseRatio: number
-  rewardsRatio: number
-  fineRatio: number
 }
 
-/** Summarizes the latest published statement into comparable salary, reward, and fine shares. */
+/** Summarizes the latest published statement into its total, combined rewards, and fine. */
 export function buildSalaryAdjustmentSummary(
   statement: SalaryStatement,
 ): SalaryAdjustmentSummary {
-  const baseMinor = Math.max(0, statement.baseMinor)
   const bonusMinor = Math.max(0, statement.bonusMinor)
   const premiumMinor = Math.max(0, statement.premiumMinor)
   const rewardsMinor = bonusMinor + premiumMinor
   const fineMinor = Math.max(0, statement.fineMinor)
-  const magnitude = baseMinor + rewardsMinor + fineMinor
   return {
     month: statement.month,
-    baseMinor,
     bonusMinor,
     premiumMinor,
     rewardsMinor,
     fineMinor,
     totalMinor: statement.totalMinor,
-    baseRatio: magnitude > 0 ? baseMinor / magnitude : 0,
-    rewardsRatio: magnitude > 0 ? rewardsMinor / magnitude : 0,
-    fineRatio: magnitude > 0 ? fineMinor / magnitude : 0,
   }
+}
+
+/** How many recent published statements the dashboard payout chart shows. */
+const salaryTrendMonths = 6
+
+export type SalaryPayoutTrend = {
+  /** Oldest to newest, each with its height relative to the largest payout shown. */
+  months: Array<{ month: string; totalMinor: number; ratio: number }>
+  /** Change of the latest payout against the month before it, in percent; null without a prior month. */
+  changePercent: number | null
+}
+
+/**
+ * Builds the payout chart from statements ordered newest first, as the salary query returns them.
+ * Negative totals (fines above pay) are drawn as empty bars rather than below the axis.
+ */
+export function buildSalaryPayoutTrend(
+  statements: ReadonlyArray<Pick<SalaryStatement, 'month' | 'totalMinor'>>,
+): SalaryPayoutTrend {
+  const recent = statements.slice(0, salaryTrendMonths).reverse()
+  const largest = Math.max(0, ...recent.map((entry) => entry.totalMinor))
+  const months = recent.map((entry) => ({
+    month: entry.month,
+    totalMinor: entry.totalMinor,
+    ratio: largest > 0 ? Math.max(0, entry.totalMinor) / largest : 0,
+  }))
+  if (statements.length < 2) return { months, changePercent: null }
+  const latest = statements[0].totalMinor
+  const previous = statements[1].totalMinor
+  const changePercent =
+    previous > 0
+      ? Math.round(((latest - previous) / previous) * 1000) / 10
+      : null
+  return { months, changePercent }
 }

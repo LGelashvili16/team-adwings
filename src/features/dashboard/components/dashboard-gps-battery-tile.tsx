@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
+import { motion, useReducedMotion } from 'motion/react'
 import { Badge } from '#/components/ui/badge'
-import { GpsBatteryGauge } from '#/features/gps/components/gps-battery-gauge'
 import { formatGpsFixAge, isGpsBatteryCritical } from '#/features/gps/gps.rules'
 import { cn } from '#/lib/utils'
 
@@ -41,8 +41,69 @@ export const fittedCountVisibility = [
   'hidden @min-[87.75rem]/gps-battery:inline-flex',
 ] as const
 
+// A nearly empty tracker still shows a visible sliver instead of an invisible fill.
+const minimumVisibleFill = 6
+
+/**
+ * Battery indicator: a rounded battery body with a terminal cap and one continuous fill that
+ * follows the reported charge. The meter role carries the exact value for assistive technology.
+ */
+function GpsBatteryIndicator({
+  percent,
+  critical,
+  label,
+  delay,
+}: {
+  percent: number
+  critical: boolean
+  label: string
+  delay: number
+}) {
+  const reducedMotion = useReducedMotion()
+  const visibleFill = percent === 0 ? 0 : Math.max(minimumVisibleFill, percent)
+  return (
+    <div className="flex w-20 shrink-0 items-center gap-[2px]">
+      <div
+        role="meter"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        aria-valuetext={`${percent}%`}
+        className="h-8 min-w-0 flex-1 rounded-[0.55rem] border-2 border-foreground/20 p-[3px]"
+      >
+        <div className="relative size-full overflow-hidden rounded-[0.3rem] bg-muted/70">
+          <motion.div
+            aria-hidden="true"
+            initial={{ scaleX: reducedMotion ? 1 : 0 }}
+            animate={{ scaleX: 1 }}
+            transition={
+              reducedMotion
+                ? { duration: 0 }
+                : { type: 'spring', bounce: 0, duration: 0.5, delay }
+            }
+            style={{ width: `${visibleFill}%` }}
+            className={cn(
+              'absolute inset-y-0 left-0 origin-left rounded-[inherit] bg-linear-to-b',
+              // The badge red is very deep on white, so light mode uses the brighter shared destructive red.
+              critical
+                ? 'from-destructive/80 to-destructive dark:from-badge-red-foreground/80 dark:to-badge-red-foreground'
+                : 'from-badge-orange-foreground/80 to-badge-orange-foreground',
+            )}
+          />
+        </div>
+      </div>
+      {/* Battery terminal cap. */}
+      <span
+        aria-hidden="true"
+        className="h-3 w-1 shrink-0 rounded-r-sm bg-foreground/20"
+      />
+    </div>
+  )
+}
+
 const tileSurface =
-  'flex h-full flex-col gap-3 rounded-xl border border-border/60 bg-muted/20 p-3.5'
+  'relative isolate flex h-full flex-col gap-3 overflow-hidden rounded-xl border border-border/60 bg-muted/20 p-3.5'
 
 function TileBody({
   device,
@@ -61,6 +122,16 @@ function TileBody({
   const contactAt = device.lastContactAt ?? device.batteryReportedAt
   return (
     <>
+      {/* Soft status glow in the top corner; purely decorative. */}
+      <span
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute -top-10 -right-10 -z-10 size-32 rounded-full blur-2xl',
+          critical
+            ? 'bg-destructive/15 dark:bg-badge-red-foreground/15'
+            : 'bg-badge-orange-foreground/15',
+        )}
+      />
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate text-sm font-semibold text-foreground">
@@ -77,22 +148,22 @@ function TileBody({
         </Badge>
       </div>
 
-      <div className="flex items-center gap-3">
-        <GpsBatteryGauge
-          percent={percent}
-          label={`${device.name}: ბატარეის დონე`}
-          delay={delay}
-          className="w-24 max-w-full"
-        />
+      <div className="flex items-center justify-between gap-3">
         <span
           aria-hidden="true"
-          className="flex shrink-0 items-baseline text-2xl leading-none font-semibold tracking-[-0.02em] text-foreground tabular-nums"
+          className="flex items-baseline text-4xl leading-none font-semibold tracking-[-0.03em] text-foreground tabular-nums"
         >
           {percent}
-          <span className="ml-px text-sm font-medium text-muted-foreground">
+          <span className="ml-0.5 text-base font-medium text-muted-foreground">
             %
           </span>
         </span>
+        <GpsBatteryIndicator
+          percent={percent}
+          critical={critical}
+          label={`${device.name}: ბატარეის დონე`}
+          delay={delay}
+        />
       </div>
 
       <span className="truncate text-xs text-muted-foreground tabular-nums">
@@ -119,7 +190,7 @@ export function LowBatteryDeviceTile({
   delay: number
   className: string
 }) {
-  const percent = Math.min(100, Math.max(0, device.batteryPercent))
+  const percent = Math.min(100, Math.max(0, Math.round(device.batteryPercent)))
   const critical = isGpsBatteryCritical(percent)
   const body = (
     <TileBody

@@ -3,6 +3,7 @@ import {
   buildAllowanceMeter,
   buildLeaveMeters,
   buildSalaryAdjustmentSummary,
+  buildSalaryPayoutTrend,
 } from './dashboard-widgets.rules'
 
 describe('buildAllowanceMeter', () => {
@@ -62,7 +63,7 @@ describe('buildAllowanceMeter', () => {
 })
 
 describe('buildSalaryAdjustmentSummary', () => {
-  it('combines bonuses and premiums and computes proportional bar shares', () => {
+  it('combines bonuses and premiums and keeps the published total', () => {
     const summary = buildSalaryAdjustmentSummary({
       month: '2026-11',
       amountBasis: 'net',
@@ -74,8 +75,63 @@ describe('buildSalaryAdjustmentSummary', () => {
       totalMinor: 230000,
     })
     expect(summary.rewardsMinor).toBe(40000)
-    expect(summary.baseRatio).toBeCloseTo(200000 / 250000)
-    expect(summary.rewardsRatio).toBeCloseTo(40000 / 250000)
-    expect(summary.fineRatio).toBeCloseTo(10000 / 250000)
+    expect(summary.fineMinor).toBe(10000)
+    expect(summary.totalMinor).toBe(230000)
+  })
+})
+
+describe('buildSalaryPayoutTrend', () => {
+  it('orders the latest six payouts oldest first and scales them to the largest', () => {
+    const statements = [
+      { month: '2026-11', totalMinor: 300000 },
+      { month: '2026-10', totalMinor: 250000 },
+      { month: '2026-09', totalMinor: 150000 },
+      { month: '2026-08', totalMinor: 0 },
+      { month: '2026-07', totalMinor: -5000 },
+      { month: '2026-06', totalMinor: 200000 },
+      { month: '2026-05', totalMinor: 999999 },
+    ]
+
+    const trend = buildSalaryPayoutTrend(statements)
+
+    expect(trend.months.map((entry) => entry.month)).toEqual([
+      '2026-06',
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+      '2026-11',
+    ])
+    expect(trend.months.map((entry) => entry.ratio)).toEqual([
+      2 / 3,
+      0,
+      0,
+      0.5,
+      2.5 / 3,
+      1,
+    ])
+    expect(trend.changePercent).toBe(20)
+  })
+
+  it('reports no change without a positive previous payout', () => {
+    expect(
+      buildSalaryPayoutTrend([{ month: '2026-11', totalMinor: 100000 }])
+        .changePercent,
+    ).toBeNull()
+    expect(
+      buildSalaryPayoutTrend([
+        { month: '2026-11', totalMinor: 100000 },
+        { month: '2026-10', totalMinor: 0 },
+      ]).changePercent,
+    ).toBeNull()
+  })
+
+  it('rounds a falling payout to one decimal place', () => {
+    expect(
+      buildSalaryPayoutTrend([
+        { month: '2026-11', totalMinor: 200000 },
+        { month: '2026-10', totalMinor: 300000 },
+      ]).changePercent,
+    ).toBe(-33.3)
   })
 })

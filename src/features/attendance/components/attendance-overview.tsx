@@ -16,7 +16,7 @@ import { AttendanceClock } from './attendance-clock'
 import { RecentAttendance } from './recent-attendance'
 import { useBusinessNotificationRefresh } from '#/hooks/use-business-notification-refresh'
 import { useDeviceCacheRealtime } from '#/features/attendance-security/hooks/use-device-realtime'
-import { CurrentDayWidget } from './current-day-widget'
+import { TodayCalendarWidget } from './today-calendar-widget'
 import { DailyGoalWidget } from './daily-goal-widget'
 import { cn } from '#/lib/utils'
 import { TimeGreeting } from '#/components/common/time-greeting'
@@ -170,7 +170,7 @@ function OverviewContent({
           {dashboardLayout ? (
             <>
               <div className="min-w-0">
-                <CurrentDayWidget
+                <TodayCalendarWidget
                   date={result.value.workday.date}
                   timezone={result.value.workday.timezone}
                 />
@@ -185,7 +185,7 @@ function OverviewContent({
                 )}
               </div>
               <div className={dashboardSummary}>
-                <AttendanceWeeklyWidget overview={result.value} compact />
+                <AttendanceWeeklyWidget overview={result.value} />
               </div>
               <div className={dashboardSummary}>
                 {bottomRightWidget ?? (
