@@ -784,7 +784,7 @@ describe('persisted attendance dashboard', () => {
   it('shows a full week of actual daily totals and labels future days separately', () => {
     const state = working()
     state.week = {
-      seconds: 3 * 3600,
+      seconds: 3 * 3600 + 25 * 60 + 40,
       days: 2,
       lateSeconds: 60,
       daily: [
@@ -815,6 +815,10 @@ describe('persisted attendance dashboard', () => {
     expect(screen.getByText(/^2 - 8 /)).toBeVisible()
     expect(screen.getByText('2 სამუშაო დღე')).toBeVisible()
     expect(screen.getByText('დაგვიანება 00:01')).toBeVisible()
+    // The weekly total shows whole hours and minutes rather than decimal hours.
+    expect(
+      screen.getByText((_, element) => element?.textContent === '3 სთ 25 წთ'),
+    ).toBeVisible()
   })
   it('keeps existing weekly totals usable while an older cached response awaits refresh', async () => {
     const state = working()

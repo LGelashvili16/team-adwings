@@ -279,8 +279,12 @@ open until the remaining cases are covered.
       restricted than map access.
 - [ ] Audit geofence configuration changes and record automatic transitions with
       their system cause and source evidence.
-- [ ] Decide separate retention for positions, decoded telemetry, connections,
+- [x] Decide separate retention for positions, decoded telemetry, connections,
       geofence events, and raw diagnostics before adding cleanup jobs.
+      Positions, with their decoded telemetry columns, are kept six months by the
+      daily `gps:retention` task; geofence visits and crew rows are permanent;
+      diagnostics are one bounded row per device and kind; there is no connection
+      table. See the retention notes in `gps-receiver.md`.
 - [x] Document and verify the manual GPS image rollout on the VPS as a
       separate Compose project.
 - [ ] Add the GPS image and required operational files to the existing deployment

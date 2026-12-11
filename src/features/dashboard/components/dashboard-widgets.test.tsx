@@ -351,7 +351,7 @@ describe('DashboardGpsBatteryWidget', () => {
           name: 'ფურგონი 2',
           reportedId: '009590038495',
           lastContactAt: null,
-          batteryPercent: 22,
+          batteryPercent: 18,
           batteryReportedAt: recent,
         },
       ],
@@ -365,11 +365,11 @@ describe('DashboardGpsBatteryWidget', () => {
     expect(critical).toHaveAttribute('aria-valuenow', '7')
     expect(
       screen.getByRole('meter', { name: 'ფურგონი 2: ბატარეის დონე' }),
-    ).toHaveAttribute('aria-valuenow', '22')
+    ).toHaveAttribute('aria-valuenow', '18')
     expect(screen.getByText('დასამუხტი GPS მოწყობილობები')).toBeVisible()
-    // Below 20% is red and critical; 20-24% is orange.
+    // Below 10% is red and critical; 10-20% is orange and needs charging.
     expect(screen.getByText('კრიტიკული')).toBeVisible()
-    expect(screen.getByText('მალე დაჯდება')).toBeVisible()
+    expect(screen.getByText('დასამუხტი')).toBeVisible()
     expect(screen.getAllByText('ბოლო კავშირი: 5 წუთის წინ')).toHaveLength(2)
     expect(
       screen.getByRole('link', {
@@ -428,7 +428,7 @@ describe('DashboardCrewGpsBatteryWidget', () => {
           id: 'gps-7',
           name: 'ეკიპაჟის GPS',
           lastContactAt: recent,
-          batteryPercent: 12,
+          batteryPercent: 8,
           batteryReportedAt: recent,
         },
       ],
@@ -438,7 +438,7 @@ describe('DashboardCrewGpsBatteryWidget', () => {
 
     expect(
       await screen.findByRole('meter', { name: 'ეკიპაჟის GPS: ბატარეის დონე' }),
-    ).toHaveAttribute('aria-valuenow', '12')
+    ).toHaveAttribute('aria-valuenow', '8')
     expect(screen.getByText('დაამუხტეთ თქვენი GPS მოწყობილობა')).toBeVisible()
     expect(screen.getByText('კრიტიკული')).toBeVisible()
     expect(screen.queryByText(/^ID:/)).not.toBeInTheDocument()

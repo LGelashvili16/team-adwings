@@ -14,7 +14,9 @@ import { Spinner } from '#/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { ConfirmModalContent } from '#/components/common/confirm-modal-content'
 import { DataPagination } from '#/components/common/data-pagination'
+import { InfoPopover } from '#/components/common/info-popover'
 import { useModal } from '#/hooks/use-modal'
+import { notificationRetentionDays } from '../notification-retention'
 import { notificationsQueryOptions } from '../notifications.queries'
 import type { NotificationItem } from '../notifications.types'
 import {
@@ -110,6 +112,16 @@ export function NotificationsPage() {
       <header className="flex flex-col gap-group-gap sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-control-gap md:gap-3">
           <h1 className="text-page-title">შეტყობინებები</h1>
+          <InfoPopover
+            label="შეტყობინებების შენახვის ვადა"
+            title="შეტყობინებების შენახვის ვადა"
+          >
+            <p>
+              შეტყობინებები ინახება {notificationRetentionDays} დღე. ამის შემდეგ
+              ისინი ავტომატურად იშლება, წაკითხულიც და წაუკითხავიც.
+            </p>
+            <p>წაშლილი შეტყობინებების აღდგენა შეუძლებელია.</p>
+          </InfoPopover>
           {query.data && !query.isError ? (
             <Badge
               variant={unseenCount > 0 ? 'green' : 'secondary'}

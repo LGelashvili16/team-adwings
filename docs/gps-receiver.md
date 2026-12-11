@@ -119,6 +119,18 @@ today refreshes, every 30 seconds. History uses only reports saved in
 PostgreSQL. Additional telemetry and geofences are
 tracked in the implementation plan.
 
+Raw reports are kept for six calendar months (`gpsPositionRetentionMonths` in
+`src/features/gps/gps-retention.ts`). The daily Nitro task `gps:retention`
+(`0 23 * * *`, 03:00 in Tbilisi on the UTC production container) deletes older
+`gps_position` rows tracker by tracker, in batches of 5,000 with `SKIP LOCKED`,
+at most one million rows per run. Routes older than six months can no longer be
+viewed or played back. The task keeps, whatever their age, each visit's entry and
+exit fixes, the fixes the presence state machine resumes from, and each tracker's
+latest valid fix and latest battery reading, so long-idle trackers still show
+their last known status. `gps_job_visit` and `gps_job_visit_crew` are kept
+permanently; payroll and attendance read only those, so the deletion never
+changes pay. The history page explains this in an info button beside the title.
+
 The device detail page shows the most recent registration request, successful
 authentication, heartbeat, and decode error for that device. Decode errors are
 attributed only on authenticated connections. The panel refreshes every 15 seconds

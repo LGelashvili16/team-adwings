@@ -7,7 +7,6 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
-import { ChartStatFlow } from '#/components/charts/chart-stat-flow'
 import { attendanceWeek, formatAttendanceDuration } from '../attendance.rules'
 import { formatAttendanceDate } from '../attendance.presentation'
 import { useElapsedSeconds } from '../hooks/use-elapsed-seconds'
@@ -57,6 +56,7 @@ export function AttendanceWeeklyWidget({
     }
   })
   const late = overview.week.lateSeconds > 0
+  const workedMinutes = Math.floor(seconds / 60)
   return (
     <Card size="sm" className="@container/weekly h-full rounded-2xl">
       <CardHeader>
@@ -77,14 +77,16 @@ export function AttendanceWeeklyWidget({
       </CardHeader>
       <CardContent className="flex flex-1 flex-col justify-between gap-3">
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-          <div className="flex flex-col">
-            <ChartStatFlow
-              value={Math.floor(seconds / 60) / 60}
-              formatOptions={{ maximumFractionDigits: 1 }}
-              suffix=" სთ"
-              label="ნამუშევარი დრო"
-              valueClassName="text-metric"
-            />
+          <div className="flex flex-col gap-0.5">
+            {/* Whole hours and minutes read more precisely than decimal hours such as 38.8. */}
+            <p className="text-metric text-foreground">
+              {Math.floor(workedMinutes / 60)}
+              <WorkedUnit>სთ</WorkedUnit> {workedMinutes % 60}
+              <WorkedUnit>წთ</WorkedUnit>
+            </p>
+            <span className="text-xs text-muted-foreground">
+              ნამუშევარი დრო
+            </span>
           </div>
           {/* Wide cards stack the badges beside the hours to keep the card short; narrow cards wrap them below. */}
           <ul className="flex flex-wrap items-center gap-1.5 pb-1 @min-[20rem]/weekly:flex-col @min-[20rem]/weekly:items-end">
@@ -116,5 +118,15 @@ export function AttendanceWeeklyWidget({
         ) : null}
       </CardContent>
     </Card>
+  )
+}
+
+function WorkedUnit({ children }: { children: string }) {
+  return (
+    // The space sits inside the smaller unit text, so the gap stays tight while the text still reads 38 სთ 48 წთ.
+    <span className="text-lg font-medium tracking-normal text-muted-foreground md:text-xl">
+      {' '}
+      {children}
+    </span>
   )
 }

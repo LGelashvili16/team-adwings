@@ -18,11 +18,3 @@ export type NotificationList = {
   totalCount: number
   hasMore: boolean
 }
-
-/** Read-only estimate shown to administrators before a company-wide cleanup. */
-export type NotificationCleanupPreview = {
-  /** UTC ISO instant from the database clock; older notifications would be deleted. */
-  cutoffAt: string
-  totalCount: number
-  deletableCount: number
-}

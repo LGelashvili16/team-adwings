@@ -17,7 +17,23 @@ export const attendanceTaskConfig = {
     },
     'gps:geofence-presence': {
       handler: fileURLToPath(
-        new URL('../src/server/tasks/gps-geofence-presence.ts', import.meta.url),
+        new URL(
+          '../src/server/tasks/gps-geofence-presence.ts',
+          import.meta.url,
+        ),
+      ),
+    },
+    'notifications:retention': {
+      handler: fileURLToPath(
+        new URL(
+          '../src/server/tasks/notification-retention.ts',
+          import.meta.url,
+        ),
+      ),
+    },
+    'gps:retention': {
+      handler: fileURLToPath(
+        new URL('../src/server/tasks/gps-retention.ts', import.meta.url),
       ),
     },
   },
@@ -27,6 +43,9 @@ export const attendanceTaskConfig = {
       'attendance:reminders',
       'gps:geofence-presence',
     ],
+    // Daily deletion of expired data. Cron uses the process clock, which is UTC in the deployed
+    // container, so this runs at 03:00 in Tbilisi (UTC+4, no daylight saving), outside working hours.
+    '0 23 * * *': ['notifications:retention', 'gps:retention'],
   },
   modules: [
     (nitro) => {

@@ -25,7 +25,6 @@ import { Checkbox } from '#/components/ui/checkbox'
 import { roleSchema, roleLabels } from '#/lib/authorization/permissions'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
-import { NotificationCleanupCard } from '../components/notification-cleanup-card'
 import { notificationSettingsSchema } from '../notification-settings.schemas'
 import { updateNotificationSettings } from '../notification-settings.functions'
 import {
@@ -62,7 +61,6 @@ export function NotificationSettingsPage() {
             </AlertDescription>
           </Alert>
         )}
-        <NotificationCleanupCard actorId={actor.id} />
       </div>
     </div>
   )

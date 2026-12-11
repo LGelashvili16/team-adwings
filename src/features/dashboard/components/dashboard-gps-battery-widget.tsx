@@ -173,7 +173,7 @@ function LowBatteryCard({
               {audienceCopy[audience].title}
               <span className="sr-only">
                 {' '}
-                (ბატარეა {gpsLowBatteryPercent}%-ზე ნაკლებია)
+                (ბატარეა {gpsLowBatteryPercent}% ან ნაკლებია)
               </span>
             </span>
           </CardTitle>

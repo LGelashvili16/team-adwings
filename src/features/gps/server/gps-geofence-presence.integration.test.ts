@@ -13,6 +13,7 @@ import {
   vi,
 } from 'vitest'
 import type * as GpsPresenceService from './gps-geofence-presence.service.server'
+import type * as GpsRetentionService from './gps-retention.service.server'
 import type * as AttendancePayrollService from '#/features/payroll/server/attendance-payroll.service.server'
 import type * as CompanyAttendanceService from '#/features/attendance/server/company-attendance.service.server'
 import type { db as Database } from '#/db'
@@ -27,6 +28,7 @@ let admin: pg.Client | undefined
 let connection: pg.Client | undefined
 let applicationDatabase: typeof Database | undefined
 let presenceService: typeof GpsPresenceService
+let retentionService: typeof GpsRetentionService
 let payrollReviewService: typeof AttendancePayrollService
 let companyAttendanceService: typeof CompanyAttendanceService
 let created = false
@@ -114,6 +116,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       vi.resetModules()
       applicationDatabase = (await import('#/db')).db
       presenceService = await import('./gps-geofence-presence.service.server')
+      retentionService = await import('./gps-retention.service.server')
       payrollReviewService =
         await import('#/features/payroll/server/attendance-payroll.service.server')
       companyAttendanceService =
@@ -285,6 +288,90 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         )
       expect(detailB.breakdown.pendingGpsAmountMinor).toBe(4550)
       expect(detailB.hourlyCalculatedMinor).toBe(0)
+    })
+
+    it('deletes raw points older than six months but keeps visit evidence, resume points and payroll unchanged', async () => {
+      // A completed April visit: entry fix 07:00, exit fix 09:00, presence resumes from 09:05.
+      await insertSleepModeVisit(deviceId, '2026-04-18')
+      await presenceService.processGpsGeofencePresence({
+        now: new Date('2026-04-18T10:00:00Z'),
+      })
+      // Unreferenced April points: two route points and one invalid fix are deletable.
+      await insertFix(deviceId, '2026-04-18T08:00:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(deviceId, '2026-04-18T08:30:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(deviceId, '2026-04-18T08:40:00Z', 0, 0, false)
+      // The tracker's latest battery reading is old, so it must survive for the battery widget.
+      await sql().query(
+        `insert into gps_position(device_id, fingerprint, fix_at, received_at, valid, latitude, longitude, speed_kmh, course, battery_percent)
+         values ($1, 'battery-reading', '2026-04-18T08:45:00Z', '2026-04-18T08:45:00Z', false, 0, 0, 0, 0, 64)`,
+        [deviceId],
+      )
+      // A recent point inside the retention window.
+      await insertFix(
+        deviceId,
+        '2026-11-20T10:00:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+
+      const payrollBefore =
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          { month: '2026-04', userId: 'gps-hourly-a' },
+        )
+      expect(payrollBefore.breakdown.pendingGpsSeconds).toBeGreaterThan(0)
+
+      // A tracker switched off since spring has only old points; its last location must survive.
+      const idleDeviceId = (
+        await sql().query(
+          `insert into gps_device(name, reported_id, enabled) values ('ბრიგადა 2', '860123456789099', true) returning id`,
+        )
+      ).rows[0].id
+      await insertFix(idleDeviceId, '2026-03-01T08:00:00Z', JOB_LAT, JOB_LNG)
+      await insertFix(idleDeviceId, '2026-03-02T08:00:00Z', JOB_LAT, JOB_LNG)
+      await insertFix(idleDeviceId, '2026-03-03T08:00:00Z', JOB_LAT, JOB_LNG)
+
+      const result = await retentionService.purgeExpiredGpsPositions({
+        now: new Date('2026-11-21T10:00:00Z'),
+      })
+      expect(result.deletedCount).toBe(5)
+      expect(
+        (
+          await sql().query(
+            `select to_char(fix_at at time zone 'UTC', 'MM-DD HH24:MI') as at from gps_position where device_id = $1`,
+            [idleDeviceId],
+          )
+        ).rows,
+      ).toEqual([{ at: '03-03 08:00' }])
+      expect(
+        (
+          await sql().query(
+            `select to_char(fix_at at time zone 'UTC', 'MM-DD HH24:MI') as at from gps_position where device_id = $1 order by fix_at`,
+            [deviceId],
+          )
+        ).rows.map((row: { at: string }) => row.at),
+      ).toEqual([
+        '04-18 07:00',
+        '04-18 08:45',
+        '04-18 09:00',
+        '04-18 09:05',
+        '11-20 10:00',
+      ])
+
+      const payrollAfter =
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          { month: '2026-04', userId: 'gps-hourly-a' },
+        )
+      expect(payrollAfter.breakdown).toEqual(payrollBefore.breakdown)
+      expect(payrollAfter.items).toEqual(payrollBefore.items)
+      expect(
+        (
+          await retentionService.purgeExpiredGpsPositions({
+            now: new Date('2026-11-21T10:00:00Z'),
+          })
+        ).deletedCount,
+      ).toBe(0)
     })
 
     it('keeps GPS apart until a GPS reviewer approves it, then pays each second once', async () => {

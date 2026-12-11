@@ -85,10 +85,10 @@ function GpsBatteryIndicator({
             style={{ width: `${visibleFill}%` }}
             className={cn(
               'absolute inset-y-0 left-0 origin-left rounded-[inherit] bg-linear-to-b',
-              // The badge red is very deep on white, so light mode uses the brighter shared destructive red.
+              // Badge text colors are too deep for a fill, so use the brighter destructive red and the vivid orange used by the calendar tile.
               critical
                 ? 'from-destructive/80 to-destructive dark:from-badge-red-foreground/80 dark:to-badge-red-foreground'
-                : 'from-badge-orange-foreground/80 to-badge-orange-foreground',
+                : 'from-badge-orange-vivid/85 to-badge-orange-vivid',
             )}
           />
         </div>
@@ -144,7 +144,7 @@ function TileBody({
           ) : null}
         </div>
         <Badge variant={critical ? 'red' : 'orange'} className="shrink-0">
-          {critical ? 'კრიტიკული' : 'მალე დაჯდება'}
+          {critical ? 'კრიტიკული' : 'დასამუხტი'}
         </Badge>
       </div>
 
