@@ -29,7 +29,7 @@ export function TodayCalendarWidget({
     <Card size="sm" className="@container h-full gap-control-gap rounded-2xl">
       <CardHeader>
         <CardTitle className="text-card-title flex items-center gap-control-gap">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-badge-orange text-badge-orange-foreground md:size-9 md:rounded-xl">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-primary md:size-9 md:rounded-xl">
             <IconCalendar
               className="size-icon-md md:size-icon-lg"
               aria-hidden="true"
@@ -49,17 +49,18 @@ export function TodayCalendarWidget({
 function TearOffSheet({ date, today }: { date: string; today: Date }) {
   return (
     <div className="relative w-full max-w-64 shrink-0 pb-2 @min-[22rem]:w-28 @min-[28rem]:w-32 @min-[34rem]:w-36">
-      {/* Static pages under the current sheet make the tile read as a calendar pad. */}
+      {/* Static neutral pages under the current sheet make the tile read as a calendar pad. */}
       <span
         aria-hidden="true"
-        className="absolute inset-x-3 bottom-0 h-8 rounded-b-xl bg-badge-orange-vivid/30"
+        className="absolute inset-x-3 bottom-0 h-8 rounded-b-xl bg-foreground/8"
       />
       <span
         aria-hidden="true"
-        className="absolute inset-x-1.5 bottom-1 h-8 rounded-b-xl bg-badge-orange-vivid/60"
+        className="absolute inset-x-1.5 bottom-1 h-8 rounded-b-xl bg-foreground/15"
       />
       <div className="relative grid">
         {/* initial={false} keeps SSR output visible; only a later date change tears the old sheet away. */}
+        {/* A paper-white sheet in light mode; dark mode uses a raised neutral surface so the page does not become the brightest element on the dark dashboard. */}
         <AnimatePresence initial={false}>
           <motion.time
             key={date}
@@ -70,22 +71,23 @@ function TearOffSheet({ date, today }: { date: string; today: Date }) {
             exit={{ opacity: 0, y: 24, rotate: -8 }}
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             style={{ transformOrigin: 'top left' }}
-            className="col-start-1 row-start-1 flex flex-col overflow-hidden rounded-xl bg-badge-orange-vivid text-badge-orange-vivid-foreground shadow-card ring-1 ring-badge-orange-vivid-foreground/10"
+            className="col-start-1 row-start-1 flex flex-col overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-border dark:bg-secondary"
           >
             {/* Binding strip with punch holes and a perforation line, like the top of a paper pad. */}
             <span
               aria-hidden="true"
-              className="flex justify-center gap-8 border-b border-dashed border-badge-orange-vivid-foreground/30 bg-badge-orange-vivid-foreground/10 py-1 @min-[22rem]:py-1.5"
+              className="flex justify-center gap-8 border-b border-dashed border-border bg-muted/70 py-1 @min-[22rem]:py-1.5"
             >
-              <span className="size-1.5 rounded-full bg-card" />
-              <span className="size-1.5 rounded-full bg-card" />
+              <span className="size-1.5 rounded-full bg-foreground/25" />
+              <span className="size-1.5 rounded-full bg-foreground/25" />
             </span>
             {/* Narrow cards show a short horizontal sheet that keeps the dashboard row low; wider cards stand it upright beside the month. */}
             <span className="flex items-center justify-center gap-3 px-3 py-1.5 @min-[22rem]:flex-col @min-[22rem]:gap-1 @min-[22rem]:pt-3 @min-[22rem]:pb-3">
-              <span className="text-4xl leading-none font-semibold tracking-tighter tabular-nums @min-[22rem]:text-6xl">
+              {/* The date carries the personal accent; the weekday stays quiet so the number leads. */}
+              <span className="text-4xl leading-none font-semibold tracking-tighter text-primary tabular-nums @min-[22rem]:text-6xl">
                 {localized(today, 'd')}
               </span>
-              <span className="text-sm font-medium">
+              <span className="text-sm font-medium text-muted-foreground">
                 {localized(today, 'EEEE')}
               </span>
             </span>
@@ -143,7 +145,7 @@ function MonthGrid({ today, timezone }: { today: Date; timezone: string }) {
           // Neighbouring cells paint later, so today needs its own layer to keep the halo on top.
           // The halo is mixed with the card color instead of translucent so a weekend circle cannot show through it.
           today:
-            'relative z-10 bg-badge-orange-vivid font-semibold text-badge-orange-vivid-foreground ring-3 ring-[color-mix(in_oklab,var(--badge-orange-vivid)_35%,var(--card))]',
+            'relative z-10 bg-primary font-semibold text-primary-foreground ring-3 ring-[color-mix(in_oklab,var(--primary)_35%,var(--card))]',
         }}
         labels={{
           labelGrid: (value) => localized(value, 'MMMM yyyy'),
