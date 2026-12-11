@@ -289,6 +289,7 @@ describe.runIf(process.env.RUN_ANNOUNCEMENTS_DB_TESTS === '1')(
         icon: 'tool' as const,
         expiresOn: null,
       }
+      const firstRead = await service.publishAnnouncement(hr, input())
       const lasting = await service.publishAnnouncement(hr, {
         ...input(),
         banner,
@@ -357,6 +358,56 @@ describe.runIf(process.env.RUN_ANNOUNCEMENTS_DB_TESTS === '1')(
       expect(
         (await service.getActiveBanners(second)).map((item) => item.id),
       ).toEqual([lasting.id])
+
+      // A reminder brings the banner back for readers while keeping their first reading time.
+      const firstReadAt = (
+        await sql().query(
+          'SELECT read_at FROM announcement_recipient WHERE announcement_id = $1 AND user_id = $2',
+          [lasting.id, first.id],
+        )
+      ).rows[0].read_at
+      await expect(
+        service.remindAnnouncementRecipients(first, { id: lasting.id }),
+      ).rejects.toThrow()
+      await expect(
+        service.remindAnnouncementRecipients(hr, { id: dated.id }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+      await service.remindAnnouncementRecipients(hr, { id: lasting.id })
+      expect(
+        (await service.getActiveBanners(first)).map((item) => item.id),
+      ).toEqual([lasting.id])
+      expect(
+        (await service.getActiveBanners(second)).map((item) => item.id),
+      ).toEqual([lasting.id])
+      expect(await service.getActiveBanners(hr)).toEqual([])
+      const listed = await service.getAnnouncement(first, { id: lasting.id })
+      expect(listed.remindable).toBe(true)
+      expect(listed.remindedAt).not.toBeNull()
+      expect(listed.readAt).not.toBeNull()
+      await service.acknowledgeAnnouncement(first, {
+        id: lasting.id,
+        action: 'read',
+      })
+      expect(await service.getActiveBanners(first)).toEqual([])
+      expect(
+        (
+          await sql().query(
+            'SELECT read_at FROM announcement_recipient WHERE announcement_id = $1 AND user_id = $2',
+            [lasting.id, first.id],
+          )
+        ).rows[0].read_at,
+      ).toEqual(firstReadAt)
+      expect(
+        (
+          await sql().query(
+            'SELECT reminded_by_id FROM announcement WHERE id = $1',
+            [lasting.id],
+          )
+        ).rows[0].reminded_by_id,
+      ).toBe(hr.id)
+      await expect(
+        service.remindAnnouncementRecipients(hr, { id: firstRead.id }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
 
       // The database itself keeps banner and modal delivery exclusive.
       await expect(
@@ -580,6 +631,148 @@ describe.runIf(process.env.RUN_ANNOUNCEMENTS_DB_TESTS === '1')(
         service.publishAnnouncement(hr, { ...data, title: 'სხვა სათაური' }),
       ).rejects.toThrow()
       expect(await pendingModal(first, currentLogin)).toBeNull()
+    })
+    it('edits content and banner settings in place, keeping delivery, read state and bell alerts aligned', async () => {
+      const inbox = await service.publishAnnouncement(hr, input())
+      await service.acknowledgeAnnouncement(first, {
+        id: inbox.id,
+        action: 'read',
+      })
+      const edit = {
+        id: inbox.id,
+        title: 'განახლებული სათაური',
+        body: 'განახლებული ტექსტი.',
+        banner: null,
+        remind: false,
+      }
+      await expect(service.editAnnouncement(first, edit)).rejects.toThrow()
+      await service.editAnnouncement(hr, edit)
+      const edited = await service.getAnnouncement(first, { id: inbox.id })
+      expect(edited).toMatchObject({
+        title: 'განახლებული სათაური',
+        body: 'განახლებული ტექსტი.',
+        editedAt: expect.any(String),
+        readAt: expect.any(String),
+        remindedAt: null,
+      })
+      // Bell alerts follow the new title; the editor is kept for accountability.
+      expect(
+        (
+          await sql().query(
+            'SELECT DISTINCT title FROM notification WHERE announcement_id = $1',
+            [inbox.id],
+          )
+        ).rows,
+      ).toEqual([{ title: 'განახლებული სათაური' }])
+      expect(
+        (
+          await sql().query(
+            'SELECT edited_by_id FROM announcement WHERE id = $1',
+            [inbox.id],
+          )
+        ).rows[0].edited_by_id,
+      ).toBe(hr.id)
+      // Delivery type is fixed, and bell-only delivery has nothing to show again.
+      await expect(
+        service.editAnnouncement(hr, {
+          ...edit,
+          banner: { tone: 'info', icon: null, expiresOn: null },
+        }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+      await expect(
+        service.editAnnouncement(hr, { ...edit, remind: true }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+
+      const banner = await service.publishAnnouncement(hr, {
+        ...input(),
+        banner: { tone: 'info', icon: 'info', expiresOn: null },
+      })
+      await service.acknowledgeAnnouncement(first, {
+        id: banner.id,
+        action: 'read',
+      })
+      await expect(
+        service.editAnnouncement(hr, {
+          ...edit,
+          id: banner.id,
+          banner: { tone: 'info', icon: 'info', expiresOn: '2000-01-01' },
+        }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+      await service.editAnnouncement(hr, {
+        ...edit,
+        id: banner.id,
+        banner: { tone: 'critical', icon: null, expiresOn: null },
+        remind: true,
+      })
+      expect(await service.getActiveBanners(first)).toMatchObject([
+        {
+          id: banner.id,
+          title: 'განახლებული სათაური',
+          banner: { tone: 'critical', icon: null },
+        },
+      ])
+      await service.deleteAnnouncement(hr, { id: banner.id })
+      await expect(
+        service.editAnnouncement(hr, { ...edit, id: banner.id }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+    })
+    it('shows a reminded modal again to readers in the current session until they close or read it', async () => {
+      const modal = await service.publishAnnouncement(hr, input(true))
+      await service.acknowledgeAnnouncement(first, {
+        id: modal.id,
+        action: 'read',
+      })
+      await service.acknowledgeAnnouncement(second, {
+        id: modal.id,
+        action: 'dismiss',
+      })
+      expect(await pendingModal(first, currentLogin)).toBeNull()
+      expect(await pendingModal(second, currentLogin)).toBeNull()
+      const firstReadAt = (
+        await sql().query(
+          'SELECT read_at FROM announcement_recipient WHERE announcement_id = $1 AND user_id = $2',
+          [modal.id, first.id],
+        )
+      ).rows[0].read_at
+      await expect(
+        service.remindAnnouncementRecipients(first, { id: modal.id }),
+      ).rejects.toThrow()
+      await service.remindAnnouncementRecipients(hr, { id: modal.id })
+      // Both the reader and the person who only closed it see it again without signing in again.
+      expect(await pendingModal(first, currentLogin)).toMatchObject({
+        id: modal.id,
+        readAt: expect.any(String),
+        remindedAt: expect.any(String),
+      })
+      expect(await pendingModal(second, currentLogin)).toMatchObject({
+        id: modal.id,
+      })
+      expect(await pendingModal(hr, currentLogin)).toBeNull()
+      await service.acknowledgeAnnouncement(first, {
+        id: modal.id,
+        action: 'dismiss',
+      })
+      expect(await pendingModal(first, currentLogin)).toBeNull()
+      expect(await pendingModal(first, new Date('2100-01-01'))).toBeNull()
+      expect(
+        (
+          await sql().query(
+            'SELECT read_at FROM announcement_recipient WHERE announcement_id = $1 AND user_id = $2',
+            [modal.id, first.id],
+          )
+        ).rows[0].read_at,
+      ).toEqual(firstReadAt)
+      // Bell-only delivery has nothing to reappear, and the database refuses a reminder on it.
+      const inbox = await service.publishAnnouncement(hr, input())
+      await expect(
+        service.remindAnnouncementRecipients(hr, { id: inbox.id }),
+      ).rejects.toBeInstanceOf(service.AnnouncementError)
+      await expect(
+        sql().query(
+          'UPDATE announcement SET reminded_at = now(), reminded_by_id = $1 WHERE id = $2',
+          [hr.id, inbox.id],
+        ),
+      ).rejects.toThrow()
     })
     it('queues live and signed-out announcements oldest first and reminds dismissed items only after another sign-in', async () => {
       const firstPublication = await service.publishAnnouncement(hr, {

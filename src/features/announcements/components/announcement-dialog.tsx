@@ -4,6 +4,7 @@ import {
   IconCalendar,
   IconCheck,
   IconInfoCircle,
+  IconPencil,
   IconSpeakerphone,
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
@@ -86,6 +87,13 @@ function AnnouncementCountdown({
   )
 }
 
+/** What a caller already knows, shown in the header while the full announcement loads. */
+export type AnnouncementPreview = Pick<
+  AnnouncementListItem,
+  'title' | 'publishedAt'
+> &
+  Partial<Pick<AnnouncementListItem, 'editedAt'>>
+
 export function AnnouncementDialog({
   value,
   preview,
@@ -98,7 +106,7 @@ export function AnnouncementDialog({
   lockDurationMs = DEFAULT_LOCK_DURATION_MS,
 }: {
   value?: AnnouncementDetail | null
-  preview?: AnnouncementListItem
+  preview?: AnnouncementPreview
   loading?: boolean
   error?: boolean
   actorId: string
@@ -109,10 +117,16 @@ export function AnnouncementDialog({
 }) {
   const client = useQueryClient()
   const popupRef = useRef<HTMLDivElement>(null)
+  // Closing a delivered modal is saved: it defers an unread one, and ends a manager reminder.
   const deferOnClose = Boolean(
     value &&
-    (automatic || (value.showOnLogin && value.isRecipient && !value.readAt)),
+    (automatic ||
+      (value.showOnLogin &&
+        value.isRecipient &&
+        (!value.readAt || value.remindedAt))),
   )
+  // Only unread modals return at the next sign-in; a reminded, already read one does not.
+  const returnsNextSignIn = deferOnClose && !value?.readAt
   const shouldLock = Boolean(
     value && lockDurationMs > 0 && (automatic || !value.readAt),
   )
@@ -169,6 +183,7 @@ export function AnnouncementDialog({
   }
   const title = value?.title ?? preview?.title ?? 'განცხადება'
   const publishedAt = value?.publishedAt ?? preview?.publishedAt
+  const editedAt = value?.editedAt ?? preview?.editedAt
   return (
     <Dialog
       open
@@ -198,22 +213,31 @@ export function AnnouncementDialog({
           <div className="flex items-start justify-between gap-group-gap">
             <div className="flex min-w-0 items-start gap-3">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <IconSpeakerphone
-                  className="size-icon-lg"
-                  aria-hidden="true"
-                />
+                <IconSpeakerphone className="size-icon-lg" aria-hidden="true" />
               </span>
               <div className="min-w-0 space-y-1">
                 <DialogTitle className="text-section-title leading-snug wrap-anywhere">
                   {title}
                 </DialogTitle>
                 {publishedAt ? (
-                  <DialogDescription className="text-caption flex items-center gap-1.5 tabular-nums">
-                    <IconCalendar
-                      className="size-icon-sm shrink-0"
-                      aria-hidden="true"
-                    />
-                    {formatAnnouncementDate(publishedAt)}
+                  <DialogDescription className="text-caption flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums">
+                    <span className="inline-flex items-center gap-1.5">
+                      <IconCalendar
+                        className="size-icon-sm shrink-0"
+                        aria-hidden="true"
+                      />
+                      {formatAnnouncementDate(publishedAt)}
+                    </span>
+                    {editedAt ? (
+                      // Readers learn the text may differ from what they read before.
+                      <span className="inline-flex items-center gap-1.5">
+                        <IconPencil
+                          className="size-icon-sm shrink-0"
+                          aria-hidden="true"
+                        />
+                        რედაქტირებულია {formatAnnouncementDate(editedAt)}
+                      </span>
+                    ) : null}
                   </DialogDescription>
                 ) : loading ? (
                   <Skeleton className="h-4 w-36" aria-hidden="true" />
@@ -257,7 +281,7 @@ export function AnnouncementDialog({
             </Alert>
           ) : null}
 
-          {deferOnClose ? (
+          {returnsNextSignIn ? (
             <p className="text-caption flex items-center gap-2 rounded-xl bg-muted/35 px-3.5 py-2.5 leading-5">
               <IconInfoCircle
                 className="size-icon-md shrink-0"

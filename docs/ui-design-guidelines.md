@@ -1,6 +1,6 @@
 # Team Adwings UI and design guidelines
 
-Status: required project instructions. Version: 113. Last updated: 2026-12-11.
+Status: required project instructions. Version: 118. Last updated: 2026-12-11.
 
 Read this guide before designing, implementing, changing, or reviewing application UI. Apply it alongside `AGENTS.md`, feature rules, and the installed library versions. This is a living standard, not a claim that every existing screen already complies.
 
@@ -212,7 +212,9 @@ Choose feedback by purpose and lifetime. These components complement one another
 - Omit personal read status from the management announcement table. Keep it on the employee announcement table.
 
 - Personal `/announcements` uses a full-width TanStack Table with Georgian dates, titles, sortable publication date and read status. Omit delivery details from this view. `/manage/announcements` retains its management table and ჩვენება column.
-- Banner publications show one strip at the top of the app content, above the header, most severe first with a `1 / N` pager. Tones are semantic only (ინფორმაცია blue, წარმატება green, გაფრთხილება orange, კრიტიკული red) and reuse the badge status tokens; never offer free colors. The icon is optional and chosen from the curated Tabler list in `announcement-banner.presentation.tsx`, defaulting to the tone's icon. Show a one-line excerpt, a დაწვრილებით link to the reader and a raised გასაგებია button that marks the announcement read on the server. The strip reveals and collapses through grid rows (enter 200ms, exit 150ms) and cross-fades text between banners; reduced motion keeps only the fade. Only critical banners use `role="alert"`. Publishers choose modal, banner or inbox delivery as choice cards and see a live preview of the banner.
+- Banner publications show one strip at the top of the app content, above the header, most severe first with a `1 / N` pager. Tones are semantic only (ინფორმაცია blue, წარმატება green, გაფრთხილება orange, კრიტიკული red) and reuse the badge status tokens; never offer free colors. The icon is optional and chosen from the curated Tabler list in `announcement-banner.presentation.tsx`, defaulting to the tone's icon. Show a one-line excerpt, a დაწვრილებით link-styled button that opens the reader window in place (never navigates away from the current page) and a raised გასაგებია button that marks the announcement read on the server. The strip reveals and collapses through grid rows (enter 200ms, exit 150ms) and cross-fades text between banners; reduced motion keeps only the fade. Only critical banners use `role="alert"`. Publishers choose modal, banner or inbox delivery as choice cards and see a live preview of the banner.
+- Managers show a login modal or active banner again with a ghost repeat icon button before the delete button in the row's final column, after a confirmation that states it reappears for people who already read it; a modal confirmation also says it covers the screen until closed. Show the latest reminder day as a caption under the type badge. Hide the action on bell-only announcements and once a banner's last day has passed.
+- Managers edit a published announcement with a ghost pencil icon button, first in the row's final column. The edit sheet reuses the publishing form with the delivery choice cards disabled and an explanation below them, an optional ხელახლა ჩვენება ყველასთვის switch for modals and active banners, and a შენახვა submit button. Readers see რედაქტირებულია and the edit day after the publication date.
 - Modal publications appear immediately for signed-in employees and after sign-in for others. Show one oldest-first announcement at a time with a progress indicator; new arrivals join after the open item. Closing advances the queue and allows a reminder after a later sign-in. Explicit წავიკითხე acknowledgement stops future modal reminders. Suppress the publication toast for modal announcements, and pause automatic delivery while a manual announcement reader is open.
 
 ### Toasts
@@ -724,3 +726,11 @@ Version 112 (2026-12-11): GPS device history replaces its paginated report table
 Version 113 (2026-12-11): GPS device history adopts the Jobs map layout: a shared collapsible map tool rail with full-screen expansion, the timeline as a right panel, a floating playback bar and stat cards below the map.
 
 Version 114 (2026-12-11): Page-wide rules such as data retention are explained by a small round outline info button beside the page title (`InfoPopover`), opening a popover with an icon title and short paragraphs. The notifications page states the 30-day automatic deletion and GPS device history states the six-month route retention.
+
+Version 115 (2026-12-11): Managers can show a login modal or active banner again from its management row after confirmation; the latest reminder day appears under the type badge.
+
+Version 116 (2026-12-11): Managers can edit a published announcement's text and banner settings from its management row; the delivery type stays locked and readers see when it was edited.
+
+Version 117 (2026-12-11): The banner's დაწვრილებით opens the reader window over the current page instead of navigating to the announcements page.
+
+Version 118 (2026-12-11): File exports use a raised outline **ექსპორტი** dropdown at the end of the filter row. When a file can cover different periods, the menu starts with a radio group preselected from the page's own period, then one item per format. The button shows a Spinner while the file is prepared, and one toast names the downloaded file or gives the server's Georgian reason.

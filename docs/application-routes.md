@@ -179,7 +179,7 @@ Employee complaints are implemented at /complaints with creation, detail, replie
 
 `/manage/teams` is a working protected production-team directory with validated search, status, sort, pagination and selected-team URL state.
 
-`/manage/payroll/settings` was retired on 2026-12-09 with payout recording and redirects to `/manage/payroll/rates`. The `/api/payroll/monthly-xlsx` and `/api/payroll/monthly-pdf` exports were removed with it. `payroll.configure` still guards rate changes. See [payroll configuration and delivery](payroll.md#retired-payout-workflow).
+`/manage/payroll/settings` was retired on 2026-12-09 with payout recording and redirects to `/manage/payroll/rates`. The `/api/payroll/monthly-xlsx` and `/api/payroll/monthly-pdf` routes now export the live salaries of `/manage/payroll/monthly` for the whole month or either half, with `manage.access` and `payroll.read.all` (see [live salary export](payroll.md#live-salary-export)). `payroll.configure` still guards rate changes. See [payroll configuration and delivery](payroll.md#retired-payout-workflow).
 
 `/manage/payroll/rates` is accessible from the payroll tabs to users with `manage.access` and `payroll.read.all` or `payroll.configure`. It edits the company attendance pay rules with month-based effective dates and keeps an append-only audited history; saving and cancelling require `payroll.configure`. The history page is a validated `historyPage` search parameter. See [configurable pay rates](payroll.md#configurable-pay-rates).
 

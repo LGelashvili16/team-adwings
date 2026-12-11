@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,10 +9,12 @@ import {
 } from './dashboard-gps-battery-widget'
 import { DashboardLeaveWidget } from './dashboard-leave-widget'
 import { DashboardSalaryWidget } from './dashboard-salary-widget'
+import { DEFAULT_PAYROLL_RATE_RULES } from '#/features/payroll/rates/payroll-rates.rules'
+import type { MyLivePayroll } from '#/features/payroll/live-payroll.types'
 
 const mocks = vi.hoisted(() => ({
   balance: vi.fn(),
-  salary: vi.fn(),
+  livePayroll: vi.fn(),
   lowBattery: vi.fn(),
   crewLowBattery: vi.fn(),
 }))
@@ -37,8 +39,8 @@ vi.mock('#/features/leave/day-off-allowance.functions', () => ({
   getOwnDayOffBalance: mocks.balance,
 }))
 
-vi.mock('#/features/payroll/salary.functions', () => ({
-  getMySalary: mocks.salary,
+vi.mock('#/features/payroll/attendance-payroll.functions', () => ({
+  getMyLivePayroll: mocks.livePayroll,
 }))
 
 vi.mock('#/features/gps/gps.functions', () => ({
@@ -162,160 +164,114 @@ describe('DashboardLeaveWidget', () => {
   })
 })
 
+const liveMonth = (overrides: Partial<MyLivePayroll> = {}): MyLivePayroll => ({
+  month: '2026-12',
+  period: 'all',
+  today: '2026-12-11',
+  inProgress: true,
+  final: false,
+  salaryKind: 'monthly',
+  hasMixedSalaryKinds: false,
+  employment: 'confirmed',
+  autoRestDayBonusEnabled: false,
+  salaryMinor: 150000,
+  attendanceBonusMinor: 0,
+  adjustments: {
+    bonusMinor: 10000,
+    premiumMinor: 12000,
+    fineMinor: 3000,
+    undatedCount: 0,
+  },
+  totalMinor: 169000,
+  hourlyPayableSeconds: 0,
+  workedSeconds: 80 * 3600,
+  breakdown: {
+    standardSeconds: 80 * 3600,
+    standardAmountMinor: 150000,
+    fulfilledShiftDays: 8,
+    scheduledShiftDays: 23,
+    scheduledShiftSeconds: 23 * 9 * 3600,
+    eveningSeconds: 0,
+    eveningAmountMinor: 0,
+    nightSeconds: 0,
+    nightAmountMinor: 0,
+    restDaySeconds: 0,
+    restDayAmountMinor: 0,
+    gpsSeconds: 0,
+    gpsAmountMinor: 0,
+    pendingGpsSeconds: 0,
+    pendingGpsAmountMinor: 0,
+    gpsWaitingCount: 0,
+    totalWorkedSeconds: 80 * 3600,
+    totalEarnedMinor: 150000,
+    fixedBaseNeedsConfirmation: false,
+  },
+  needsReviewCount: 0,
+  lines: [],
+  days: [],
+  rates: DEFAULT_PAYROLL_RATE_RULES,
+  ...overrides,
+})
+
 describe('DashboardSalaryWidget', () => {
-  it('renders current salary along with latest statement bonuses, premiums, and fines', async () => {
-    mocks.salary.mockResolvedValue({
-      ok: true,
-      value: {
-        employee: {
-          userId: 'emp-1',
-          name: 'ლადო',
-          jobTitle: 'ინჟინერი',
-          username: 'lado',
-          status: 'active',
-          version: 1,
-          current: {
-            version: 1,
-            effectiveFrom: '2026-01-01',
-            kind: 'monthly',
-            amountBasis: 'net',
-            amountMinor: 250000,
-            currency: 'GEL',
-          },
-          next: null,
-        },
-        today: '2026-11-30',
-        timezone: 'Asia/Tbilisi',
-        history: [],
-        total: 0,
-        pageSize: 10,
-        statements: {
-          records: [
-            {
-              month: '2026-11',
-              amountBasis: 'net',
-              baseMinor: 250000,
-              bonusMinor: 20000,
-              premiumMinor: 10000,
-              compensationMinor: 0,
-              fineMinor: 5000,
-              totalMinor: 275000,
-            },
-          ],
-          total: 1,
-          page: 1,
-          pageSize: 10,
-        },
-      },
-    })
+  it('shows the current month as earned so far, with bonuses, premiums and fines counted at once', async () => {
+    mocks.livePayroll.mockResolvedValue({ ok: true, value: liveMonth() })
 
     renderWidget(<DashboardSalaryWidget actorId="emp-1" />)
 
-    expect(await screen.findByText('ნოემბერი 2026')).toBeVisible()
-    expect(screen.getByText('2 750,00 ₾')).toBeVisible()
-    expect(screen.getByText('+300,00 ₾')).toBeVisible()
-    expect(screen.getByText('-50,00 ₾')).toBeVisible()
-    // A single statement has no trend yet, so neither the chart nor the change badge appears.
-    expect(
-      screen.queryByRole('figure', { name: 'ბოლო თვეების გაცემული ხელფასი' }),
-    ).not.toBeInTheDocument()
-    expect(screen.queryByText(/წინა თვესთან შედარებით/)).not.toBeInTheDocument()
+    expect(await screen.findByText('დეკემბერი 2026')).toBeVisible()
+    expect(mocks.livePayroll).toHaveBeenCalledWith({
+      data: { period: 'all' },
+    })
+    expect(screen.getByText('წინასწარი')).toBeVisible()
+    expect(screen.getByText(/^1\s690,00 ₾$/)).toBeVisible()
+    expect(screen.getByText('გამომუშავებული ამ დრომდე')).toBeVisible()
+    expect(screen.getByText(/^1\s500,00 ₾$/)).toBeVisible()
+    expect(screen.getByText('ბონუსები')).toBeVisible()
+    expect(screen.getByText('+100,00 ₾')).toBeVisible()
+    expect(screen.getByText('პრემიები')).toBeVisible()
+    expect(screen.getByText('+120,00 ₾')).toBeVisible()
+    expect(screen.getByText('-30,00 ₾')).toBeVisible()
     expect(
       screen.getByRole('link', { name: 'ხელფასის გვერდზე გადასვლა' }),
     ).toHaveAttribute('href', '/payroll')
   })
 
-  it('charts recent payouts and the change against the previous month', async () => {
-    const statement = (month: string, totalMinor: number) => ({
-      month,
-      amountBasis: 'net' as const,
-      baseMinor: totalMinor,
-      bonusMinor: 0,
-      premiumMinor: 0,
-      compensationMinor: 0,
-      fineMinor: 0,
-      totalMinor,
-    })
-    mocks.salary.mockResolvedValue({
+  it('marks a reviewed past month as final and counts the rest-day bonus as a bonus', async () => {
+    mocks.livePayroll.mockResolvedValue({
       ok: true,
-      value: {
-        employee: {
-          userId: 'emp-1',
-          name: 'ლადო',
-          jobTitle: null,
-          username: 'lado',
-          status: 'active',
-          version: 2,
-          current: {
-            version: 1,
-            effectiveFrom: '2026-01-01',
-            kind: 'monthly',
-            amountBasis: 'net',
-            amountMinor: 250000,
-            currency: 'GEL',
-          },
-          next: {
-            version: 2,
-            effectiveFrom: '2027-01-01',
-            kind: 'monthly',
-            amountBasis: 'net',
-            amountMinor: 280000,
-            currency: 'GEL',
-          },
+      value: liveMonth({
+        inProgress: false,
+        final: true,
+        attendanceBonusMinor: 5000,
+        adjustments: {
+          bonusMinor: 0,
+          premiumMinor: 0,
+          fineMinor: 0,
+          undatedCount: 0,
         },
-        today: '2026-11-30',
-        timezone: 'Asia/Tbilisi',
-        history: [],
-        total: 0,
-        pageSize: 10,
-        statements: {
-          records: [statement('2026-11', 264000), statement('2026-10', 240000)],
-          total: 2,
-          page: 1,
-          pageSize: 10,
-        },
-      },
+        totalMinor: 155000,
+      }),
     })
 
     renderWidget(<DashboardSalaryWidget actorId="emp-1" />)
 
-    const chart = await screen.findByRole('figure', {
-      name: 'ბოლო თვეების გაცემული ხელფასი',
-    })
-    expect(within(chart).getAllByRole('listitem')).toHaveLength(2)
-    expect(
-      within(chart).getByRole('listitem', {
-        name: /^ოქტომბერი 2026: 2\s400,00 ₾$/,
-      }),
-    ).toBeInTheDocument()
-    expect(screen.getByText('წინა თვესთან შედარებით +10%')).toHaveClass(
-      'sr-only',
-    )
-    expect(screen.getByText('შემდეგი ცვლილება')).toBeVisible()
-    expect(screen.getByText('2 800,00 ₾')).toBeVisible()
+    expect(await screen.findByText('საბოლოო')).toBeVisible()
+    expect(screen.getByText('თვის ჯამი')).toBeVisible()
+    expect(screen.getByText('+50,00 ₾')).toBeVisible()
+    // Nothing recorded reads as a plain zero, not as an addition or a deduction.
+    expect(screen.getAllByText('0,00 ₾')).toHaveLength(2)
   })
 
-  it('shows honest empty states when salary or statements are not yet recorded', async () => {
-    mocks.salary.mockResolvedValue({
+  it('explains a missing salary and items waiting for review instead of a partial total', async () => {
+    mocks.livePayroll.mockResolvedValue({
       ok: true,
-      value: {
-        employee: {
-          userId: 'emp-2',
-          name: 'ნინო',
-          jobTitle: null,
-          username: 'nino',
-          status: 'active',
-          version: 0,
-          current: null,
-          next: null,
-        },
-        today: '2026-11-30',
-        timezone: 'Asia/Tbilisi',
-        history: [],
-        total: 0,
-        pageSize: 10,
-        statements: { records: [], total: 0, page: 1, pageSize: 10 },
-      },
+      value: liveMonth({
+        salaryKind: null,
+        salaryMinor: null,
+        totalMinor: null,
+        needsReviewCount: 2,
+      }),
     })
 
     renderWidget(<DashboardSalaryWidget actorId="emp-2" />)
@@ -323,11 +279,21 @@ describe('DashboardSalaryWidget', () => {
     expect(
       await screen.findByText('ხელფასი არ არის განსაზღვრული'),
     ).toBeVisible()
-    expect(
-      screen.getByText(
-        'გაცემული უწყისი, ბონუსები და ჯარიმები ჯერ არ დაფიქსირებულა.',
-      ),
-    ).toBeVisible()
+    expect(screen.getByText('გადამოწმებაშია (2)')).toBeVisible()
+    expect(screen.getByText('ჯამი ჯერ ვერ გამოითვლება')).toBeVisible()
+  })
+
+  it('reports a failed load in Georgian and retries', async () => {
+    const user = userEvent.setup()
+    mocks.livePayroll
+      .mockResolvedValueOnce({ ok: false, message: 'ხელფასი ვერ ჩაიტვირთა.' })
+      .mockResolvedValueOnce({ ok: true, value: liveMonth() })
+
+    renderWidget(<DashboardSalaryWidget actorId="emp-1" />)
+
+    expect(await screen.findByText('ხელფასი ვერ ჩაიტვირთა.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'ხელახლა ცდა' }))
+    expect(await screen.findByText(/^1\s690,00 ₾$/)).toBeVisible()
   })
 })
 

@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { IconSpeakerphone } from '@tabler/icons-react'
@@ -20,37 +20,15 @@ import {
   announcementsQuery,
   announcementDetailQuery,
 } from '../announcements.queries'
+import { AnnouncementReader } from '../components/announcement-reader'
 import { AnnouncementFilters } from '../components/announcement-filters'
 import { AnnouncementsTable } from '../components/announcements-table'
-import { AnnouncementDialog } from '../components/announcement-dialog'
 import { PublishAnnouncementSheet } from '../components/publish-announcement-sheet'
+import { EditAnnouncementSheet } from '../components/edit-announcement-sheet'
 import { useDeleteAnnouncement } from '../hooks/use-delete-announcement'
+import { useRemindAnnouncement } from '../hooks/use-remind-announcement'
 import type { AnnouncementSearch } from '../announcements.schemas'
 import type { AnnouncementListItem } from '../announcements.types'
-
-function AnnouncementReader({
-  id,
-  preview,
-  actorId,
-  onClose,
-}: {
-  id: string
-  preview?: AnnouncementListItem
-  actorId: string
-  onClose: () => void
-}) {
-  const query = useQuery(announcementDetailQuery(actorId, id))
-  return (
-    <AnnouncementDialog
-      value={query.data}
-      preview={preview}
-      loading={query.isPending}
-      error={query.isError || (!query.isPending && !query.data)}
-      actorId={actorId}
-      onClose={onClose}
-    />
-  )
-}
 
 export function AnnouncementsPage({
   actorId,
@@ -114,6 +92,41 @@ export function AnnouncementsPage({
         description:
           'განცხადება წაიშლება ყველა მომხმარებლისთვის, მათ შორის შეტყობინებებიდან, და აღარ აღდგება.',
         canClose: () => !submittingDelete.current,
+      },
+    )
+  }
+  // The edited item stays set while the sheet closes, so its exit transition keeps the content.
+  const [editing, setEditing] = useState<AnnouncementListItem | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
+  const requestEdit = (item: AnnouncementListItem) => {
+    setEditing(item)
+    setEditOpen(true)
+  }
+  const remindAnnouncement = useRemindAnnouncement(actorId)
+  const submittingRemind = useRef(false)
+  const requestRemind = (item: AnnouncementListItem) => {
+    openModal(
+      <ConfirmModalContent
+        confirmLabel="ხელახლა ჩვენება"
+        submitting={submittingRemind}
+        body={
+          <div className="rounded-xl border border-border/70 bg-muted/25 px-4 py-3">
+            <p className="text-sm font-medium wrap-anywhere text-foreground">
+              {item.title}
+            </p>
+          </div>
+        }
+        onConfirm={async () => {
+          await remindAnnouncement.mutateAsync(item.id)
+          return true
+        }}
+      />,
+      {
+        title: 'ხელახლა ჩვენება',
+        description: item.banner
+          ? 'ბანერი კვლავ გამოჩნდება ყველა მიმღებთან, მათ შორის მათთან, ვინც უკვე წაიკითხა. წაკითხვის პირველი დრო შენარჩუნდება.'
+          : 'ფანჯარა კვლავ გაეხსნება ყველა მიმღებს, მათ შორის მათ, ვინც უკვე წაიკითხა, და ეკრანს დახურვამდე დაფარავს. წაკითხვის პირველი დრო შენარჩუნდება.',
+        canClose: () => !submittingRemind.current,
       },
     )
   }
@@ -186,6 +199,9 @@ export function AnnouncementsPage({
                 onPrefetch={prefetch}
                 onDelete={manage ? requestDelete : undefined}
                 deletingIds={deleteAnnouncement.pendingIds}
+                onRemind={manage ? requestRemind : undefined}
+                remindingIds={remindAnnouncement.pendingIds}
+                onEdit={manage ? requestEdit : undefined}
               />
             ) : (
               <div className="p-3.5 md:p-5">
@@ -248,6 +264,14 @@ export function AnnouncementsPage({
           onClose={() =>
             onSearch({ ...search, announcementId: undefined }, true)
           }
+        />
+      ) : null}
+      {manage ? (
+        <EditAnnouncementSheet
+          actorId={actorId}
+          item={editing}
+          open={editOpen}
+          onOpenChange={setEditOpen}
         />
       ) : null}
     </div>

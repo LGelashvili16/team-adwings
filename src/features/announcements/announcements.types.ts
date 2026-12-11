@@ -16,6 +16,12 @@ export type AnnouncementSummary = {
   publishedAt: string
   showOnLogin: boolean
   banner: AnnouncementBanner | null
+  /** True for login modals and banners before their last day passes; only these can be reminded. */
+  remindable: boolean
+  /** UTC instant of the latest manager reminder; null when none was sent. */
+  remindedAt: string | null
+  /** UTC instant of the latest edit after publishing; null when never edited. */
+  editedAt: string | null
   readAt: string | null
 }
 export type AnnouncementDetail = AnnouncementSummary & {

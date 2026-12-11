@@ -17,6 +17,7 @@ import type * as AttendancePayrollService from './attendance-payroll.service.ser
 import type * as LiveService from './live-payroll.service.server'
 import type * as MonthlyService from './monthly.service.server'
 import type { db as Database } from '#/db'
+import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import type { Actor } from '#/lib/authorization/actor'
 
 vi.mock('@tanstack/react-start/server-only', () => ({}))
@@ -534,6 +535,86 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       await expect(
         liveService.readMyLivePayroll(hourlyActor, {}),
       ).rejects.toThrow()
+    })
+
+    it('exports every matching live row only to payroll readers, with the same amounts as the table', async () => {
+      await seedSession(
+        'ap-hourly',
+        '2026-11-10',
+        '2026-11-10T10:00:00+04:00',
+        '2026-11-10T21:00:00+04:00',
+      )
+      await monthlyService.saveMonthlyAdjustments(accountantActor, {
+        month: '2026-11',
+        userId: 'ap-hourly',
+        expectedVersion: 0,
+        requestId: randomUUID(),
+        adjustments: [
+          { kind: 'bonus', date: '2026-11-20', amountMinor: 5000, reason: '' },
+        ],
+      })
+
+      const firstHalf = await liveService.readLivePayrollExport(
+        accountantActor,
+        { month: '2026-11', period: 'first', q: '', onlyFlagged: false },
+      )
+      expect(firstHalf).toMatchObject({
+        month: '2026-11',
+        period: 'first',
+        inProgress: true,
+        exportedOn: '2026-11-26',
+      })
+      const table = await liveService.readLivePayroll(accountantActor, {
+        month: '2026-11',
+        period: 'first',
+        q: '',
+        onlyFlagged: false,
+        page: 1,
+      })
+      expect(firstHalf.rows).toEqual(table.records)
+      const hourly = firstHalf.rows.find((row) => row.userId === 'ap-hourly')
+      // The bonus is dated in the second half, so the first-half file leaves it out.
+      expect(hourly?.adjustments.bonusMinor).toBe(0)
+      const secondHalf = await liveService.readLivePayrollExport(
+        accountantActor,
+        { month: '2026-11', period: 'second', q: 'დათო', onlyFlagged: false },
+      )
+      expect(secondHalf.rows.map((row) => row.userId)).toEqual(['ap-hourly'])
+      expect(secondHalf.rows[0].adjustments.bonusMinor).toBe(5000)
+
+      // An attendance-only reviewer may open the table but never the file with bonuses and fines.
+      await sql().query(
+        `update "user" set permission_overrides = $1 where id = 'ap-hr'`,
+        [JSON.stringify({ allow: [], deny: ['payroll.read.all'] })],
+      )
+      await expect(
+        liveService.readLivePayroll(hrActor, {
+          month: '2026-11',
+          period: 'all',
+          q: '',
+          onlyFlagged: false,
+          page: 1,
+        }),
+      ).resolves.toMatchObject({ canReadPayroll: false })
+      await expect(
+        liveService.readLivePayrollExport(hrActor, {
+          month: '2026-11',
+          period: 'all',
+          q: '',
+          onlyFlagged: false,
+        }),
+      ).rejects.toThrow(new AuthorizationError().message)
+      await expect(
+        liveService.readLivePayrollExport(hourlyActor, {
+          month: '2026-11',
+          period: 'all',
+          q: '',
+          onlyFlagged: false,
+        }),
+      ).rejects.toThrow(new AuthorizationError().message)
+      await expect(
+        liveService.readLivePayrollExport(null, { month: '2026-11' }),
+      ).rejects.toThrow(new AuthorizationError().message)
     })
 
     it('blocks self rest-day clock-in on the server when restDayClockInAllowed is OFF', async () => {

@@ -10,6 +10,7 @@ import { AttendancePayrollReviewSheet } from '../components/attendance-payroll-r
 import { LivePayrollFilters } from '../components/live-payroll/live-payroll-filters'
 import { LivePayrollFilterPanel } from '../components/live-payroll/live-payroll-filter-panel'
 import { LivePayrollTable } from '../components/live-payroll/live-payroll-table'
+import { LivePayrollExportMenu } from '../components/live-payroll/live-payroll-export-menu'
 import { useLivePayrollSearch } from '../components/live-payroll/hooks/use-live-payroll-search'
 import { usePayrollSheetSelection } from '../components/live-payroll/hooks/use-payroll-sheet-selection'
 import { livePayrollQuery } from '../attendance-payroll.queries'
@@ -97,6 +98,17 @@ export function LivePayrollPage() {
             />
           </LivePayrollFilterPanel>
           <AttendancePayrollRulesPopover rates={directory?.rates ?? null} />
+          {/* Files include bonuses, premiums and fines, so attendance-only reviewers get none.
+              The export routes check the permission again. */}
+          {hasPermission(actor, 'payroll.read.all') && month ? (
+            <LivePayrollExportMenu
+              month={month}
+              period={period}
+              q={search.q}
+              onlyFlagged={search.onlyFlagged}
+              disabled={!directory || isSliceLoading}
+            />
+          ) : null}
         </form>
 
         {query.isPending ? (

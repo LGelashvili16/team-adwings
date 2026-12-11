@@ -46,6 +46,15 @@ export const livePayrollRequestSchema = livePayrollSearchSchema.omit({
   date: true,
 })
 
+/**
+ * Excel and PDF export of the salaries table: the same month, half and filters, every page.
+ * Values arrive as URL query strings, so the flag accepts `true` and `false` text.
+ */
+export const livePayrollExportSchema = livePayrollRequestSchema.omit({
+  page: true,
+})
+
+export type LivePayrollExportRequest = z.infer<typeof livePayrollExportSchema>
 export type LivePayrollSearch = z.infer<typeof livePayrollSearchSchema>
 export type LivePayrollRequest = z.infer<typeof livePayrollRequestSchema>
 

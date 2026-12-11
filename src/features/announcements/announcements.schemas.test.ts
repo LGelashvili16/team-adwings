@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  announcementEdit,
   announcementFormSchema,
   announcementLookupSchema,
   announcementPublication,
   announcementSearchSchema,
+  editAnnouncementSchema,
   publishAnnouncementSchema,
 } from './announcements.schemas'
 
@@ -72,6 +74,7 @@ describe('announcement banner publication', () => {
       showBannerIcon: false,
       bannerIcon: 'alert',
       bannerExpiresOn: '',
+      remind: false,
     })
     expect(announcementPublication(form, base.requestId)).toEqual({
       ...base,
@@ -94,5 +97,32 @@ describe('announcement banner publication', () => {
         base.requestId,
       ).banner,
     ).toEqual({ tone: 'warning', icon: 'alert', expiresOn: '2026-12-20' })
+  })
+  it('maps edits to content, banner settings and the reminder choice only', () => {
+    const id = '019aac01-0000-7000-8000-000000000001'
+    const form = announcementFormSchema.parse({
+      title: 'ახალი სათაური',
+      body: 'ახალი ტექსტი',
+      delivery: 'banner',
+      bannerTone: 'critical',
+      showBannerIcon: true,
+      bannerIcon: 'tool',
+      bannerExpiresOn: '2026-12-20',
+      remind: true,
+    })
+    const payload = announcementEdit(form, id)
+    expect(payload).toEqual({
+      id,
+      title: 'ახალი სათაური',
+      body: 'ახალი ტექსტი',
+      banner: { tone: 'critical', icon: 'tool', expiresOn: '2026-12-20' },
+      remind: true,
+    })
+    expect(editAnnouncementSchema.parse(payload)).toEqual(payload)
+    expect(
+      announcementEdit({ ...form, delivery: 'inbox', remind: false }, id),
+    ).toMatchObject({ banner: null, remind: false })
+    const missing = editAnnouncementSchema.safeParse({ ...payload, remind: 1 })
+    expect(missing.success).toBe(false)
   })
 })

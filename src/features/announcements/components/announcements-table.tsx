@@ -5,10 +5,9 @@ import {
 } from '@tanstack/react-table'
 import { useMemo } from 'react'
 import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
-import { IconArrowsSort, IconTrash } from '@tabler/icons-react'
+import { IconArrowsSort } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
-import { Spinner } from '#/components/ui/spinner'
 import {
   Table,
   TableBody,
@@ -19,7 +18,10 @@ import {
 } from '#/components/ui/table'
 import { formatAnnouncementDate } from '../announcements.format'
 import type { AnnouncementListItem } from '../announcements.types'
-import { BANNER_TONES } from './announcement-banner.presentation'
+import {
+  AnnouncementDeliveryCell,
+  AnnouncementRowActions,
+} from './announcement-table-cells'
 import { cn } from '#/lib/utils'
 
 const features = tableFeatures({})
@@ -36,6 +38,9 @@ export function AnnouncementsTable({
   showContent = false,
   onDelete,
   deletingIds = [],
+  onRemind,
+  remindingIds = [],
+  onEdit,
 }: {
   items: Array<AnnouncementListItem>
   sort: 'newest' | 'oldest'
@@ -49,6 +54,11 @@ export function AnnouncementsTable({
   /** Shown only to announcement managers; removes the announcement for every user after confirmation. */
   onDelete?: (item: AnnouncementListItem) => void
   deletingIds?: Array<string>
+  /** Shown to managers on login modals and unexpired banners; shows them again to every recipient. */
+  onRemind?: (item: AnnouncementListItem) => void
+  remindingIds?: Array<string>
+  /** Shown to managers; opens the edit panel for the announcement's text and banner settings. */
+  onEdit?: (item: AnnouncementListItem) => void
 }) {
   const tapGuard = useRowTapGuard()
   const columns = useMemo(
@@ -118,30 +128,9 @@ export function AnnouncementsTable({
           ? [
               helper.accessor('showOnLogin', {
                 header: 'ტიპი',
-                cell: ({ row }) => {
-                  const { banner, showOnLogin } = row.original
-                  if (banner)
-                    return (
-                      <Badge variant="purple">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            'size-1.5 rounded-full',
-                            BANNER_TONES[banner.tone].swatch,
-                          )}
-                        />
-                        ბანერი
-                        <span className="sr-only">
-                          , {BANNER_TONES[banner.tone].label}
-                        </span>
-                      </Badge>
-                    )
-                  return (
-                    <Badge variant={showOnLogin ? 'blue' : 'secondary'}>
-                      {showOnLogin ? 'მოდალი' : 'შეტყობინება'}
-                    </Badge>
-                  )
-                },
+                cell: ({ row }) => (
+                  <AnnouncementDeliveryCell item={row.original} />
+                ),
               }),
             ]
           : []),
@@ -162,29 +151,16 @@ export function AnnouncementsTable({
               helper.display({
                 id: 'actions',
                 header: () => <span className="sr-only">მოქმედებები</span>,
-                cell: ({ row }) => {
-                  const deleting = deletingIds.includes(row.original.id)
-                  return (
-                    <div className="flex justify-end">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="rounded-lg text-muted-foreground hover:bg-destructive/12 hover:text-destructive"
-                        disabled={deleting}
-                        aria-busy={deleting}
-                        aria-label={`წაშლა: ${row.original.title}`}
-                        title="წაშლა"
-                        onClick={() => onDelete(row.original)}
-                      >
-                        {deleting ? (
-                          <Spinner aria-hidden="true" />
-                        ) : (
-                          <IconTrash aria-hidden="true" />
-                        )}
-                      </Button>
-                    </div>
-                  )
-                },
+                cell: ({ row }) => (
+                  <AnnouncementRowActions
+                    item={row.original}
+                    deleting={deletingIds.includes(row.original.id)}
+                    reminding={remindingIds.includes(row.original.id)}
+                    onDelete={onDelete}
+                    onRemind={onRemind}
+                    onEdit={onEdit}
+                  />
+                ),
               }),
             ]
           : []),
@@ -199,6 +175,9 @@ export function AnnouncementsTable({
       showContent,
       onDelete,
       deletingIds,
+      onRemind,
+      remindingIds,
+      onEdit,
     ],
   )
   const table = useTable({
@@ -218,7 +197,7 @@ export function AnnouncementsTable({
                 className={cn(
                   'h-10 px-3 text-xs md:h-11 md:px-4 md:text-sm',
                   header.column.id === 'readAt' && 'text-right',
-                  header.column.id === 'actions' && 'w-14',
+                  header.column.id === 'actions' && 'w-32',
                 )}
                 aria-sort={
                   header.column.id === 'publishedAt'

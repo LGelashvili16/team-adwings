@@ -12,6 +12,8 @@ import {
   announcementSearchSchema,
   deleteAnnouncementSchema,
   publishAnnouncementSchema,
+  editAnnouncementSchema,
+  remindAnnouncementSchema,
 } from './announcements.schemas'
 import {
   acknowledgeAnnouncement,
@@ -22,6 +24,8 @@ import {
   getLoginAnnouncement,
   listAnnouncements,
   publishAnnouncement,
+  editAnnouncement,
+  remindAnnouncementRecipients,
 } from './server/announcements.service.server'
 import { currentLoginAt } from './server/announcements-session.server'
 
@@ -76,6 +80,18 @@ export const removeAnnouncement = createServerFn({ method: 'POST' })
   .validator(deleteAnnouncementSchema)
   .handler(({ context, data }) =>
     safely(() => deleteAnnouncement(context.actor, data)),
+  )
+export const updateAnnouncement = createServerFn({ method: 'POST' })
+  .middleware([permissionsMiddleware('announcements.manage')])
+  .validator(editAnnouncementSchema)
+  .handler(({ context, data }) =>
+    safely(() => editAnnouncement(context.actor, data)),
+  )
+export const remindAnnouncement = createServerFn({ method: 'POST' })
+  .middleware([permissionsMiddleware('announcements.manage')])
+  .validator(remindAnnouncementSchema)
+  .handler(({ context, data }) =>
+    safely(() => remindAnnouncementRecipients(context.actor, data)),
   )
 export const markAnnouncement = createServerFn({ method: 'POST' })
   .middleware([authenticatedMiddleware])

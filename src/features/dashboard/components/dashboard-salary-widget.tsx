@@ -2,9 +2,8 @@ import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   IconArrowUpRight,
+  IconInfoCircle,
   IconRefresh,
-  IconTrendingDown,
-  IconTrendingUp,
   IconWallet,
 } from '@tabler/icons-react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -13,50 +12,24 @@ import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
-import { ChartStatFlow } from '#/components/charts/chart-stat-flow'
-import { formatGeorgianDate, formatGeorgianMonth } from '#/lib/date-format'
-import { mySalaryQuery } from '#/features/payroll/salary.queries'
-import {
-  formatSalary,
-  salaryBasisLabels,
-} from '#/features/payroll/salary.presentation'
-import {
-  buildSalaryAdjustmentSummary,
-  buildSalaryPayoutTrend,
-} from '../dashboard-widgets.rules'
-import { SalaryPayoutChart, SalaryPayoutEmpty } from './salary-payout-chart'
-import { SalaryStatementBreakdown } from './salary-statement-breakdown'
+import { formatGeorgianMonth } from '#/lib/date-format'
+import { myLivePayrollQuery } from '#/features/payroll/attendance-payroll.queries'
+import { formatSalary } from '#/features/payroll/salary.presentation'
+import { myLivePayrollBadges } from '#/features/payroll/my-live-payroll.presentation'
+import { SalaryMonthBreakdown } from './salary-month-breakdown'
 
-const salarySearch = { page: 1, statementPage: 1 } as const
-const currencyFormat = {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-} as const
+// The current company month, whole: the same figures as the first view on /payroll.
+const currentMonth = { period: 'all' } as const
 
-/** Month-over-month change of the latest payout, with a Georgian decimal comma. */
-function PayoutChangeBadge({ changePercent }: { changePercent: number }) {
-  const rising = changePercent > 0
-  const flat = changePercent === 0
-  const Icon = rising ? IconTrendingUp : IconTrendingDown
-  const text = `${rising ? '+' : flat ? '' : '-'}${String(Math.abs(changePercent)).replace('.', ',')}%`
-  return (
-    <Badge
-      variant={flat ? 'secondary' : rising ? 'green' : 'red'}
-      className="shrink-0 tabular-nums"
-    >
-      {flat ? null : <Icon data-icon="inline-start" aria-hidden="true" />}
-      <span aria-hidden="true">{text}</span>
-      <span className="sr-only">წინა თვესთან შედარებით {text}</span>
-    </Badge>
-  )
-}
-
+/**
+ * The employee's earned salary for the current month, live: salary, bonuses, premiums and fines
+ * as they are recorded, with no approval step. It is preliminary until the month ends and nothing
+ * waits for review, and it is never a payment record.
+ */
 export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
-  const query = useQuery(mySalaryQuery(actorId, salarySearch))
+  const query = useQuery(myLivePayrollQuery(actorId, currentMonth))
   const view = query.data?.ok ? query.data.value : null
-  const latest = view?.statements.records[0] ?? null
-  const summary = latest ? buildSalaryAdjustmentSummary(latest) : null
-  const trend = view ? buildSalaryPayoutTrend(view.statements.records) : null
+  const badges = view ? myLivePayrollBadges(view) : []
 
   return (
     <Card
@@ -94,14 +67,11 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
             className="flex flex-1 flex-col justify-between gap-3"
           >
             <div className="flex flex-col gap-2" aria-hidden="true">
+              <Skeleton className="h-5 w-36 rounded-md" />
               <Skeleton className="h-9 w-40 rounded-lg" />
               <Skeleton className="h-4 w-32 rounded-md" />
             </div>
-            <div className="flex flex-col gap-3" aria-hidden="true">
-              <Skeleton className="h-4 w-full rounded-md" />
-              <Skeleton className="h-24 w-full rounded-xl" />
-              <Skeleton className="h-14 w-full rounded-xl" />
-            </div>
+            <Skeleton className="h-16 w-full rounded-xl" aria-hidden="true" />
           </div>
         ) : query.isError || !view ? (
           <div className="flex flex-col items-start gap-3">
@@ -128,66 +98,54 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
               ხელახლა ცდა
             </Button>
           </div>
+        ) : view.employment === 'not_employed' ? (
+          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+            <IconInfoCircle
+              className="mt-0.5 size-icon-sm shrink-0"
+              aria-hidden="true"
+            />
+            {formatGeorgianMonth(view.month)}: ამ თვეში დასაქმების პერიოდი არ
+            გაქვთ.
+          </p>
         ) : (
           <>
-            <div className="flex flex-col">
-              {view.employee.current ? (
-                <ChartStatFlow
-                  value={view.employee.current.amountMinor / 100}
-                  formatOptions={currencyFormat}
-                  suffix=" ₾"
-                  label={`${view.employee.current.kind === 'monthly' ? 'მოქმედი ხელფასი · თვეში' : 'საათობრივი განაკვეთი'} · ${salaryBasisLabels[view.employee.current.amountBasis]}`}
-                  valueClassName="text-3xl font-semibold tracking-tight md:text-4xl"
-                />
-              ) : (
-                <div className="flex flex-col items-start gap-1.5">
-                  <Badge variant="yellow">ხელფასი არ არის განსაზღვრული</Badge>
-                  <p className="text-xs text-muted-foreground">
-                    მოქმედი შეთანხმება ჯერ არ არის დაფიქსირებული.
-                  </p>
-                </div>
-              )}
-              {view.employee.next ? (
-                <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                  <span>შემდეგი ცვლილება</span>
-                  <strong className="font-semibold whitespace-nowrap text-foreground tabular-nums">
-                    {formatSalary(view.employee.next)}
-                  </strong>
-                  <span aria-hidden="true">·</span>
-                  <span className="whitespace-nowrap">
-                    {formatGeorgianDate(view.employee.next.effectiveFrom)}
-                  </span>
-                </p>
-              ) : null}
-            </div>
-
-            {summary && trend ? (
-              <div className="flex min-h-0 flex-1 flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-xs text-muted-foreground">
-                      ბოლო გაცემა ·{' '}
-                      <time dateTime={summary.month}>
-                        {formatGeorgianMonth(summary.month)}
-                      </time>
-                    </span>
-                    <strong className="text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
-                      {formatSalary({ amountMinor: summary.totalMinor })}
-                    </strong>
-                  </div>
-                  {trend.changePercent !== null ? (
-                    <PayoutChangeBadge changePercent={trend.changePercent} />
-                  ) : null}
-                </div>
-                {/* One bar carries no trend, so the chart appears from the second statement on. */}
-                {trend.months.length > 1 ? (
-                  <SalaryPayoutChart trend={trend} />
-                ) : null}
-                <SalaryStatementBreakdown summary={summary} />
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  <time dateTime={view.month}>
+                    {formatGeorgianMonth(view.month)}
+                  </time>
+                </span>
+                {badges.map((badge) => (
+                  <Badge key={badge.label} variant={badge.variant}>
+                    {badge.label}
+                  </Badge>
+                ))}
               </div>
-            ) : (
-              <SalaryPayoutEmpty />
-            )}
+              {/* The same Georgian amount format as /payroll, so the card and the page match. */}
+              <div className="flex flex-col gap-0.5">
+                <span className="text-3xl font-semibold tracking-tight tabular-nums md:text-4xl">
+                  {view.totalMinor === null
+                    ? '-'
+                    : formatSalary({ amountMinor: view.totalMinor })}
+                </span>
+                <span className="text-caption">
+                  {view.totalMinor === null
+                    ? 'ჯამი ჯერ ვერ გამოითვლება'
+                    : view.final
+                      ? 'თვის ჯამი'
+                      : 'გამომუშავებული ამ დრომდე'}
+                </span>
+              </div>
+            </div>
+            <SalaryMonthBreakdown
+              salaryMinor={view.salaryMinor}
+              bonusMinor={
+                view.adjustments.bonusMinor + view.attendanceBonusMinor
+              }
+              premiumMinor={view.adjustments.premiumMinor}
+              fineMinor={view.adjustments.fineMinor}
+            />
           </>
         )}
       </CardContent>

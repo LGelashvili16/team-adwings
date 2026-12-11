@@ -680,6 +680,20 @@
       "when": 1796998849883,
       "tag": "0096_retention_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797004978474,
+      "tag": "0097_announcement_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797005806645,
+      "tag": "0098_announcement_edits",
+      "breakpoints": true
     }
   ]
 }

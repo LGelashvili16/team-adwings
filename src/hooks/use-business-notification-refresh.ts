@@ -6,6 +6,7 @@ import { dayOffAllowanceKey } from '#/features/leave/day-off-allowance.queries'
 import { ownScheduleOptions } from '#/features/scheduling/scheduling.queries'
 import { attendanceKey } from '#/features/attendance/attendance.queries'
 import { salaryKey } from '#/features/payroll/salary.queries'
+import { myLivePayrollKey } from '#/features/payroll/attendance-payroll.queries'
 
 /** Application composition refreshes open business screens without coupling shared transport to features. */
 export function useBusinessNotificationRefresh(actorId: string) {
@@ -17,10 +18,15 @@ export function useBusinessNotificationRefresh(actorId: string) {
     const kind = notification?.destination?.kind
     // A reconnect snapshot reconciles changes missed while this tab was offline.
     const snapshot = !changed
-    if (snapshot || kind === 'payroll')
+    if (snapshot || kind === 'payroll') {
       void client.invalidateQueries({
         queryKey: [...salaryKey(actorId), 'mine'],
       })
+      // The live month on /payroll and the dashboard salary widget.
+      void client.invalidateQueries({
+        queryKey: myLivePayrollKey(actorId),
+      })
+    }
     if (snapshot || kind === 'attendance' || kind === 'attendance_clock') {
       void client.invalidateQueries({
         queryKey: ['my-attendance-sessions', actorId],
