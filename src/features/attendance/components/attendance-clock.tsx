@@ -2,13 +2,19 @@ import { useCallback, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { deviceStatusOptions } from '#/features/attendance-security/attendance-security.queries'
 import { CurrentDeviceSetup } from '#/features/attendance-security/components/current-device-setup'
-import { IconCirclePause, IconCirclePlay, IconClock } from '@tabler/icons-react'
+import {
+  IconCirclePause,
+  IconCirclePlay,
+  IconClock,
+  IconLock,
+} from '@tabler/icons-react'
 import { workLocationLabel } from '#/features/scheduling/scheduling.content'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Spinner } from '#/components/ui/spinner'
-import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
+import { PageReloadButton } from '#/components/common/load-error-alert'
 import { AttendanceDeviationBadges } from './attendance-deviation-badges'
 import { useModal } from '#/hooks/use-modal'
 import { formatGeorgianDate } from '#/lib/date-format'
@@ -19,6 +25,7 @@ import { useAttendanceActions } from '../hooks/use-attendance-actions'
 import { useElapsedSeconds } from '../hooks/use-elapsed-seconds'
 import {
   elapsedSeconds,
+  formatAttendanceDateTime,
   formatAttendanceTime,
   formatWorkedTime,
   needsSessionReview,
@@ -32,6 +39,7 @@ import {
 import { cn } from '#/lib/utils'
 import { AttendanceClockPattern } from './attendance-clock-pattern'
 import { WorkCurrent } from './work-current'
+import { workDuringLeaveTitles } from '#/features/leave/leave.presentation'
 
 const digitFormat = { minimumIntegerDigits: 2, maximumFractionDigits: 0 }
 
@@ -64,6 +72,8 @@ export function AttendanceClock({
     sampleReceivedAt.current = startedAt
   }, [])
   const open = overview.openSession
+  // The server rejects clock-in too; the disabled button and notice explain why up front.
+  const clockBlock = open ? null : overview.clockBlock
   const restDayBlocked =
     !open &&
     overview.workday.kind === 'day_off' &&
@@ -91,7 +101,10 @@ export function AttendanceClock({
       <CardHeader className="flex flex-wrap items-center justify-between gap-group-gap">
         <CardTitle className="text-card-title flex items-center gap-control-gap">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:size-9 md:rounded-xl">
-            <IconClock className="size-icon-md md:size-icon-lg" aria-hidden="true" />
+            <IconClock
+              className="size-icon-md md:size-icon-lg"
+              aria-hidden="true"
+            />
           </span>
           {oldSession
             ? `${formatGeorgianDate(open.workDate)} დღის აღრიცხული დრო`
@@ -127,9 +140,12 @@ export function AttendanceClock({
         ) : null}
         {security.isError || security.data?.ok === false ? (
           <Alert variant="warning" className="lg:col-span-full">
-            <AlertDescription>
-              მოწყობილობის სტატუსი ვერ შემოწმდა. განაახლეთ გვერდი ან
-              დაუკავშირდით HR-ს.
+            <AlertDescription className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <span>
+                მოწყობილობის სტატუსი ვერ შემოწმდა. განაახლეთ გვერდი ან
+                დაუკავშირდით HR-ს.
+              </span>
+              <PageReloadButton />
             </AlertDescription>
           </Alert>
         ) : null}
@@ -179,6 +195,7 @@ export function AttendanceClock({
             )}
             disabled={
               action.pending ||
+              clockBlock !== null ||
               restDayBlocked ||
               setupRequired ||
               (!open && overview.workday.kind === 'unconfigured')
@@ -196,14 +213,9 @@ export function AttendanceClock({
                     leaveKind={overview.approvedLeave?.kind}
                   />,
                   {
-                    title:
-                      overview.approvedLeave?.kind === 'sick_leave'
-                        ? 'ბიულეტენის დროს მუშაობა'
-                        : overview.approvedLeave?.kind === 'vacation'
-                          ? 'შვებულების დროს მუშაობა'
-                          : overview.approvedLeave?.kind === 'day_off'
-                            ? 'Day off-ის დროს მუშაობა'
-                            : 'არასამუშაო დღეს მუშაობა',
+                    title: overview.approvedLeave
+                      ? workDuringLeaveTitles[overview.approvedLeave.kind]
+                      : 'არასამუშაო დღეს მუშაობა',
                     canClose: () => !submitting.current,
                   },
                 )
@@ -301,6 +313,45 @@ export function AttendanceClock({
             {activeDay ? <AttendanceDeviationBadges {...activeDay} /> : null}
           </div>
         </div>
+        {clockBlock ? (
+          <Alert
+            className={cn(workLog && 'order-4 lg:col-span-3')}
+            variant="destructive"
+          >
+            <IconLock aria-hidden="true" />
+            <AlertTitle>სამუშაოს დაწყება დაბლოკილია. მიმართეთ HR-ს.</AlertTitle>
+            <AlertDescription>
+              სამუშაო საათების შემდეგ{' '}
+              {formatAttendanceDateTime(
+                clockBlock.session.startedAt,
+                clockBlock.session.timezone,
+              )}
+              -ზე დაწყებულ სესიაზე გასვლა არ დააფიქსირეთ, ამიტომ სისტემამ ის{' '}
+              {formatAttendanceDateTime(
+                clockBlock.session.endedAt,
+                clockBlock.session.timezone,
+              )}
+              -ზე დაასრულა. HR გადაამოწმებს ნამუშევარ საათებს და განბლოკავს
+              შესვლას.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {open?.cutoffKind === 'after_hours' && open.scheduleCutoffAt ? (
+          <Alert
+            className={cn(workLog && 'order-4 lg:col-span-3')}
+            variant="warning"
+          >
+            <AlertDescription>
+              სესია სამუშაო საათების შემდეგ დაიწყო და გადასამოწმებლად
+              მოინიშნება. თუ გასვლას არ დააფიქსირებთ,{' '}
+              {formatAttendanceTime(open.scheduleCutoffAt, open.timezone)}-ზე ის
+              ავტომატურად დასრულდება
+              {overview.clockBlockExempt
+                ? ' და საათებს სხვა განმხილველი გადაამოწმებს.'
+                : ' და სამუშაოს დაწყება დაიბლოკება.'}
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {restDayBlocked ? (
           <Alert
             className={cn(workLog && 'order-4 lg:col-span-3')}
@@ -320,7 +371,7 @@ export function AttendanceClock({
           >
             <AlertDescription>
               {needsReview
-                ? `ჩანაწერი უწყვეტად ღიაა სულ მცირე ${open.maxOpenHours} საათი, დროის ათვლა ავტომატურად გაითიშება და საჭიროებს ხელმძღვანელის გადამოწმებას.`
+                ? `ჩანაწერი უწყვეტად ღიაა სულ მცირე ${open.maxOpenHours} საათი და საჭიროებს ხელმძღვანელის გადამოწმებას. თუ სამუშაო დაასრულეთ, დააფიქსირეთ გასვლა.`
                 : 'სამუშაო წინა დღეს დაიწყო. დრო ეკუთვნის დაწყების სამუშაო დღეს და აღრიცხვა გრძელდება დასრულებამდე.'}
             </AlertDescription>
           </Alert>

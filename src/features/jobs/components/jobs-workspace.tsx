@@ -26,6 +26,7 @@ import { JobsMapPanel } from './jobs-map-panel'
 import type { JobMapPosition, JobSearch } from '../jobs.types'
 import type { ResolvedLocation } from '../job-locations.types'
 import type { Actor } from '#/lib/authorization/actor'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const noMarkers: [] = []
 export function JobsWorkspace({
@@ -199,12 +200,13 @@ export function JobsWorkspace({
             showSearch={search.view === 'list'}
           />
           {query.isError ? (
-            <Alert variant="destructive">
-              <AlertTitle>სამუშაოები ვერ ჩაიტვირთა</AlertTitle>
-              <AlertDescription>
-                გადაამოწმეთ წვდომა და გამოიყენეთ განახლება ხელახლა საცდელად.
-              </AlertDescription>
-            </Alert>
+            <LoadErrorAlert
+              title="სამუშაოები ვერ ჩაიტვირთა"
+              onRetry={() => query.refetch()}
+              retrying={query.isFetching}
+            >
+              გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
+            </LoadErrorAlert>
           ) : null}
           {records?.mapTruncated && search.view === 'map' ? (
             <Alert variant="info">

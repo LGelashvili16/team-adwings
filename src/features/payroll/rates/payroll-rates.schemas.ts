@@ -85,6 +85,7 @@ export const payrollRateRulesSchema = z.strictObject(
     nightPercent: percent('ღამის კოეფიციენტი'),
     hourlyRestDayPercent: percent('დასვენების დღის კოეფიციენტი'),
     fixedRestDayBonusPercent: percent('ბონუსის კოეფიციენტი'),
+    fixedOvertimePercent: percent('ზეგანაკვეთური სამუშაოს კოეფიციენტი'),
     fixedRestDayBasis: z.enum(fixedRestDayBases, {
       error: 'აირჩიეთ ბონუსის გამოთვლის წესი.',
     }),

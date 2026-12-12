@@ -5,32 +5,29 @@ import type { DeliverNotificationsInput } from '#/features/notifications/notific
 import { deliverNotificationBatch } from '#/features/notifications/server/notifications.service.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import { formatGeorgianDate } from '#/lib/date-format'
-import {
-  sessionAutomaticCutoffSql,
-  transactAttendance,
-} from './attendance.repository.server'
+import { transactAttendance } from './attendance.repository.server'
 import type { AttendanceTransaction } from './attendance.repository.server'
 import {
-  autoCloseSessions,
-  autoCloseWarnings,
+  automaticCloseSessions,
+  automaticCloseWarnings,
   checkinCandidates,
   digestCandidates,
   openCandidates,
   saveDigestReceipts,
-  scheduleCloseSessions,
-  scheduleCloseWarnings,
 } from './attendance-reminder.repository.server'
 
-/** A forgotten checkout on the final day remains provisional and reviewable. */
+/**
+ * A forgotten checkout on the final day remains provisional and reviewable. It ends no later
+ * than the session's own automatic cutoff. A departed employee cannot clock in again, so no
+ * clock-in block is created.
+ */
 export async function closeAttendanceAtDeparture(
   tx: AttendanceTransaction,
   employeeId: string,
   cutoff: Date,
 ) {
-  const automaticCutoff = sessionAutomaticCutoffSql(
-    sql`${attendanceSession.startedAt}`,
-  )
-  const end = sql`greatest(${attendanceSession.startedAt}, least(${cutoff.toISOString()}::timestamptz, ${automaticCutoff}, coalesce(${attendanceSession.scheduleCutoffAt}, ${automaticCutoff})))`
+  const departure = sql`${cutoff.toISOString()}::timestamptz`
+  const end = sql`greatest(${attendanceSession.startedAt}, least(${departure}, coalesce(${attendanceSession.scheduleCutoffAt}, ${departure})))`
   const closed = await tx
     .update(attendanceSession)
     .set({
@@ -86,36 +83,52 @@ export function runAttendanceReminders(now = new Date()) {
           subjectUserId: row.subject,
         })
       }
-      const scheduleClosed = await scheduleCloseSessions(tx, instant)
-      for (const row of scheduleClosed)
-        notify(
-          row,
-          'სამუშაო სესია ავტომატურად დასრულდა',
-          `სამუშაო დღე: ${formatGeorgianDate(row.date)}. სესია განრიგით დადგენილ დროს, ${row.time}-ზე დასრულდა. თუ კვლავ მუშაობთ, ხელახლა დააფიქსირეთ შესვლა.`,
-          { clockReminder: true },
-        )
-      if (scheduleClosed.length)
-        await signalRealtime(tx, { topic: 'attendance' })
-      for (const row of await scheduleCloseWarnings(tx, instant))
+      const closed = await automaticCloseSessions(tx, instant)
+      for (const row of closed) {
+        const date = formatGeorgianDate(row.date)
+        if (row.kind === 'evening')
+          notify(
+            row,
+            'სამუშაო სესია ავტომატურად დასრულდა',
+            `სამუშაო დღე: ${date}. სესია ავტომატურად ${row.time}-ზე დასრულდა. თუ კვლავ მუშაობთ, ხელახლა დააფიქსირეთ შესვლა.`,
+            { clockReminder: true },
+          )
+        else if (!row.blocked)
+          // HR, admin and owner: closed for review, but never blocked.
+          notify(
+            row,
+            row.subject === row.recipient
+              ? 'სამუშაო სესია ავტომატურად დასრულდა'
+              : 'სესია გადასამოწმებელია',
+            row.subject === row.recipient
+              ? `სამუშაო დღე: ${date}. გასვლა არ დაფიქსირდა, ამიტომ სესია ავტომატურად ${row.time}-ზე დასრულდა. ნამუშევარ საათებს სხვა განმხილველი გადაამოწმებს.`
+              : `სამუშაო დღე: ${date}. სამუშაო საათების შემდეგ დაწყებულ სესიაზე გასვლა არ დაფიქსირდა და სესია ავტომატურად ${row.time}-ზე დასრულდა. გადაამოწმეთ ნამუშევარი საათები.`,
+            { clockReminder: row.subject === row.recipient },
+          )
+        else if (row.subject === row.recipient)
+          notify(
+            row,
+            'სამუშაოს დაწყება დაბლოკილია',
+            `სამუშაო დღე: ${date}. გასვლა არ დაფიქსირდა, ამიტომ სესია ავტომატურად ${row.time}-ზე დასრულდა. სამუშაოს დაწყება დაბლოკილია. ნამუშევარი საათების გადასამოწმებლად და განსაბლოკად მიმართეთ HR-ს.`,
+            { clockReminder: true },
+          )
+        else
+          notify(
+            row,
+            'თანამშრომლის შესვლა დაბლოკილია',
+            `სამუშაო დღე: ${date}. თანამშრომელმა სამუშაო საათების შემდეგ დაწყებულ სესიაზე გასვლა არ დააფიქსირა და სესია ავტომატურად ${row.time}-ზე დასრულდა. გადაამოწმეთ ნამუშევარი საათები და განბლოკეთ შესვლა.`,
+          )
+      }
+      if (closed.length) await signalRealtime(tx, { topic: 'attendance' })
+      for (const row of await automaticCloseWarnings(tx, instant))
         notify(
           row,
           'სამუშაო სესია მალე დასრულდება',
-          `სამუშაო სესია ${row.time}-ზე ავტომატურად დასრულდება. თუ კვლავ მუშაობთ, დასრულების შემდეგ ხელახლა დააფიქსირეთ შესვლა.`,
-          { clockReminder: true },
-        )
-      const autoClosed = await autoCloseSessions(tx, instant)
-      for (const row of autoClosed)
-        notify(
-          row,
-          'სამუშაო სესია ავტომატურად დასრულდა',
-          `სამუშაო დღე: ${formatGeorgianDate(row.date)}. სესია უწყვეტად ${row.limitHours} საათს გაგრძელდა და ავტომატურად დასრულდა. გასვლის დრო სავარაუდოა და საჭიროებს გადამოწმებას.`,
-        )
-      if (autoClosed.length) await signalRealtime(tx, { topic: 'attendance' })
-      for (const row of await autoCloseWarnings(tx, instant))
-        notify(
-          row,
-          'სამუშაო სესია მალე დასრულდება',
-          `სამუშაო სესია უწყვეტად ${row.limitHours - 1} საათია გრძელდება. ${row.limitHours} საათზე სესია ავტომატურად დასრულდება. საჭიროების შემთხვევაში დააფიქსირეთ გასვლა.`,
+          row.kind === 'evening'
+            ? `სამუშაო სესია ${row.time}-ზე ავტომატურად დასრულდება. თუ კვლავ მუშაობთ, დასრულების შემდეგ ხელახლა დააფიქსირეთ შესვლა.`
+            : row.blocked
+              ? `სამუშაო საათების შემდეგ დაწყებული სესია ${row.time}-ზე ავტომატურად დასრულდება და სამუშაოს დაწყება დაიბლოკება. თუ სამუშაო დაასრულეთ, ახლავე დააფიქსირეთ გასვლა.`
+              : `სამუშაო საათების შემდეგ დაწყებული სესია ${row.time}-ზე ავტომატურად დასრულდება და გადასამოწმებლად მოინიშნება. თუ სამუშაო დაასრულეთ, ახლავე დააფიქსირეთ გასვლა.`,
           { clockReminder: true },
         )
       for (const row of await checkinCandidates(tx, instant))

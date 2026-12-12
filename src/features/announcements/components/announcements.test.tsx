@@ -38,6 +38,9 @@ const value = {
   publishedAt: '2026-11-10T09:00:00Z',
   showOnLogin: true,
   banner: null,
+  remindable: true,
+  remindedAt: null,
+  editedAt: null,
   readAt: null,
 }
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -148,6 +151,46 @@ describe('announcement delivery', () => {
       data: { id: value.id, action: 'dismiss' },
     })
     expect(api.success).toHaveBeenCalledOnce()
+  })
+  it('saves closing a reminded modal but promises a return at the next sign-in only while unread', async () => {
+    const hint = 'დახურული განცხადება შემდეგი შესვლისას კვლავ გამოჩნდება.'
+    const { rerender } = render(
+      <AnnouncementDialog
+        actorId="worker"
+        value={value}
+        automatic
+        lockDurationMs={0}
+        onClose={vi.fn()}
+      />,
+      { wrapper },
+    )
+    expect(screen.getByText(hint)).toBeVisible()
+    rerender(
+      <AnnouncementDialog
+        actorId="worker"
+        value={{
+          ...value,
+          readAt: '2026-11-11T09:00:00Z',
+          remindedAt: '2026-12-11T09:00:00Z',
+        }}
+        automatic
+        lockDurationMs={0}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(screen.queryByText(hint)).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'წავიკითხე' }),
+    ).not.toBeInTheDocument()
+    // Closing must still be saved, or the reminded modal would reopen immediately.
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'დახურვა' }))
+    await waitFor(() =>
+      expect(api.mark).toHaveBeenCalledWith({
+        data: { id: value.id, action: 'dismiss' },
+      }),
+    )
   })
   it('queues live arrivals after the open modal and advances through all items once', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })

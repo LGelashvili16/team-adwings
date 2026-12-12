@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { evaluateAttendancePayrollMonth } from './evaluate-month.rules'
+import { DEFAULT_PAYROLL_RATE_RULES } from '../rates/payroll-rates.rules'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 import type { SalaryTerm } from '../salary.types'
+import type { EvaluateMonthInput } from './evaluation.types'
 
 const TZ = 'Asia/Tbilisi'
 
@@ -41,9 +43,15 @@ function fixed(
 function evaluate({
   salaryTerms,
   startDate = '2026-01-01',
+  approvedLeaves = [],
+  sessions = [],
+  rates,
 }: {
   salaryTerms: SalaryTerm[]
   startDate?: string
+  approvedLeaves?: EvaluateMonthInput['approvedLeaves']
+  sessions?: EvaluateMonthInput['sessions']
+  rates?: EvaluateMonthInput['rates']
 }) {
   return evaluateAttendancePayrollMonth({
     month: '2026-12',
@@ -53,9 +61,10 @@ function evaluate({
     employmentConfirmed: true,
     salaryTerms,
     scheduleDays: decemberSchedule(),
-    approvedLeaves: [],
+    approvedLeaves,
     restDayPolicyTimeline: [],
-    sessions: [],
+    sessions,
+    rates,
     decisionsByKey: new Map(),
   })
 }
@@ -68,6 +77,7 @@ describe('fixed month base', () => {
       amountMinor: 230001,
       firstHalfMinor: 115000,
       prorated: false,
+      unpaidLeaveDays: 0,
     })
   })
 
@@ -78,7 +88,12 @@ describe('fixed month base', () => {
         salaryTerms: [fixed(230000, '2026-01-01')],
         startDate: '2026-12-09',
       }).fixedBase,
-    ).toEqual({ amountMinor: 170000, firstHalfMinor: 50000, prorated: true })
+    ).toEqual({
+      amountMinor: 170000,
+      firstHalfMinor: 50000,
+      prorated: true,
+      unpaidLeaveDays: 0,
+    })
   })
 
   it('prorates a mid-month raise across both rates', () => {
@@ -93,6 +108,106 @@ describe('fixed month base', () => {
       amountMinor: 60000 + 340000,
       firstHalfMinor: 60000 + 100000,
       prorated: true,
+      unpaidLeaveDays: 0,
     })
+  })
+
+  it('removes approved unpaid leave days from a fixed salary', () => {
+    // Dec 21-22 are two of December's 23 weekdays; Dec 19-20 is a weekend and costs nothing.
+    const result = evaluate({
+      salaryTerms: [fixed(230000, '2026-01-01')],
+      approvedLeaves: [
+        {
+          kind: 'unpaid_leave',
+          startDate: '2026-12-19',
+          endDate: '2026-12-22',
+        },
+        { kind: 'vacation', startDate: '2026-12-28', endDate: '2026-12-29' },
+      ],
+    })
+    expect(result.fixedBase).toEqual({
+      amountMinor: 210000,
+      firstHalfMinor: 110000,
+      prorated: true,
+      unpaidLeaveDays: 2,
+    })
+    // An unpaid leave day is excused, so it is not a missing scheduled day.
+    const missingDates = result.items
+      .filter((item) => item.itemKind === 'missing_scheduled_day')
+      .map((item) => item.date)
+    expect(missingDates).not.toContain('2026-12-21')
+    expect(missingDates).not.toContain('2026-12-22')
+    expect(missingDates).toContain('2026-12-23')
+  })
+
+  it('proposes fixed-salary overtime only beyond 15 minutes and holds it for approval', () => {
+    const session = (id: string, start: string, end: string) => ({
+      id,
+      workDate: '2026-12-02',
+      timezone: TZ,
+      startedAt: new Date(`2026-12-02T${start}:00+04:00`),
+      endedAt: new Date(`2026-12-02T${end}:00+04:00`),
+      autoClosedAt: null,
+      reviewState: 'pending',
+    })
+    // 10:00-19:00 schedule. 19:15 is within the tolerance; 20:30 is 90 minutes over.
+    const within = evaluate({
+      salaryTerms: [fixed(230000, '2026-01-01')],
+      sessions: [session('a', '10:00', '19:15')],
+    })
+    expect(
+      within.items.some((item) => item.itemKind === 'fixed_overtime'),
+    ).toBe(false)
+    const over = evaluate({
+      salaryTerms: [fixed(230000, '2026-01-01')],
+      sessions: [session('b', '10:00', '20:30')],
+    })
+    const overtime = over.items.find(
+      (item) => item.itemKind === 'fixed_overtime',
+    )
+    // 230 000 tetri over 23 days of 9 hours is 1 111 tetri an hour; 1.5 hours is 1 667.
+    expect(overtime).toMatchObject({
+      calculatedSeconds: 5400,
+      calculatedAmountMinor: 1667,
+      effectiveAmountMinor: 0,
+      reviewStatus: 'needs_review',
+    })
+    expect(overtime?.flags).toContain('overtime_needs_approval')
+    expect(over.autoBonusMinor).toBe(0)
+    // A configured 150% premium prices the same 1.5 hours at 2 500 tetri.
+    const premium = evaluate({
+      salaryTerms: [fixed(230000, '2026-01-01')],
+      sessions: [session('b', '10:00', '20:30')],
+      rates: { ...DEFAULT_PAYROLL_RATE_RULES, fixedOvertimePercent: 150 },
+    })
+    expect(
+      premium.items.find((item) => item.itemKind === 'fixed_overtime')
+        ?.calculatedAmountMinor,
+    ).toBe(2500)
+  })
+
+  it('prorates an agreement that starts after the 1st and asks HR to check its start date', () => {
+    // Employed all year, but the first salary starts on Tuesday 8 December: 5 of 23 weekdays
+    // (1-4 and 7 December) have no agreement, so 18 are paid.
+    const result = evaluate({ salaryTerms: [fixed(230000, '2026-12-08')] })
+    expect(result.fixedBase).toMatchObject({
+      amountMinor: 180000,
+      prorated: true,
+    })
+    const check = result.items.find(
+      (item) => item.itemKind === 'salary_start_check',
+    )
+    expect(check).toMatchObject({
+      date: '2026-12-08',
+      reviewStatus: 'needs_review',
+      calculatedAmountMinor: 0,
+      flags: ['salary_starts_mid_month'],
+    })
+    // An agreement covering the whole month needs no check.
+    expect(
+      evaluate({ salaryTerms: [fixed(230000, '2026-01-01')] }).items.some(
+        (item) => item.itemKind === 'salary_start_check',
+      ),
+    ).toBe(false)
   })
 })

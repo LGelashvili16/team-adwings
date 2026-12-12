@@ -28,7 +28,8 @@ import {
   attendanceCorrectionSchema,
   manualAttendanceSchema,
   attendanceHistorySchema,
-  attendanceLimitSchema,
+  attendanceAutoCheckoutSchema,
+  attendanceClockUnblockSchema,
   attendanceReviewSchema,
   attendanceStartGraceSchema,
 } from './attendance.schemas'
@@ -37,9 +38,10 @@ import {
   correctAttendance,
   readAttendanceConfiguration,
   reviewAttendance,
-  saveAttendanceLimit,
+  saveAttendanceAutoCheckout,
   saveAttendanceStartGrace,
 } from './server/attendance-review.service.server'
+import { unblockClockIn } from './server/attendance-clock-block.service.server'
 import {
   companyAttendanceListSchema,
   companyAttendanceUserSchema,
@@ -146,11 +148,17 @@ export const readAttendanceSettings = createServerFn({ method: 'GET' })
   .handler(({ context }) =>
     safely(() => readAttendanceConfiguration(context.actor)),
   )
-export const updateAttendanceLimit = createServerFn({ method: 'POST' })
+export const updateAttendanceAutoCheckout = createServerFn({ method: 'POST' })
   .middleware([authenticatedMiddleware])
-  .validator(attendanceLimitSchema)
+  .validator(attendanceAutoCheckoutSchema)
   .handler(({ context, data }) =>
-    safely(() => saveAttendanceLimit(context.actor, data)),
+    safely(() => saveAttendanceAutoCheckout(context.actor, data)),
+  )
+export const unblockAttendanceClock = createServerFn({ method: 'POST' })
+  .middleware([authenticatedMiddleware])
+  .validator(attendanceClockUnblockSchema)
+  .handler(({ context, data }) =>
+    safely(() => unblockClockIn(context.actor, data)),
   )
 export const updateAttendanceStartGrace = createServerFn({ method: 'POST' })
   .middleware([authenticatedMiddleware])

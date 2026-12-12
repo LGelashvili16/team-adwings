@@ -1,6 +1,9 @@
 import { splitIntervalByLocalBands } from './hourly-bands.rules'
 import { subtractIntervals } from './intervals.rules'
-import { isIncompleteSession } from './month-context.rules'
+import {
+  attendanceNeedsCheck,
+  isIncompleteSession,
+} from './month-context.rules'
 import type { HourlyBandName } from '../rates/payroll-rates.rules'
 import type { AttendanceSessionInput } from './evaluation.types'
 import type { UtcInterval } from './intervals.rules'
@@ -10,6 +13,8 @@ import type { MonthContext } from './month-context.rules'
 export type HourlyDayBucket = {
   slices: { band: HourlyBandName; seconds: number; sessionId: string }[]
   incompleteSessionIds: string[]
+  /** Sessions attendance marks as needs check and nobody has decided yet. */
+  needsCheckSessionIds: string[]
   allSessionIds: Set<string>
   /** Clock-in seconds removed because an approved GPS visit pays that time instead. */
   carvedGpsSeconds: number
@@ -31,6 +36,7 @@ export function collectHourlyDayBuckets(
       bucket = {
         slices: [],
         incompleteSessionIds: [],
+        needsCheckSessionIds: [],
         allSessionIds: new Set(),
         carvedGpsSeconds: 0,
       }
@@ -50,6 +56,16 @@ export function collectHourlyDayBuckets(
 
   for (const session of sessions) {
     const isIncomplete = isIncompleteSession(session)
+    if (
+      attendanceNeedsCheck(session) &&
+      session.workDate >= ctx.start &&
+      session.workDate <= ctx.end
+    ) {
+      const bucket = ensureBucket(session.workDate)
+      if (!bucket.needsCheckSessionIds.includes(session.id))
+        bucket.needsCheckSessionIds.push(session.id)
+      bucket.allSessionIds.add(session.id)
+    }
     if (
       isIncomplete &&
       session.workDate >= ctx.start &&

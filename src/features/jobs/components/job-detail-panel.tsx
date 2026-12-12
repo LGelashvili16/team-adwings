@@ -1,15 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { IconArrowLeft, IconRefresh } from '@tabler/icons-react'
+import { IconArrowLeft } from '@tabler/icons-react'
 import { toast } from 'sonner'
-import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
-import { Spinner } from '#/components/ui/spinner'
 import { jobQueryOptions } from '../jobs.queries'
 import { JobDetails } from './job-details'
 import { useMarkJobRead } from '../hooks/use-mark-job-read'
 import type { JobDetail } from '../jobs.types'
 import type { Actor } from '#/lib/authorization/actor'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 function ReadJobDetails({
   actor,
@@ -65,36 +64,20 @@ export function JobDetailPanel({
       {query.isPending ? (
         <JobDetailSkeleton />
       ) : query.isError ? (
-        <div className="p-3.5 md:p-4">
-          <Alert variant="destructive">
-            <AlertTitle>სამუშაო ვერ ჩაიტვირთა</AlertTitle>
-            <AlertDescription>
-              სამუშაო შეიძლება აღარ იყოს ხელმისაწვდომი. გადაამოწმეთ წვდომა და
-              სცადეთ ხელახლა.
-            </AlertDescription>
-            <Button
-              variant="outline"
-              depth="raised"
-              size="sm"
-              className="mt-3"
-              disabled={query.isFetching}
-              aria-busy={query.isFetching}
-              onClick={async () => {
-                const result = await query.refetch()
-                if (result.isError)
-                  toast.error('სამუშაო ვერ ჩაიტვირთა. სცადეთ ხელახლა.')
-                else toast.success('სამუშაო განახლებულია.')
-              }}
-            >
-              {query.isFetching ? (
-                <Spinner aria-hidden="true" />
-              ) : (
-                <IconRefresh aria-hidden="true" />
-              )}
-              ხელახლა ცდა
-            </Button>
-          </Alert>
-        </div>
+        <LoadErrorAlert
+          className="p-3.5 md:p-4"
+          title="სამუშაო ვერ ჩაიტვირთა"
+          retrying={query.isFetching}
+          onRetry={async () => {
+            const result = await query.refetch()
+            if (result.isError)
+              toast.error('სამუშაო ვერ ჩაიტვირთა. სცადეთ ხელახლა.')
+            else toast.success('სამუშაო განახლებულია.')
+          }}
+        >
+          სამუშაო შეიძლება აღარ იყოს ხელმისაწვდომი. გადაამოწმეთ წვდომა და სცადეთ
+          ხელახლა.
+        </LoadErrorAlert>
       ) : (
         <ReadJobDetails
           key={query.data.id}

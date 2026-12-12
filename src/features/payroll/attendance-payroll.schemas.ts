@@ -12,6 +12,8 @@ import {
 export const attendancePayrollItemKindSchema = z.enum(
   [
     'fixed_rest_day_bonus',
+    'fixed_overtime',
+    'salary_start_check',
     'missing_scheduled_day',
     'hourly_earning',
     'gps_job_earning',

@@ -21,7 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
-import { Alert, AlertAction, AlertDescription } from '#/components/ui/alert'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import {
@@ -45,6 +45,7 @@ import {
   securityPolicySchema,
 } from '../attendance-security.schemas'
 import { SecuritySubmit } from './security-controls'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const IP_VALIDATION_ERROR =
   'მიუთითეთ მაქსიმუმ 100 ზუსტი IPv4 ან IPv6 მისამართი, გამოყოფილი მძიმით ან ახალი ხაზით.'
@@ -169,23 +170,12 @@ export function SecurityPolicy({ actorId }: { actorId: string }) {
       ) : query.data?.ok ? (
         <PolicyForm key={query.data.value.revision} policy={query.data.value} />
       ) : (
-        <Alert variant="destructive">
-          <IconAlertTriangle aria-hidden="true" />
-          <AlertDescription>
-            უსაფრთხოების წესები ვერ ჩაიტვირთა.
-          </AlertDescription>
-          <AlertAction>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              depth="raised"
-              onClick={() => void query.refetch()}
-            >
-              ხელახლა ცდა
-            </Button>
-          </AlertAction>
-        </Alert>
+        <LoadErrorAlert
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        >
+          უსაფრთხოების წესები ვერ ჩაიტვირთა.
+        </LoadErrorAlert>
       )}
     </div>
   )

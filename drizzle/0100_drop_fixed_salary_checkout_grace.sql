@@ -1,0 +1,3 @@
+ALTER TABLE "attendance_setting" DROP CONSTRAINT "attendance_setting_valid";--> statement-breakpoint
+ALTER TABLE "attendance_setting" DROP COLUMN "fixed_salary_checkout_grace_minutes";--> statement-breakpoint
+ALTER TABLE "attendance_setting" ADD CONSTRAINT "attendance_setting_valid" CHECK ("attendance_setting"."id" = 1 and "attendance_setting"."max_open_hours" between 8 and 72 and "attendance_setting"."late_start_grace_minutes" between 0 and 60 and "attendance_setting"."early_start_grace_minutes" between 0 and 60 and "attendance_setting"."revision" >= 0);

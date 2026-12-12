@@ -115,6 +115,14 @@ export function withdrawAnnouncementNotifications(
 ) {
   return repository.withdrawAnnouncement(tx, id)
 }
+/** Announcement edits own the transaction; inbox alerts show the edited title. */
+export function renameAnnouncementNotifications(
+  tx: NotificationTransaction,
+  id: string,
+  title: string,
+) {
+  return repository.renameAnnouncement(tx, id, title)
+}
 /** Explicit announcement reading also clears that recipient's corresponding inbox alert. */
 export async function acknowledgeAnnouncementNotification(
   tx: NotificationTransaction,

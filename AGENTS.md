@@ -46,6 +46,8 @@ This is a single-company employee tracking, time and attendance, scheduling, and
 
 - For VPS deployment work, read [the VPS production reference](docs/vps-production-reference.md) and [the GPS release runbook](docs/vps-deployment.md). The web release and GPS receiver use separate Compose projects. Confirm live host settings with their read-only checks before relying on documented port or network values.
 
+- Keep the HR and administrator operating guide at `/manage/guide` current. When a change adds or alters behavior that HR, administrators or owners use or explain to employees (attendance, schedules, leave, payroll, accounts, devices, GPS, jobs, teams, announcements, complaints and similar), update `src/features/guide/server/guide.content.server.ts` in the same change: plain Georgian, at least one real-world example per topic, and only behavior that is actually implemented. Add a topic, with its id in `guide.schemas.ts`, icon and shortcut, when a feature has none, and remove guide text for removed behavior. Keep `src/features/guide/guide.test.tsx` passing.
+
 - Remove application files made obsolete by a change after verifying they have no remaining imports, configuration references, dynamic references, or framework/task entry-point role. Clean up their exclusively unused dependencies too. Preserve unrelated user changes, migrations, operational scripts, tests, and reusable shared UI primitives; do not treat a missing static import alone as proof that a file is unused.
 
 1. Read the applicable `AGENTS.md` files and run the Intent skill discovery above. If Intent is unavailable, report that fact and do not download a replacement.

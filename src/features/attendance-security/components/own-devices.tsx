@@ -24,10 +24,10 @@ import type { z } from 'zod'
 import type { securityListSchema } from '../attendance-security.schemas'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { Card, CardHeader, CardTitle, CardContent } from '#/components/ui/card'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
 import { DeviceState, SecurityPagination } from './security-controls'
 import { formatAttendanceDateTime } from '#/features/attendance/attendance.rules'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 type Device = Extract<
   Awaited<ReturnType<typeof readOwnDevices>>,
@@ -122,13 +122,14 @@ export function OwnDevices({
             />
           </div>
         ) : !result ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {query.data && !query.data.ok
-                ? query.data.message
-                : 'მოწყობილობები ვერ ჩაიტვირთა.'}
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            {query.data && !query.data.ok
+              ? query.data.message
+              : 'მოწყობილობები ვერ ჩაიტვირთა.'}
+          </LoadErrorAlert>
         ) : (
           <>
             <CurrentDeviceSetup actorId={actorId} status={result} />

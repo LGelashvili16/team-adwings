@@ -11,7 +11,16 @@ export type CompanyAttendancePageSize =
 export const DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE: CompanyAttendancePageSize = 20
 
 export const companyAttendanceStatusFilterSchema = z.enum(
-  ['all', 'working', 'inactive', 'recorded', 'not-recorded', 'auto-closed'],
+  [
+    'all',
+    'working',
+    'inactive',
+    'recorded',
+    'not-recorded',
+    'auto-closed',
+    'needs-check',
+    'blocked',
+  ],
   { error: 'დასწრების სტატუსი არასწორია.' },
 )
 export type CompanyAttendanceStatusFilter = z.infer<

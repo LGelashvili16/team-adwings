@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   buildAllowanceMeter,
   buildLeaveMeters,
-  buildSalaryAdjustmentSummary,
 } from './dashboard-widgets.rules'
 
 describe('buildAllowanceMeter', () => {
@@ -58,24 +57,5 @@ describe('buildAllowanceMeter', () => {
     })
     expect(meters.dayOff.percent).toBe(50)
     expect(meters.vacation.percent).toBe(75)
-  })
-})
-
-describe('buildSalaryAdjustmentSummary', () => {
-  it('combines bonuses and premiums and computes proportional bar shares', () => {
-    const summary = buildSalaryAdjustmentSummary({
-      month: '2026-11',
-      amountBasis: 'net',
-      baseMinor: 200000,
-      bonusMinor: 30000,
-      premiumMinor: 10000,
-      compensationMinor: 0,
-      fineMinor: 10000,
-      totalMinor: 230000,
-    })
-    expect(summary.rewardsMinor).toBe(40000)
-    expect(summary.baseRatio).toBeCloseTo(200000 / 250000)
-    expect(summary.rewardsRatio).toBeCloseTo(40000 / 250000)
-    expect(summary.fineRatio).toBeCloseTo(10000 / 250000)
   })
 })

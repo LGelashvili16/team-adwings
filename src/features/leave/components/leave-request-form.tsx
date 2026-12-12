@@ -13,7 +13,8 @@ import {
   FieldLabel,
 } from '#/components/ui/field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
-import { createLeaveSchema, leaveKindSchema } from '../leave.schemas'
+import { TimeInput } from '#/components/common/time-input'
+import { createLeaveFormSchema, leaveKindSchema } from '../leave.schemas'
 import type { CreateLeaveInput } from '../leave.schemas'
 import { submitLeave } from '../leave.functions'
 import { leaveKey } from '../leave.queries'
@@ -29,15 +30,16 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
     kind: 'day_off',
     startDate: '',
     endDate: '',
+    leaveTime: null,
     note: '',
   }
   const form = useForm({
     defaultValues,
-    validators: { onSubmit: createLeaveSchema },
+    validators: { onSubmit: createLeaveFormSchema },
     onSubmit: async ({ value }) => {
       setError('')
       try {
-        const result = await save({ data: value })
+        const result = await save({ data: createLeaveFormSchema.parse(value) })
         if (!result.ok) {
           setError(result.message)
           toast.error(result.message)
@@ -87,14 +89,20 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
                       const parsed = leaveKindSchema.safeParse(value)
                       if (parsed.success) {
                         field.handleChange(parsed.data)
+                        if (parsed.data !== 'early_leave')
+                          form.setFieldValue('leaveTime', null)
                         if (parsed.data === 'sick_leave')
                           form.setFieldValue('endDate', null)
                         else if (
-                          parsed.data === 'vacation' &&
+                          (parsed.data === 'vacation' ||
+                            parsed.data === 'unpaid_leave') &&
                           form.getFieldValue('endDate') === null
                         )
                           form.setFieldValue('endDate', '')
-                        else if (parsed.data === 'day_off')
+                        else if (
+                          parsed.data === 'day_off' ||
+                          parsed.data === 'early_leave'
+                        )
                           form.setFieldValue(
                             'endDate',
                             form.getFieldValue('startDate'),
@@ -113,12 +121,16 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
               {(kind) => (
                 <div
                   className={
-                    kind !== 'vacation'
-                      ? 'grid gap-4'
-                      : 'grid gap-4 sm:grid-cols-2'
+                    kind === 'vacation' ||
+                    kind === 'unpaid_leave' ||
+                    kind === 'early_leave'
+                      ? 'grid gap-4 sm:grid-cols-2'
+                      : 'grid gap-4'
                   }
                 >
-                  {(kind === 'day_off' || kind === 'sick_leave'
+                  {(kind === 'day_off' ||
+                  kind === 'sick_leave' ||
+                  kind === 'early_leave'
                     ? (['startDate'] as const)
                     : (['startDate', 'endDate'] as const)
                   ).map((name) => (
@@ -126,7 +138,7 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
                       {(field) => (
                         <Field data-invalid={!field.state.meta.isValid}>
                           <FieldLabel htmlFor={`leave-${name}`}>
-                            {kind === 'day_off'
+                            {kind === 'day_off' || kind === 'early_leave'
                               ? 'თარიღი'
                               : name === 'startDate'
                                 ? 'დაწყება'
@@ -140,7 +152,7 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
                             invalid={!field.state.meta.isValid}
                             onChange={(value) => {
                               field.handleChange(value)
-                              if (kind === 'day_off')
+                              if (kind === 'day_off' || kind === 'early_leave')
                                 form.setFieldValue('endDate', value)
                             }}
                             onBlur={field.handleBlur}
@@ -153,6 +165,32 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
                       )}
                     </form.Field>
                   ))}
+                  {kind === 'early_leave' ? (
+                    <form.Field name="leaveTime">
+                      {(field) => (
+                        <Field data-invalid={!field.state.meta.isValid}>
+                          <FieldLabel htmlFor="leave-time">
+                            წასვლის დრო <span aria-hidden="true">*</span>
+                          </FieldLabel>
+                          <TimeInput
+                            id="leave-time"
+                            className="h-control-md w-28 tabular-nums"
+                            required
+                            disabled={pending}
+                            aria-describedby="leave-time-error"
+                            aria-invalid={!field.state.meta.isValid}
+                            value={field.state.value ?? ''}
+                            onChange={field.handleChange}
+                            onBlur={field.handleBlur}
+                          />
+                          <FieldError
+                            id="leave-time-error"
+                            errors={field.state.meta.errors}
+                          />
+                        </Field>
+                      )}
+                    </form.Field>
+                  ) : null}
                 </div>
               )}
             </form.Subscribe>
@@ -163,6 +201,20 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
                     <AlertDescription>
                       დროებითი შრომისუუნარობა. დასრულების თარიღს მოგვიანებით
                       დააფიქსირებთ. დიაგნოზის მითითება საჭირო არ არის.
+                    </AlertDescription>
+                  </Alert>
+                ) : kind === 'unpaid_leave' ? (
+                  <Alert variant="info" role="status">
+                    <AlertDescription>
+                      ამ დღეებში ხელფასი არ ანაზღაურდება. ფიქსირებული ხელფასი
+                      დამტკიცებული სამუშაო დღეების შესაბამისად შემცირდება.
+                    </AlertDescription>
+                  </Alert>
+                ) : kind === 'early_leave' ? (
+                  <Alert variant="info" role="status">
+                    <AlertDescription>
+                      დამტკიცების შემდეგ ამ დღეს განრიგი მითითებულ დროს
+                      მთავრდება. წასვლისას აუცილებლად დააფიქსირეთ გასვლა.
                     </AlertDescription>
                   </Alert>
                 ) : null

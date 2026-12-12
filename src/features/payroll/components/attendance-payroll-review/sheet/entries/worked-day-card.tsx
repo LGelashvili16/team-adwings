@@ -10,6 +10,7 @@ import {
 } from '#/features/payroll/components/attendance-payroll-day-breakdown'
 import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import type { SalaryKind } from '../review-sheet.summary'
+import { MyPayrollDayNotice } from '../../../my-live-payroll/my-payroll-day-notice'
 import {
   EntryMeta,
   EntryTimePanel,
@@ -53,7 +54,12 @@ export function WorkedDayCard({
     salaryKind === 'monthly' && isRestDay && !autoRestDayBonusEnabled
 
   return (
-    <ReviewEntryCard date={day.date} tone={workedDayTone(day)}>
+    <ReviewEntryCard
+      date={day.date}
+      tone={
+        personal && day.needsReviewCount > 0 ? 'attention' : workedDayTone(day)
+      }
+    >
       <ReviewEntryCardHeader
         date={day.date}
         actions={headerActions}
@@ -65,6 +71,9 @@ export function WorkedDayCard({
               <span>დაფიქსირებული დრო</span>
             )}
             {day.fulfilledShift ? <FulfilledShiftMark /> : null}
+            {personal && day.needsReviewCount > 0 ? (
+              <Badge variant="yellow">გადამოწმებაშია</Badge>
+            ) : null}
           </>
         }
         aside={
@@ -103,6 +112,7 @@ export function WorkedDayCard({
           </span>
         ) : null}
       </EntryMeta>
+      {personal ? <MyPayrollDayNotice day={day} /> : null}
     </ReviewEntryCard>
   )
 }

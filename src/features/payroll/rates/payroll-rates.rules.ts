@@ -43,6 +43,8 @@ export type RateRules = {
   nightPercent: number
   hourlyRestDayPercent: number
   fixedRestDayBonusPercent: number
+  /** Percentage of a fixed salary's hourly equivalent paid for approved overtime on a scheduled day. */
+  fixedOvertimePercent: number
   fixedRestDayBasis: FixedRestDayBasis
   gps: GpsRateRules
   daytimeAllowanceMinutes: number
@@ -60,6 +62,7 @@ export const DEFAULT_PAYROLL_RATE_RULES: RateRules = {
   nightPercent: 130,
   hourlyRestDayPercent: 130,
   fixedRestDayBonusPercent: 130,
+  fixedOvertimePercent: 100,
   fixedRestDayBasis: 'day',
   gps: {
     bands: {
@@ -154,8 +157,13 @@ export function multiplierLabel(percent: number) {
  * the fixed rest-day basis arrived on 2026-12-08, and before 2026-12-10 GPS had one flat
  * `gpsPercent` with a top-level `gpsAllowanceMinutes` instead of its own `gps` rules.
  */
-export type StoredRateRules = Omit<RateRules, 'fixedRestDayBasis' | 'gps'> & {
+export type StoredRateRules = Omit<
+  RateRules,
+  'fixedRestDayBasis' | 'fixedOvertimePercent' | 'gps'
+> & {
   fixedRestDayBasis?: FixedRestDayBasis
+  /** Added 2026-12-12; older versions read as 100%. */
+  fixedOvertimePercent?: number
   gps?: GpsRateRules
   gpsPercent?: number
   gpsAllowanceMinutes?: number
@@ -173,6 +181,9 @@ export function normalizeStoredRateRules(rules: StoredRateRules): RateRules {
     nightPercent: rules.nightPercent,
     hourlyRestDayPercent: rules.hourlyRestDayPercent,
     fixedRestDayBonusPercent: rules.fixedRestDayBonusPercent,
+    fixedOvertimePercent:
+      rules.fixedOvertimePercent ??
+      DEFAULT_PAYROLL_RATE_RULES.fixedOvertimePercent,
     fixedRestDayBasis: rules.fixedRestDayBasis ?? 'day',
     gps: rules.gps ?? {
       bands: { ...rules.bands },
@@ -193,6 +204,7 @@ const ruleNumberKeys = [
   'nightPercent',
   'hourlyRestDayPercent',
   'fixedRestDayBonusPercent',
+  'fixedOvertimePercent',
   'daytimeAllowanceMinutes',
   'shortRestDayMinutes',
 ] as const satisfies readonly (keyof Omit<

@@ -42,6 +42,7 @@ function renderForm(component: React.ReactNode) {
   )
 }
 const item: LeaveItem = {
+  leaveTime: null,
   id: '019a5e78-e000-7000-8000-000000000001',
   requesterId: 'worker',
   image: null,
@@ -118,6 +119,7 @@ describe('vacation request and review forms', () => {
           kind,
           startDate: date,
           endDate: kind === 'sick_leave' ? null : date,
+          leaveTime: null,
           note: 'პირადი საქმე',
         },
       })
@@ -220,6 +222,7 @@ describe('vacation request and review forms', () => {
         revision: 2,
         startDate: item.startDate,
         endDate: item.endDate,
+        leaveTime: null,
         action: 'approved',
         reason: 'დასაშვები პერიოდი',
       },

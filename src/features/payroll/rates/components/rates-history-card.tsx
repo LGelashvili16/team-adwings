@@ -1,4 +1,4 @@
-import { IconAlertCircle, IconHistory } from '@tabler/icons-react'
+import { IconHistory } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { DataPagination } from '#/components/common/data-pagination'
@@ -8,7 +8,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '#/components/ui/accordion'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { Skeleton } from '#/components/ui/skeleton'
 import { formatGeorgianDateTime } from '#/lib/date-format'
@@ -16,6 +15,7 @@ import { rateDifferences, startsFromLabel } from '../payroll-rates.presentation'
 import { payrollRatesHistoryQuery } from '../payroll-rates.queries'
 import { RulesCard } from './rules-card'
 import type { PayrollRatesHistoryEntry } from '../payroll-rates.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 /**
  * Append-only audit of every change and cancellation. Collapsed by default so the editor stays
@@ -39,10 +39,13 @@ export function RatesHistoryCard({
       contentClassName="flex flex-col"
     >
       {query.isError && !query.data ? (
-        <Alert variant="destructive" className="m-5 w-auto">
-          <IconAlertCircle aria-hidden="true" />
-          <AlertDescription>ისტორია ვერ ჩაიტვირთა.</AlertDescription>
-        </Alert>
+        <LoadErrorAlert
+          className="p-5"
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        >
+          ისტორია ვერ ჩაიტვირთა.
+        </LoadErrorAlert>
       ) : query.isPending ? (
         <div
           role="status"

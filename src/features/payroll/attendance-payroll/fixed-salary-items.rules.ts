@@ -25,8 +25,16 @@ import type { AttendanceSessionInput } from './evaluation.types'
 import type { MonthContext } from './month-context.rules'
 
 /**
+ * Time over the scheduled shift a fixed-salary day needs before an overtime item is proposed;
+ * the same tolerance attendance uses for its outside-schedule check.
+ */
+export const FIXED_OVERTIME_THRESHOLD_SECONDS = 15 * 60
+
+/**
  * Fixed monthly salary items: review flags for missed or incomplete scheduled days (never an
- * automatic deduction) and automatic rest-day bonuses where the employee's switch is on.
+ * automatic deduction), rest-day bonuses where the employee's switch is on, and overtime on
+ * scheduled days. Bonuses and overtime are proposals: they count, and the employee sees them,
+ * only once HR or an administrator approves or adjusts them.
  */
 export function buildFixedSalaryItems(
   ctx: MonthContext,
@@ -61,6 +69,8 @@ export function buildFixedSalaryItems(
   }
 
   const items: AttendancePayrollItem[] = []
+  const startCheck = salaryStartCheckItem(ctx)
+  if (startCheck) items.push(startCheck)
   for (const day of input.scheduleDays) {
     if (!isDateWithinEmployment(input.employmentPeriods, day.date)) continue
     const termOnDay = resolveSalaryTermOnDate(input.salaryTerms, day.date)
@@ -76,6 +86,16 @@ export function buildFixedSalaryItems(
           ? restDayBonusItem(ctx, day, daySessions, termOnDay, divisors)
           : null
     if (item) items.push(item)
+    if (day.kind === 'scheduled') {
+      const overtime = fixedOvertimeItem(
+        ctx,
+        day,
+        daySessions,
+        termOnDay,
+        divisors,
+      )
+      if (overtime) items.push(overtime)
+    }
   }
   return items
 }
@@ -93,6 +113,135 @@ type FixedBonusDivisors = {
 }
 
 type LocalDateTime = { seconds: number; sessions: AttendanceSessionInput[] }
+
+/**
+ * A first fixed agreement that starts after the employee was already employed that month leaves
+ * the earlier working days without any salary, so the month is prorated from the agreement start.
+ * That is often only a late data entry, so HR checks it: move the agreement's start date back if
+ * the employee earned this salary from the 1st, or mark it resolved if the late start is real.
+ */
+function salaryStartCheckItem(ctx: MonthContext): AttendancePayrollItem | null {
+  const first = ctx.resolvedDailyTerms.find(
+    ({ term }) => term.kind === 'monthly',
+  )
+  if (!first) return null
+  const uncoveredDates = ctx.input.scheduleDays
+    .filter(
+      (day) =>
+        day.kind === 'scheduled' &&
+        day.date < first.day.date &&
+        isDateWithinEmployment(ctx.input.employmentPeriods, day.date) &&
+        resolveSalaryTermOnDate(ctx.input.salaryTerms, day.date) === null,
+    )
+    .map((day) => day.date)
+  if (uncoveredDates.length === 0) return null
+  const itemKey = `salary_start_check:${first.day.date}`
+  return applyDecision(
+    {
+      itemKey,
+      itemKind: 'salary_start_check',
+      date: first.day.date,
+      title: `ხელფასის დაწყების თარიღი (${first.day.date})`,
+      note: `ხელფასის შეთანხმება ${first.day.date}-დან მოქმედებს; ${uncoveredDates.length} სამუშაო დღე მანამდე ანაზღაურებას არ იღებს`,
+      sourceHash: hashSource({
+        kind: 'salary_start_check',
+        start: first.day.date,
+        version: first.term.version,
+        uncoveredDates,
+      }),
+      calculatedSeconds: 0,
+      calculatedAmountMinor: 0,
+      flags: ['salary_starts_mid_month'],
+      stage: 'salary',
+      formula: {},
+    },
+    ctx.input.decisionsByKey.get(itemKey) ?? null,
+  )
+}
+
+/**
+ * A fixed-salary bonus or overtime item never counts by itself: it waits for HR or an
+ * administrator to approve or adjust it, and a stale decision holds it again until re-checked.
+ */
+function holdUntilApproved(decided: AttendancePayrollItem) {
+  if (decided.reviewStatus === 'ready') decided.reviewStatus = 'needs_review'
+  if (decided.reviewStatus === 'needs_review') decided.effectiveAmountMinor = 0
+  return decided
+}
+
+/**
+ * Time worked on a scheduled day beyond the planned shift, priced at the monthly salary's hourly
+ * equivalent (salary divided by the month's scheduled hours) times the configurable overtime
+ * percentage (100% by default). Proposed only beyond
+ * FIXED_OVERTIME_THRESHOLD_SECONDS and held until approved; HR may adjust the amount.
+ */
+function fixedOvertimeItem(
+  ctx: MonthContext,
+  day: EmployeeScheduleDay,
+  daySessions: readonly AttendanceSessionInput[],
+  termOnDay: SalaryTerm,
+  divisors: FixedBonusDivisors,
+): AttendancePayrollItem | null {
+  const shiftSeconds = scheduledDurationSeconds(day)
+  if (shiftSeconds <= 0 || daySessions.length === 0) return null
+  const workedSeconds = daySessions.reduce(
+    (sum, session) => sum + closedSessionSeconds(session),
+    0,
+  )
+  const extraSeconds = workedSeconds - shiftSeconds
+  if (extraSeconds <= FIXED_OVERTIME_THRESHOLD_SECONDS) return null
+
+  const flags: AttendancePayrollFlag[] = ['overtime_needs_approval']
+  if (daySessions.some(isIncompleteSession)) flags.push('incomplete_attendance')
+  if (
+    ctx.scheduleHasGaps ||
+    !divisors.singleFixedRate ||
+    !divisors.allShiftLengthsKnown
+  )
+    flags.push('divisor_needs_review')
+  const hourlyRateMinor = calculateMonthlyHourlyRateMinor(
+    termOnDay.amountMinor,
+    divisors.scheduledMonthSeconds,
+  )
+  const multiplierPercent = ctx.rates.fixedOvertimePercent
+  const itemKey = `fixed_overtime:${day.date}`
+  return holdUntilApproved(
+    applyDecision(
+      {
+        itemKey,
+        itemKind: 'fixed_overtime',
+        date: day.date,
+        title: `ზეგანაკვეთური სამუშაო (${day.date})`,
+        note: `განრიგზე მეტი ნამუშევარი დრო (${day.date})`,
+        sourceHash: hashSource({
+          kind: 'fixed_overtime',
+          date: day.date,
+          monthlySalaryMinor: termOnDay.amountMinor,
+          scheduledMonthSeconds: divisors.scheduledMonthSeconds,
+          shiftSeconds,
+          multiplierPercent,
+          sessions: daySessions.map(sessionFingerprint),
+        }),
+        calculatedSeconds: extraSeconds,
+        calculatedAmountMinor: calculateHourlySegmentMinor(
+          hourlyRateMinor,
+          extraSeconds,
+          multiplierPercent,
+        ),
+        flags,
+        stage: 'adjustments',
+        formula: {
+          monthlySalaryMinor: termOnDay.amountMinor,
+          scheduledMonthSeconds: divisors.scheduledMonthSeconds,
+          hourlyRateMinor,
+          multiplierPercent,
+          sessionIds: daySessions.map((session) => session.id),
+        },
+      },
+      ctx.input.decisionsByKey.get(itemKey) ?? null,
+    ),
+  )
+}
 
 /**
  * Closed attendance seconds on each local calendar date, split at local midnight and clamped to
@@ -261,33 +410,35 @@ function restDayBonusItem(
   const sessionIds = sessions.map((s) => s.id)
 
   if (!hourBasis) {
-    return applyDecision(
-      {
-        ...base,
-        sourceHash: hashSource({
-          ...sourceFacts,
-          // Added only for non-default rates so decisions saved before rates became configurable stay valid.
-          ...(multiplierPercent !==
-          DEFAULT_PAYROLL_RATE_RULES.fixedRestDayBonusPercent
-            ? { multiplierPercent }
-            : {}),
-        }),
-        calculatedAmountMinor:
-          scheduledWorkingDays > 0
-            ? calculateFixedRestDayBonusMinor(
-                termOnDay.amountMinor,
-                scheduledWorkingDays,
-                multiplierPercent,
-              )
-            : 0,
-        formula: {
-          monthlySalaryMinor: termOnDay.amountMinor,
-          workingDays: scheduledWorkingDays,
-          multiplierPercent,
-          sessionIds,
+    return holdUntilApproved(
+      applyDecision(
+        {
+          ...base,
+          sourceHash: hashSource({
+            ...sourceFacts,
+            // Added only for non-default rates so decisions saved before rates became configurable stay valid.
+            ...(multiplierPercent !==
+            DEFAULT_PAYROLL_RATE_RULES.fixedRestDayBonusPercent
+              ? { multiplierPercent }
+              : {}),
+          }),
+          calculatedAmountMinor:
+            scheduledWorkingDays > 0
+              ? calculateFixedRestDayBonusMinor(
+                  termOnDay.amountMinor,
+                  scheduledWorkingDays,
+                  multiplierPercent,
+                )
+              : 0,
+          formula: {
+            monthlySalaryMinor: termOnDay.amountMinor,
+            workingDays: scheduledWorkingDays,
+            multiplierPercent,
+            sessionIds,
+          },
         },
-      },
-      decision,
+        decision,
+      ),
     )
   }
 
@@ -321,9 +472,5 @@ function restDayBonusItem(
     },
     decision,
   )
-  // Hour-based bonuses are proposals: each one counts only after HR or an administrator approves
-  // or adjusts it, and a stale decision holds it again until someone re-checks it.
-  if (decided.reviewStatus === 'ready') decided.reviewStatus = 'needs_review'
-  if (decided.reviewStatus === 'needs_review') decided.effectiveAmountMinor = 0
-  return decided
+  return holdUntilApproved(decided)
 }

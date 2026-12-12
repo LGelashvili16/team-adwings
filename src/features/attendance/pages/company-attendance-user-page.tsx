@@ -10,11 +10,13 @@ import { CompanyAttendanceSessionsTable } from '../components/company-attendance
 import { AttendanceDayPicker } from '../components/attendance-day-picker'
 import { companyAttendanceUserQuery } from '../company-attendance.queries'
 import { EmployeeAttendanceSummary } from '../components/employee-attendance-summary'
+import { ClockBlockAlert } from '../components/clock-block-alert'
 import { Avatar, AvatarImage, AvatarFallback } from '#/components/ui/avatar'
 import { Button } from '#/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { AssistedClockSheet } from '#/features/attendance-security/components/assisted-clock-sheet'
 import { hasPermission } from '#/lib/authorization/permissions'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/attendance/$userId')
 export function CompanyAttendanceUserPage() {
@@ -108,11 +110,12 @@ function EmployeeAttendanceWorkspace() {
           <AttendanceSessionsSkeleton />
         </div>
       ) : query.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            დასწრების ისტორია ვერ ჩაიტვირთა. სცადეთ ხელახლა.
-          </AlertDescription>
-        </Alert>
+        <LoadErrorAlert
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        >
+          დასწრების ისტორია ვერ ჩაიტვირთა. სცადეთ ხელახლა.
+        </LoadErrorAlert>
       ) : !result ? (
         <Alert>
           <AlertDescription>
@@ -148,6 +151,13 @@ function EmployeeAttendanceWorkspace() {
             />
           ) : (
             <div className="flex min-w-0 flex-col gap-section-gap">
+              {result.clockBlock ? (
+                <ClockBlockAlert
+                  block={result.clockBlock}
+                  employeeName={result.subject.name}
+                  canUnblock={result.canUnblock}
+                />
+              ) : null}
               <Tabs
                 value={period}
                 onValueChange={(value) => {

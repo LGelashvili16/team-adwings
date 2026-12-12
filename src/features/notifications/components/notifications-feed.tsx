@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
+import { PageReloadButton } from '#/components/common/load-error-alert'
 import { Spinner } from '#/components/ui/spinner'
 import { notificationsQueryOptions } from '../notifications.queries'
 import type { NotificationItem } from '../notifications.types'
@@ -47,9 +48,9 @@ export function NotificationsFeed({
     return (
       <div
         role="alert"
-        className="flex flex-col items-center gap-group-gap p-6 text-center"
+        className="flex flex-wrap items-center justify-center gap-group-gap p-6 text-center"
       >
-        <p className="text-body text-muted-foreground">
+        <p className="text-body w-full text-muted-foreground">
           შეტყობინებები ვერ ჩაიტვირთა.
         </p>
         <Button
@@ -69,6 +70,7 @@ export function NotificationsFeed({
           ) : null}
           ხელახლა ცდა
         </Button>
+        <PageReloadButton />
       </div>
     )
   if (query.data.items.length === 0) return <NotificationsEmpty />

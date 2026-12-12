@@ -1,26 +1,34 @@
 import '@tanstack/react-start/server-only'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
+import { hasPermission } from '#/lib/authorization/permissions'
 import {
   getEmployeeWorkday,
   isRemoteWorkday,
 } from '#/features/scheduling/server/scheduling.service.server'
-import { readApprovedLeaveForAttendance } from '#/features/leave/server/leave.service.server'
+import {
+  readApprovedEarlyLeaveTime,
+  readApprovedLeaveForAttendance,
+} from '#/features/leave/server/leave.service.server'
+import { workDuringLeaveConfirmations } from '#/features/leave/leave.presentation'
 import { readEmployeeRestDayPolicyOnDate } from '#/features/payroll/server/rest-day-policy.repository.server'
-import { readSalaryKindOnDate } from '#/features/payroll/server/salary-kind.server'
 import {
   checkInSchema,
   checkOutSchema,
   attendanceCorrectionsSchema,
   employeeSessionListSchema,
 } from '../attendance.schemas'
-import { scheduleCheckoutCutoff, startOfWorkWeek } from '../attendance.rules'
+import {
+  automaticCheckoutCutoff,
+  startOfWorkWeek,
+  zonedWallTimeInstant,
+} from '../attendance.rules'
 import * as repository from './attendance.repository.server'
 import {
-  fixedSalaryCheckoutGraceMinutes,
+  automaticCheckoutTimes,
   sessionSettingSnapshot,
 } from './attendance-session-settings.server'
 import type { Actor } from '#/lib/authorization/actor'
-import type { AttendanceOverview } from '../attendance.types'
+import type { AttendanceOverview, ClockBlock } from '../attendance.types'
 import {
   authorizeClockAction,
   recordPunch,
@@ -52,6 +60,24 @@ export async function getAssistedClockState(actor: Actor, userId: string) {
 }
 
 export class AttendanceWorkflowError extends Error {}
+
+/** Serializable projection of an active block and the session that caused it. */
+export function clockBlockView(
+  block: NonNullable<Awaited<ReturnType<typeof repository.activeClockBlock>>>,
+): ClockBlock {
+  return {
+    id: block.id,
+    blockedAt: block.blockedAt.toISOString(),
+    session: {
+      id: block.sessionId,
+      workDate: block.workDate,
+      timezone: block.timezone,
+      startedAt: block.startedAt.toISOString(),
+      endedAt: block.endedAt?.toISOString() ?? block.blockedAt.toISOString(),
+      revision: block.revision,
+    },
+  }
+}
 async function activeEmployee(
   tx: repository.AttendanceTransaction,
   actor: Actor | null,
@@ -93,6 +119,7 @@ export async function getAttendanceOverview(
     )
     const open = await repository.openSession(tx, employeeId)
     const last = await repository.latestSession(tx, employeeId)
+    const block = await repository.activeClockBlock(tx, employeeId)
     const recentRaw = await repository.attendanceDays(tx, employeeId, now)
     const recentDates = recentRaw.map((day) => day.date).sort()
     const gpsByDate = new Map<string, EmployeeGpsZoneVisit[]>()
@@ -126,6 +153,9 @@ export async function getAttendanceOverview(
       restDayClockInAllowed: restDayPolicy.restDayClockInAllowed,
       approvedLeave,
       lastSessionId: last?.id ?? null,
+      clockBlock: block ? clockBlockView(block) : null,
+      // Display only: the scheduled close decides authoritatively from the stored account.
+      clockBlockExempt: hasPermission(actor, 'attendance.correct.all'),
       openSession: open
         ? {
             ...open,
@@ -232,6 +262,15 @@ export async function checkIn(
       result.data.requestId,
     )
     if (existing) return existing
+    // A forgotten after-hours clock-out blocks every new clock-in, HR-assisted ones included,
+    // until HR checks the hours and unblocks. The employee row lock above orders this check
+    // against the background task that creates blocks.
+    if (await repository.activeClockBlock(tx, employeeId))
+      throw new AttendanceWorkflowError(
+        security.intent.targetUserId
+          ? 'თანამშრომლის შესვლა დაბლოკილია. ჯერ გადაამოწმეთ საათები და განბლოკეთ.'
+          : 'სამუშაოს დაწყება დაბლოკილია. მიმართეთ HR-ს.',
+      )
     const latest = await repository.latestSession(tx, employeeId)
     if (
       (latest?.id ?? null) !== result.data.expectedLastSessionId ||
@@ -271,13 +310,9 @@ export async function checkIn(
       result.data.confirmedNonWorkingDate !== workday.date
     )
       throw new AttendanceWorkflowError(
-        approvedLeave?.kind === 'sick_leave'
-          ? 'დაადასტურეთ ბიულეტენის დროს მუშაობის დაწყება.'
-          : approvedLeave?.kind === 'vacation'
-            ? 'დაადასტურეთ შვებულების დროს მუშაობის დაწყება.'
-            : approvedLeave?.kind === 'day_off'
-              ? 'დაადასტურეთ Day off-ის დროს მუშაობის დაწყება.'
-              : 'დაადასტურეთ არასამუშაო დღეს მუშაობის დაწყება.',
+        approvedLeave
+          ? workDuringLeaveConfirmations[approvedLeave.kind]
+          : 'დაადასტურეთ არასამუშაო დღეს მუშაობის დაწყება.',
       )
     if (
       workday.kind === 'unconfigured' ||
@@ -287,13 +322,28 @@ export async function checkIn(
       throw new AttendanceWorkflowError(
         'დღეს სამუშაო განრიგი არ არის განსაზღვრული.',
       )
-    const scheduleCutoffAt = scheduleCheckoutCutoff({
-      salaryKind: nonWorkingDay
-        ? null
-        : await readSalaryKindOnDate(tx, employeeId, workday.date),
-      scheduledEnd: nonWorkingDay ? null : new Date(workday.endsAt!),
+    const scheduledStart = nonWorkingDay ? null : new Date(workday.startsAt!)
+    let scheduledEnd = nonWorkingDay ? null : new Date(workday.endsAt!)
+    // An approved early leave inside the shift becomes this day's scheduled end.
+    const earlyLeaveTime =
+      scheduledStart && scheduledEnd
+        ? await readApprovedEarlyLeaveTime(tx, subjectUserId, workday.date)
+        : null
+    if (earlyLeaveTime && scheduledStart && scheduledEnd) {
+      const leaveAt = zonedWallTimeInstant(
+        workday.date,
+        earlyLeaveTime,
+        workday.timezone,
+      )
+      if (scheduledStart < leaveAt && leaveAt < scheduledEnd)
+        scheduledEnd = leaveAt
+    }
+    const cutoff = automaticCheckoutCutoff({
       startedAt: now,
-      graceMinutes: await fixedSalaryCheckoutGraceMinutes(tx),
+      timezone: workday.timezone,
+      scheduledStart,
+      scheduledEnd,
+      ...(await automaticCheckoutTimes(tx)),
     })
     const created = await repository.insertSession(tx, {
       employeeId,
@@ -303,11 +353,12 @@ export async function checkIn(
       scheduleEffectiveFrom: workday.effectiveFrom,
       // An empty expected interval retains the absence of scheduled hours.
       // Every actual second is outside schedule and remains subject to review.
-      expectedStartAt: nonWorkingDay ? now : new Date(workday.startsAt!),
-      expectedEndAt: nonWorkingDay ? now : new Date(workday.endsAt!),
+      expectedStartAt: scheduledStart ?? now,
+      expectedEndAt: scheduledEnd ?? now,
       startedAt: now,
       originalStartedAt: now,
-      scheduleCutoffAt,
+      scheduleCutoffAt: cutoff.at,
+      cutoffKind: cutoff.kind,
       ...(await sessionSettingSnapshot(tx)),
     })
     if (!created)
@@ -373,10 +424,9 @@ export async function checkOut(
         'ღია სამუშაო ჩანაწერი ვერ მოიძებნა. განაახლეთ გვერდი.',
       )
     const now = security.remoteClockCheckedAt ?? new Date()
-    if (
-      (open.scheduleCutoffAt && open.scheduleCutoffAt <= now) ||
-      (await repository.automaticCheckoutDue(tx, open.startedAt, now))
-    )
+    // Past the cutoff the scheduled task owns the close (and, after hours, the block). A clock-out
+    // at the cutoff instant itself ends the session at the same time, so it is still accepted.
+    if (open.scheduleCutoffAt && open.scheduleCutoffAt < now)
       throw new AttendanceWorkflowError(
         'სესიის ავტომატური დასრულება მიმდინარეობს. განაახლეთ გვერდი.',
       )

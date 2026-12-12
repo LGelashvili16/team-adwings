@@ -6,6 +6,7 @@ import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import {
   acknowledgeAnnouncementNotification,
   deliverAnnouncementNotifications,
+  renameAnnouncementNotifications,
   withdrawAnnouncementNotifications,
 } from '#/features/notifications/server/notifications.service.server'
 import {
@@ -14,6 +15,8 @@ import {
   announcementSearchSchema,
   deleteAnnouncementSchema,
   publishAnnouncementSchema,
+  editAnnouncementSchema,
+  remindAnnouncementSchema,
 } from '../announcements.schemas'
 import * as repository from './announcements.repository.server'
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
@@ -64,12 +67,19 @@ function bannerOf(row: BannerColumns): AnnouncementBanner | null {
     : null
 }
 function serialize<
-  T extends { publishedAt: Date; readAt: Date | null } & BannerColumns,
+  T extends {
+    publishedAt: Date
+    readAt: Date | null
+    remindedAt: Date | null
+    editedAt: Date | null
+  } & BannerColumns,
 >({ bannerTone, bannerIcon, bannerExpiresOn, ...row }: T) {
   return {
     ...row,
     publishedAt: row.publishedAt.toISOString(),
     readAt: row.readAt?.toISOString() ?? null,
+    remindedAt: row.remindedAt?.toISOString() ?? null,
+    editedAt: row.editedAt?.toISOString() ?? null,
     banner: bannerOf({ bannerTone, bannerIcon, bannerExpiresOn }),
   }
 }
@@ -206,6 +216,70 @@ export async function acknowledgeAnnouncement(
       await acknowledgeAnnouncementNotification(tx, actorId, data.id)
     await signalRealtime(tx, { topic: 'announcements', recipientId: actorId })
     return { id: data.id }
+  })
+}
+
+/**
+ * Replaces an announcement's title, text and banner settings for every reader. The delivery type
+ * stays fixed: switching it would contradict modals already read and bell alerts already sent.
+ * The row is locked first, so concurrent edits and deletion apply in order; read state is kept
+ * unless the manager also asks to show it again.
+ */
+export async function editAnnouncement(actor: Actor | null, input: unknown) {
+  const data = editAnnouncementSchema.parse(input)
+  const today = companyLocalDate(new Date(), ANNOUNCEMENT_TIMEZONE)
+  return repository.transact(async (tx) => {
+    const actorId = await authorized(tx, actor, true)
+    const current = await repository.editable(tx, data.id)
+    if (!current)
+      throw new AnnouncementError('განცხადება ვერ მოიძებნა ან უკვე წაშლილია.')
+    if ((current.bannerTone !== null) !== (data.banner !== null))
+      throw new AnnouncementError(
+        'გამოქვეყნების შემდეგ ჩვენების წესი ვერ შეიცვლება.',
+      )
+    const expiresOn = data.banner?.expiresOn ?? null
+    // An unchanged past day may stay; a newly chosen day cannot already be over.
+    if (expiresOn && expiresOn !== current.bannerExpiresOn && expiresOn < today)
+      throw new AnnouncementError('ჩვენების ბოლო დღე წარსულში ვერ იქნება.')
+    const remindable =
+      current.showOnLogin ||
+      (data.banner !== null && (expiresOn === null || expiresOn >= today))
+    if (data.remind && !remindable)
+      throw new AnnouncementError('ამ განცხადების ხელახლა ჩვენება შეუძლებელია.')
+    const edited = await repository.updateContent(tx, actorId, data.id, data)
+    if (!edited)
+      throw new AnnouncementError('განცხადება ვერ მოიძებნა ან უკვე წაშლილია.')
+    if (data.title !== current.title)
+      await renameAnnouncementNotifications(tx, data.id, data.title)
+    if (data.remind && !(await repository.markReminded(tx, actorId, data.id)))
+      throw new AnnouncementError('ამ განცხადების ხელახლა ჩვენება შეუძლებელია.')
+    // A broadcast refreshes every reader's list, open reader, banner and modal queue.
+    await signalRealtime(tx, { topic: 'announcements' })
+    return edited
+  })
+}
+
+/**
+ * Shows a login modal or unexpired banner again to every recipient, including those who already
+ * read it.
+ * Their first read_at stays untouched; only a newer acknowledgement hides it again. The grant
+ * is rechecked from persistence in the same transaction as the conditional write.
+ */
+export async function remindAnnouncementRecipients(
+  actor: Actor | null,
+  input: unknown,
+) {
+  const { id } = remindAnnouncementSchema.parse(input)
+  return repository.transact(async (tx) => {
+    const actorId = await authorized(tx, actor, true)
+    const reminded = await repository.markReminded(tx, actorId, id)
+    if (!reminded)
+      throw new AnnouncementError(
+        'განცხადება ვერ მოიძებნა ან მისი ხელახლა ჩვენება აღარ შეიძლება.',
+      )
+    // A broadcast refreshes every connected reader's banner and modal without an arrival toast.
+    await signalRealtime(tx, { topic: 'announcements' })
+    return reminded
   })
 }
 

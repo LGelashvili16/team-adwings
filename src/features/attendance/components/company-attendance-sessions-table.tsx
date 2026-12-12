@@ -18,9 +18,11 @@ import {
   formatWorkedTime,
   sessionMetrics,
   needsSessionReview,
+  sessionNeedsCheck,
 } from '../attendance.rules'
 import {
   autoClosedSessionBadge,
+  needsCheckSessionLabel,
   scheduleClosedSessionLabel,
 } from '../attendance.presentation'
 import type { CompanyAttendanceSession } from '../company-attendance.types'
@@ -150,6 +152,9 @@ const columns = helper.columns([
             : null}
           {item.scheduleClosedAt ? (
             <Badge variant="secondary">{scheduleClosedSessionLabel}</Badge>
+          ) : null}
+          {item.endedAt && !item.autoClosedAt && sessionNeedsCheck(item) ? (
+            <Badge variant="yellow">{needsCheckSessionLabel}</Badge>
           ) : null}
           {item.reviewState === 'approved' ||
           item.reviewState === 'rejected' ? (

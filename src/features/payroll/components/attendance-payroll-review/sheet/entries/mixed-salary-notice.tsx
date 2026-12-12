@@ -68,6 +68,12 @@ function ProrationSegmentRow({ segment }: { segment: FixedProrationSegment }) {
         {segment.totalWorkingDays} სამუშაო დღე) × {segment.coveredWorkingDays}{' '}
         დღე = {money(segment.amountMinor)}
       </span>
+      {segment.unpaidLeaveDays > 0 ? (
+        <span className="text-muted-foreground">
+          უხელფასო შვებულება: {segment.unpaidLeaveDays} სამუშაო დღე არ
+          ანაზღაურდება.
+        </span>
+      ) : null}
     </div>
   )
 }

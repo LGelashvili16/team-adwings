@@ -400,6 +400,6 @@ export async function correctAttendance(actor: Actor | null, input: unknown) {
 
 export {
   readAttendanceConfiguration,
-  saveAttendanceLimit,
+  saveAttendanceAutoCheckout,
   saveAttendanceStartGrace,
 } from './attendance-configuration.service.server'

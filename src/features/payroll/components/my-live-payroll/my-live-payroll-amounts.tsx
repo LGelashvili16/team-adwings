@@ -86,7 +86,8 @@ export function MyLivePayrollAmounts({ view }: { view: MyLivePayroll }) {
           {view.attendanceBonusMinor > 0 ? (
             <>
               <span>
-                დასვენების დღის ბონუსი: {money(view.attendanceBonusMinor)}
+                დასვენების დღე და ზეგანაკვეთური:{' '}
+                {money(view.attendanceBonusMinor)}
               </span>
               <span>დამატებული ბონუსი: {money(manualBonus)}</span>
             </>

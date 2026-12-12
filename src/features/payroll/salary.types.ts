@@ -23,6 +23,8 @@ export type SalaryEmployee = {
   next: SalaryTerm | null
   /** Inclusive company-local date through which salary has already been paid or finalized (prevents accidental backdating). */
   paidThroughDate?: string | null
+  /** Management views: start of the employment period in force today; a first salary defaults to it. */
+  employmentStartDate?: string | null
 }
 /** Whether the employee has any recorded employment start date; only management views carry it. */
 export type SalaryEmploymentStatus = {

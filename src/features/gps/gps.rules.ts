@@ -14,10 +14,10 @@ export function formatGpsFixAge(fixAt: Date, now: number) {
   return `${Math.floor(hours / 24)} დღის წინ`
 }
 
-/** Trackers whose latest battery report is strictly below this percentage need charging. */
-export const gpsLowBatteryPercent = 25
+/** Trackers whose latest battery report is at or below this percentage need charging. */
+export const gpsLowBatteryPercent = 20
 /** Below this level a tracker may switch off before the next shift, so it is shown in red. */
-export const gpsCriticalBatteryPercent = 20
+export const gpsCriticalBatteryPercent = 10
 /**
  * The dashboard reads at most this many of the most depleted trackers and shows as many as fit in
  * one row. Keep in step with the row breakpoints in the dashboard battery widget.

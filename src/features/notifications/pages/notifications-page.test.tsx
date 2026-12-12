@@ -122,6 +122,22 @@ beforeEach(() => {
 })
 
 describe('notifications page actions', () => {
+  it('explains the 30-day automatic deletion from the info button beside the title', async () => {
+    const { user } = setup()
+    await user.click(
+      screen.getByRole('button', { name: 'შეტყობინებების შენახვის ვადა' }),
+    )
+    const popover = await screen.findByRole('dialog', {
+      name: 'შეტყობინებების შენახვის ვადა',
+    })
+    expect(popover).toHaveTextContent(
+      'შეტყობინებები ინახება 30 დღე. ამის შემდეგ ისინი ავტომატურად იშლება, წაკითხულიც და წაუკითხავიც.',
+    )
+    expect(popover).toHaveAccessibleDescription(
+      /წაშლილი შეტყობინებების აღდგენა შეუძლებელია/,
+    )
+  })
+
   it('opens notification actions by keyboard and marks the selected notification unread and read', async () => {
     const { user, client } = setup()
     const trigger = await screen.findByRole('button', {

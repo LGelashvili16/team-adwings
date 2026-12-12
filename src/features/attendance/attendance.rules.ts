@@ -52,35 +52,172 @@ export const DAILY_ATTENDANCE_TARGET_SECONDS =
   DAILY_WORK_TARGET_SECONDS + DAILY_BREAK_ALLOWANCE_SECONDS
 export const DAILY_OVERTIME_NOTICE_SECONDS =
   DAILY_ATTENDANCE_TARGET_SECONDS + 3600
+/** Long-session notice threshold copied to sessions; it never closes a session. */
 export const DEFAULT_AUTO_CLOSE_HOURS = 14
 
-/** Minutes after the scheduled end at which a fixed monthly salary session closes automatically. */
-export const DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES = 30
-export const MAX_FIXED_SALARY_CHECKOUT_GRACE_MINUTES = 240
+/** Default company-local evening automatic clock-out time. */
+export const DEFAULT_EVENING_CHECKOUT_TIME = '19:00'
+/** Default company-local morning automatic clock-out time for after-hours sessions. */
+export const DEFAULT_MORNING_CHECKOUT_TIME = '10:00'
+/** Minutes after a scheduled end before a forgotten clock-out closes on a scheduled day. */
+export const DEFAULT_CHECKOUT_ALLOWANCE_MINUTES = 15
+/** Fixed end of the early-morning after-hours window that starts at midnight. Not a setting. */
+export const AFTER_HOURS_EARLY_MORNING_END = '05:00'
+
+export type AutomaticCheckoutKind = 'evening' | 'after_hours'
+
+/** Instant of a company-local wall time. DST gaps resolve forward, as Intl offsets do. */
+export function zonedWallTimeInstant(
+  date: string,
+  wallTime: string,
+  timezone: string,
+) {
+  const [year, month, day] = date.split('-').map(Number)
+  const [hour, minute] = wallTime.split(':').map(Number)
+  const wall = Date.UTC(year, month - 1, day, hour, minute)
+  const offset = (instant: number) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(new Date(instant))
+    const part = (type: string) =>
+      Number(parts.find((item) => item.type === type)?.value)
+    return (
+      Date.UTC(
+        part('year'),
+        part('month') - 1,
+        part('day'),
+        part('hour'),
+        part('minute'),
+        part('second'),
+      ) -
+      Math.floor(instant / 1000) * 1000
+    )
+  }
+  // A second pass corrects the guess when the first offset belongs to the other side of a DST change.
+  const guess = wall - offset(wall)
+  return new Date(wall - offset(guess))
+}
+
+function nextCalendarDate(date: string) {
+  const value = new Date(`${date}T12:00:00Z`)
+  value.setUTCDate(value.getUTCDate() + 1)
+  return value.toISOString().slice(0, 10)
+}
 
 /**
- * Earlier automatic checkout for a clock-in. A fixed monthly salary is paid the
- * same however late the session runs, so an open session after the scheduled
- * end is almost always a forgotten checkout. Hourly pay depends on the hours,
- * so hourly, unknown salaries and days without scheduled hours keep only the
- * consecutive hour limit. A clock-in at or after the cutoff (returning to work
- * after an automatic checkout) also keeps only the hour limit.
+ * Automatic clock-out captured when a session starts. Everyone shares the same rule, whatever
+ * their salary kind:
+ * - On a scheduled day the evening cutoff is the scheduled end (the employee's own schedule, or an
+ *   approved early leave time) plus the allowance, so a forgotten clock-out pays at most the
+ *   allowance and a late shift is never cut off mid-shift. On a day without scheduled hours it is
+ *   the evening clock-out time. A session that starts before it closes there, with no block.
+ * - A session that starts at or after the evening cutoff, or between 00:00 and 05:00, is an
+ *   after-hours session. It closes at the next morning clock-out time (the same morning for an
+ *   early-morning start), always needs review, and blocks clock-in if the server has to close it.
+ * - A session that starts inside the day's scheduled hours is never after-hours, so a shift
+ *   scheduled to start between 00:00 and 05:00 is an ordinary working session.
  */
-export function scheduleCheckoutCutoff({
-  salaryKind,
-  scheduledEnd,
+export function automaticCheckoutCutoff({
   startedAt,
-  graceMinutes,
+  timezone,
+  scheduledStart,
+  scheduledEnd,
+  eveningTime,
+  allowanceMinutes,
+  morningTime,
 }: {
-  salaryKind: 'monthly' | 'hourly' | null
+  startedAt: Date
+  timezone: string
+  /** Scheduled start of the workday; null on a day without scheduled hours. */
+  scheduledStart: Date | null
   /** Scheduled end of the workday; null on a day without scheduled hours. */
   scheduledEnd: Date | null
-  startedAt: Date
-  graceMinutes: number
-}): Date | null {
-  if (salaryKind !== 'monthly' || !scheduledEnd) return null
-  const cutoff = new Date(scheduledEnd.getTime() + graceMinutes * 60_000)
-  return startedAt < cutoff ? cutoff : null
+  /** Company-local HH:MM evening clock-out time, used on days without scheduled hours. */
+  eveningTime: string
+  /** Minutes after a scheduled end before the evening cutoff. */
+  allowanceMinutes: number
+  /** Company-local HH:MM morning clock-out time, after the 05:00 window. */
+  morningTime: string
+}): { at: Date; kind: AutomaticCheckoutKind } {
+  const local = formatAttendanceLocalInput(startedAt.toISOString(), timezone)
+  const localDate = local.slice(0, 10)
+  const evening =
+    scheduledStart && scheduledEnd
+      ? new Date(scheduledEnd.getTime() + allowanceMinutes * 60_000)
+      : zonedWallTimeInstant(localDate, eveningTime, timezone)
+  const insideSchedule =
+    scheduledStart !== null &&
+    scheduledEnd !== null &&
+    scheduledStart <= startedAt &&
+    startedAt < scheduledEnd
+  if (insideSchedule) return { at: evening, kind: 'evening' }
+  if (local.slice(11, 16) < AFTER_HOURS_EARLY_MORNING_END)
+    return {
+      at: zonedWallTimeInstant(localDate, morningTime, timezone),
+      kind: 'after_hours',
+    }
+  if (startedAt < evening) return { at: evening, kind: 'evening' }
+  return {
+    at: zonedWallTimeInstant(
+      nextCalendarDate(localDate),
+      morningTime,
+      timezone,
+    ),
+    kind: 'after_hours',
+  }
+}
+
+/**
+ * Time outside the schedule a finished session may have before it needs a check. Before the
+ * start the early-start grace already applies (see sessionMetrics); this tolerance covers the
+ * whole session, so a few minutes after the scheduled end never floods the review list.
+ */
+export const OUTSIDE_SCHEDULE_CHECK_MINUTES = 15
+
+/**
+ * A finished session a reviewer should check, until it is decided:
+ * - an after-hours session, even when the employee clocked out on time (for example at 09:50
+ *   before the 10:00 block);
+ * - an evening automatic checkout, because the real departure time is unknown;
+ * - a session on a day without scheduled hours;
+ * - more than OUTSIDE_SCHEDULE_CHECK_MINUTES outside the schedule, such as an early start or
+ *   staying past the scheduled end.
+ * The company directory's `needs-check` SQL filter mirrors this rule.
+ */
+export function sessionNeedsCheck(
+  session: {
+    startedAt: string
+    endedAt: string | null
+    cutoffKind: string | null
+    scheduleClosedAt: string | null
+    expectedStartAt: string
+    expectedEndAt: string
+    reviewState: string
+  } & StartGrace,
+) {
+  if (session.reviewState !== 'pending' || !session.endedAt) return false
+  if (
+    session.cutoffKind === 'after_hours' ||
+    session.scheduleClosedAt ||
+    session.expectedStartAt === session.expectedEndAt
+  )
+    return true
+  const { outsideSeconds } = sessionMetrics(
+    session.startedAt,
+    session.endedAt,
+    session.expectedStartAt,
+    session.expectedEndAt,
+    session.endedAt,
+    session,
+  )
+  return outsideSeconds > OUTSIDE_SCHEDULE_CHECK_MINUTES * 60
 }
 
 /**
@@ -166,8 +303,9 @@ export function needsSessionReview(
 
 /**
  * A session waits for a reviewer when the system closed it automatically and nobody has decided
- * it yet, or while it stays open beyond its allowed length. Ordinary sessions also start as
- * `pending`, so the review state alone does not mean anything needs attention.
+ * it yet, when it was finished outside the schedule (see sessionNeedsCheck), or while it stays
+ * open beyond its long-session threshold. Ordinary sessions also start as `pending`, so the
+ * review state alone does not mean anything needs attention.
  */
 export function sessionAwaitsReview(
   session: {
@@ -176,14 +314,16 @@ export function sessionAwaitsReview(
     autoClosedAt: string | null
     reviewState: string
     maxOpenHours: number
-  },
+    cutoffKind: string | null
+    scheduleClosedAt: string | null
+    expectedStartAt: string
+    expectedEndAt: string
+  } & StartGrace,
   now: string,
 ) {
   if (session.autoClosedAt) return session.reviewState === 'pending'
-  return (
-    session.endedAt === null &&
-    needsSessionReview(session.startedAt, now, session.maxOpenHours)
-  )
+  if (session.endedAt !== null) return sessionNeedsCheck(session)
+  return needsSessionReview(session.startedAt, now, session.maxOpenHours)
 }
 
 export function formatAttendanceLocalInput(instant: string, timezone: string) {

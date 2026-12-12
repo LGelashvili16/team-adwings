@@ -8,7 +8,7 @@ import {
 } from '#/lib/authorization/permissions'
 import type { Permission } from '#/lib/authorization/permissions'
 import type { AttendanceTransaction } from './attendance.repository.server'
-import { configuredAutoCloseHoursSql } from './attendance.repository.server'
+import type { AutomaticCheckoutKind } from '../attendance.rules'
 
 type Candidate = {
   subject: string
@@ -16,9 +16,13 @@ type Candidate = {
   date: string
   key: string
 }
-type AutoCloseCandidate = Candidate & { limitHours: number }
-/** Company-local wall time (HH:MI) of the schedule cutoff, for the notification text. */
-type ScheduleCloseCandidate = Candidate & { time: string }
+/** Company-local wall time (HH:MI) and kind of the automatic cutoff, for the notification text. */
+type AutomaticCloseCandidate = Candidate & {
+  time: string
+  kind: AutomaticCheckoutKind
+}
+/** Whether this close blocked clock-in; false for evening closes and for HR, admin and owner. */
+type AutomaticCloseResult = AutomaticCloseCandidate & { blocked: boolean }
 type DigestCandidate = Candidate & { session: string; revision: number }
 const limit = 64
 const activeEmployees = sql`select e.id, e.user_id from employee e join "user" u on u.id=e.user_id
@@ -43,19 +47,24 @@ function grant(permission: Permission) {
     and (p.roles && ${array(roles)} or
       (p.allow ? ${permission} and p.roles && ${array(overrideRoles)})))`
 }
+// Roles and overrides of the joined user `u`, as `p.roles`, `p.allow` and `p.deny`.
+const userPolicy = sql`cross join lateral (select case when u.permission_overrides='null'::jsonb then '{"allow":[],"deny":[]}'::jsonb else u.permission_overrides end as overrides) o
+  cross join lateral (select o.overrides->'allow' as allow,o.overrides->'deny' as deny,
+    array(select regexp_replace(token,'^[[:space:]]+|[[:space:]]+$','','g') from unnest(string_to_array(u.roles,',')) token) as roles) p`
+// Well-formed overrides. Use inside `case when jsonb_typeof(p.allow)='array' and
+// jsonb_typeof(p.deny)='array' then ... else false end`, so malformed records fail closed.
+const validOverrides = sql`jsonb_array_length(p.allow)<=${permissionSchema.options.length} and jsonb_array_length(p.deny)<=${permissionSchema.options.length}
+      and p.allow <@ ${JSON.stringify(permissionSchema.options)}::jsonb and p.deny <@ ${JSON.stringify(permissionSchema.options)}::jsonb
+      and not exists (select 1 from jsonb_array_elements_text(p.allow) g(value) where p.deny ? g.value)`
 // Mirror the current policy, including fail-closed handling of malformed persisted overrides.
 // Active HR, admin, and owner reviewers automatically receive company-wide alerts (excluding self).
 const reviewers = sql`select e.id as employee_id, u.id as recipient from employee e
   join "user" u on u.access_state='active' and u.id<>e.user_id
   left join employee re on re.user_id=u.id
-  cross join lateral (select case when u.permission_overrides='null'::jsonb then '{"allow":[],"deny":[]}'::jsonb else u.permission_overrides end as overrides) o
-  cross join lateral (select o.overrides->'allow' as allow,o.overrides->'deny' as deny,
-    array(select regexp_replace(token,'^[[:space:]]+|[[:space:]]+$','','g') from unnest(string_to_array(u.roles,',')) token) as roles) p
+  ${userPolicy}
   where (re.id is null or re.status='active')
     and case when jsonb_typeof(p.allow)='array' and jsonb_typeof(p.deny)='array' then
-      jsonb_array_length(p.allow)<=${permissionSchema.options.length} and jsonb_array_length(p.deny)<=${permissionSchema.options.length}
-      and p.allow <@ ${JSON.stringify(permissionSchema.options)}::jsonb and p.deny <@ ${JSON.stringify(permissionSchema.options)}::jsonb
-      and not exists (select 1 from jsonb_array_elements_text(p.allow) g(value) where p.deny ? g.value)
+      ${validOverrides}
       and ${grant('manage.access')} and ${grant('attendance.review.team')}
       and (
         ${grant('attendance.read.all')}
@@ -65,6 +74,17 @@ const reviewers = sql`select e.id as employee_id, u.id as recipient from employe
         )
       )
     else false end`
+/**
+ * Employees whose account may unblock others (HR, admin and owner by default, through
+ * attendance.correct.all). They are never blocked: nobody can lift their own block, and a sole
+ * owner would otherwise stay blocked for good. Their after-hours session still closes for review.
+ * Malformed overrides fail closed, so such an account is blocked like any employee.
+ */
+const unblockerEmployees = sql`select e.id from employee e join "user" u on u.id=e.user_id
+  ${userPolicy}
+  where case when jsonb_typeof(p.allow)='array' and jsonb_typeof(p.deny)='array' then
+    ${validOverrides} and ${grant('attendance.correct.all')}
+  else false end`
 
 // Match employeeWorkingWeekSchema for the entire assignment before converting any stored wall time.
 const customDay = sql`select (jsonb_agg(hours) filter (where weekday=to_jsonb(w.weekday)))->0 as hours
@@ -126,107 +146,76 @@ export async function openCandidates(
   ).rows
 }
 
-/** Close a bounded batch at the consecutive cutoff, including sessions left open during outages. */
-export async function autoCloseSessions(
-  tx: AttendanceTransaction,
-  instant: string,
-) {
-  const limitHours = configuredAutoCloseHoursSql()
-  return (
-    await tx.execute<AutoCloseCandidate>(sql`with cfg as (
-      select (${limitHours})::int as limit_hours
-    ), due as (
-      select s.id, s.started_at + make_interval(hours => cfg.limit_hours) as cutoff
-      from attendance_session s join employee e on e.id=s.employee_id cross join cfg
-      where s.ended_at is null
-        and (e.departure_effective_at is null or e.departure_effective_at > ${instant}::timestamptz)
-        and s.started_at + make_interval(hours => cfg.limit_hours) <= ${instant}::timestamptz
-        -- An earlier schedule cutoff belongs to scheduleCloseSessions.
-        and (s.schedule_cutoff_at is null or s.schedule_cutoff_at >= s.started_at + make_interval(hours => cfg.limit_hours))
-      order by s.started_at,s.id limit ${limit} for update of s skip locked
-    ), closed as (
-      update attendance_session s set ended_at=due.cutoff,
-        auto_closed_at=due.cutoff, revision=s.revision+1,
-        review_state='pending', approved_outside_seconds=0
-      from due where s.id=due.id and s.ended_at is null
-      returning s.id,s.employee_id,s.work_date
-    ) select e.user_id subject, r.recipient, c.work_date::text date,
-      'auto-checkout:'||c.id as key, cfg.limit_hours as "limitHours"
-      from closed c join employee e on e.id=c.employee_id cross join cfg
-      cross join lateral (
-        select active.user_id recipient from (${activeEmployees}) active where active.id=e.id
-        union select reviewer.recipient from (${reviewers}) reviewer where reviewer.employee_id=e.id
-      ) r`)
-  ).rows
-}
-
 /**
- * Close a bounded batch of fixed-salary sessions at their schedule cutoff
- * (scheduled end plus the allowance). This is an expected checkout, so it does
- * not set auto_closed_at or ask for review, and only the employee is notified.
- * Sessions left open during an outage are closed at the cutoff, not later.
+ * Close a bounded batch of open sessions at their automatic cutoff. Sessions left open during an
+ * outage are closed at the cutoff, not later.
+ * - An 'evening' cutoff is an expected checkout: no review, and only the employee is notified.
+ * - An 'after_hours' cutoff is a second forgotten clock-out: the checkout is provisional and
+ *   pending review, the employee is blocked from clocking in until HR unblocks, and the employee,
+ *   HR and the assigned reviewers are notified. The block insert is in the same statement, so a
+ *   session can never close at the morning cutoff without its block. Accounts that may unblock
+ *   others (see unblockerEmployees) are closed and reviewed the same way but never blocked.
  */
-export async function scheduleCloseSessions(
+export async function automaticCloseSessions(
   tx: AttendanceTransaction,
   instant: string,
 ) {
-  const limitHours = configuredAutoCloseHoursSql()
   return (
-    await tx.execute<ScheduleCloseCandidate>(sql`with due as (
-      select s.id, s.schedule_cutoff_at as cutoff
+    await tx.execute<AutomaticCloseResult>(sql`with due as (
+      select s.id, s.schedule_cutoff_at as cutoff, s.cutoff_kind as kind
       from attendance_session s join employee e on e.id=s.employee_id
       where s.ended_at is null and s.schedule_cutoff_at is not null
         and s.schedule_cutoff_at <= ${instant}::timestamptz
         and s.schedule_cutoff_at > s.started_at
-        and s.schedule_cutoff_at < s.started_at + make_interval(hours => (${limitHours})::int)
         and (e.departure_effective_at is null or e.departure_effective_at > ${instant}::timestamptz)
       order by s.schedule_cutoff_at,s.id limit ${limit} for update of s skip locked
     ), closed as (
       update attendance_session s set ended_at=due.cutoff,
-        original_ended_at=due.cutoff, schedule_closed_at=due.cutoff,
+        original_ended_at=case when due.kind='after_hours' then s.original_ended_at else due.cutoff end,
+        schedule_closed_at=case when due.kind='after_hours' then null else due.cutoff end,
+        auto_closed_at=case when due.kind='after_hours' then due.cutoff else s.auto_closed_at end,
+        review_state=case when due.kind='after_hours' then 'pending' else s.review_state end,
+        approved_outside_seconds=case when due.kind='after_hours' then 0 else s.approved_outside_seconds end,
         revision=s.revision+1
       from due where s.id=due.id and s.ended_at is null
-      returning s.id,s.employee_id,s.work_date,s.schedule_cutoff_at,s.timezone
-    ) select e.user_id subject, e.user_id recipient, c.work_date::text date,
-      'schedule-checkout:'||c.id as key,
-      to_char(c.schedule_cutoff_at at time zone c.timezone, 'HH24:MI') as time
-      from closed c join employee e on e.id=c.employee_id`)
+      returning s.id,s.employee_id,s.work_date,s.schedule_cutoff_at,s.timezone,due.kind
+    ), blocked as (
+      insert into attendance_clock_block (employee_id, session_id, blocked_at)
+      select c.employee_id, c.id, c.schedule_cutoff_at from closed c
+      where c.kind='after_hours' and c.employee_id not in (${unblockerEmployees})
+      on conflict do nothing
+      returning session_id
+    ), outcome as (
+      select c.*, exists (select 1 from blocked b where b.session_id=c.id) as was_blocked from closed c
+    ) select e.user_id subject, r.recipient, c.work_date::text date,
+      (case when c.was_blocked then 'clock-block:' when c.kind='after_hours' then 'after-hours-checkout:' else 'schedule-checkout:' end)||c.id as key,
+      to_char(c.schedule_cutoff_at at time zone c.timezone, 'HH24:MI') as time,
+      c.kind as kind, c.was_blocked as blocked
+      from outcome c join employee e on e.id=c.employee_id
+      cross join lateral (
+        select e.user_id recipient
+        union select reviewer.recipient from (${reviewers}) reviewer
+          where c.kind='after_hours' and reviewer.employee_id=e.id
+      ) r`)
   ).rows
 }
 
-/** Tells the employee 15 minutes ahead that a schedule cutoff will end their session. */
-export async function scheduleCloseWarnings(
+/** Tells the employee 15 minutes ahead that an automatic cutoff will end their session. */
+export async function automaticCloseWarnings(
   tx: AttendanceTransaction,
   instant: string,
 ) {
   return (
-    await tx.execute<ScheduleCloseCandidate>(sql`with c as (
+    await tx.execute<AutomaticCloseResult>(sql`with c as (
       select e.user_id subject,e.user_id recipient,s.work_date::text date,
         'schedule-checkout-warning:'||s.id as key,
-        to_char(s.schedule_cutoff_at at time zone s.timezone, 'HH24:MI') as time
+        to_char(s.schedule_cutoff_at at time zone s.timezone, 'HH24:MI') as time,
+        s.cutoff_kind as kind,
+        (s.cutoff_kind='after_hours' and e.id not in (${unblockerEmployees})) as blocked
       from attendance_session s join (${activeEmployees}) e on e.id=s.employee_id
       where s.ended_at is null and s.schedule_cutoff_at is not null
         and s.schedule_cutoff_at - interval '15 minutes' <= ${instant}::timestamptz
         and s.schedule_cutoff_at > ${instant}::timestamptz
-    ) select * from c where ${undelivered} order by key limit ${limit}`)
-  ).rows
-}
-
-export async function autoCloseWarnings(
-  tx: AttendanceTransaction,
-  instant: string,
-) {
-  const limitHours = configuredAutoCloseHoursSql()
-  return (
-    await tx.execute<AutoCloseCandidate>(sql`with cfg as (
-      select (${limitHours})::int as limit_hours
-    ), c as (
-      select e.user_id subject,e.user_id recipient,s.work_date::text date,
-        'auto-checkout-warning:'||s.id as key, cfg.limit_hours as "limitHours"
-      from attendance_session s join (${activeEmployees}) e on e.id=s.employee_id cross join cfg
-      where s.ended_at is null
-        and s.started_at + make_interval(hours => cfg.limit_hours) - interval '1 hour' <= ${instant}::timestamptz
-        and s.started_at + make_interval(hours => cfg.limit_hours) > ${instant}::timestamptz
     ) select * from c where ${undelivered} order by key limit ${limit}`)
   ).rows
 }

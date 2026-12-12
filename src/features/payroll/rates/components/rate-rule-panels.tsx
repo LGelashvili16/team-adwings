@@ -66,7 +66,9 @@ export function FixedSalaryRulesPanel({ form, baseline }: RulePanelProps) {
   return (
     <>
       <PanelScope>
-        ფიქსირებული ხელფასის თანამშრომლების ბონუსი დასვენების დღეს ნამუშევარზე.
+        ფიქსირებული ხელფასის თანამშრომლების ბონუსი დასვენების დღეს ნამუშევარზე
+        და ზეგანაკვეთურ სამუშაოზე. ორივე ხელფასს ემატება მხოლოდ დადასტურების
+        შემდეგ.
       </PanelScope>
       <div className="grid gap-4 p-5 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @3xl:items-start">
         <FixedRestDayBasisField
@@ -92,6 +94,15 @@ export function FixedSalaryRulesPanel({ form, baseline }: RulePanelProps) {
             </div>
           )}
         </form.Subscribe>
+        <div className="min-w-0 @lg:max-w-xs">
+          <RateNumberField
+            form={form}
+            name="fixedOvertimePercent"
+            baseline={baseline.fixedOvertimePercent}
+            label="ზეგანაკვეთური სამუშაოს კოეფიციენტი"
+            description="საათობრივი ეკვივალენტის პროცენტი განრიგზე 15 წუთზე მეტ დროზე. 100% ნიშნავს ჩვეულებრივ საათს."
+          />
+        </div>
       </div>
     </>
   )

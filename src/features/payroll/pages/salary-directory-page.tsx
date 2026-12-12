@@ -1,13 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import {
-  IconWallet,
-  IconUsers,
-  IconClock,
-  IconAlertCircle,
-} from '@tabler/icons-react'
+import { IconWallet, IconUsers, IconClock } from '@tabler/icons-react'
 import { Card, CardContent } from '#/components/ui/card'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Empty, EmptyHeader, EmptyTitle } from '#/components/ui/empty'
 import { Skeleton } from '#/components/ui/skeleton'
 import { DataPagination } from '#/components/common/data-pagination'
@@ -19,6 +13,7 @@ import { SalaryDirectoryTable } from '../components/salary-directory-table'
 import type { Actor } from '#/lib/authorization/actor'
 import type { SalaryDirectory } from '../salary.types'
 import type { SalaryDirectorySearch } from '../salary.schemas'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/payroll/')
 export function SalaryDirectoryPage() {
@@ -72,14 +67,14 @@ function SalaryDirectoryResults({
             <Skeleton aria-hidden="true" className="h-80 rounded-xl" />
           </div>
         ) : (
-          <Alert variant="destructive">
-            <IconAlertCircle aria-hidden="true" />
-            <AlertDescription>
-              {query.data && !query.data.ok
-                ? query.data.message
-                : 'ხელფასები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            {query.data && !query.data.ok
+              ? query.data.message
+              : 'ხელფასები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
+          </LoadErrorAlert>
         )}
       </div>
     </>

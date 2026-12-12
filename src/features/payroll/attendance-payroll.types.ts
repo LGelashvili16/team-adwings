@@ -15,6 +15,9 @@ export type AttendancePayrollFlag =
   | 'schedule_unknown'
   | 'gps_uncertain_visit'
   | 'stale_override'
+  | 'attendance_needs_check'
+  | 'overtime_needs_approval'
+  | 'salary_starts_mid_month'
 
 export type AttendancePayrollReviewStatus =
   'ready' | 'needs_review' | 'approved' | 'overridden' | 'voided' | 'resolved'
@@ -110,6 +113,8 @@ export type FixedProrationSegment = {
   monthlySalaryMinor: number
   coveredWorkingDays: number
   firstHalfCoveredWorkingDays: number
+  /** Scheduled working days of this agreement left unpaid by approved unpaid leave. */
+  unpaidLeaveDays: number
   totalWorkingDays: number
   amountMinor: number
   firstHalfAmountMinor: number
@@ -121,8 +126,10 @@ export type FixedMonthBase = {
   amountMinor: number
   /** Integer tetri for days 1-15; the second half receives the rest. */
   firstHalfMinor: number
-  /** True when working-day proration applied (partial month, rate change or mixed month). */
+  /** True when working-day proration applied (partial month, rate change, unpaid leave or mixed month). */
   prorated: boolean
+  /** Scheduled working days removed by approved unpaid leave; 0 when none. */
+  unpaidLeaveDays: number
 }
 
 export type AttendancePayrollBreakdown = {
@@ -206,6 +213,8 @@ export type AttendancePayrollDailySummary = {
   autoBonusMinor: number
   hourlyEarnedMinor: number
   needsReviewCount: number
+  /** Distinct reasons of this date's items still waiting for a reviewer; facts, never notes. */
+  reviewFlags?: AttendancePayrollFlag[]
   itemCount: number
   hasMissingAttendance: boolean
   hasGps: boolean

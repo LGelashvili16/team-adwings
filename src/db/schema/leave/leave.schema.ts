@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import {
   check,
   date,
+  time,
   index,
   integer,
   jsonb,
@@ -23,12 +24,22 @@ export const leaveRequest = pgTable(
     requesterId: text('requester_id')
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
-    /** Stable absence category: day_off, vacation, or sick_leave. */
-    kind: text('kind').$type<'day_off' | 'vacation' | 'sick_leave'>().notNull(),
+    /**
+     * Stable request category: day_off, vacation, sick_leave, unpaid_leave (absence without pay;
+     * approved scheduled days reduce a fixed salary) or early_leave (one date, leaving at leaveTime;
+     * not an absence, the day stays a working day).
+     */
+    kind: text('kind')
+      .$type<
+        'day_off' | 'vacation' | 'sick_leave' | 'unpaid_leave' | 'early_leave'
+      >()
+      .notNull(),
     /** First requested company calendar date, inclusive, without a timezone conversion. */
     startDate: date('start_date').notNull(),
     /** Last requested company calendar date, inclusive; null only for an open sick-leave period. */
     endDate: date('end_date'),
+    /** Company-local wall time (HH:MM) the employee leaves on an early_leave date; null for every other kind. */
+    leaveTime: time('leave_time'),
     /** Requester's optional explanation, never authentication information. */
     note: text('note').notNull().default(''),
     /** Pending requests may be reviewed or cancelled before review; approved, rejected, and cancelled requests are final. */
@@ -75,7 +86,12 @@ export const leaveRequest = pgTable(
     ),
     check(
       'leave_request_kind_valid',
-      sql`${table.kind} in ('day_off', 'vacation', 'sick_leave')`,
+      sql`${table.kind} in ('day_off', 'vacation', 'sick_leave', 'unpaid_leave', 'early_leave')`,
+    ),
+    // An early leave covers exactly one date and always states its time; no other kind has a time.
+    check(
+      'leave_request_early_leave_valid',
+      sql`(${table.kind} = 'early_leave') = (${table.leaveTime} is not null) and (${table.kind} <> 'early_leave' or ${table.startDate} = ${table.endDate})`,
     ),
     check(
       'leave_request_status_valid',

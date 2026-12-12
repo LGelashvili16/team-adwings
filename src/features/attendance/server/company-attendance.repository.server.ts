@@ -13,6 +13,7 @@ import {
   sql,
 } from 'drizzle-orm'
 import {
+  attendanceClockBlock,
   attendanceReviewer,
   attendanceSession,
   employee,
@@ -22,6 +23,7 @@ import {
 import { effectiveEmploymentStatus } from '#/features/employees/server/employment-status.server'
 import type { z } from 'zod'
 import { DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE } from '../company-attendance.schemas'
+import { OUTSIDE_SCHEDULE_CHECK_MINUTES } from '../attendance.rules'
 import type {
   companyAttendanceListSchema,
   companyAttendanceUserSchema,
@@ -82,6 +84,17 @@ export async function companyAttendanceUsers(
     : sql`${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz`
   const hasAutoClosedSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.autoClosedAt} is not null and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
   const hasPendingAutoClosedSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.autoClosedAt} is not null and ${attendanceSession.reviewState} = 'pending' and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
+  // A block is current state, not tied to the selected date, so HR sees everyone blocked at once.
+  const clockBlockedSql = sql<boolean>`exists (select 1 from ${attendanceClockBlock} where ${attendanceClockBlock.employeeId} = ${employee.id} and ${attendanceClockBlock.liftedAt} is null)`
+  // Mirrors sessionNeedsCheck on the selected date: a finished, undecided session that is after
+  // hours, closed at the evening cutoff, on a day without scheduled hours, or more than
+  // OUTSIDE_SCHEDULE_CHECK_MINUTES outside the schedule (early time counts only beyond the
+  // session's early-start grace, as in sessionMetrics).
+  const s = attendanceSession
+  const outsideSecondsSql = sql`(case when floor(extract(epoch from ${s.expectedStartAt} - ${s.startedAt})) > ${s.earlyStartGraceMinutes} * 60
+      then greatest(0, floor(extract(epoch from least(${s.endedAt}, ${s.expectedStartAt}) - ${s.startedAt}))) else 0 end
+    + greatest(0, floor(extract(epoch from ${s.endedAt} - greatest(${s.startedAt}, ${s.expectedEndAt})))))`
+  const needsCheckSql = sql<boolean>`exists (select 1 from ${s} where ${s.employeeId} = ${employee.id} and ${s.workDate} = ${summary.date}::date and ${s.endedAt} is not null and ${s.reviewState} = 'pending' and (${s.cutoffKind} = 'after_hours' or ${s.scheduleClosedAt} is not null or ${s.expectedStartAt} = ${s.expectedEndAt} or ${outsideSecondsSql} > ${OUTSIDE_SCHEDULE_CHECK_MINUTES * 60}))`
   const attendanceFilter =
     !input.attendance || input.attendance === 'all'
       ? undefined
@@ -95,10 +108,14 @@ export async function companyAttendanceUsers(
               ? and(sql`not (${hasOpenSessionSql})`, hasDaySessionSql)
               : input.attendance === 'auto-closed'
                 ? hasAutoClosedSql
-                : and(
-                    sql`not (${hasOpenSessionSql})`,
-                    sql`not (${hasDaySessionSql})`,
-                  )
+                : input.attendance === 'blocked'
+                  ? clockBlockedSql
+                  : input.attendance === 'needs-check'
+                    ? needsCheckSql
+                    : and(
+                        sql`not (${hasOpenSessionSql})`,
+                        sql`not (${hasDaySessionSql})`,
+                      )
   const where = and(
     reviewerId ? assignedEmployee(reviewerId) : undefined,
     input.q ? or(ilike(name, pattern), ilike(username, pattern)) : undefined,
@@ -159,6 +176,12 @@ export async function companyAttendanceUsers(
         : sql<boolean>`false`,
       hasPendingAutoClosed: summary.canReadAttendance
         ? hasPendingAutoClosedSql
+        : sql<boolean>`false`,
+      clockBlocked: summary.canReadAttendance
+        ? clockBlockedSql
+        : sql<boolean>`false`,
+      needsCheck: summary.canReadAttendance
+        ? needsCheckSql
         : sql<boolean>`false`,
       dayCheckIn: summary.canReadAttendance
         ? sql<
@@ -258,6 +281,7 @@ export async function companyAttendanceUser(
       originalEndedAt: attendanceSession.originalEndedAt,
       autoClosedAt: attendanceSession.autoClosedAt,
       scheduleClosedAt: attendanceSession.scheduleClosedAt,
+      cutoffKind: attendanceSession.cutoffKind,
       isFirstOfDay: sql<boolean>`row_number() over (partition by ${attendanceSession.workDate} order by ${attendanceSession.startedAt}, ${attendanceSession.id}) = 1`,
       isLastOfDay: sql<boolean>`row_number() over (partition by ${attendanceSession.workDate} order by ${attendanceSession.startedAt} desc, ${attendanceSession.id} desc) = 1`,
     })

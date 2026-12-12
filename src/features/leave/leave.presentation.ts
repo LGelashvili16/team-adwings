@@ -5,12 +5,16 @@ export const kindLabels = {
   day_off: 'Day off',
   vacation: 'შვებულება',
   sick_leave: 'ბიულეტენი',
+  unpaid_leave: 'უხელფასო შვებულება',
+  early_leave: 'ადრე წასვლა',
 } as const
 /** Possessive form of each request type, used to open notification titles. */
 const kindPossessives = {
   day_off: 'Day off-ის',
   vacation: 'შვებულების',
   sick_leave: 'ბიულეტენის',
+  unpaid_leave: 'უხელფასო შვებულების',
+  early_leave: 'ადრე წასვლის',
 } as const
 export type LeaveNotificationAction =
   'created' | 'approved' | 'rejected' | 'modified' | 'cancelled' | 'closed'
@@ -29,7 +33,7 @@ export function leaveNotificationTitle(
       return `${subject} მოთხოვნა უარყოფილია`
     case 'modified':
       // A day off always covers exactly one date.
-      return kind === 'day_off'
+      return kind === 'day_off' || kind === 'early_leave'
         ? `${subject} თარიღი შეიცვალა`
         : `${subject} თარიღები შეიცვალა`
     case 'cancelled':
@@ -45,6 +49,10 @@ export const kindAccentClasses = {
     'bg-amber-500/12 text-amber-600 ring-amber-500/20 dark:bg-amber-400/12 dark:text-amber-400 dark:ring-amber-400/20',
   sick_leave:
     'bg-violet-500/12 text-violet-600 ring-violet-500/20 dark:bg-violet-400/12 dark:text-violet-400 dark:ring-violet-400/20',
+  unpaid_leave:
+    'bg-rose-500/12 text-rose-600 ring-rose-500/20 dark:bg-rose-400/12 dark:text-rose-400 dark:ring-rose-400/20',
+  early_leave:
+    'bg-teal-500/12 text-teal-600 ring-teal-500/20 dark:bg-teal-400/12 dark:text-teal-400 dark:ring-teal-400/20',
 } as const
 export const statusLabels = {
   pending: 'მოლოდინში',
@@ -67,6 +75,28 @@ export const todayLeaveMessages = {
   day_off: 'დღეს Day off გაქვთ',
   vacation: 'დღეს შვებულებაში ხართ',
   sick_leave: 'დღეს ბიულეტენზე ხართ',
+  unpaid_leave: 'დღეს უხელფასო შვებულებაში ხართ',
+} as const
+/** Title of the dialog shown before working during an approved absence. */
+export const workDuringLeaveTitles = {
+  day_off: 'Day off-ის დროს მუშაობა',
+  vacation: 'შვებულების დროს მუშაობა',
+  sick_leave: 'ბიულეტენის დროს მუშაობა',
+  unpaid_leave: 'უხელფასო შვებულების დროს მუშაობა',
+} as const
+/** Status badge of a day covered by an approved absence. */
+export const absenceStatusBadges = {
+  day_off: { label: 'Day off', variant: 'secondary' },
+  vacation: { label: 'შვებულება', variant: 'blue' },
+  sick_leave: { label: 'ბიულეტენი', variant: 'blue' },
+  unpaid_leave: { label: 'უხელფასო შვებულება', variant: 'secondary' },
+} as const
+/** Confirmation asked before working during an approved absence. */
+export const workDuringLeaveConfirmations = {
+  day_off: 'დაადასტურეთ Day off-ის დროს მუშაობის დაწყება.',
+  vacation: 'დაადასტურეთ შვებულების დროს მუშაობის დაწყება.',
+  sick_leave: 'დაადასტურეთ ბიულეტენის დროს მუშაობის დაწყება.',
+  unpaid_leave: 'დაადასტურეთ უხელფასო შვებულების დროს მუშაობის დაწყება.',
 } as const
 export function formatLeaveEndDate(value: string | null) {
   return value ? formatLeaveDate(value) : 'მიმდინარე'

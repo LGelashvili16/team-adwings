@@ -83,7 +83,7 @@ export function GpsDeviceSummary({
       icon: IconAntennaBars5,
     },
     {
-      label: 'გარბენი',
+      label: 'განვლილი მანძილი',
       value: latestFix?.odometerKm,
       unit: 'კმ',
       icon: IconRoad,

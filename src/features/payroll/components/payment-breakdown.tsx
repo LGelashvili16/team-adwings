@@ -39,7 +39,10 @@ export function PaymentBreakdown({
                   <Badge variant="green">ახლახანს გაცემული</Badge>
                 ) : null}
               </div>
-              <time className="text-caption tabular-nums" dateTime={payment.paidOn}>
+              <time
+                className="text-caption tabular-nums"
+                dateTime={payment.paidOn}
+              >
                 {formatGeorgianDate(payment.paidOn)}
               </time>
             </div>

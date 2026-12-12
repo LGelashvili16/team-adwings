@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
@@ -14,8 +14,11 @@ vi.mock('#/db', async () => ({
 }))
 
 const listTotal = vi.hoisted(() => ({ value: 1 }))
+const extraItems = vi.hoisted(() => ({ value: [] as Array<object> }))
 const api = vi.hoisted(() => ({
   remove: vi.fn(),
+  remind: vi.fn(),
+  update: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
 }))
@@ -54,8 +57,13 @@ vi.mock('../announcements.functions', () => ({
           body: 'განცხადების სრული ტექსტი',
           publishedAt: '2026-11-10T09:00:00Z',
           showOnLogin: true,
+          banner: null,
+          remindable: true,
+          remindedAt: null,
+          editedAt: null,
           readAt: null,
         },
+        ...extraItems.value,
       ],
     },
   }),
@@ -64,6 +72,8 @@ vi.mock('../announcements.functions', () => ({
   createAnnouncement: vi.fn(),
   markAnnouncement: vi.fn(),
   removeAnnouncement: api.remove,
+  remindAnnouncement: api.remind,
+  updateAnnouncement: api.update,
 }))
 function page(
   manage: boolean,
@@ -196,4 +206,148 @@ it('preserves announcement filters when navigating between pages', async () => {
   } finally {
     listTotal.value = 1
   }
+})
+
+const bannerItem = (id: string, title: string, active: boolean) => ({
+  id,
+  title,
+  authorName: 'ანა მაისურაძე',
+  body: 'ბანერის ტექსტი',
+  publishedAt: '2026-12-10T09:00:00Z',
+  showOnLogin: false,
+  banner: {
+    tone: 'warning',
+    icon: 'tool',
+    expiresOn: active ? null : '2026-12-01',
+  },
+  remindable: active,
+  remindedAt: active ? '2026-12-11T08:00:00Z' : null,
+  editedAt: null,
+  readAt: null,
+})
+const inboxItem = {
+  ...bannerItem(
+    '019aac01-0000-7000-8000-000000000004',
+    'ზარის შეტყობინება',
+    false,
+  ),
+  banner: null,
+}
+
+it('offers reminders only for modals and active banners', async () => {
+  extraItems.value = [
+    bannerItem('019aac01-0000-7000-8000-000000000002', 'აქტიური ბანერი', true),
+    bannerItem(
+      '019aac01-0000-7000-8000-000000000003',
+      'ვადაგასული ბანერი',
+      false,
+    ),
+    inboxItem,
+  ]
+  try {
+    page(true)
+    expect(
+      await screen.findByRole('button', {
+        name: 'ხელახლა ჩვენება: კომპანიის სიახლე',
+      }),
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'ხელახლა ჩვენება: აქტიური ბანერი' }),
+    ).toBeVisible()
+    for (const title of ['ვადაგასული ბანერი', 'ზარის შეტყობინება'])
+      expect(
+        screen.queryByRole('button', { name: `ხელახლა ჩვენება: ${title}` }),
+      ).not.toBeInTheDocument()
+    expect(screen.getByText(/^ხელახლა:/)).toBeVisible()
+  } finally {
+    extraItems.value = []
+  }
+})
+
+it('shows a modal again to every recipient after confirmation', async () => {
+  const user = userEvent.setup()
+  api.remind.mockResolvedValueOnce({
+    ok: true,
+    value: { id: '019aac01-0000-7000-8000-000000000001' },
+  })
+  page(true)
+  await user.click(
+    await screen.findByRole('button', {
+      name: 'ხელახლა ჩვენება: კომპანიის სიახლე',
+    }),
+  )
+  const dialog = await screen.findByRole('dialog', {
+    name: 'ხელახლა ჩვენება',
+  })
+  expect(dialog).toHaveTextContent('ფანჯარა კვლავ გაეხსნება')
+  expect(dialog).toHaveTextContent('ვინც უკვე წაიკითხა')
+  expect(api.remind).not.toHaveBeenCalled()
+  await user.click(
+    within(dialog).getByRole('button', { name: 'ხელახლა ჩვენება' }),
+  )
+  await waitFor(() =>
+    expect(api.remind).toHaveBeenCalledWith({
+      data: { id: '019aac01-0000-7000-8000-000000000001' },
+    }),
+  )
+  await waitFor(() =>
+    expect(api.success).toHaveBeenCalledWith(
+      'განცხადება ხელახლა გამოჩნდება ყველა მიმღებთან.',
+    ),
+  )
+})
+
+it('edits an announcement in place, keeping its delivery type locked', async () => {
+  const user = userEvent.setup()
+  api.update.mockResolvedValueOnce({
+    ok: true,
+    value: { id: '019aac01-0000-7000-8000-000000000001' },
+  })
+  page(true)
+  await user.click(
+    await screen.findByRole('button', {
+      name: 'რედაქტირება: კომპანიის სიახლე',
+    }),
+  )
+  const sheet = await screen.findByRole('dialog', {
+    name: 'განცხადების რედაქტირება',
+  })
+  const title = within(sheet).getByRole('textbox', { name: /სათაური/ })
+  expect(title).toHaveValue('კომპანიის სიახლე')
+  expect(within(sheet).getByRole('radio', { name: /ფანჯარა/ })).toBeChecked()
+  expect(within(sheet).getByRole('radio', { name: /ბანერი/ })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+  expect(within(sheet).getByText(/ჩვენების წესი არ იცვლება/)).toBeVisible()
+  await user.clear(title)
+  await user.type(title, 'განახლებული სიახლე')
+  await user.click(
+    within(sheet).getByRole('switch', { name: 'ხელახლა ჩვენება ყველასთვის' }),
+  )
+  await user.click(within(sheet).getByRole('button', { name: 'შენახვა' }))
+  await waitFor(() =>
+    expect(api.update).toHaveBeenCalledWith({
+      data: {
+        id: '019aac01-0000-7000-8000-000000000001',
+        title: 'განახლებული სიახლე',
+        body: 'განცხადების სრული ტექსტი',
+        banner: null,
+        remind: true,
+      },
+    }),
+  )
+  await waitFor(() =>
+    expect(api.success).toHaveBeenCalledWith(
+      'ცვლილებები შენახულია და განცხადება ხელახლა გამოჩნდება.',
+    ),
+  )
+})
+
+it('does not offer editing to employees', async () => {
+  page(false)
+  await screen.findByRole('table')
+  expect(
+    screen.queryByRole('button', { name: 'რედაქტირება: კომპანიის სიახლე' }),
+  ).not.toBeInTheDocument()
 })

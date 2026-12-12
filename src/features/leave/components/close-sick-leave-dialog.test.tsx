@@ -18,6 +18,7 @@ vi.mock('sonner', () => ({
 }))
 afterEach(() => vi.resetAllMocks())
 const item: LeaveItem = {
+  leaveTime: null,
   id: '019a5e78-e000-7000-8000-000000000001',
   requesterId: 'worker',
   image: null,

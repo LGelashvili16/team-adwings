@@ -1,8 +1,15 @@
 import { z } from 'zod'
 
-export const leaveKindSchema = z.enum(['day_off', 'vacation', 'sick_leave'], {
-  error: 'აირჩიეთ მოთხოვნის ტიპი.',
-})
+export const leaveKindSchema = z.enum(
+  ['day_off', 'vacation', 'sick_leave', 'unpaid_leave', 'early_leave'],
+  { error: 'აირჩიეთ მოთხოვნის ტიპი.' },
+)
+/** Kinds that cover exactly one date. */
+const singleDayKinds = new Set(['day_off', 'early_leave'])
+/** Company-local HH:MM leaving time of an early leave. */
+export const leaveTimeSchema = z
+  .string({ error: 'მიუთითეთ წასვლის დრო.' })
+  .regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'მიუთითეთ წასვლის დრო (სს:წწ).')
 export const leaveStatusSchema = z.enum(
   ['pending', 'approved', 'rejected', 'cancelled'],
   {
@@ -24,13 +31,13 @@ const endDate = date
   .nullable()
   .transform((value) => value || null)
 const dates = { startDate: date, endDate }
-export const singleDayError = 'Day off-ისთვის აირჩიეთ მხოლოდ ერთი თარიღი.'
+export const singleDayError = 'ამ მოთხოვნისთვის აირჩიეთ მხოლოდ ერთი თარიღი.'
 export function hasValidDayOffDates(value: {
   kind: string
   startDate: string
   endDate: string | null
 }) {
-  return value.kind !== 'day_off' || value.startDate === value.endDate
+  return !singleDayKinds.has(value.kind) || value.startDate === value.endDate
 }
 const validRange = (value: {
   startDate: string
@@ -49,24 +56,69 @@ const rangeError = {
     'დასრულება უნდა იყოს დაწყების შემდეგ ან იმავე დღეს; პერიოდი არ უნდა აღემატებოდეს 366 დღეს.',
   path: ['endDate'],
 }
+const optionalLeaveTime = leaveTimeSchema.or(z.literal('')).nullable()
+const noteSchema = z
+  .string({ error: 'მიუთითეთ ტექსტი.' })
+  .trim()
+  .max(500, 'მაქსიმუმ 500 სიმბოლო.')
+type LeaveDraft = {
+  kind: string
+  startDate: string
+  endDate: string | null
+  leaveTime?: string | null
+}
+/** Cross-field request rules shared by the form and the server schema. */
+function checkLeaveRequest(value: LeaveDraft, ctx: z.RefinementCtx) {
+  if (!validRange(value)) ctx.addIssue({ code: 'custom', ...rangeError })
+  if (!hasValidDayOffDates(value))
+    ctx.addIssue({ code: 'custom', message: singleDayError, path: ['endDate'] })
+  if (value.kind !== 'sick_leave' && value.endDate === null)
+    ctx.addIssue({
+      code: 'custom',
+      message: 'მიუთითეთ დასრულების თარიღი.',
+      path: ['endDate'],
+    })
+  if (value.kind === 'early_leave' && !value.leaveTime)
+    ctx.addIssue({
+      code: 'custom',
+      message: 'მიუთითეთ წასვლის დრო.',
+      path: ['leaveTime'],
+    })
+}
+/** Only an early leave keeps a time; every other kind stores null. */
+function normalizeLeaveTime<T extends LeaveDraft>(value: T) {
+  return {
+    ...value,
+    leaveTime:
+      value.kind === 'early_leave' && value.leaveTime ? value.leaveTime : null,
+  }
+}
+/** Server input: a missing time defaults to null, so older clients keep working. */
 export const createLeaveSchema = z
   .object(
     {
       kind: leaveKindSchema,
       ...dates,
-      note: z
-        .string({ error: 'მიუთითეთ ტექსტი.' })
-        .trim()
-        .max(500, 'მაქსიმუმ 500 სიმბოლო.'),
+      leaveTime: optionalLeaveTime.default(null),
+      note: noteSchema,
     },
     { error: 'მოთხოვნის მონაცემები არასწორია.' },
   )
-  .refine(validRange, rangeError)
-  .refine(hasValidDayOffDates, { message: singleDayError, path: ['endDate'] })
-  .refine((value) => value.kind === 'sick_leave' || value.endDate !== null, {
-    message: 'მიუთითეთ დასრულების თარიღი.',
-    path: ['endDate'],
-  })
+  .superRefine(checkLeaveRequest)
+  .transform(normalizeLeaveTime)
+/** Form input: the field is always present. */
+export const createLeaveFormSchema = z
+  .object(
+    {
+      kind: leaveKindSchema,
+      ...dates,
+      leaveTime: optionalLeaveTime,
+      note: noteSchema,
+    },
+    { error: 'მოთხოვნის მონაცემები არასწორია.' },
+  )
+  .superRefine(checkLeaveRequest)
+  .transform(normalizeLeaveTime)
 const reviewDescriptionSchema = z
   .string({ error: 'აღწერა უნდა იყოს ტექსტი.' })
   .trim()
@@ -83,6 +135,8 @@ export const reviewLeaveSchema = z
         error: 'აირჩიეთ მოქმედება.',
       }),
       ...dates,
+      // Early leave only: the reviewer may change the leaving time; ignored for other kinds.
+      leaveTime: leaveTimeSchema.nullable().default(null),
       reason: reviewDescriptionSchema.default(''),
     },
     { error: 'განხილვის მონაცემები არასწორია.' },
@@ -92,6 +146,7 @@ export const reviewLeaveSchema = z
     rangeError,
   )
 export const reviewLeaveFormSchema = reviewLeaveSchema.safeExtend({
+  leaveTime: leaveTimeSchema.nullable(),
   reason: reviewDescriptionSchema,
 })
 export const cancelLeaveSchema = z.object(
@@ -134,8 +189,8 @@ export type LeaveSearch = z.infer<typeof leaveSearchSchema>
 export const leaveFilterSchema = leaveSearchSchema
   .omit({ page: true, requestId: true })
   .required()
-export type CreateLeaveInput = z.infer<typeof createLeaveSchema>
-export type ReviewLeaveInput = z.infer<typeof reviewLeaveSchema>
+export type CreateLeaveInput = z.input<typeof createLeaveFormSchema>
+export type ReviewLeaveInput = z.input<typeof reviewLeaveFormSchema>
 
 export const closeSickLeaveSchema = z.object(
   {

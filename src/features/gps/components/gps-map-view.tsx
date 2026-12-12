@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { IconFocus2, IconGps, IconSearch } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import {
@@ -19,6 +18,7 @@ import { GpsDeviceCard } from './gps-device-card'
 import { GpsMapLegend } from './gps-map-legend'
 import { GpsTrackerLayer } from './gps-tracker-layer'
 import type { GpsLocatedDevice, GpsMapDevice } from '../gps.queries'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 // Pins anchor at their bottom edge; reserve their height and the top of the map for popups.
 const fitPadding = { top: 96, right: 64, bottom: 64, left: 64 }
@@ -141,11 +141,12 @@ export function GpsMapView({
             )}
             {query.isError ? (
               <div className="p-3">
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    მოწყობილობები ვერ ჩაიტვირთა. განაახლეთ გვერდი.
-                  </AlertDescription>
-                </Alert>
+                <LoadErrorAlert
+                  onRetry={() => query.refetch()}
+                  retrying={query.isFetching}
+                >
+                  მოწყობილობები ვერ ჩაიტვირთა. განაახლეთ გვერდი.
+                </LoadErrorAlert>
               </div>
             ) : devices.length === 0 && !query.isPlaceholderData ? (
               <Empty>

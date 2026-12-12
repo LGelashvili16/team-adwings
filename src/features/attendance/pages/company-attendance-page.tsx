@@ -1,13 +1,8 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { IconRefresh, IconSearch, IconUsers } from '@tabler/icons-react'
+import { IconSearch, IconUsers } from '@tabler/icons-react'
 import { toast } from 'sonner'
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  AlertAction,
-} from '#/components/ui/alert'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
   Select,
@@ -17,7 +12,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
-import { Spinner } from '#/components/ui/spinner'
 import { Skeleton } from '#/components/ui/skeleton'
 import { PILL_FILTER_SELECT_CLASS } from '#/components/common/filter-reset-button'
 import { EmploymentDirectoryFilter } from '#/features/employees/components/employment-directory-filter'
@@ -36,6 +30,7 @@ import type {
   CompanyAttendancePageSize,
   CompanyAttendanceSort,
 } from '../company-attendance.schemas'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const attendanceStatuses = [
   { value: 'all', label: 'ყველა დასწრება' },
@@ -44,6 +39,8 @@ const attendanceStatuses = [
   { value: 'recorded', label: 'დაფიქსირებულია' },
   { value: 'not-recorded', label: 'არ დაფიქსირებულა' },
   { value: 'auto-closed', label: 'ავტომატური გასვლა' },
+  { value: 'needs-check', label: 'გადასამოწმებელი' },
+  { value: 'blocked', label: 'დაბლოკილი შესვლა' },
 ] as const
 
 const baseSortOptions = [
@@ -90,9 +87,9 @@ export function CompanyAttendancePage() {
   const hasSortFilter = activeSort !== 'name-asc'
   const filtered = Boolean(
     search.q ||
-      (search.state && search.state !== 'all') ||
-      hasAttendanceFilter ||
-      hasDateFilter,
+    (search.state && search.state !== 'all') ||
+    hasAttendanceFilter ||
+    hasDateFilter,
   )
   const reset = {
     ...search,
@@ -283,34 +280,15 @@ export function CompanyAttendancePage() {
               </div>
             </div>
           ) : query.isError ? (
-            <div className="p-4">
-              <Alert variant="destructive">
-                <AlertTitle>სია ვერ ჩაიტვირთა</AlertTitle>
-                <AlertDescription>
-                  სცადეთ ხელახლა. თუ პრობლემა განმეორდება, გადაამოწმეთ თქვენი
-                  წვდომა.
-                </AlertDescription>
-                <AlertAction>
-                  <Button
-                    variant="outline"
-                    depth="raised"
-                    disabled={query.isFetching}
-                    aria-busy={query.isFetching}
-                    onClick={() => void refresh()}
-                  >
-                    {query.isFetching ? (
-                      <Spinner aria-hidden="true" />
-                    ) : (
-                      <IconRefresh
-                        data-icon="inline-start"
-                        aria-hidden="true"
-                      />
-                    )}
-                    ხელახლა ცდა
-                  </Button>
-                </AlertAction>
-              </Alert>
-            </div>
+            <LoadErrorAlert
+              className="p-4"
+              title="სია ვერ ჩაიტვირთა"
+              onRetry={() => void refresh()}
+              retrying={query.isFetching}
+            >
+              სცადეთ ხელახლა. თუ პრობლემა განმეორდება, გადაამოწმეთ თქვენი
+              წვდომა.
+            </LoadErrorAlert>
           ) : (
             <>
               {query.data.items.length ? (

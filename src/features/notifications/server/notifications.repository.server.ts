@@ -116,6 +116,31 @@ export async function insertDeliveries(
   return inserted
 }
 
+/** Keeps every inbox alert's title in step with an edited announcement and refreshes those bells. */
+export async function renameAnnouncement(
+  tx: NotificationTransaction,
+  announcementId: string,
+  title: string,
+) {
+  const renamed = await tx
+    .update(notification)
+    .set({ title })
+    .where(
+      and(
+        eq(notification.announcementId, announcementId),
+        isNull(notification.deletedAt),
+      ),
+    )
+    .returning({ recipientId: notification.recipientId })
+  await signalRealtimeBatch(
+    tx,
+    renamed.map(({ recipientId }) => ({
+      topic: 'notifications',
+      recipientId,
+    })),
+  )
+}
+
 /** Removes a deleted announcement's alert from every inbox and refreshes each affected bell. */
 export async function withdrawAnnouncement(
   tx: NotificationTransaction,

@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { IconAlertCircle, IconX } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
+import { IconX } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import { DataPagination } from '#/components/common/data-pagination'
@@ -13,6 +12,7 @@ import { SalaryStatements } from '../components/salary-statements'
 import { SalarySummary } from '../components/salary-summary'
 import { OwnPayrollRatesCard } from '../rates/components/own-payroll-rates-card'
 import { mySalaryQuery } from '../salary.queries'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/payroll')
 
@@ -38,14 +38,14 @@ export function MySalaryPage() {
           </div>
         </div>
       ) : !view ? (
-        <Alert variant="destructive">
-          <IconAlertCircle aria-hidden="true" />
-          <AlertDescription>
-            {query.data && !query.data.ok
-              ? query.data.message
-              : 'ხელფასი ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
-          </AlertDescription>
-        </Alert>
+        <LoadErrorAlert
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        >
+          {query.data && !query.data.ok
+            ? query.data.message
+            : 'ხელფასი ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
+        </LoadErrorAlert>
       ) : (
         <>
           <SalarySummary employee={view.employee} personal />

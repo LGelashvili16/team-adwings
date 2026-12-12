@@ -79,6 +79,8 @@ export type MyLivePayroll = {
   breakdown: AttendancePayrollBreakdown
   /** Calculated items that still wait for an HR decision in the period. */
   needsReviewCount: number
+  /** Scheduled working days of the month removed from the fixed salary by approved unpaid leave. */
+  unpaidLeaveDays: number
   /** Manual bonuses, premiums and fines in the period, oldest first; undated lines last. */
   lines: MonthlyAdjustment[]
   /** Days with recorded work or earnings in the period, oldest first. */

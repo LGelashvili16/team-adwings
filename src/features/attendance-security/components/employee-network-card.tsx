@@ -23,6 +23,7 @@ import {
   securityReasonSchema,
 } from '../attendance-security.schemas'
 import { SecuritySubmit } from './security-controls'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const schema = z
   .object({
@@ -86,9 +87,12 @@ export function EmployeeNetworkCard({
             allowedIps={query.data.value.allowedIps}
           />
         ) : (
-          <Alert variant="destructive">
-            <AlertDescription>ქსელის წესები ვერ ჩაიტვირთა.</AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            ქსელის წესები ვერ ჩაიტვირთა.
+          </LoadErrorAlert>
         )}
       </CardContent>
     </Card>

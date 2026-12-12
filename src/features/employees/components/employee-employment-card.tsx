@@ -8,7 +8,6 @@ import {
   IconHistory,
   IconPlus,
 } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Badge } from '#/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
@@ -24,7 +23,6 @@ import {
   EmptyTitle,
 } from '#/components/ui/empty'
 import { Skeleton } from '#/components/ui/skeleton'
-import { Spinner } from '#/components/ui/spinner'
 import { DataPagination } from '#/components/common/data-pagination'
 import {
   hasEveryPermission,
@@ -41,6 +39,7 @@ import {
 import type { EmploymentDraft } from './employment-editor'
 import type { Actor } from '#/lib/authorization/actor'
 import type { EmploymentPeriod, EmploymentView } from '../employment.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const actionLabels = {
   created: 'პერიოდი დამატებულია',
@@ -175,29 +174,14 @@ export function EmployeeEmploymentCard({
             </div>
           </div>
         ) : !view ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {query.data && !query.data.ok
-                ? query.data.message
-                : 'დასაქმების პერიოდები ვერ ჩაიტვირთა. სცადეთ ხელახლა.'}
-              <Button
-                variant="outline"
-                depth="raised"
-                size="sm"
-                className="mt-3 w-fit"
-                disabled={query.isFetching}
-                aria-busy={query.isFetching}
-                onClick={() => {
-                  void query.refetch()
-                }}
-              >
-                <span className="flex size-4 items-center justify-center">
-                  {query.isFetching ? <Spinner aria-hidden="true" /> : null}
-                </span>
-                ხელახლა ცდა
-              </Button>
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            {query.data && !query.data.ok
+              ? query.data.message
+              : 'დასაქმების პერიოდები ვერ ჩაიტვირთა. სცადეთ ხელახლა.'}
+          </LoadErrorAlert>
         ) : (
           <>
             {view.departureScheduled && view.latestPeriod?.endDate ? (

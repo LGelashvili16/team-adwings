@@ -38,6 +38,7 @@ import { attendancePayrollKey } from '../attendance-payroll.queries'
 import { monthlyKey } from '../monthly.queries'
 import type { Actor } from '#/lib/authorization/actor'
 import type { EmployeeRestDayPolicyView } from '../rest-day-policy.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function EmployeeRestDayPolicyCard({
   actor,
@@ -110,13 +111,14 @@ export function EmployeeRestDayPolicyCard({
             <Skeleton className="h-24 rounded-xl" aria-hidden="true" />
           </div>
         ) : !view ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {query.data && !query.data.ok
-                ? query.data.message
-                : 'დასვენების დღის წესები ვერ ჩაიტვირთა.'}
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            {query.data && !query.data.ok
+              ? query.data.message
+              : 'დასვენების დღის წესები ვერ ჩაიტვირთა.'}
+          </LoadErrorAlert>
         ) : (
           <>
             {view.canEdit ? (
