@@ -23,6 +23,10 @@ export function resolveFixedMonthBase(
           amountMinor: proration.proratedFixedMinor,
           firstHalfMinor: proration.firstHalfProratedFixedMinor,
           prorated: true,
+          unpaidLeaveDays: proration.fixedProrationSegments.reduce(
+            (sum, segment) => sum + segment.unpaidLeaveDays,
+            0,
+          ),
         }
       : null
   }
@@ -97,7 +101,11 @@ export function buildMonthBreakdown(
     nightSeconds: totals.nightSeconds,
     nightAmountMinor: totals.nightAmountMinor,
     restDaySeconds: totals.restDaySeconds,
-    restDayAmountMinor: totals.autoBonusMinor + totals.hourlyRestDayMinor,
+    // Overtime is part of the attendance bonus but not rest-day pay.
+    restDayAmountMinor:
+      totals.autoBonusMinor -
+      totals.fixedOvertimeMinor +
+      totals.hourlyRestDayMinor,
     gpsSeconds: totals.gpsSeconds,
     gpsAmountMinor: totals.gpsAmountMinor,
     pendingGpsSeconds: totals.pendingGpsSeconds,

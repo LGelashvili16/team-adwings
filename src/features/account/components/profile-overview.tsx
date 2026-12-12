@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { IconAt, IconBriefcase, IconMail } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { Card, CardContent } from '#/components/ui/card'
@@ -10,6 +9,7 @@ import { roleLabels } from '#/lib/authorization/permissions'
 import { ownProfileQueryOptions } from '../account.queries'
 import { OwnPhoneForm } from './own-phone-form'
 import type { Actor } from '#/lib/authorization/actor'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const notProvided = 'არ არის მითითებული'
 
@@ -106,11 +106,12 @@ export function ProfileOverview({ actor }: { actor: Actor }) {
           ) : profile.data ? (
             <OwnPhoneForm actorId={actor.id} phone={profile.data.phone} />
           ) : (
-            <Alert>
-              <AlertDescription>
-                პროფილის ჩატვირთვა ვერ მოხერხდა. განაახლეთ გვერდი.
-              </AlertDescription>
-            </Alert>
+            <LoadErrorAlert
+              onRetry={() => profile.refetch()}
+              retrying={profile.isFetching}
+            >
+              პროფილის ჩატვირთვა ვერ მოხერხდა. განაახლეთ გვერდი.
+            </LoadErrorAlert>
           )}
         </div>
       </CardContent>

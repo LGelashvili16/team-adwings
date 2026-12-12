@@ -56,6 +56,8 @@ export function buildHourlyEarningItems(
     const flags: AttendancePayrollFlag[] = []
     if (bucket.incompleteSessionIds.length > 0)
       flags.push('incomplete_attendance')
+    if (bucket.needsCheckSessionIds.length > 0)
+      flags.push('attendance_needs_check')
     if (
       !daySchedule ||
       daySchedule.kind === 'unknown_history' ||
@@ -103,6 +105,10 @@ export function buildHourlyEarningItems(
             multiplierPercent: s.multiplierPercent,
           })),
           incompleteSessionIds: bucket.incompleteSessionIds,
+          // Added only when present, so decisions saved before this check stay valid.
+          ...(bucket.needsCheckSessionIds.length > 0
+            ? { needsCheckSessionIds: bucket.needsCheckSessionIds }
+            : {}),
           ...(bucket.carvedGpsSeconds > 0
             ? { carvedGpsSeconds: bucket.carvedGpsSeconds }
             : {}),

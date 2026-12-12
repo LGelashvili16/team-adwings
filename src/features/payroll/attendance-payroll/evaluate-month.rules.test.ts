@@ -152,10 +152,12 @@ describe('attendance-payroll pure calculation rules', () => {
       (i) => i.itemKind === 'fixed_rest_day_bonus',
     )
     expect(bonuses).toHaveLength(1)
-    expect(bonuses[0].effectiveAmountMinor).toBe(13000)
-    expect(bonuses[0].reviewStatus).toBe('ready')
+    // Calculated, but held out of pay until HR or an administrator approves it.
+    expect(bonuses[0].calculatedAmountMinor).toBe(13000)
+    expect(bonuses[0].effectiveAmountMinor).toBe(0)
+    expect(bonuses[0].reviewStatus).toBe('needs_review')
     expect(bonuses[0].note).toBe('დასვენების დღეს მუშაობის ბონუსი (2026-11-21)')
-    expect(enabled.autoBonusMinor).toBe(13000)
+    expect(enabled.autoBonusMinor).toBe(0)
   })
 
   it('applies Option 1A for short fixed rest-day shift (<4h): full 130% bonus + needs_review warning', () => {
@@ -755,6 +757,7 @@ describe('attendance-payroll pure calculation rules', () => {
         monthlySalaryMinor: 230000,
         coveredWorkingDays: 6,
         firstHalfCoveredWorkingDays: 6,
+        unpaidLeaveDays: 0,
         totalWorkingDays: 23,
         amountMinor: 60000,
         firstHalfAmountMinor: 60000,
@@ -987,9 +990,14 @@ describe('attendance-payroll pure calculation rules', () => {
     expect(fixedResult.breakdown.standardAmountMinor).toBe(220000)
     expect(fixedResult.breakdown.fulfilledShiftDays).toBe(1)
     expect(fixedResult.breakdown.restDaySeconds).toBe(8 * 3600)
-    expect(fixedResult.breakdown.restDayAmountMinor).toBe(expectedBonus)
+    // The rest-day bonus is calculated but waits for approval before it counts.
+    expect(
+      fixedResult.items.find((item) => item.itemKind === 'fixed_rest_day_bonus')
+        ?.calculatedAmountMinor,
+    ).toBe(expectedBonus)
+    expect(fixedResult.breakdown.restDayAmountMinor).toBe(0)
     expect(fixedResult.breakdown.totalWorkedSeconds).toBe(17 * 3600)
-    expect(fixedResult.breakdown.totalEarnedMinor).toBe(220000 + expectedBonus)
+    expect(fixedResult.breakdown.totalEarnedMinor).toBe(220000)
     expect(fixedResult.breakdown.fixedBaseNeedsConfirmation).toBe(false)
   })
 

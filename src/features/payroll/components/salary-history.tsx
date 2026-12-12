@@ -58,10 +58,7 @@ function HistoryAudit({
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <time
-        className="text-caption tabular-nums"
-        dateTime={entry.recordedAt}
-      >
+      <time className="text-caption tabular-nums" dateTime={entry.recordedAt}>
         {formatGeorgianDateTime(entry.recordedAt, timezone)}
       </time>
       {entry.audit ? (

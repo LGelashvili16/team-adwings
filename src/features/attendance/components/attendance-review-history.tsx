@@ -3,12 +3,14 @@ import { Skeleton } from '#/components/ui/skeleton'
 import { cn } from '#/lib/utils'
 import { readAttendanceReviewHistory } from '../attendance.functions'
 import { formatAttendanceDateTime } from '../attendance.rules'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const actions: Record<string, string> = {
   'attendance.approved': 'დადასტურება',
   'attendance.rejected': 'უარყოფა',
   'attendance.created': 'ხელით აღრიცხვა',
   'attendance.corrected': 'დროის შესწორება',
+  'attendance.clock_unblocked': 'შესვლის განბლოკვა',
 }
 export function AttendanceReviewHistory({
   sessionId,
@@ -35,11 +37,14 @@ export function AttendanceReviewHistory({
       </div>
     )
   const result = query.data
-  if (query.isError || !result?.ok)
+  if (!result?.ok)
     return (
-      <p role="alert" className="text-sm text-destructive">
+      <LoadErrorAlert
+        onRetry={() => query.refetch()}
+        retrying={query.isFetching}
+      >
         ცვლილებების ისტორია ვერ ჩაიტვირთა.
-      </p>
+      </LoadErrorAlert>
     )
   return (
     <section

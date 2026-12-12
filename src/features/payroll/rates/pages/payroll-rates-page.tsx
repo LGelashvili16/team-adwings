@@ -1,13 +1,12 @@
-import {
-  IconAlertCircle,
-  IconAlertTriangle,
-  IconLock,
-} from '@tabler/icons-react'
+import { IconAlertTriangle, IconLock } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
+import {
+  LoadErrorAlert,
+  PageReloadButton,
+} from '#/components/common/load-error-alert'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
-import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import { PayrollPageHeader } from '../../components/payroll-page-header'
 import { PayrollRatesEditor } from '../components/payroll-rates-editor'
@@ -37,19 +36,12 @@ export function PayrollRatesPage() {
         ) : null}
       </PayrollPageHeader>
       {query.isError && !view ? (
-        <Alert variant="destructive">
-          <IconAlertCircle aria-hidden="true" />
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            წესები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და განაახლეთ გვერდი.
-            <Button
-              variant="outline"
-              depth="raised"
-              onClick={() => void query.refetch()}
-            >
-              ხელახლა ცდა
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <LoadErrorAlert
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        >
+          წესები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
+        </LoadErrorAlert>
       ) : !view ? (
         <PayrollRatesSkeleton />
       ) : (
@@ -57,9 +49,12 @@ export function PayrollRatesPage() {
           {query.isError ? (
             <Alert variant="warning" role="status">
               <IconAlertTriangle aria-hidden="true" />
-              <AlertDescription>
-                წესების განახლება ვერ მოხერხდა. ნაჩვენებია ბოლოს ჩატვირთული
-                მონაცემები.
+              <AlertDescription className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span>
+                  წესების განახლება ვერ მოხერხდა. ნაჩვენებია ბოლოს ჩატვირთული
+                  მონაცემები.
+                </span>
+                <PageReloadButton />
               </AlertDescription>
             </Alert>
           ) : null}

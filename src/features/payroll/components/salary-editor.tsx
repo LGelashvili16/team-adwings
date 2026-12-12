@@ -98,6 +98,12 @@ export function SalaryEditor({
   const [initial] = useState(() => {
     const existing =
       targets.length === 1 ? (targets[0].current ?? targets[0].next) : null
+    // A first salary starts with the employment by default, so adding it after the employee
+    // started does not leave the first days unpaid. Later changes default to today.
+    const employmentStart =
+      targets.length === 1 && !existing ? targets[0].employmentStartDate : null
+    const preferred =
+      employmentStart && employmentStart < today ? employmentStart : today
     return {
       kind: existing?.kind ?? ('monthly' as const),
       amount:
@@ -105,9 +111,9 @@ export function SalaryEditor({
           ? salaryAmountInput(existing.amountMinor)
           : '',
       effectiveFrom:
-        earliestAllowedDate && today < earliestAllowedDate
+        earliestAllowedDate && preferred < earliestAllowedDate
           ? earliestAllowedDate
-          : today,
+          : preferred,
     }
   })
   const mutation = useMutation({

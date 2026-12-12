@@ -10,6 +10,7 @@ import {
   isNull,
   lte,
   max,
+  ne,
   or,
   sql,
 } from 'drizzle-orm'
@@ -22,6 +23,7 @@ import {
   user,
 } from '#/db/schema'
 import type { PayrollTransaction } from './payroll-settings.repository.server'
+import type { AttendanceSessionInput } from '../attendance-payroll/evaluation.types'
 
 export const transactAttendancePayroll = db.transaction.bind(db)
 export const reviewPageSize = 20
@@ -44,7 +46,13 @@ export async function readMonthAttendanceSessionsBatch(
           startedAt: attendanceSession.startedAt,
           endedAt: attendanceSession.endedAt,
           autoClosedAt: attendanceSession.autoClosedAt,
+          scheduleClosedAt: attendanceSession.scheduleClosedAt,
           reviewState: attendanceSession.reviewState,
+          cutoffKind: attendanceSession.cutoffKind,
+          expectedStartAt: attendanceSession.expectedStartAt,
+          expectedEndAt: attendanceSession.expectedEndAt,
+          lateStartGraceMinutes: attendanceSession.lateStartGraceMinutes,
+          earlyStartGraceMinutes: attendanceSession.earlyStartGraceMinutes,
         })
         .from(attendanceSession)
         .where(
@@ -57,13 +65,27 @@ export async function readMonthAttendanceSessionsBatch(
         .orderBy(asc(attendanceSession.startedAt), asc(attendanceSession.id))
     : []
 
-  const result = new Map<
-    string,
-    Array<Omit<(typeof rows)[number], 'employeeId'>>
-  >()
-  for (const { employeeId, ...row } of rows) {
+  const result = new Map<string, AttendanceSessionInput[]>()
+  for (const {
+    employeeId,
+    cutoffKind,
+    expectedStartAt,
+    expectedEndAt,
+    lateStartGraceMinutes,
+    earlyStartGraceMinutes,
+    ...row
+  } of rows) {
     const bucket = result.get(employeeId) ?? []
-    bucket.push(row)
+    bucket.push({
+      ...row,
+      attendanceCheck: {
+        cutoffKind,
+        expectedStartAt,
+        expectedEndAt,
+        lateStartGraceMinutes,
+        earlyStartGraceMinutes,
+      },
+    })
     result.set(employeeId, bucket)
   }
   return result
@@ -89,6 +111,8 @@ export async function readApprovedLeavesInMonthBatch(
           and(
             inArray(leaveRequest.requesterId, uniqueIds),
             eq(leaveRequest.status, 'approved'),
+            // An early leave is not an absence; the day's attendance is reviewed as usual.
+            ne(leaveRequest.kind, 'early_leave'),
             lte(leaveRequest.startDate, endDate),
             or(
               isNull(leaveRequest.endDate),

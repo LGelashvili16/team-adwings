@@ -3,38 +3,47 @@ import { sql } from 'drizzle-orm'
 import { attendanceSetting } from '#/db/schema'
 import type { Actor } from '#/lib/authorization/actor'
 import {
-  attendanceLimitSchema,
+  attendanceAutoCheckoutSchema,
   attendanceStartGraceSchema,
 } from '../attendance.schemas'
 import {
   DEFAULT_AUTO_CLOSE_HOURS,
+  DEFAULT_CHECKOUT_ALLOWANCE_MINUTES,
   DEFAULT_EARLY_START_GRACE_MINUTES,
-  DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
+  DEFAULT_EVENING_CHECKOUT_TIME,
   DEFAULT_LATE_START_GRACE_MINUTES,
+  DEFAULT_MORNING_CHECKOUT_TIME,
 } from '../attendance.rules'
 import { AttendanceWorkflowError } from './attendance.service.server'
 import { transactAttendance } from './attendance.repository.server'
 import type { AttendanceTransaction } from './attendance.repository.server'
 import { authorizeAttendance } from './attendance-review.policy.server'
+import { wallClockTime } from './attendance-session-settings.server'
 import * as repository from './attendance-review.repository.server'
 
 type AttendanceSettingValues = typeof attendanceSetting.$inferSelect
 
-/** The singleton row, or the documented defaults while no setting has been saved. */
+/** The singleton row, or the documented defaults while no setting has been saved. Times are HH:MM. */
 async function readSetting(
   tx: AttendanceTransaction,
 ): Promise<AttendanceSettingValues> {
-  return (
-    (await tx.select().from(attendanceSetting).limit(1)).at(0) ?? {
+  const setting = (await tx.select().from(attendanceSetting).limit(1)).at(0)
+  if (!setting)
+    return {
       id: 1,
       maxOpenHours: DEFAULT_AUTO_CLOSE_HOURS,
+      eveningCheckoutTime: DEFAULT_EVENING_CHECKOUT_TIME,
+      morningCheckoutTime: DEFAULT_MORNING_CHECKOUT_TIME,
+      checkoutAllowanceMinutes: DEFAULT_CHECKOUT_ALLOWANCE_MINUTES,
       lateStartGraceMinutes: DEFAULT_LATE_START_GRACE_MINUTES,
       earlyStartGraceMinutes: DEFAULT_EARLY_START_GRACE_MINUTES,
-      fixedSalaryCheckoutGraceMinutes:
-        DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
       revision: 0,
     }
-  )
+  return {
+    ...setting,
+    eveningCheckoutTime: wallClockTime(setting.eveningCheckoutTime),
+    morningCheckoutTime: wallClockTime(setting.morningCheckoutTime),
+  }
 }
 
 export async function readAttendanceConfiguration(actor: Actor | null) {
@@ -51,10 +60,11 @@ async function updateSetting(
   changes: Partial<
     Pick<
       AttendanceSettingValues,
-      | 'maxOpenHours'
+      | 'eveningCheckoutTime'
+      | 'morningCheckoutTime'
+      | 'checkoutAllowanceMinutes'
       | 'lateStartGraceMinutes'
       | 'earlyStartGraceMinutes'
-      | 'fixedSalaryCheckoutGraceMinutes'
     >
   >,
   audit: { action: string; reason: string },
@@ -85,18 +95,23 @@ async function updateSetting(
   })
 }
 
-export async function saveAttendanceLimit(actor: Actor | null, input: unknown) {
-  const data = attendanceLimitSchema.parse(input)
+/** New clock-out times apply to sessions started afterwards; open sessions keep the cutoff they captured. */
+export async function saveAttendanceAutoCheckout(
+  actor: Actor | null,
+  input: unknown,
+) {
+  const data = attendanceAutoCheckoutSchema.parse(input)
   return updateSetting(
     actor,
     data.revision,
     {
-      maxOpenHours: data.maxOpenHours,
-      fixedSalaryCheckoutGraceMinutes: data.fixedSalaryCheckoutGraceMinutes,
+      eveningCheckoutTime: data.eveningCheckoutTime,
+      morningCheckoutTime: data.morningCheckoutTime,
+      checkoutAllowanceMinutes: data.checkoutAllowanceMinutes,
     },
     {
       action: 'attendance.limit_changed',
-      reason: 'სამუშაოს ავტომატური დასრულების წესების ცვლილება',
+      reason: 'სამუშაოს ავტომატური დასრულების დროის ცვლილება',
     },
   )
 }

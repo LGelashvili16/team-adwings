@@ -938,7 +938,8 @@ describe.runIf(process.env.RUN_ANNOUNCEMENTS_DB_TESTS === '1')(
       ).toHaveLength(1)
       const found = await service.listAnnouncements(first, { q: '%' })
       expect(found.total).toBe(1)
-      expect(found.items[0]).not.toHaveProperty('body')
+      // The list carries the body since announcement edits: the table and edit form show it.
+      expect(found.items[0].body).toBe('ახალი სამუშაო ინფორმაცია.')
       const oldest = await service.listAnnouncements(first, { sort: 'oldest' })
       expect(oldest.items[0].title).toBe('100% სიახლე')
     })

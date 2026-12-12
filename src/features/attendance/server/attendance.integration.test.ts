@@ -153,7 +153,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     time('2026-11-04T06:05:00Z')
     await sql().query(
-      'DELETE FROM attendance_punch; DELETE FROM attendance_challenge; DELETE FROM attendance_security_audit; DELETE FROM attendance_device; DELETE FROM attendance_employee_network; DELETE FROM attendance_security_policy; DELETE FROM day_off_allowance_audit; DELETE FROM day_off_balance; DELETE FROM leave_audit; DELETE FROM leave_request; DELETE FROM employee_work_location; DELETE FROM employee_work_schedule; DELETE FROM attendance_audit; DELETE FROM attendance_reviewer; DELETE FROM attendance_setting; DELETE FROM attendance_session; DELETE FROM company_schedule_audit; DELETE FROM company_schedule_day; DELETE FROM company_schedule;',
+      'DELETE FROM attendance_punch; DELETE FROM attendance_challenge; DELETE FROM attendance_security_audit; DELETE FROM attendance_device; DELETE FROM attendance_employee_network; DELETE FROM attendance_security_policy; DELETE FROM day_off_allowance_audit; DELETE FROM day_off_balance; DELETE FROM leave_audit; DELETE FROM leave_request; DELETE FROM employee_work_location; DELETE FROM employee_work_schedule; DELETE FROM attendance_audit; DELETE FROM attendance_reviewer; DELETE FROM attendance_setting; DELETE FROM attendance_clock_block; DELETE FROM attendance_session; DELETE FROM company_schedule_audit; DELETE FROM company_schedule_day; DELETE FROM company_schedule;',
     )
     await sql().query(
       `INSERT INTO attendance_security_policy (id, passkey_required) VALUES (1,false); INSERT INTO attendance_device (user_id, token_hash, name, state) SELECT id,id,'ტესტის ბრაუზერი','approved' FROM "user"; UPDATE "user" SET access_state = 'active'; UPDATE employee SET status = 'active';`,
@@ -547,68 +547,6 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     })
     const overview = await service.getAttendanceOverview(actor)
     expect(overview.today?.lateSeconds).toBe(180)
-  })
-  it('records a schedule cutoff at clock-in only for a fixed monthly salary', async () => {
-    const salary = (kind: string) =>
-      sql().query(
-        `INSERT INTO employee_salary_term (employee_id, version, effective_from, kind, amount_minor, amount_basis, currency, actor_id, reason) VALUES ($1, 1, '2026-01-01', $2, 100000, 'net', 'GEL', 'review-admin', 'შეთანხმებული ტარიფი')`,
-        [employeeId, kind],
-      )
-    const cutoff = async () =>
-      (
-        await sql().query(
-          'SELECT schedule_cutoff_at FROM attendance_session ORDER BY started_at DESC LIMIT 1',
-        )
-      ).rows[0].schedule_cutoff_at as Date | null
-    await sql().query('DELETE FROM employee_salary_term')
-    try {
-      await sql().query(
-        'INSERT INTO attendance_setting (id, fixed_salary_checkout_grace_minutes) VALUES (1, 30)',
-      )
-      // No agreement: only the hour limit applies.
-      const unknown = await service.checkIn(actor, request())
-      expect(await cutoff()).toBeNull()
-      time('2026-11-04T15:00:00Z')
-      await service.checkOut(actor, {
-        sessionId: unknown.id,
-        confirmEarly: false,
-      })
-
-      await salary('monthly')
-      time('2026-11-05T06:05:00Z')
-      const fixed = await service.checkIn(actor, request(unknown.id))
-      // 19:00 Tbilisi schedule end plus 30 minutes.
-      expect((await cutoff())?.toISOString()).toBe('2026-11-05T15:30:00.000Z')
-      expect(
-        (await service.getAttendanceOverview(actor)).openSession
-          ?.scheduleCutoffAt,
-      ).toBe('2026-11-05T15:30:00.000Z')
-      // Past the cutoff the background task owns the checkout.
-      time('2026-11-05T15:31:00Z')
-      await expect(
-        service.checkOut(actor, { sessionId: fixed.id, confirmEarly: false }),
-      ).rejects.toThrow('ავტომატური დასრულება')
-      await sql().query(
-        'UPDATE attendance_session SET ended_at = schedule_cutoff_at, schedule_closed_at = schedule_cutoff_at WHERE ended_at IS NULL',
-      )
-      // Returning to work after the cutoff keeps only the hour limit.
-      time('2026-11-05T15:40:00Z')
-      const returned = await service.checkIn(actor, request(fixed.id))
-      expect(await cutoff()).toBeNull()
-      await sql().query(
-        "UPDATE attendance_session SET ended_at = '2026-11-05T16:00:00Z' WHERE ended_at IS NULL",
-      )
-
-      await sql().query(
-        "UPDATE employee_salary_term SET kind = 'hourly' WHERE employee_id = $1",
-        [employeeId],
-      )
-      time('2026-11-06T06:05:00Z')
-      await service.checkIn(actor, request(returned.id))
-      expect(await cutoff()).toBeNull()
-    } finally {
-      await sql().query('DELETE FROM employee_salary_term')
-    }
   })
   it('accepts an idempotent check-in retry only once', async () => {
     const input = request()
@@ -1172,22 +1110,26 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
           effectiveFrom: '2026-11-05',
         }),
       ).toEqual({ effectiveFrom: '2026-11-05' })
-      await review.saveAttendanceLimit(hr, {
-        maxOpenHours: 12,
-        fixedSalaryCheckoutGraceMinutes: 30,
+      await review.saveAttendanceAutoCheckout(hr, {
+        eveningCheckoutTime: '20:00',
+        morningCheckoutTime: '09:30',
+        checkoutAllowanceMinutes: 45,
         revision: 0,
       })
       expect(
-        (await review.readAttendanceConfiguration(hr)).setting.maxOpenHours,
-      ).toBe(12)
+        (await review.readAttendanceConfiguration(hr)).setting,
+      ).toMatchObject({
+        eveningCheckoutTime: '20:00',
+        morningCheckoutTime: '09:30',
+      })
       const limitAudit = await sql().query(
         "select actor_id, reason, before, after from attendance_audit where target_id='attendance-setting' and action='attendance.limit_changed' order by created_at desc limit 1",
       )
       expect(limitAudit.rows[0]).toMatchObject({
         actor_id: hr.id,
-        reason: 'სამუშაოს ავტომატური დასრულების წესების ცვლილება',
-        before: { maxOpenHours: 14 },
-        after: { maxOpenHours: 12 },
+        reason: 'სამუშაოს ავტომატური დასრულების დროის ცვლილება',
+        before: { eveningCheckoutTime: '19:00', morningCheckoutTime: '10:00' },
+        after: { eveningCheckoutTime: '20:00', morningCheckoutTime: '09:30' },
       })
       await expect(
         review.saveAttendanceStartGrace(hr, {
@@ -1211,7 +1153,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       expect(
         (await review.readAttendanceConfiguration(hr)).setting,
       ).toMatchObject({
-        maxOpenHours: 12,
+        eveningCheckoutTime: '20:00',
         lateStartGraceMinutes: 30,
         earlyStartGraceMinutes: 0,
         revision: 2,
@@ -1253,11 +1195,10 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         }),
       ).rejects.toThrow()
       await expect(
-        review.saveAttendanceLimit(hr, {
-          maxOpenHours: 10,
-          fixedSalaryCheckoutGraceMinutes: 30,
+        review.saveAttendanceAutoCheckout(hr, {
+          eveningCheckoutTime: '19:00',
+          morningCheckoutTime: '10:00',
           revision: 1,
-          reason: 'გაუქმებული უფლების შემოწმება',
         }),
       ).rejects.toThrow()
     } finally {
@@ -1730,12 +1671,14 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         'attendanceStatus',
         'autoClosed',
         'autoClosedPending',
+        'clockBlocked',
         'dayCheckIn',
         'dayCheckOut',
         'daySessionCount',
         'dayWorkedSeconds',
         'jobTitle',
         'name',
+        'needsCheck',
         'remoteWorkday',
         'salaryKind',
         'state',
@@ -1966,6 +1909,13 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     id: 'review-admin',
     roles: ['admin'],
   }
+  // These review tests record overtime after 19:00, so they move the evening cutoff out of the way.
+  /** Legacy scenarios clock out up to four hours after the 19:00 end; allow it. */
+  async function lateEveningCutoff() {
+    await sql().query(
+      `INSERT INTO attendance_setting (id, checkout_allowance_minutes) VALUES (1, 240)`,
+    )
+  }
   async function assign() {
     await sql().query(
       `INSERT INTO attendance_reviewer (reviewer_id, employee_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
@@ -1973,6 +1923,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     )
   }
   it('records early starts and outside-schedule time without deducting a hypothetical break', async () => {
+    await lateEveningCutoff()
     time('2026-11-04T04:00:00Z')
     const record = await service.checkIn(actor, request())
     time('2026-11-04T16:00:00Z')
@@ -2381,6 +2332,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ).rejects.toThrow()
   })
   it('audits corrections, preserves original punches and invalidates previous approval', async () => {
+    await lateEveningCutoff()
     const record = await service.checkIn(actor, request())
     time('2026-11-04T17:00:00Z')
     await service.checkOut(actor, { sessionId: record.id, confirmEarly: false })
@@ -2429,6 +2381,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ).rejects.toThrow()
   })
   it('rejects overlaps and serializes competing corrections and approvals', async () => {
+    await lateEveningCutoff()
     const first = await service.checkIn(actor, request())
     time('2026-11-04T10:00:00Z')
     await service.checkOut(actor, { sessionId: first.id, confirmEarly: true })
@@ -2466,29 +2419,202 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       outcomes.filter((result) => result.status === 'fulfilled'),
     ).toHaveLength(1)
   })
-  it('uses 14 hours by default and applies saved auto-close hours to consecutive sessions', async () => {
+  it('stores the evening or after-hours cutoff at clock-in from the saved times', async () => {
+    // 10:05 Tbilisi on a 10:00-19:00 day: closes at 19:15, the end plus the 15-minute allowance.
     const first = await service.checkIn(actor, request())
-    expect(
-      (await service.getAttendanceOverview(actor)).openSession?.maxOpenHours,
-    ).toBe(14)
-    time('2026-11-04T15:05:00Z')
-    await service.checkOut(actor, { sessionId: first.id, confirmEarly: false })
-    await review.saveAttendanceLimit(administrator, {
-      maxOpenHours: 8,
-      fixedSalaryCheckoutGraceMinutes: 30,
-      revision: 0,
-      reason: 'ავტომატური გათიშვის წესი',
+    const cutoffOf = async (id: string) =>
+      (
+        await sql().query(
+          'select schedule_cutoff_at,cutoff_kind from attendance_session where id=$1',
+          [id],
+        )
+      ).rows[0]
+    expect(await cutoffOf(first.id)).toEqual({
+      schedule_cutoff_at: new Date('2026-11-04T15:15:00Z'),
+      cutoff_kind: 'evening',
     })
-    time('2026-11-05T04:00:00Z')
+    time('2026-11-04T14:00:00Z')
+    await service.checkOut(actor, { sessionId: first.id, confirmEarly: true })
+    await review.saveAttendanceAutoCheckout(administrator, {
+      eveningCheckoutTime: '19:00',
+      morningCheckoutTime: '09:00',
+      checkoutAllowanceMinutes: 60,
+      revision: 0,
+    })
+    // 20:15 Tbilisi is after the 20:00 cutoff (19:00 plus 60 minutes): closes at 09:00 next morning.
+    time('2026-11-04T16:15:00Z')
     const second = await service.checkIn(actor, request(first.id))
-    time('2026-11-05T12:00:00Z')
-    const overview = await service.getAttendanceOverview(actor)
-    expect(overview.openSession).not.toBeNull()
-    expect(overview.openSession?.maxOpenHours).toBe(8)
-    expect(overview.today?.requiresReview).toBe(true)
+    expect(await cutoffOf(second.id)).toEqual({
+      schedule_cutoff_at: new Date('2026-11-05T05:00:00Z'),
+      cutoff_kind: 'after_hours',
+    })
+    time('2026-11-05T05:01:00Z')
     await expect(
       service.checkOut(actor, { sessionId: second.id, confirmEarly: true }),
     ).rejects.toThrow('ავტომატური დასრულება')
+  })
+  it("uses an approved early leave as the day's scheduled end", async () => {
+    const userId = (
+      await sql().query('SELECT user_id FROM employee WHERE id=$1', [
+        employeeId,
+      ])
+    ).rows[0].user_id as string
+    // 10:05 Tbilisi clock-in, then HR approves leaving at 16:00 the same day.
+    const open = await service.checkIn(actor, request())
+    const { applyApprovedEarlyLeave } =
+      await import('./attendance-early-leave.server')
+    await sql().query(
+      `INSERT INTO leave_request (requester_id, kind, start_date, end_date, leave_time, status, reviewer_id, reviewed_at)
+       VALUES ($1, 'early_leave', '2026-11-04', '2026-11-04', '16:00', 'approved', $2, now())`,
+      [userId, administrator.id],
+    )
+    await database!.transaction((tx) =>
+      applyApprovedEarlyLeave(tx, {
+        userId,
+        date: '2026-11-04',
+        leaveTime: '16:00',
+      }),
+    )
+    const row = async (id: string) =>
+      (
+        await sql().query(
+          'SELECT expected_end_at, schedule_cutoff_at FROM attendance_session WHERE id=$1',
+          [id],
+        )
+      ).rows[0]
+    // The open session now ends at 16:00 and a forgotten clock-out closes at 16:15.
+    expect(await row(open.id)).toEqual({
+      expected_end_at: new Date('2026-11-04T12:00:00Z'),
+      schedule_cutoff_at: new Date('2026-11-04T12:15:00Z'),
+    })
+    // A clock-in later that day reads the same approved time.
+    time('2026-11-04T11:00:00Z')
+    await service.checkOut(actor, { sessionId: open.id, confirmEarly: true })
+    time('2026-11-04T11:10:00Z')
+    const again = await service.checkIn(actor, request(open.id))
+    expect(await row(again.id)).toEqual({
+      expected_end_at: new Date('2026-11-04T12:00:00Z'),
+      schedule_cutoff_at: new Date('2026-11-04T12:15:00Z'),
+    })
+  })
+  it('blocks self and assisted clock-in until HR verifies the hours and unblocks', async () => {
+    time('2026-11-04T15:30:00Z')
+    const late = await service.checkIn(actor, request())
+    // The scheduled task closes it at 10:00 and records the block in one statement.
+    await sql().query(
+      'UPDATE attendance_session SET ended_at=schedule_cutoff_at, auto_closed_at=schedule_cutoff_at, revision=1 WHERE id=$1',
+      [late.id],
+    )
+    await sql().query(
+      'INSERT INTO attendance_clock_block (employee_id, session_id, blocked_at) SELECT employee_id, id, ended_at FROM attendance_session WHERE id=$1',
+      [late.id],
+    )
+    time('2026-11-05T07:00:00Z')
+    const overview = await service.getAttendanceOverview(actor)
+    expect(overview.clockBlock?.session.id).toBe(late.id)
+    await expect(service.checkIn(actor, request(late.id))).rejects.toThrow(
+      'მიმართეთ HR-ს',
+    )
+    const block = overview.clockBlock
+    if (!block) throw new Error('The test requires an active block.')
+    const input = {
+      blockId: block.id,
+      sessionId: late.id,
+      revision: 1,
+      end: '2026-11-04T22:30',
+      // The reason is optional; the service stores a default note.
+      reason: '',
+    }
+    const { unblockClockIn } =
+      await import('./attendance-clock-block.service.server')
+    // Unauthenticated, ordinary employee and self-unblock are all denied.
+    for (const denied of [null, actor, other])
+      await expect(unblockClockIn(denied, input)).rejects.toThrow()
+    // Later than the automatic 10:00 close is not a valid real end.
+    await expect(
+      unblockClockIn(administrator, { ...input, end: '2026-11-05T10:30' }),
+    ).rejects.toThrow()
+    expect(await unblockClockIn(administrator, input)).toEqual({
+      id: block.id,
+      revision: 2,
+    })
+    await expect(unblockClockIn(administrator, input)).rejects.toThrow()
+    const session = (
+      await sql().query(
+        'select ended_at,review_state from attendance_session where id=$1',
+        [late.id],
+      )
+    ).rows[0]
+    expect(session).toEqual({
+      ended_at: new Date('2026-11-04T18:30:00Z'),
+      review_state: 'pending',
+    })
+    const audits = await sql().query(
+      'select action from attendance_audit where target_id=$1 order by created_at',
+      [late.id],
+    )
+    expect(
+      (
+        await sql().query(
+          "select reason from attendance_audit where target_id=$1 and action='attendance.clock_unblocked'",
+          [late.id],
+        )
+      ).rows,
+    ).toEqual([
+      {
+        reason: 'საათები გადამოწმდა, გასვლის დრო შესწორდა და შესვლა განიბლოკა',
+      },
+    ])
+    expect(audits.rows.map((row: { action: string }) => row.action)).toEqual(
+      expect.arrayContaining([
+        'attendance.corrected',
+        'attendance.clock_unblocked',
+      ]),
+    )
+    expect((await service.getAttendanceOverview(actor)).clockBlock).toBeNull()
+    await expect(
+      service.checkIn(actor, request(late.id)),
+    ).resolves.toMatchObject({})
+  })
+  it('lists needs-check sessions by the same rule as the session badge', async () => {
+    const otherEmployeeId = (
+      await sql().query("select id from employee where user_id='attendance-b'")
+    ).rows[0].id as string
+    // The fixture schedule is 10:00-19:00 Tbilisi (06:00Z-15:00Z).
+    const session = (employee: string, end: string) =>
+      sql().query(
+        `INSERT INTO attendance_session (employee_id, request_id, work_date, timezone, schedule_effective_from, expected_start_at, expected_end_at, started_at, ended_at)
+         VALUES ($1, $2, '2026-11-04', 'Asia/Tbilisi', '2026-01-01', '2026-11-04T06:00:00Z', '2026-11-04T15:00:00Z', '2026-11-04T06:00:00Z', $3) RETURNING id`,
+        [employee, randomUUID(), end],
+      )
+    await session(employeeId, '2026-11-04T15:16:00Z')
+    const tenMinutesLate = await session(
+      otherEmployeeId,
+      '2026-11-04T15:10:00Z',
+    )
+    const flagged = async () =>
+      (
+        await companyAttendance.listCompanyAttendanceUsers(administrator, {
+          attendance: 'needs-check',
+          date: '2026-11-04',
+        })
+      ).items
+        .map((item) => item.userId)
+        .sort()
+    // 16 minutes after the scheduled end is flagged, 10 minutes is not.
+    expect(await flagged()).toEqual(['attendance-a'])
+    // An evening automatic checkout is always flagged: the real departure is unknown.
+    await sql().query(
+      "UPDATE attendance_session SET schedule_cutoff_at = ended_at, cutoff_kind = 'evening', schedule_closed_at = ended_at WHERE id = $1",
+      [tenMinutesLate.rows[0].id],
+    )
+    expect(await flagged()).toEqual(['attendance-a', 'attendance-b'])
+    // A decided session no longer needs a check.
+    await sql().query(
+      "UPDATE attendance_session SET review_state = 'approved' WHERE employee_id = $1",
+      [employeeId],
+    )
+    expect(await flagged()).toEqual(['attendance-b'])
   })
   it('denies direct self-review even if an invalid self-assignment exists in storage', async () => {
     const record = await service.checkIn(manager, request())
@@ -2548,6 +2674,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     }
   })
   it('delivers attendance decisions and corrections with no notice or revision for unchanged punches', async () => {
+    await lateEveningCutoff()
     await sql().query('DELETE FROM notification')
     const record = await service.checkIn(actor, request())
     time('2026-11-04T17:00:00Z')
@@ -2605,6 +2732,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ['2026-11-04T15:00:00Z', false],
     ['2026-11-04T17:00:00Z', true],
   ])('describes outside time only when present: %s', async (end, outside) => {
+    await lateEveningCutoff()
     await sql().query('DELETE FROM notification')
     const record = await service.checkIn(actor, request())
     time(end)

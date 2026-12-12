@@ -102,9 +102,9 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
     ])
     expect(runs.reduce((a, b) => a + b, 0)).toBe(1)
     expect(await run('2031-01-01T05:01Z')).toBe(0)
-    // Clock out the previous workday's session before it reaches the 14 hour default
-    // auto-close at 18:00Z, so this tick covers only the night shift's midnight lead
-    // and leaves no pending revision behind for the digest tests.
+    // Clock out the previous workday's session before its long-session notice, so this
+    // tick covers only the night shift's midnight lead and leaves no pending revision
+    // behind for the digest tests.
     await sql().query(
       'update attendance_session set ended_at=started_at where ended_at is null',
     )
@@ -288,170 +288,168 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
     expect(await count()).toBe(139)
     expect(await run('2031-01-06T05:03Z')).toBe(0)
   })
-  it('closes at 14 consecutive hours by default, ignoring prior closed sessions on the same workday', async () => {
-    await employees(['combined-limit'])
-    await sql()
-      .query(`insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,ended_at)
-      select id,uuidv7(),day,'Asia/Tbilisi','2031-01-01',start_at,start_at,start_at,end_at from employee cross join (values
-        (date '2031-01-09',timestamptz '2031-01-09 05:00Z',timestamptz '2031-01-09 06:00Z'),
-        (date '2031-01-10',timestamptz '2031-01-10 05:00Z',timestamptz '2031-01-10 14:00Z'),
-        (date '2031-01-10',timestamptz '2031-01-10 20:00Z',null::timestamptz)
-      ) intervals(day,start_at,end_at) where user_id='combined-limit'`)
-    await run('2031-01-11T08:59:00Z')
-    expect(
-      (
-        await sql().query(
-          `select count(*)::int as total from notification where event_key like 'auto-checkout-warning:%' and recipient_id='combined-limit'`,
-        )
-      ).rows[0].total,
-    ).toBe(0)
-    await run('2031-01-11T09:00:00Z')
-    expect(
-      (
-        await sql().query(
-          `select count(*)::int as total from notification where event_key like 'auto-checkout-warning:%' and recipient_id='combined-limit'`,
-        )
-      ).rows[0].total,
-    ).toBe(1)
-    await run('2031-01-11T10:00:00Z')
-    await run('2031-01-11T11:00:00Z')
-    const rows = (
-      await sql().query(
-        `select s.started_at,s.ended_at,s.auto_closed_at,s.original_ended_at,s.review_state,s.revision from attendance_session s join employee e on e.id=s.employee_id where e.user_id='combined-limit' order by s.started_at`,
-      )
-    ).rows
-    expect(rows[1].ended_at.toISOString()).toBe('2031-01-10T14:00:00.000Z')
-    expect(rows[2].ended_at?.toISOString()).toBe('2031-01-11T10:00:00.000Z')
-    expect(rows[2].auto_closed_at?.toISOString()).toBe(
-      '2031-01-11T10:00:00.000Z',
-    )
-    expect(rows[2]).toMatchObject({
-      original_ended_at: null,
-      review_state: 'pending',
-      revision: 1,
-    })
-    expect(
-      (
-        await sql().query(
-          `select count(*)::int as total from notification where event_key like 'auto-checkout:%' and recipient_id='combined-limit'`,
-        )
-      ).rows[0].total,
-    ).toBe(1)
-  })
-  it('closes a fixed-salary session at its schedule cutoff without review, unless the hour limit comes first', async () => {
-    await employees(['schedule-subject', 'schedule-reviewer', 'early-start'])
+  it('closes an evening cutoff once without review or block, even after an outage', async () => {
+    await employees(['evening-subject', 'evening-reviewer'])
     await sql().query(`
-      update "user" set roles='hr_manager' where id='schedule-reviewer';
-      insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,schedule_cutoff_at)
+      update "user" set roles='hr_manager' where id='evening-reviewer';
+      insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,schedule_cutoff_at,cutoff_kind)
         select id,uuidv7(),'2031-01-12','Asia/Tbilisi','2031-01-01',
-          '2031-01-12 05:00Z','2031-01-12 13:00Z','2031-01-12 05:00Z','2031-01-12 13:30Z'
-        from employee where user_id='schedule-subject';
-      insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,schedule_cutoff_at)
-        select id,uuidv7(),'2031-01-12','Asia/Tbilisi','2031-01-01',
-          '2031-01-12 05:00Z','2031-01-12 13:00Z','2031-01-11 23:00Z','2031-01-12 13:30Z'
-        from employee where user_id='early-start'
+          '2031-01-12 05:00Z','2031-01-12 13:00Z','2031-01-12 05:00Z','2031-01-12 15:00Z','evening'
+        from employee where user_id='evening-subject'
     `)
     const warnings = async () =>
       (
         await sql().query(
-          "select body from notification where event_key like 'schedule-checkout-warning:%' and recipient_id='schedule-subject'",
+          "select body from notification where event_key like 'schedule-checkout-warning:%' and recipient_id='evening-subject'",
         )
       ).rows
-    await run('2031-01-12T13:14:00Z')
+    await run('2031-01-12T14:44:00Z')
     expect(await warnings()).toEqual([])
-    await run('2031-01-12T13:15:00Z')
-    expect((await warnings())[0]?.body).toContain('17:30-ზე')
+    await run('2031-01-12T14:45:00Z')
+    expect((await warnings())[0]?.body).toContain('19:00-ზე')
     // An outage: the overdue session still closes at the cutoff, not later.
-    await run('2031-01-12T14:10:00Z')
-    await run('2031-01-12T14:11:00Z')
+    await run('2031-01-12T16:10:00Z')
+    await run('2031-01-12T16:11:00Z')
     const session = (
       await sql().query(
         `select s.ended_at,s.schedule_closed_at,s.auto_closed_at,s.original_ended_at,s.review_state,s.revision
-        from attendance_session s join employee e on e.id=s.employee_id where e.user_id='schedule-subject'`,
+        from attendance_session s join employee e on e.id=s.employee_id where e.user_id='evening-subject'`,
       )
     ).rows[0]
-    expect(session.ended_at.toISOString()).toBe('2031-01-12T13:30:00.000Z')
+    expect(session.ended_at.toISOString()).toBe('2031-01-12T15:00:00.000Z')
     expect(session.schedule_closed_at.toISOString()).toBe(
-      '2031-01-12T13:30:00.000Z',
+      '2031-01-12T15:00:00.000Z',
     )
     expect(session.original_ended_at.toISOString()).toBe(
-      '2031-01-12T13:30:00.000Z',
+      '2031-01-12T15:00:00.000Z',
     )
     expect(session).toMatchObject({
       auto_closed_at: null,
       review_state: 'pending',
       revision: 1,
     })
-    // Only the employee hears about an expected checkout.
+    // Only the employee hears about an expected checkout, and nobody is blocked.
     expect(
       (
         await sql().query(
-          "select recipient_id from notification where event_key like 'schedule-checkout:%' and recipient_id in ('schedule-subject','schedule-reviewer')",
+          "select recipient_id from notification where event_key like 'schedule-checkout:%' and recipient_id in ('evening-subject','evening-reviewer')",
         )
       ).rows,
-    ).toEqual([{ recipient_id: 'schedule-subject' }])
-    // Started 23:00Z: the 14-hour limit (13:00Z) precedes the schedule cutoff.
-    const early = (
-      await sql().query(
-        `select s.ended_at,s.schedule_closed_at,s.auto_closed_at from attendance_session s
-        join employee e on e.id=s.employee_id where e.user_id='early-start'`,
-      )
-    ).rows[0]
-    expect(early.ended_at.toISOString()).toBe('2031-01-12T13:00:00.000Z')
-    expect(early.auto_closed_at.toISOString()).toBe('2031-01-12T13:00:00.000Z')
-    expect(early.schedule_closed_at).toBeNull()
-  })
-  it('warns before the saved auto-close hours and closes overdue sessions once at the cutoff for review', async () => {
-    await employees(['auto-subject', 'auto-reviewer'])
-    await sql().query(`
-      insert into attendance_setting (id, max_open_hours, revision) values (1, 10, 1)
-        on conflict (id) do update set max_open_hours=10, revision=1;
-      update "user" set roles='hr_manager' where id='auto-reviewer';
-      insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at)
-        select id,uuidv7(),'2031-01-08','Asia/Tbilisi','2031-01-01',
-          '2031-01-08 05:00Z','2031-01-08 13:00Z','2031-01-08 05:00Z'
-        from employee where user_id='auto-subject'
-    `)
-    await run('2031-01-08T13:59:00Z')
+    ).toEqual([{ recipient_id: 'evening-subject' }])
     expect(
       (
         await sql().query(
-          "select id from notification where event_key like 'auto-checkout-warning:%' and recipient_id='auto-subject'",
+          "select count(*)::int as total from attendance_clock_block b join employee e on e.id=b.employee_id where e.user_id='evening-subject'",
         )
-      ).rowCount,
+      ).rows[0].total,
     ).toBe(0)
-    await run('2031-01-08T14:00:00Z')
+  })
+  it('closes a forgotten after-hours session at the morning cutoff for review, blocks clock-in once and alerts HR', async () => {
+    await employees([
+      'after-subject',
+      'after-reviewer',
+      'after-assigned',
+      'after-on-time',
+      'after-hr',
+    ])
+    await sql().query(`
+      update "user" set roles='hr_manager' where id in ('after-reviewer','after-hr');
+      update "user" set roles='hr_manager',permission_overrides='{"allow":[],"deny":["attendance.read.all"]}' where id='after-assigned';
+      insert into attendance_reviewer(reviewer_id,employee_id)
+        select 'after-assigned',id from employee where user_id='after-subject';
+      insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,schedule_cutoff_at,cutoff_kind,ended_at)
+        select id,uuidv7(),'2031-01-13','Asia/Tbilisi','2031-01-01',
+          '2031-01-13 05:00Z','2031-01-13 13:00Z','2031-01-13 15:30Z','2031-01-14 06:00Z','after_hours',
+          case when user_id='after-on-time' then timestamptz '2031-01-14 05:50Z' end
+        from employee where user_id in ('after-subject','after-on-time','after-hr')
+    `)
+    await run('2031-01-14T05:45:00Z')
     expect(
       (
         await sql().query(
-          "select body from notification where event_key like 'auto-checkout-warning:%' and recipient_id='auto-subject'",
+          "select body from notification where event_key like 'schedule-checkout-warning:%' and recipient_id='after-subject'",
         )
       ).rows[0]?.body,
-    ).toContain('უწყვეტად 9 საათია')
-    await run('2031-01-08T17:00:00Z')
-    await run('2031-01-08T17:01:00Z')
-    const session = (
-      await sql()
-        .query(`select s.ended_at,s.auto_closed_at,s.original_ended_at,s.review_state,s.revision
-      from attendance_session s join employee e on e.id=s.employee_id where e.user_id='auto-subject'`)
-    ).rows[0]
-    expect(session.ended_at.toISOString()).toBe('2031-01-08T15:00:00.000Z')
-    expect(session.auto_closed_at.toISOString()).toBe(
-      '2031-01-08T15:00:00.000Z',
-    )
-    expect(session.original_ended_at).toBeNull()
-    expect(session.review_state).toBe('pending')
-    expect(session.revision).toBe(1)
+    ).toContain('დაიბლოკება')
+    // HR can unblock others, so their own warning never threatens a block.
     expect(
       (
         await sql().query(
-          "select recipient_id from notification where event_key like 'auto-checkout:%' and recipient_id in ('auto-subject','auto-reviewer') order by recipient_id",
+          "select body from notification where event_key like 'schedule-checkout-warning:%' and recipient_id='after-hr'",
+        )
+      ).rows[0]?.body,
+    ).toContain('გადასამოწმებლად მოინიშნება')
+    await Promise.all([
+      run('2031-01-14T06:30:00Z'),
+      run('2031-01-14T06:30:00Z'),
+    ])
+    await run('2031-01-14T06:31:00Z')
+    const session = (
+      await sql().query(
+        `select s.id,s.ended_at,s.auto_closed_at,s.schedule_closed_at,s.original_ended_at,s.review_state,s.revision
+        from attendance_session s join employee e on e.id=s.employee_id where e.user_id='after-subject'`,
+      )
+    ).rows[0]
+    expect(session.ended_at.toISOString()).toBe('2031-01-14T06:00:00.000Z')
+    expect(session.auto_closed_at.toISOString()).toBe(
+      '2031-01-14T06:00:00.000Z',
+    )
+    expect(session).toMatchObject({
+      schedule_closed_at: null,
+      original_ended_at: null,
+      review_state: 'pending',
+      revision: 1,
+    })
+    const blocks = (
+      await sql().query(
+        "select b.session_id,b.blocked_at,b.lifted_at,e.user_id from attendance_clock_block b join employee e on e.id=b.employee_id where e.user_id like 'after-%'",
+      )
+    ).rows
+    expect(blocks).toEqual([
+      {
+        session_id: session.id,
+        blocked_at: new Date('2031-01-14T06:00:00Z'),
+        lifted_at: null,
+        user_id: 'after-subject',
+      },
+    ])
+    // The employee, company HR and the assigned reviewer each hear about the block once.
+    expect(
+      (
+        await sql().query(
+          "select recipient_id,destination->>'kind' as kind from notification where event_key like 'clock-block:%' and recipient_id like 'after-%' order by recipient_id",
         )
       ).rows,
     ).toEqual([
-      { recipient_id: 'auto-reviewer' },
-      { recipient_id: 'auto-subject' },
+      { recipient_id: 'after-assigned', kind: 'attendance' },
+      // after-hr is company HR too, so it reviews after-subject's block.
+      { recipient_id: 'after-hr', kind: 'attendance' },
+      { recipient_id: 'after-reviewer', kind: 'attendance' },
+      { recipient_id: 'after-subject', kind: 'attendance_clock' },
     ])
-    await sql().query('delete from attendance_setting')
+    // The HR account's session closed for review without a block (none above), and the other
+    // company reviewer hears about it.
+    expect(
+      (
+        await sql().query(
+          "select s.auto_closed_at,s.review_state from attendance_session s join employee e on e.id=s.employee_id where e.user_id='after-hr'",
+        )
+      ).rows,
+    ).toEqual([
+      {
+        auto_closed_at: new Date('2031-01-14T06:00:00Z'),
+        review_state: 'pending',
+      },
+    ])
+    expect(
+      (
+        await sql().query(
+          "select recipient_id from notification where event_key like 'after-hours-checkout:%' and recipient_id like 'after-%' order by recipient_id",
+        )
+      ).rows,
+    ).toEqual([
+      { recipient_id: 'after-hr' },
+      { recipient_id: 'after-reviewer' },
+    ])
   })
 })

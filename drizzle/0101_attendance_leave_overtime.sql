@@ -1,0 +1,9 @@
+ALTER TABLE "attendance_setting" DROP CONSTRAINT "attendance_setting_checkout_times_valid";--> statement-breakpoint
+ALTER TABLE "leave_request" DROP CONSTRAINT "leave_request_kind_valid";--> statement-breakpoint
+ALTER TABLE "payroll_attendance_decision" DROP CONSTRAINT "payroll_attendance_decision_kind_action";--> statement-breakpoint
+ALTER TABLE "attendance_setting" ADD COLUMN "checkout_allowance_minutes" integer DEFAULT 30 NOT NULL;--> statement-breakpoint
+ALTER TABLE "leave_request" ADD COLUMN "leave_time" time;--> statement-breakpoint
+ALTER TABLE "attendance_setting" ADD CONSTRAINT "attendance_setting_checkout_times_valid" CHECK ("attendance_setting"."evening_checkout_time" between time '12:00' and time '23:59' and "attendance_setting"."morning_checkout_time" between time '06:00' and time '14:00' and "attendance_setting"."checkout_allowance_minutes" between 0 and 240);--> statement-breakpoint
+ALTER TABLE "leave_request" ADD CONSTRAINT "leave_request_early_leave_valid" CHECK (("leave_request"."kind" = 'early_leave') = ("leave_request"."leave_time" is not null) and ("leave_request"."kind" <> 'early_leave' or "leave_request"."start_date" = "leave_request"."end_date"));--> statement-breakpoint
+ALTER TABLE "leave_request" ADD CONSTRAINT "leave_request_kind_valid" CHECK ("leave_request"."kind" in ('day_off', 'vacation', 'sick_leave', 'unpaid_leave', 'early_leave'));--> statement-breakpoint
+ALTER TABLE "payroll_attendance_decision" ADD CONSTRAINT "payroll_attendance_decision_kind_action" CHECK ("payroll_attendance_decision"."item_kind" in ('fixed_rest_day_bonus', 'fixed_overtime', 'missing_scheduled_day', 'hourly_earning', 'gps_job_earning', 'gps_conflict') and "payroll_attendance_decision"."action" in ('approved', 'overridden', 'voided', 'resolved'));

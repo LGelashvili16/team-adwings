@@ -241,9 +241,11 @@ describe('attendance-payroll calendar helpers', () => {
       (fixedFirst.breakdown.totalEarnedMinor ?? 0) +
         (fixedSecond.breakdown.totalEarnedMinor ?? 0),
     ).toBe(fixedEval.breakdown.totalEarnedMinor)
-    // Rest-day bonus on Nov 7 appears only in first half
-    expect(fixedFirst.breakdown.restDayAmountMinor).toBeGreaterThan(0)
-    expect(fixedSecond.breakdown.restDayAmountMinor).toBe(0)
+    // The rest-day bonus on Nov 7 belongs only to the first half; it is held until approved.
+    const isBonus = (item: { itemKind: string }) =>
+      item.itemKind === 'fixed_rest_day_bonus'
+    expect(fixedFirst.items.some(isBonus)).toBe(true)
+    expect(fixedSecond.items.some(isBonus)).toBe(false)
   })
 
   it('narrows salaryKind and hasMixedSalaryKinds per half-month and week inside a mid-month transition', () => {

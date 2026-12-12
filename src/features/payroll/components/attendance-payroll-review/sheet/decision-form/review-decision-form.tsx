@@ -41,11 +41,12 @@ import type {
 import { DecimalInputField } from '#/features/payroll/components/shared/decimal-input-field'
 import { OverrideRecalculation } from './override-recalculation'
 
-/** Missing scheduled days carry no money, so they can only be resolved. */
+/** Missing scheduled days and salary start checks carry no money, so they can only be resolved. */
 function allowedDecisionActions(
   item: AttendancePayrollItem,
 ): PayrollAttendanceDecisionAction[] {
-  return item.itemKind === 'missing_scheduled_day'
+  return item.itemKind === 'missing_scheduled_day' ||
+    item.itemKind === 'salary_start_check'
     ? ['resolved']
     : ['approved', 'overridden', 'voided']
 }

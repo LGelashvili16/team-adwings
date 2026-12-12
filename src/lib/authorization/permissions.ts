@@ -29,6 +29,7 @@ export const permissionSchema = z.enum(
     'employees.employment.manage',
     'leave.review',
     'reports.read',
+    'guide.read',
     'admin.access',
     'users.manage',
     'invitations.manage',
@@ -150,6 +151,7 @@ const roleRestrictedManagementPermissions: ReadonlySet<Permission> = new Set([
   'leave.configure',
   'leave.allowance.manage.self',
   'reports.read',
+  'guide.read',
   'attendance.configure',
   'attendance.devices.manage',
   'attendance.devices.approve.self',
@@ -199,6 +201,8 @@ const managementPermissions: Record<
     'payroll.attendance.review',
     'payroll.gps.review',
     'reports.read',
+    // The operating guide explains HR and administrator workflows, so only they read it.
+    'guide.read',
   ],
 }
 export const roleLabels: Record<Role, string> = {

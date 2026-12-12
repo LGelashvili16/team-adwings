@@ -3,7 +3,6 @@ import { getRouteApi } from '@tanstack/react-router'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
   Card,
@@ -32,6 +31,7 @@ import {
   notificationSettingsQuery,
 } from '../notification-settings.queries'
 import type { z } from 'zod'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/admin/settings/notifications')
 
@@ -55,11 +55,12 @@ export function NotificationSettingsPage() {
         ) : query.data ? (
           <NotificationSettingsForm actorId={actor.id} initial={query.data} />
         ) : (
-          <Alert variant="destructive">
-            <AlertDescription>
-              პარამეტრები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ ხელახლა.
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            პარამეტრები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ ხელახლა.
+          </LoadErrorAlert>
         )}
       </div>
     </div>

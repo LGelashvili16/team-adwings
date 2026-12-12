@@ -10,9 +10,7 @@ import {
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
-import { Spinner } from '#/components/ui/spinner'
 import {
   Dialog,
   DialogContent,
@@ -29,6 +27,7 @@ import { LeaveTable } from './leave-table'
 import { LeaveRequestForm } from './leave-request-form'
 import { LeaveReviewForm } from './leave-review-form'
 import { useAcknowledgeOwnLeave } from '../hooks/use-acknowledge-own-leave'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function LeaveListView({
   actorId,
@@ -114,27 +113,13 @@ export function LeaveListView({
                 </div>
               </div>
             ) : query.isError ? (
-              <div className="p-3.5 md:p-5">
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    მოთხოვნები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და სცადეთ
-                    ხელახლა.
-                  </AlertDescription>
-                </Alert>
-                <Button
-                  variant="outline"
-                  depth="raised"
-                  className="mt-4"
-                  disabled={query.isFetching}
-                  aria-busy={query.isFetching}
-                  onClick={() => void refresh()}
-                >
-                  {query.isFetching ? (
-                    <Spinner data-icon="inline-start" aria-hidden="true" />
-                  ) : null}
-                  ხელახლა ცდა
-                </Button>
-              </div>
+              <LoadErrorAlert
+                className="p-3.5 md:p-5"
+                onRetry={() => void refresh()}
+                retrying={query.isFetching}
+              >
+                მოთხოვნები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
+              </LoadErrorAlert>
             ) : (
               <>
                 {query.data.items.length ? (
@@ -184,10 +169,7 @@ export function LeaveListView({
                     pageSize={query.data.pageSize}
                     renderLink={(page) =>
                       review ? (
-                        <Link
-                          to="/manage/leave"
-                          search={{ ...search, page }}
-                        />
+                        <Link to="/manage/leave" search={{ ...search, page }} />
                       ) : (
                         <Link to="/leave" search={{ ...search, page }} />
                       )

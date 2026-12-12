@@ -13,15 +13,16 @@ vi.mock('#/features/attendance/attendance.functions', () => ({
     ok: true,
     value: {
       setting: {
-        maxOpenHours: 14,
-        fixedSalaryCheckoutGraceMinutes: 30,
+        eveningCheckoutTime: '19:00',
+        morningCheckoutTime: '10:00',
+        checkoutAllowanceMinutes: 15,
         lateStartGraceMinutes: 15,
         earlyStartGraceMinutes: 5,
         revision: 0,
       },
     },
   })),
-  updateAttendanceLimit: saveLimit,
+  updateAttendanceAutoCheckout: saveLimit,
   updateAttendanceStartGrace: saveGrace,
 }))
 const notifications = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
@@ -130,18 +131,19 @@ describe('work schedule page states', () => {
     await user.clear(allowance)
     await user.type(allowance, '6')
     await user.click(screen.getByRole('tab', { name: 'დასწრების წესები' }))
-    const limitField = await screen.findByRole('spinbutton', {
-      name: 'საათობრივი ხელფასი: უწყვეტი სესიის ზღვარი (საათი)',
-    })
+    const limitField = await screen.findByLabelText(
+      /საღამოს გასვლა განრიგის გარეშე დღეს/,
+    )
     expect(limitField).toBeVisible()
+    expect(limitField).toHaveValue('19:00')
     expect(
       screen.getByRole('spinbutton', {
-        name: 'ფიქსირებული ხელფასი: დასაშვები დრო სამუშაო დღის დასრულების შემდეგ (წუთი)',
+        name: /განრიგის დასრულების შემდეგ/,
       }),
-    ).toHaveValue(30)
-    expect(
-      screen.getByText(/წესი აირჩევა სამუშაო დღეს მოქმედი ხელფასის ტიპით/),
-    ).toBeVisible()
+    ).toHaveValue(15)
+    expect(screen.getByLabelText(/დილის ავტომატური გასვლა/)).toHaveValue(
+      '10:00',
+    )
     expect(screen.queryByText('დასწრების განმხილველი')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('ცვლილების მიზეზი')).not.toBeInTheDocument()
     await user.click(
@@ -150,8 +152,9 @@ describe('work schedule page states', () => {
     await waitFor(() =>
       expect(saveLimit).toHaveBeenCalledWith({
         data: {
-          maxOpenHours: 14,
-          fixedSalaryCheckoutGraceMinutes: 30,
+          eveningCheckoutTime: '19:00',
+          morningCheckoutTime: '10:00',
+          checkoutAllowanceMinutes: 15,
           revision: 0,
         },
       }),

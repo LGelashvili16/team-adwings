@@ -30,6 +30,7 @@ import { summarizeGpsActivity } from '../gps-track'
 import { gpsHistoryQuery } from '../gps.queries'
 import type { GpsHistory } from '../gps.queries'
 import type { GpsHistorySearch } from '../gps.schemas'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 function HistoryLoadingSkeleton() {
   return (
@@ -225,11 +226,12 @@ export function GpsHistoryPage({
       {query.isPending ? (
         <HistoryLoadingSkeleton />
       ) : query.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            მდებარეობის ისტორია ვერ ჩაიტვირთა. განაახლეთ გვერდი.
-          </AlertDescription>
-        </Alert>
+        <LoadErrorAlert
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        >
+          მდებარეობის ისტორია ვერ ჩაიტვირთა. განაახლეთ გვერდი.
+        </LoadErrorAlert>
       ) : history ? (
         <HistoryContent
           actorId={actorId}

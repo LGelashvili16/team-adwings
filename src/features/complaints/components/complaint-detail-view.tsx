@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { IconCalendar, IconMessageDots, IconTag } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Card, CardContent, CardHeader } from '#/components/ui/card'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
@@ -20,6 +19,7 @@ import {
 } from './complaint-action-forms'
 import { ComplaintThread } from './complaint-thread'
 import { useMarkComplaintRead } from '../hooks/use-mark-complaint-read'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function ComplaintsLoading() {
   return (
@@ -57,11 +57,12 @@ export function ComplaintDetailView({
   if (query.isPending) return <ComplaintsLoading />
   if (query.isError)
     return (
-      <Alert variant="destructive">
-        <AlertDescription>
-          საჩივარი ვერ ჩაიტვირთა ან წვდომა შეზღუდულია.
-        </AlertDescription>
-      </Alert>
+      <LoadErrorAlert
+        onRetry={() => query.refetch()}
+        retrying={query.isFetching}
+      >
+        საჩივარი ვერ ჩაიტვირთა ან წვდომა შეზღუდულია.
+      </LoadErrorAlert>
     )
   const item = query.data
   const active = item.status === 'new' || item.status === 'in_review'

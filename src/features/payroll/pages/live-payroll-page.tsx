@@ -1,8 +1,6 @@
 import { useId } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { IconAlertCircle } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
 import { PayrollPageHeader } from '../components/payroll-page-header'
 import { AttendancePayrollRulesPopover } from '../components/attendance-payroll-rules-popover'
@@ -17,6 +15,7 @@ import { livePayrollQuery } from '../attendance-payroll.queries'
 import { useStartDateEditor } from '../hooks/use-start-date-editor'
 import { useSalaryTermsEditor } from '../hooks/use-salary-terms-editor'
 import { hasPermission } from '#/lib/authorization/permissions'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/payroll/monthly')
 
@@ -116,14 +115,14 @@ export function LivePayrollPage() {
             <Skeleton className="h-80 rounded-2xl" aria-hidden="true" />
           </div>
         ) : !directory ? (
-          <Alert variant="destructive">
-            <IconAlertCircle aria-hidden="true" />
-            <AlertDescription>
-              {query.data && !query.data.ok
-                ? query.data.message
-                : 'ხელფასები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            {query.data && !query.data.ok
+              ? query.data.message
+              : 'ხელფასები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
+          </LoadErrorAlert>
         ) : (
           <LivePayrollTable
             directory={directory}

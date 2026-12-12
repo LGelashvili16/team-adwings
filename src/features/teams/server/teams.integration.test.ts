@@ -137,8 +137,9 @@ describe.runIf(enabled)('production teams against isolated PostgreSQL', () => {
     }
   }, 30000)
   beforeEach(async () => {
+    // Jobs reference teams, so the throwaway test database clears them in the same cascade.
     await connection.query(
-      'TRUNCATE team_event, team_membership, production_team',
+      'TRUNCATE team_event, team_membership, production_team CASCADE',
     )
     await connection.query(
       'UPDATE "user" SET access_state = \'active\', permission_overrides = \'{"allow":[],"deny":[]}\'',

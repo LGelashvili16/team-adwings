@@ -20,6 +20,7 @@ import {
   linesInPeriod,
   livePayrollAmounts,
   livePayrollNeedsAttention,
+  withoutHeldFixedBonuses,
 } from '../live-payroll.rules'
 import { resolveRatesForMonth } from '../rates/server/payroll-rates.timeline.server'
 import { currentAccount } from './payroll-settings.repository.server'
@@ -277,6 +278,11 @@ export async function readMyLivePayroll(
             self.employeeId,
           ])
         ).get(self.employeeId) ?? []
+      // Pending fixed-salary bonuses and overtime stay with HR until approved.
+      const visible = withoutHeldFixedBonuses(
+        evaluation.items,
+        evaluation.dailySummaries,
+      )
       const sliced = sliceAttendancePayrollSummary(
         {
           month,
@@ -287,9 +293,9 @@ export async function readMyLivePayroll(
           firstHalfProratedFixedMinor: evaluation.firstHalfProratedFixedMinor,
           fixedBase: evaluation.fixedBase,
           breakdown: evaluation.breakdown,
-          dailySummaries: evaluation.dailySummaries,
+          dailySummaries: visible.days,
           gpsVisits: evaluation.gpsVisits,
-          items: evaluation.items,
+          items: visible.items,
         },
         data.period,
       )
@@ -333,6 +339,7 @@ export async function readMyLivePayroll(
           gpsWaitingCount: 0,
         },
         needsReviewCount: sliced.needsReviewCount,
+        unpaidLeaveDays: evaluation.fixedBase?.unpaidLeaveDays ?? 0,
         lines: linesInPeriod(allLines, month, data.period),
         days: sliced.days
           .filter(

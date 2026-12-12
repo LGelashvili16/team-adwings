@@ -48,6 +48,7 @@ import { Skeleton } from '#/components/ui/skeleton'
 import { DataPagination } from '#/components/common/data-pagination'
 import { DeviceState, SecuritySubmit } from './security-controls'
 import { formatAttendanceDateTime } from '#/features/attendance/attendance.rules'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/devices')
 type Device = Extract<
@@ -296,9 +297,12 @@ function DeviceReviewWorkspace() {
             />
           </div>
         ) : !result ? (
-          <Alert variant="destructive">
-            <AlertDescription>მოწყობილობების სია ვერ ჩაიტვირთა.</AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            მოწყობილობების სია ვერ ჩაიტვირთა.
+          </LoadErrorAlert>
         ) : (
           <div
             className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card"

@@ -51,6 +51,7 @@ Updated 2026-12-09. The app no longer records payouts. The payroll tabs are **�
 Until 2026-12-09 accountants recorded salary payments in stages with a payout schedule from `/manage/payroll/settings`. The payment preview and publish functions, the settings page and its server functions were removed. `/manage/payroll/settings` now redirects to **წესები**. The old payout exports were removed then too; on 2026-12-11 they returned on the live salaries (see [live salary export](#live-salary-export)).
 
 Migration `0091_retire_payroll_payouts.sql` removes what nothing reads any more:
+
 - the `payroll_policy` schedule history and `payroll_payment.policy_version`
 - the legacy `payroll_deduction` and `payroll_deduction_version` review tables
 - the `source_token`, `first_payment_minor`, `fine_stage` and `payment_dates` columns of `payroll_monthly_entry`
@@ -58,6 +59,7 @@ Migration `0091_retire_payroll_payouts.sql` removes what nothing reads any more:
 It drops without `CASCADE`, so an unexpected dependent object stops the migration. Deploying it deletes that data for good; take a backup first.
 
 What stays:
+
 - `payroll_payment` keeps every recorded payment. Employees who were paid through the app still see those payments in the archive on `/payroll`, which is hidden for everyone else. The payments also block backdating salary agreements into paid periods and editing already-paid lines.
 - Monthly revisions keep their salary snapshot, base, totals, confirmed hours and base reason, because months finalized before payouts were retired still appear as statements in that archive, and the hours and reason are their audit evidence.
 
@@ -118,7 +120,7 @@ Every save is an append-only `payroll_rate_policy` event (migration `0082_payrol
 
 The bonus applies only to employees whose effective-dated `autoRestDayBonusEnabled` switch is on, for any closed attendance on a scheduled rest day. The rates page offers two methods, and the method is part of the dated rule set, so it changes only from its start month:
 
-- **სრული დღე** (`day`, the original and default method): monthly salary divided by the month's scheduled working days, times the bonus percentage, for any amount of work that day. It counts automatically. HR or an administrator can still approve, adjust or void it, and a shift shorter than the short-shift threshold is flagged for review.
+- **სრული დღე** (`day`, the original and default method): monthly salary divided by the month's scheduled working days, times the bonus percentage, for any amount of work that day. Since 2026-12-12 it is a proposal like the hour method: it counts only after HR or an administrator approves or adjusts it, and a shift shorter than the short-shift threshold is flagged for review.
 - **ნამუშევარი საათები** (`hour`): the hourly rate is the monthly salary divided by the month's scheduled hours, rounded half-up to whole tetri. The bonus is that rate times the hours worked on the rest day times the bonus percentage, priced like hourly pay. Like hourly pay, sessions are split at local midnight: an overnight session that starts on a rest day earns the bonus only until midnight when the next day is a working day, and a session that starts the evening before a rest day earns it from midnight on. An open session started on the rest day proposes 0 GEL with an incomplete-attendance flag until it closes. For example, 2,100 GEL with 189 scheduled hours gives 11.11 GEL per hour, so 3 hours at 130% propose 43.33 GEL. Each bonus is a proposal: it stays out of every total and the monthly bonus column until a user with `payroll.attendance.review` (HR, administrators and owners) approves or adjusts it on `/manage/payroll/review`. If the attendance or salary behind an approved bonus changes, the decision becomes stale and the bonus is held again. A scheduled day without usable hours flags the divisor for review. The short-shift flag is not raised, because short work is already paid less.
 
 Company non-working days marked on `/manage/schedule` resolve as rest days in the retained schedule history for every employee. They therefore leave the month's scheduled working days and hours, which raises the daily and hourly divisor rates (for example, January 2027 with 1-2 January marked has 20 instead of 21 working days, so 2,100 GEL gives 105 GEL per day instead of 100 GEL). Work on such a date earns the fixed-salary rest-day bonus when the employee's switch is on, and hourly employees are paid at the rest-day percentage. The fixed monthly salary itself is unchanged, and the date never raises a missing-day flag. Only future dates can be marked or unmarked, so calculated history does not shift.
@@ -128,6 +130,22 @@ Versions saved before the method existed have no `fixedRestDayBasis` and are rea
 Reads require `manage.access` with `payroll.read.all` or `payroll.configure`; saving and cancelling require `payroll.configure`, rechecked from the stored account inside the locked transaction. Writes are serialized by an advisory lock and an expected-version check. Editors see the rules in tabs grouped by who they affect: hourly clock-in pay, GPS jobs, fixed salaries and review limits. Beside the tabs are the rules in force, each scheduled change shown as the values it changes, and the save panel. The save panel holds the start month, a live preview of every changed value with a 20 GEL/hour example, and the reason. One save covers every tab. A paginated history follows. People who can only read get the rules in force as a table comparing the clock-in and GPS counters, in place of the form. `/manage/payroll/review` reads the same month-specific rules for its band headers, breakdowns and rules popover, and each calculated item keeps the multiplier it was priced with.
 
 Employees see the rules that affect their own pay type on `/payroll`, together with a notice for an already scheduled change. Hourly employees see the bands and premiums; fixed-salary employees see the rest-day bonus. Employees see approved GPS pay in their bands; waiting items and visit details stay with managers. Review limits, authors and reasons stay internal.
+
+### Fixed-salary overtime
+
+On a scheduled working day, closed attendance more than 15 minutes (`FIXED_OVERTIME_THRESHOLD_SECONDS`) beyond the planned shift proposes a `fixed_overtime` item for the whole extra time, priced at the monthly salary's hourly equivalent (salary divided by the month's scheduled hours) times `fixedOvertimePercent`. The percentage is a dated rate rule on the fixed-salary tab of `/manage/payroll/rates` (100% by default; rule versions saved before it existed read as 100%) and is part of the item source hash. Like the rest-day bonus it is held (`overtime_needs_approval`) until a user with `payroll.attendance.review` approves, adjusts or voids it; approved amounts join the attendance bonus. A schedule gap, mixed rates or unknown shift lengths also flag the divisor.
+
+### Employee view of held items
+
+`/payroll` never shows a fixed-salary rest-day bonus or overtime item that waits for approval: `withoutHeldFixedBonuses` removes the item and recomputes the day's review count and reasons before slicing. Approved items appear in the bonus amount. Other held days show a **გადამოწმებაშია** badge with plain reasons and a contact-HR note.
+
+### Agreements that start mid-month
+
+A fixed salary earns its full agreed amount only when one rate covers every day of a fully employed month. When the first fixed agreement starts after the employee was already employed in that month, the month is prorated by the working days the agreement covers, whether or not anything else (such as unpaid leave) forces proration; before 2026-12-12 such a month paid the full amount until something else triggered proration. The month then carries a `salary_start_check` item (flag `salary_starts_mid_month`, no amount, salary stage) that HR resolves, or clears by moving the agreement's start date back. Employees never see this item. When HR adds a first salary in the salary editor, the start date defaults to the start of the employment period in force (`currentEmploymentStarts`), not today.
+
+### Unpaid leave
+
+Approved `unpaid_leave` requests cover employed scheduled working days. A fixed salary is prorated by the remaining paid working days (monthly salary times paid days over the month's working days), even for a full month at one rate; rest days in the leave cost nothing and leave days never raise a missing-day flag. `FixedMonthBase.unpaidLeaveDays` and each proration segment's `unpaidLeaveDays` carry the count to the HR review sheet and to the employee's `/payroll` note. Hourly pay has no recorded time on those days, so nothing else changes.
 
 ### GPS counter
 

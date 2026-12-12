@@ -1,16 +1,9 @@
 import { useMemo } from 'react'
 import type { ReactElement } from 'react'
-import { IconClock, IconRefresh } from '@tabler/icons-react'
+import { IconClock } from '@tabler/icons-react'
 import { DataPagination } from '#/components/common/data-pagination'
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-  AlertTitle,
-} from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
-import { Spinner } from '#/components/ui/spinner'
 import {
   Empty,
   EmptyContent,
@@ -21,6 +14,7 @@ import {
 import { TimesheetDaysTable } from './timesheet-days-table'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { TimesheetResult, TimesheetSearch } from '../timesheets.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function CompanyTimesheetResults({
   query,
@@ -69,7 +63,10 @@ export function CompanyTimesheetResults({
           className="flex flex-col gap-group-gap p-3.5 md:p-5"
         >
           <span className="sr-only">სამუშაო საათები იტვირთება</span>
-          <div aria-hidden="true" className="flex flex-col gap-control-gap md:gap-3">
+          <div
+            aria-hidden="true"
+            className="flex flex-col gap-control-gap md:gap-3"
+          >
             {[0, 1, 2, 3].map((row) => (
               <Skeleton
                 key={row}
@@ -79,30 +76,14 @@ export function CompanyTimesheetResults({
           </div>
         </div>
       ) : query.isError ? (
-        <div className="p-3.5 md:p-5">
-          <Alert variant="destructive">
-            <AlertTitle>სამუშაო საათები ვერ ჩაიტვირთა.</AlertTitle>
-            <AlertDescription>
-              გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
-            </AlertDescription>
-            <AlertAction>
-              <Button
-                variant="outline"
-                depth="raised"
-                disabled={query.isFetching}
-                aria-busy={query.isFetching}
-                onClick={onRetry}
-              >
-                {query.isFetching ? (
-                  <Spinner aria-hidden="true" />
-                ) : (
-                  <IconRefresh aria-hidden="true" />
-                )}
-                ხელახლა ცდა
-              </Button>
-            </AlertAction>
-          </Alert>
-        </div>
+        <LoadErrorAlert
+          className="p-3.5 md:p-5"
+          title="სამუშაო საათები ვერ ჩაიტვირთა."
+          onRetry={onRetry}
+          retrying={query.isFetching}
+        >
+          გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
+        </LoadErrorAlert>
       ) : result ? (
         <>
           {rows.length ? (

@@ -15,6 +15,8 @@ import { user } from '../auth/auth.schema'
 
 export type PayrollAttendanceItemKind =
   | 'fixed_rest_day_bonus'
+  | 'fixed_overtime'
+  | 'salary_start_check'
   | 'missing_scheduled_day'
   | 'hourly_earning'
   | 'gps_job_earning'
@@ -36,7 +38,7 @@ export const payrollAttendanceDecision = pgTable(
     month: date('month', { mode: 'string' }).notNull(),
     /** Stable deterministic key identifying the calculated item within the employee and month. */
     itemKey: text('item_key').notNull(),
-    /** Classification of the calculated item: fixed rest-day bonus, missing scheduled day, hourly earning or GPS job earning. Rows written before 2026-12-10 may hold the retired `gps_conflict` kind; no current item uses that key, so they stay only as audit history. */
+    /** Classification of the calculated item: fixed rest-day bonus, fixed-salary overtime, salary start check (a first fixed agreement starting after the employee was already employed that month), missing scheduled day, hourly earning or GPS job earning. Rows written before 2026-12-10 may hold the retired `gps_conflict` kind; no current item uses that key, so they stay only as audit history. */
     itemKind: text('item_kind').$type<PayrollAttendanceItemKind>().notNull(),
     /** Monotonic per-item revision preventing concurrent overwrites. */
     version: integer('version').notNull(),
@@ -91,7 +93,7 @@ export const payrollAttendanceDecision = pgTable(
     // Keeps accepting the retired `gps_conflict` kind so earlier immutable decisions stay valid.
     check(
       'payroll_attendance_decision_kind_action',
-      sql`${table.itemKind} in ('fixed_rest_day_bonus', 'missing_scheduled_day', 'hourly_earning', 'gps_job_earning', 'gps_conflict') and ${table.action} in ('approved', 'overridden', 'voided', 'resolved')`,
+      sql`${table.itemKind} in ('fixed_rest_day_bonus', 'fixed_overtime', 'salary_start_check', 'missing_scheduled_day', 'hourly_earning', 'gps_job_earning', 'gps_conflict') and ${table.action} in ('approved', 'overridden', 'voided', 'resolved')`,
     ),
     check(
       'payroll_attendance_decision_amounts',

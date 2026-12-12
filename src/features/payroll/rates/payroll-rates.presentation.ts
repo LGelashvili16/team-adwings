@@ -16,6 +16,7 @@ export const rateNumberFields = [
   'nightPercent',
   'hourlyRestDayPercent',
   'fixedRestDayBonusPercent',
+  'fixedOvertimePercent',
   'gps.eveningPercent',
   'gps.nightPercent',
   'gps.restDayPercent',
@@ -30,6 +31,7 @@ export const rateFieldLabels: Record<RateNumberField, string> = {
   nightPercent: 'ღამის საათები',
   hourlyRestDayPercent: 'დასვენების დღე (საათობრივი)',
   fixedRestDayBonusPercent: 'დასვენების დღის ბონუსი (ფიქსირებული)',
+  fixedOvertimePercent: 'ზეგანაკვეთური სამუშაო (ფიქსირებული)',
   'gps.eveningPercent': 'GPS საღამოს საათები',
   'gps.nightPercent': 'GPS ღამის საათები',
   'gps.restDayPercent': 'GPS დასვენების დღე',
@@ -72,7 +74,7 @@ export const fixedRestDayBasisLabels: Record<FixedRestDayBasis, string> = {
 
 export const fixedRestDayBasisDescriptions: Record<FixedRestDayBasis, string> =
   {
-    day: 'დღიური განაკვეთი ნებისმიერი ხანგრძლივობის მუშაობაზე, ავტომატურად.',
+    day: 'დღიური განაკვეთი ნებისმიერი ხანგრძლივობის მუშაობაზე, HR-ის დადასტურების შემდეგ.',
     hour: 'საათობრივი განაკვეთი ყოველ ნამუშევარ საათზე, HR-ის დადასტურების შემდეგ.',
   }
 
@@ -111,7 +113,7 @@ export type RateAudience = 'all' | 'hourly' | 'monthly'
 const audienceFields: Record<RateAudience, readonly RateNumberField[]> = {
   all: rateNumberFields,
   hourly: ['eveningPercent', 'nightPercent', 'hourlyRestDayPercent'],
-  monthly: ['fixedRestDayBonusPercent'],
+  monthly: ['fixedRestDayBonusPercent', 'fixedOvertimePercent'],
 }
 
 function bandDifferences(
@@ -204,7 +206,11 @@ function sectionValues(section: RateSection, rules: RateRules) {
         rules.gps.allowanceMinutes,
       ]
     case 'fixed':
-      return [rules.fixedRestDayBonusPercent, rules.fixedRestDayBasis]
+      return [
+        rules.fixedRestDayBonusPercent,
+        rules.fixedRestDayBasis,
+        rules.fixedOvertimePercent,
+      ]
     case 'review':
       return [rules.daytimeAllowanceMinutes, rules.shortRestDayMinutes]
   }
@@ -244,7 +250,11 @@ export function rateSectionOfField(name: string): RateSection | null {
     name === 'rules.hourlyRestDayPercent'
   )
     return 'clock'
-  if (name.startsWith('rules.fixedRestDay')) return 'fixed'
+  if (
+    name.startsWith('rules.fixedRestDay') ||
+    name === 'rules.fixedOvertimePercent'
+  )
+    return 'fixed'
   if (
     name === 'rules.daytimeAllowanceMinutes' ||
     name === 'rules.shortRestDayMinutes'

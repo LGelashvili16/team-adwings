@@ -4,8 +4,6 @@ import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { IconMessageReport, IconPlus } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
-import { Spinner } from '#/components/ui/spinner'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import {
   Sheet,
   SheetContent,
@@ -20,6 +18,7 @@ import { ComplaintTable } from './complaint-table'
 import { ComplaintUnreadLegend } from './complaint-unread'
 import { ComplaintCreateForm } from './complaint-create-form'
 import { ComplaintDetailView, ComplaintsLoading } from './complaint-detail-view'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function ComplaintListView({
   actorId,
@@ -65,26 +64,13 @@ export function ComplaintListView({
           {query.isPending ? (
             <ComplaintsLoading />
           ) : query.isError ? (
-            <div className="flex flex-col gap-group-gap p-3.5 md:p-5">
-              <Alert variant="destructive">
-                <AlertDescription>
-                  საჩივრები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
-                </AlertDescription>
-              </Alert>
-              <Button
-                variant="outline"
-                depth="raised"
-                className="w-full self-start sm:w-auto"
-                disabled={query.isFetching}
-                aria-busy={query.isFetching}
-                onClick={() => void retry()}
-              >
-                {query.isFetching ? (
-                  <Spinner data-icon="inline-start" aria-hidden="true" />
-                ) : null}
-                ხელახლა ცდა
-              </Button>
-            </div>
+            <LoadErrorAlert
+              className="p-3.5 md:p-5"
+              onRetry={() => void retry()}
+              retrying={query.isFetching}
+            >
+              საჩივრები ვერ ჩაიტვირთა. გადაამოწმეთ წვდომა და სცადეთ ხელახლა.
+            </LoadErrorAlert>
           ) : (
             <>
               {query.data.items.length ? (

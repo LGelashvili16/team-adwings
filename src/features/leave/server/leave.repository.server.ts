@@ -23,6 +23,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { db } from '#/db'
 import { employee, leaveAudit, leaveRequest, user } from '#/db/schema'
 import type { LeaveSearch } from '../leave.schemas'
+import type { ApprovedLeave } from '../leave.types'
 
 export type LeaveTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -68,28 +69,52 @@ export async function approvedForDate(
   tx: LeaveTransaction,
   requesterId: string,
   date: string,
+): Promise<ApprovedLeave | null> {
+  const row = (
+    await tx
+      .select({
+        kind: leaveRequest.kind,
+        startDate: leaveRequest.startDate,
+        endDate: leaveRequest.endDate,
+      })
+      .from(leaveRequest)
+      .where(
+        and(
+          eq(leaveRequest.requesterId, requesterId),
+          eq(leaveRequest.status, 'approved'),
+          // An early leave is not an absence: the day stays a working day.
+          ne(leaveRequest.kind, 'early_leave'),
+          lte(leaveRequest.startDate, date),
+          or(isNull(leaveRequest.endDate), gte(leaveRequest.endDate, date)),
+        ),
+      )
+      .orderBy(desc(leaveRequest.createdAt), desc(leaveRequest.id))
+      .limit(1)
+  ).at(0)
+  if (!row || row.kind === 'early_leave') return null
+  return { ...row, kind: row.kind }
+}
+/** Company-local HH:MM of an approved early leave on that date, or null. */
+export async function approvedEarlyLeaveTime(
+  tx: LeaveTransaction,
+  requesterId: string,
+  date: string,
 ) {
-  return (
-    (
-      await tx
-        .select({
-          kind: leaveRequest.kind,
-          startDate: leaveRequest.startDate,
-          endDate: leaveRequest.endDate,
-        })
-        .from(leaveRequest)
-        .where(
-          and(
-            eq(leaveRequest.requesterId, requesterId),
-            eq(leaveRequest.status, 'approved'),
-            lte(leaveRequest.startDate, date),
-            or(isNull(leaveRequest.endDate), gte(leaveRequest.endDate, date)),
-          ),
-        )
-        .orderBy(desc(leaveRequest.createdAt), desc(leaveRequest.id))
-        .limit(1)
-    ).at(0) ?? null
-  )
+  const row = (
+    await tx
+      .select({ leaveTime: leaveRequest.leaveTime })
+      .from(leaveRequest)
+      .where(
+        and(
+          eq(leaveRequest.requesterId, requesterId),
+          eq(leaveRequest.status, 'approved'),
+          eq(leaveRequest.kind, 'early_leave'),
+          eq(leaveRequest.startDate, date),
+        ),
+      )
+      .limit(1)
+  ).at(0)
+  return row?.leaveTime ? row.leaveTime.slice(0, 5) : null
 }
 export async function overlaps(
   tx: LeaveTransaction,
@@ -135,6 +160,7 @@ export async function update(
     | 'reviewReason'
     | 'reviewedAt'
     | 'chargedVacationDays'
+    | 'leaveTime'
   >,
 ) {
   return (
@@ -285,6 +311,7 @@ export async function list(
       kind: leaveRequest.kind,
       startDate: leaveRequest.startDate,
       endDate: leaveRequest.endDate,
+      leaveTime: leaveRequest.leaveTime,
       note: leaveRequest.note,
       status: leaveRequest.status,
       canCancel: requesterId
@@ -314,6 +341,7 @@ export async function list(
   return {
     items: items.map((item) => ({
       ...item,
+      leaveTime: item.leaveTime?.slice(0, 5) ?? null,
       createdAt: item.createdAt.toISOString(),
     })),
     total: count.total,

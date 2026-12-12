@@ -82,6 +82,11 @@ export function RateRulesSummary({
       window: fixedRestDayBonusWindow(rules.fixedRestDayBasis),
       value: premiumLabel(rules.fixedRestDayBonusPercent),
     })
+    rows.push({
+      label: 'ზეგანაკვეთური სამუშაო',
+      window: 'საათობრივი ეკვივალენტი, განრიგზე მეტ დროზე',
+      value: premiumLabel(rules.fixedOvertimePercent),
+    })
   }
   if (showReviewLimits) {
     rows.push(

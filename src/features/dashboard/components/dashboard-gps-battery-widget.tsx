@@ -1,14 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import {
-  IconArrowUpRight,
-  IconBattery1,
-  IconRefresh,
-} from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
-import { Button } from '#/components/ui/button'
+import { IconArrowUpRight, IconBattery1 } from '@tabler/icons-react'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
-import { Spinner } from '#/components/ui/spinner'
 import {
   gpsLowBatteryQuery,
   gpsOwnJobLowBatteryQuery,
@@ -23,6 +16,7 @@ import {
 } from './dashboard-gps-battery-tile'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { LowBatteryTileDevice } from './dashboard-gps-battery-tile'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 type LowBatterySummary = {
   devices: ReadonlyArray<LowBatteryTileDevice>
@@ -48,31 +42,12 @@ function LowBatteryRetry({
   onRetry,
 }: {
   fetching: boolean
-  onRetry: () => void
+  onRetry: () => Promise<unknown>
 }) {
   return (
-    <div className="flex flex-col items-start gap-3">
-      <Alert variant="destructive">
-        <AlertDescription>
-          GPS მოწყობილობების ბატარეის მონაცემები ვერ ჩაიტვირთა.
-        </AlertDescription>
-      </Alert>
-      <Button
-        variant="outline"
-        size="sm"
-        depth="raised"
-        disabled={fetching}
-        aria-busy={fetching}
-        onClick={onRetry}
-      >
-        {fetching ? (
-          <Spinner data-icon="inline-start" aria-hidden="true" />
-        ) : (
-          <IconRefresh data-icon="inline-start" aria-hidden="true" />
-        )}
-        ხელახლა ცდა
-      </Button>
-    </div>
+    <LoadErrorAlert onRetry={onRetry} retrying={fetching}>
+      GPS მოწყობილობების ბატარეის მონაცემები ვერ ჩაიტვირთა.
+    </LoadErrorAlert>
   )
 }
 
@@ -184,7 +159,7 @@ function LowBatteryCard({
         {!summary ? (
           <LowBatteryRetry
             fetching={query.isFetching}
-            onRetry={() => void query.refetch()}
+            onRetry={() => query.refetch()}
           />
         ) : (
           <>

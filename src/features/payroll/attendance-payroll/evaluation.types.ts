@@ -27,11 +27,21 @@ export type AttendanceSessionInput = {
   startedAt: Date
   endedAt: Date | null
   autoClosedAt: Date | null
+  /** Set when the server ended the session at its evening cutoff; the real departure is unknown. */
+  scheduleClosedAt?: Date | null
   reviewState: string
+  /** Attendance facts behind the "needs check" rule; absent in older fixtures, which then never match. */
+  attendanceCheck?: {
+    cutoffKind: string | null
+    expectedStartAt: Date
+    expectedEndAt: Date
+    lateStartGraceMinutes: number
+    earlyStartGraceMinutes: number
+  }
 }
 
 export type ApprovedLeaveRange = {
-  kind: 'vacation' | 'sick_leave' | 'day_off'
+  kind: 'vacation' | 'sick_leave' | 'day_off' | 'unpaid_leave'
   startDate: string
   endDate: string | null
 }

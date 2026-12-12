@@ -181,6 +181,62 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       await admin.end()
     }
   })
+  it('approves early leave with a reviewer-adjusted time and unpaid leave without charging any allowance', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-05T08:00:00Z'))
+    await expect(
+      service.createLeave(actor, { ...input, kind: 'early_leave' }),
+    ).rejects.toThrow()
+    const early = await service.createLeave(actor, {
+      ...input,
+      kind: 'early_leave',
+      leaveTime: '16:00',
+    })
+    await service.reviewLeave(hr, {
+      ...decision(early.id),
+      leaveTime: '15:30',
+    })
+    const read = (date: string) =>
+      database!.transaction(async (tx) => ({
+        absence: await service.readApprovedLeaveForAttendance(
+          tx,
+          actor.id,
+          date,
+        ),
+        leaveTime: await service.readApprovedEarlyLeaveTime(tx, actor.id, date),
+      }))
+    // An early leave keeps the day a working day and carries the approved time.
+    expect(await read('2026-11-09')).toEqual({
+      absence: null,
+      leaveTime: '15:30',
+    })
+    expect(
+      (
+        await sql().query(
+          'SELECT body FROM notification WHERE event_key LIKE $1 AND recipient_id=$2',
+          [`leave:${early.id}:%:approved`, actor.id],
+        )
+      ).rows[0]?.body,
+    ).toContain('15:30-დან')
+    const unpaid = await service.createLeave(actor, {
+      ...input,
+      kind: 'unpaid_leave',
+      startDate: '2026-11-16',
+      endDate: '2026-11-17',
+    })
+    await service.reviewLeave(hr, {
+      ...decision(unpaid.id),
+      startDate: '2026-11-16',
+      endDate: '2026-11-17',
+    })
+    expect((await read('2026-11-17')).absence).toMatchObject({
+      kind: 'unpaid_leave',
+    })
+    expect(await allowance.readOwnDayOffBalance(actor)).toMatchObject({
+      remainingDays: 3,
+      vacationRemainingDays: 24,
+    })
+  })
   it('opens and approves sick leave without charging either allowance, then records the last sick day', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-12T08:00:00Z'))

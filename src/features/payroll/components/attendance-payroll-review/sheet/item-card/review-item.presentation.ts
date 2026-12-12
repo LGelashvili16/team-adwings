@@ -43,6 +43,9 @@ export function reviewItemSubtitle(item: AttendancePayrollItem): string | null {
       ? `ობიექტი: ${item.formula.jobTitle} · ხელფასში ჩაითვალა`
       : `ობიექტი: ${item.formula.jobTitle} · ხელფასს დადასტურების შემდეგ დაემატება`
   }
+  if (item.itemKind === 'salary_start_check') {
+    return `ფიქსირებული ხელფასი ${item.date}-დან ითვლება. თუ თანამშრომელი ამ ხელფასით თვის დასაწყისიდან მუშაობდა, შეცვალეთ ხელფასის დაწყების თარიღი.`
+  }
   if (item.itemKind === 'missing_scheduled_day') {
     return item.flags.includes('incomplete_attendance')
       ? 'სამუშაო დღის დასწრება ღიაა ან ავტომატურად დაიხურა'
@@ -53,8 +56,8 @@ export function reviewItemSubtitle(item: AttendancePayrollItem): string | null {
 
 export type ReviewItemDisplay = {
   /**
-   * An undecided hour-based rest-day bonus is held out of totals until HR decides, so its
-   * calculated values are shown muted instead.
+   * An undecided fixed-salary rest-day bonus or overtime item is held out of totals until HR
+   * decides, so its calculated values are shown muted instead.
    */
   isHeldForApproval: boolean
   isOverridden: boolean
@@ -69,8 +72,8 @@ export function resolveReviewItemDisplay(
 ): ReviewItemDisplay {
   const isHeldForApproval =
     item.reviewStatus === 'needs_review' &&
-    item.itemKind === 'fixed_rest_day_bonus' &&
-    item.formula.restDayBasis === 'hour'
+    (item.itemKind === 'fixed_rest_day_bonus' ||
+      item.itemKind === 'fixed_overtime')
   return {
     isHeldForApproval,
     isOverridden:
@@ -124,6 +127,22 @@ export function buildReviewItemBreakdownRows(
           itemMultiplierPercent(item, rates.fixedRestDayBonusPercent),
         ),
         badgeVariant: 'blue',
+        seconds: display.seconds ?? 0,
+        amountMinor: display.amountMinor,
+        muted: display.isHeldForApproval,
+      },
+    ]
+  }
+  if (item.itemKind === 'fixed_overtime') {
+    return [
+      {
+        key: 'fixed_overtime',
+        title: 'ზეგანაკვეთური სამუშაო',
+        window: 'განრიგზე მეტი დრო',
+        rateLabel: premiumLabel(
+          itemMultiplierPercent(item, rates.fixedOvertimePercent),
+        ),
+        badgeVariant: 'orange',
         seconds: display.seconds ?? 0,
         amountMinor: display.amountMinor,
         muted: display.isHeldForApproval,

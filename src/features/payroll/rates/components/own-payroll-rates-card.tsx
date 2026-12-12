@@ -1,8 +1,4 @@
-import {
-  IconAlertCircle,
-  IconCalendarClock,
-  IconPercentage,
-} from '@tabler/icons-react'
+import { IconCalendarClock, IconPercentage } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
@@ -11,6 +7,7 @@ import { ownPayrollRatesQuery } from '../payroll-rates.queries'
 import { RateRulesSummary } from './rate-rules-summary'
 import { RulesCard } from './rules-card'
 import type { SalaryTerm } from '../../salary.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 /**
  * The company pay rules that apply to the employee's own salary type, plus a notice when a
@@ -36,10 +33,12 @@ export function OwnPayrollRatesCard({
     )
   if (!query.data)
     return (
-      <Alert variant="destructive">
-        <IconAlertCircle aria-hidden="true" />
-        <AlertDescription>ანაზღაურების წესები ვერ ჩაიტვირთა.</AlertDescription>
-      </Alert>
+      <LoadErrorAlert
+        onRetry={() => query.refetch()}
+        retrying={query.isFetching}
+      >
+        ანაზღაურების წესები ვერ ჩაიტვირთა.
+      </LoadErrorAlert>
     )
   const { current, upcoming } = query.data
   const changes = upcoming
@@ -54,7 +53,7 @@ export function OwnPayrollRatesCard({
       <p className="text-caption text-muted-foreground">
         {salaryKind === 'hourly'
           ? 'დანამატი ემატება საათობრივ ტარიფს. ერთ საათზე მოქმედებს მხოლოდ ერთი დანამატი: ჯერ დასვენების დღე, შემდეგ დღის მონაკვეთი.'
-          : 'დასვენების დღის ბონუსი ირიცხება, თუ ის თქვენი ხელფასისთვის ჩართულია.'}
+          : 'დასვენების დღის ბონუსი და ზეგანაკვეთური სამუშაო ხელფასს ემატება HR-ის დადასტურების შემდეგ. დასვენების დღის ბონუსი ითვლება, თუ ის თქვენი ხელფასისთვის ჩართულია.'}
       </p>
       <RateRulesSummary
         rules={current}

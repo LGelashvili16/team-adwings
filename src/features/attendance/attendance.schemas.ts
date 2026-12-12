@@ -1,10 +1,7 @@
 import { z } from 'zod'
 import { recordIdSchema } from '#/lib/route-schemas'
 import { scheduleDateSchema } from '#/features/scheduling/scheduling.schemas'
-import {
-  MAX_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
-  MAX_START_GRACE_MINUTES,
-} from './attendance.rules'
+import { MAX_START_GRACE_MINUTES } from './attendance.rules'
 
 const identifier = z.uuid({ error: 'ჩანაწერის იდენტიფიკატორი არასწორია.' })
 export const checkInSchema = z.object(
@@ -117,20 +114,43 @@ export const attendanceStartGraceSchema = z.object({
   earlyStartGraceMinutes: startGraceMinutes,
   revision,
 })
-export const attendanceLimitSchema = z.object({
-  maxOpenHours: z
-    .number({ error: 'მიუთითეთ საათების რაოდენობა.' })
-    .int('მიუთითეთ მთელი საათები.')
-    .min(8, 'მინიმუმ 8 საათი.')
-    .max(72, 'მაქსიმუმ 72 საათი.'),
-  /** Minutes after the scheduled end before a fixed-salary session closes; 0 closes it at the end. */
-  fixedSalaryCheckoutGraceMinutes: z
+const clockTime = z
+  .string({ error: 'მიუთითეთ დრო.' })
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'მიუთითეთ დრო ფორმატით 00:00.')
+/**
+ * Company-local automatic clock-out times. The morning time must stay after the fixed 05:00
+ * after-hours window, so an early-morning session always has a later cutoff. The bounds match
+ * the attendance_setting_checkout_times_valid database check.
+ */
+export const attendanceAutoCheckoutSchema = z.object({
+  eveningCheckoutTime: clockTime.refine(
+    (value) => value >= '12:00',
+    'საღამოს დრო უნდა იყოს 12:00-დან 23:59-მდე.',
+  ),
+  morningCheckoutTime: clockTime.refine(
+    (value) => value >= '06:00' && value <= '14:00',
+    'დილის დრო უნდა იყოს 06:00-დან 14:00-მდე.',
+  ),
+  checkoutAllowanceMinutes: z
     .number({ error: 'მიუთითეთ წუთების რაოდენობა.' })
     .int('მიუთითეთ მთელი წუთები.')
-    .min(0, 'მინიმუმ 0 წუთი.')
-    .max(
-      MAX_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
-      `მაქსიმუმ ${MAX_FIXED_SALARY_CHECKOUT_GRACE_MINUTES} წუთი.`,
-    ),
+    .min(0, 'დამატებითი დრო უნდა იყოს 0-დან 240 წუთამდე.')
+    .max(240, 'დამატებითი დრო უნდა იყოს 0-დან 240 წუთამდე.'),
   revision,
+})
+/** HR unblocks clock-in after checking the real end of the session that caused the block. */
+export const attendanceClockUnblockSchema = z.object({
+  blockId: identifier,
+  sessionId: identifier,
+  revision,
+  end: localTime,
+  // Optional for HR: an empty string stores a default note, so the audit row always explains itself.
+  reason: z
+    .string({ error: 'მიზეზი არასწორია.' })
+    .trim()
+    .max(500, 'მიზეზი არ უნდა აღემატებოდეს 500 სიმბოლოს.')
+    .refine(
+      (value) => value.length === 0 || value.length >= 5,
+      'მიზეზი უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს ან დატოვეთ ცარიელი.',
+    ),
 })

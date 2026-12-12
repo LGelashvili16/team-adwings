@@ -4,20 +4,17 @@ import { motion, useReducedMotion } from 'motion/react'
 import {
   IconArrowUpRight,
   IconCalendarPause,
-  IconRefresh,
   IconSun,
 } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
-import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Skeleton } from '#/components/ui/skeleton'
-import { Spinner } from '#/components/ui/spinner'
 import { ChartStatFlow } from '#/components/charts/chart-stat-flow'
 import { ownDayOffBalanceQuery } from '#/features/leave/day-off-allowance.queries'
 import { includedDayOffNote } from '#/features/leave/leave.presentation'
 import { cn } from '#/lib/utils'
 import { buildLeaveMeters } from '../dashboard-widgets.rules'
 import type { AllowanceMeter } from '../dashboard-widgets.rules'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const barEase = [0.23, 1, 0.32, 1] as const
 const maxSegmentedDays = 8
@@ -205,28 +202,12 @@ export function DashboardLeaveWidget({ actorId }: { actorId: string }) {
             />
           </div>
         ) : !query.data ? (
-          <div className="flex flex-col items-start gap-3">
-            <Alert variant="destructive">
-              <AlertDescription>
-                Day off და შვებულების მონაცემები ვერ ჩაიტვირთა.
-              </AlertDescription>
-            </Alert>
-            <Button
-              variant="outline"
-              size="sm"
-              depth="raised"
-              disabled={query.isFetching}
-              aria-busy={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              {query.isFetching ? (
-                <Spinner data-icon="inline-start" aria-hidden="true" />
-              ) : (
-                <IconRefresh data-icon="inline-start" aria-hidden="true" />
-              )}
-              ხელახლა ცდა
-            </Button>
-          </div>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            Day off და შვებულების მონაცემები ვერ ჩაიტვირთა.
+          </LoadErrorAlert>
         ) : (
           (() => {
             const meters = buildLeaveMeters(query.data)

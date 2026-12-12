@@ -9,7 +9,8 @@ import {
 import type { StartGrace } from './attendance.rules'
 import {
   attendanceCorrectionSchema,
-  attendanceLimitSchema,
+  attendanceAutoCheckoutSchema,
+  attendanceClockUnblockSchema,
   attendanceListSchema,
 } from './attendance.schemas'
 
@@ -263,28 +264,39 @@ describe('session review warning', () => {
         attendanceCorrectionSchema.safeParse({ ...value, end: invalidEnd })
           .success,
       ).toBe(false)
-    expect(
-      attendanceLimitSchema.safeParse({
-        maxOpenHours: 7,
-        fixedSalaryCheckoutGraceMinutes: 30,
-        revision: 0,
-      }).success,
-    ).toBe(false)
-    expect(
-      attendanceLimitSchema.safeParse({
-        maxOpenHours: 16,
-        fixedSalaryCheckoutGraceMinutes: 241,
-        revision: 0,
-      }).success,
-    ).toBe(false)
-    for (const minutes of [0, 30, 240])
+    const times = {
+      eveningCheckoutTime: '19:00',
+      morningCheckoutTime: '10:00',
+      checkoutAllowanceMinutes: 30,
+      revision: 0,
+    }
+    expect(attendanceAutoCheckoutSchema.safeParse(times).success).toBe(true)
+    for (const invalid of [
+      { checkoutAllowanceMinutes: -1 },
+      { checkoutAllowanceMinutes: 241 },
+      { checkoutAllowanceMinutes: 1.5 },
+      { eveningCheckoutTime: '11:59' },
+      { eveningCheckoutTime: '24:00' },
+      { eveningCheckoutTime: '7pm' },
+      { morningCheckoutTime: '05:59' },
+      { morningCheckoutTime: '14:01' },
+    ])
       expect(
-        attendanceLimitSchema.safeParse({
-          maxOpenHours: 16,
-          fixedSalaryCheckoutGraceMinutes: minutes,
-          revision: 0,
-        }).success,
-      ).toBe(true)
+        attendanceAutoCheckoutSchema.safeParse({ ...times, ...invalid })
+          .success,
+      ).toBe(false)
+    const unblock = {
+      blockId: '0195f7c2-6f3a-7b1e-9c2d-3e4f5a6b7c8d',
+      sessionId: '0195f7c2-6f3a-7b1e-9c2d-3e4f5a6b7c8e',
+      revision: 1,
+      end: '2026-11-05T23:30',
+      reason: 'გასვლა დაავიწყდა',
+    }
+    expect(attendanceClockUnblockSchema.safeParse(unblock).success).toBe(true)
+    expect(
+      attendanceClockUnblockSchema.safeParse({ ...unblock, reason: ' აბგ ' })
+        .success,
+    ).toBe(false)
     expect(attendanceListSchema.safeParse({ page: -1 }).success).toBe(false)
   })
 })

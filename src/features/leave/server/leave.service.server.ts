@@ -24,7 +24,8 @@ import {
   acknowledgeLeaveSchema,
 } from '../leave.schemas'
 import * as repository from './leave.repository.server'
-import type { ApprovedLeave } from '../leave.types'
+import type { ApprovedLeave, LeaveKind } from '../leave.types'
+import { applyApprovedEarlyLeave } from '#/features/attendance/server/attendance-early-leave.server'
 import {
   prepareDayOffAllowance,
   consumeDayOff,
@@ -41,6 +42,15 @@ export async function readApprovedLeaveForAttendance(
   // Clock-in holds this through insertion so a concurrent vacation decision cannot bypass confirmation.
   if (lock) await repository.lockRequester(tx, requesterId)
   return repository.approvedForDate(tx, requesterId, date)
+}
+
+/** Company-local HH:MM of the requester's approved early leave on that date, or null. */
+export async function readApprovedEarlyLeaveTime(
+  tx: repository.LeaveTransaction,
+  requesterId: string,
+  date: string,
+) {
+  return repository.approvedEarlyLeaveTime(tx, requesterId, date)
 }
 
 export class LeaveWorkflowError extends Error {}
@@ -80,6 +90,7 @@ function facts(value: {
   kind: string
   startDate: string
   endDate: string | null
+  leaveTime: string | null
   status: string
   revision: number
   chargedVacationDays: number
@@ -88,6 +99,7 @@ function facts(value: {
     kind: value.kind,
     startDate: value.startDate,
     endDate: value.endDate,
+    leaveTime: value.leaveTime,
     status: value.status,
     revision: value.revision,
     chargedVacationDays: value.chargedVacationDays,
@@ -128,8 +140,10 @@ export async function reviewLeave(actor: Actor | null, input: unknown) {
     if (!found) throw new LeaveWorkflowError('მოთხოვნა ვერ მოიძებნა.')
     if (found.requesterId === current.id)
       throw new LeaveWorkflowError('საკუთარი მოთხოვნის განხილვა შეუძლებელია.')
+    // Only Day off and paid vacation draw on an allowance.
     const allowance =
-      data.action === 'approved' && found.kind !== 'sick_leave'
+      data.action === 'approved' &&
+      (found.kind === 'day_off' || found.kind === 'vacation')
         ? await prepareDayOffAllowance(tx)
         : null
     await repository.lockRequester(tx, found.requesterId)
@@ -143,10 +157,18 @@ export async function reviewLeave(actor: Actor | null, input: unknown) {
       throw new LeaveWorkflowError(
         'მოთხოვნა უკვე შეიცვალა ან განხილულია. განაახლეთ სია და სცადეთ ხელახლა.',
       )
+    // The reviewer may change an early leave's time; every other kind keeps none.
+    const leaveTime =
+      request.kind === 'early_leave'
+        ? (data.leaveTime ?? request.leaveTime?.slice(0, 5) ?? null)
+        : null
+    if (request.kind === 'early_leave' && !leaveTime)
+      throw new LeaveWorkflowError('მიუთითეთ წასვლის დრო.')
     if (
       data.action === 'modified' &&
       data.startDate === request.startDate &&
-      data.endDate === request.endDate
+      data.endDate === request.endDate &&
+      leaveTime === (request.leaveTime?.slice(0, 5) ?? null)
     )
       throw new LeaveWorkflowError('შეცვალეთ თარიღები შენახვამდე.')
     // Request type comes from persistence, never from reviewer-controlled input.
@@ -193,6 +215,7 @@ export async function reviewLeave(actor: Actor | null, input: unknown) {
       chargedVacationDays,
       startDate: data.startDate,
       endDate: data.endDate,
+      leaveTime,
       status: data.action === 'modified' ? 'pending' : data.action,
       reviewerId: current.id,
       reviewReason: data.reason,
@@ -200,6 +223,17 @@ export async function reviewLeave(actor: Actor | null, input: unknown) {
     })
     if (!saved)
       throw new LeaveWorkflowError('მოთხოვნა შეიცვალა. განაახლეთ სია.')
+    // An approved early leave becomes that day's scheduled end in attendance, atomically.
+    if (
+      saved.status === 'approved' &&
+      saved.kind === 'early_leave' &&
+      leaveTime
+    )
+      await applyApprovedEarlyLeave(tx, {
+        userId: saved.requesterId,
+        date: saved.startDate,
+        leaveTime,
+      })
     await repository.audit(tx, {
       requestId: saved.id,
       actorId: current.id,
@@ -368,11 +402,12 @@ async function notifyLeave(
   tx: repository.LeaveTransaction,
   saved: {
     id: string
-    kind: 'day_off' | 'vacation' | 'sick_leave'
+    kind: LeaveKind
     revision: number
     requesterId: string
     startDate: string
     endDate: string | null
+    leaveTime: string | null
   },
   actorId: string,
   action: LeaveNotificationAction,
@@ -385,7 +420,13 @@ async function notifyLeave(
     eventKey: `leave:${saved.id}:${saved.revision}:${action}`,
     actorId,
     title: leaveNotificationTitle(saved.kind, action),
-    body: `${formatGeorgianDate(saved.startDate)}${saved.endDate ? ` - ${formatGeorgianDate(saved.endDate)}` : ''}.${reason ? ` ${reason}` : ''}`,
+    body: `${formatGeorgianDate(saved.startDate)}${
+      saved.leaveTime
+        ? `, ${saved.leaveTime.slice(0, 5)}-დან`
+        : saved.endDate
+          ? ` - ${formatGeorgianDate(saved.endDate)}`
+          : ''
+    }.${reason ? ` ${reason}` : ''}`,
     destination: { kind: 'leave' as const, requestId: saved.id, review },
     // Reviewers see whose request it is; the requester's own copy carries no subject.
     subjectUserId: saved.requesterId,

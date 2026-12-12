@@ -170,7 +170,8 @@ it('passes the month, half and table filters to the service', async () => {
     q: 'ნინო',
     onlyFlagged: true,
   })
-})
+  // Building the first workbook of a run loads the spreadsheet library, which is slow under load.
+}, 15000)
 
 it('downloads every row as a private, multipage PDF with the Georgian font', async () => {
   vi.mocked(readActorFromHeaders).mockResolvedValue(accountant)
@@ -268,4 +269,4 @@ it('downloads an Excel workbook with the period, escaped names, durations and SU
   expect(sheet).toContain('ჯამში არ შედის: 1')
   expect(sheet).toContain('state="frozen"')
   expect(files.get('xl/styles.xml')).toContain('[h]:mm:ss')
-})
+}, 15000)

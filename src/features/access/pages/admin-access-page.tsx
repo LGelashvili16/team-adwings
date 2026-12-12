@@ -14,6 +14,7 @@ import { AdminAccountDialog } from '../components/admin-account-dialog'
 import { AdminAccountsTable } from '../components/admin-accounts-table'
 import type { AdminAccountAction } from '../components/admin-account-dialog'
 import type { AdminAccount } from '../admin-access.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/admin/access')
 export function AdminAccessPage() {
@@ -93,13 +94,14 @@ function AdminAccountsWorkspace() {
             </div>
           ) : !data ? (
             <div className="p-4">
-              <Alert variant="destructive">
-                <AlertDescription>
-                  {query.data && !query.data.ok
-                    ? query.data.message
-                    : 'ანგარიშები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
-                </AlertDescription>
-              </Alert>
+              <LoadErrorAlert
+                onRetry={() => query.refetch()}
+                retrying={query.isFetching}
+              >
+                {query.data && !query.data.ok
+                  ? query.data.message
+                  : 'ანგარიშები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
+              </LoadErrorAlert>
             </div>
           ) : (
             <>

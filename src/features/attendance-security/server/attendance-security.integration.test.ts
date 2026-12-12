@@ -224,7 +224,7 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
     }, 30000)
     beforeEach(async () => {
       await sql().query(
-        `delete from notification; delete from attendance_challenge; delete from attendance_punch; delete from attendance_audit; delete from attendance_session; delete from attendance_security_audit; delete from attendance_device; delete from attendance_employee_network; delete from employee_work_location; delete from attendance_security_policy; update "user" set roles=case id when 'worker' then 'employee' when 'hr' then 'hr_manager' else 'admin' end, access_state='active', permission_overrides='{"allow":[],"deny":[]}'::jsonb; insert into attendance_security_policy (id,passkey_required) values (1,false)`,
+        `delete from notification; delete from attendance_challenge; delete from attendance_punch; delete from attendance_audit; delete from attendance_clock_block; delete from attendance_session; delete from attendance_security_audit; delete from attendance_device; delete from attendance_employee_network; delete from employee_work_location; delete from attendance_security_policy; update "user" set roles=case id when 'worker' then 'employee' when 'hr' then 'hr_manager' else 'admin' end, access_state='active', permission_overrides='{"allow":[],"deny":[]}'::jsonb; insert into attendance_security_policy (id,passkey_required) values (1,false)`,
       )
       for (const actor of [worker, hr, administrator])
         await sql().query(
@@ -243,57 +243,71 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
         await admin.end()
       }
     })
-    it('auto-closes a single open session after 14 consecutive hours by default and allows a new clock-in afterward', async () => {
+    it('closes at the evening cutoff and allows re-entry, then closes a forgotten after-hours session at 10:00 and blocks clock-in', async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       try {
-        vi.setSystemTime(new Date('2031-01-10T00:00:00Z'))
+        const { runAttendanceReminders } =
+          await import('#/features/attendance/server/attendance-reminders.service.server')
+        const session = async (id: string) =>
+          (
+            await sql().query(
+              'select ended_at,auto_closed_at,schedule_closed_at,cutoff_kind from attendance_session where id=$1',
+              [id],
+            )
+          ).rows[0]
+        // 10:00 Tbilisi. The fixture schedule ends at 23:59; with no allowance the evening
+        // cutoff is that end, so the re-entry after it starts outside the schedule.
+        await sql().query(
+          `insert into attendance_setting (id, checkout_allowance_minutes) values (1, 0)
+           on conflict (id) do update set checkout_allowance_minutes = 0`,
+        )
+        vi.setSystemTime(new Date('2031-01-10T06:00:00Z'))
         await sql().query(
           `update attendance_device set created_at='2031-01-10T00:00:00Z'`,
         )
         const first = await attendance.checkIn(worker, clockInput(), context())
-        vi.setSystemTime(new Date('2031-01-10T08:00:00Z'))
-        await attendance.checkOut(
-          worker,
-          { sessionId: first.id, confirmEarly: true },
-          context(),
-        )
-        vi.setSystemTime(new Date('2031-01-10T09:00:00Z'))
+        // 23:59:30 Tbilisi: just past the evening cutoff at the schedule's 23:59 end.
+        vi.setSystemTime(new Date('2031-01-10T19:59:30Z'))
+        await expect(
+          attendance.checkOut(
+            worker,
+            { sessionId: first.id, confirmEarly: true },
+            context(),
+          ),
+        ).rejects.toThrow('ავტომატური დასრულება')
+        await runAttendanceReminders(new Date())
+        expect(await session(first.id)).toEqual({
+          ended_at: new Date('2031-01-10T19:59:00Z'),
+          auto_closed_at: null,
+          schedule_closed_at: new Date('2031-01-10T19:59:00Z'),
+          cutoff_kind: 'evening',
+        })
+        // The evening close does not block. This re-entry starts after the scheduled hours, so it
+        // is after hours (a start inside the 00:00-23:59 schedule would not be).
         const second = await attendance.checkIn(
           worker,
           { ...clockInput(), expectedLastSessionId: first.id },
           context(),
         )
-        vi.setSystemTime(new Date('2031-01-10T23:00:00Z'))
-        await expect(
-          attendance.checkOut(
-            worker,
-            { sessionId: second.id, confirmEarly: true },
-            context(),
-          ),
-        ).rejects.toThrow('ავტომატური დასრულება')
-        const { runAttendanceReminders } =
-          await import('#/features/attendance/server/attendance-reminders.service.server')
+        expect((await session(second.id)).cutoff_kind).toBe('after_hours')
+        vi.setSystemTime(new Date('2031-01-11T06:30:00Z'))
         await runAttendanceReminders(new Date())
-        const closed = (
-          await sql().query(
-            'select ended_at,auto_closed_at,original_ended_at from attendance_session where id=$1',
-            [second.id],
-          )
-        ).rows[0]
-        expect(closed.ended_at.toISOString()).toBe('2031-01-10T23:00:00.000Z')
-        expect(closed.auto_closed_at.toISOString()).toBe(
-          '2031-01-10T23:00:00.000Z',
-        )
-        expect(closed.original_ended_at).toBeNull()
+        expect(await session(second.id)).toMatchObject({
+          ended_at: new Date('2031-01-11T06:00:00Z'),
+          auto_closed_at: new Date('2031-01-11T06:00:00Z'),
+          schedule_closed_at: null,
+        })
         await expect(
           attendance.checkIn(
             worker,
             { ...clockInput(), expectedLastSessionId: second.id },
             context(),
           ),
-        ).resolves.toBeDefined()
+        ).rejects.toThrow('მიმართეთ HR-ს')
       } finally {
         vi.useRealTimers()
+        await sql().query('delete from attendance_clock_block')
+        await sql().query('delete from attendance_setting')
       }
     })
     it.each(['admin', 'owner', 'hr_manager'] as const)(
@@ -303,17 +317,21 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
           `update "user" set roles=$1 where id='administrator'`,
           [role],
         )
+        // A real request stores the requesting IP; the fixture device is inserted without one.
         const device = (
           await sql().query(
-            `update attendance_device set state='pending' where user_id='administrator' returning id,revision`,
+            `update attendance_device set state='pending', requested_ip=$1 where user_id='administrator' returning id,revision`,
+            [context(administrator).ip],
           )
         ).rows[0]
         const adminList = await security.reviewDevices(administrator, {})
         expect(adminList.canApproveOwn).toBe(true)
-        expect(adminList.canViewIp).toBe(true)
+        // Only administrators and owners with security.configure see request IPs; HR never does.
+        const seesIp = role !== 'hr_manager'
+        expect(adminList.canViewIp).toBe(seesIp)
         expect(
           adminList.items.find((item) => item.id === device.id)?.requestedIp,
-        ).toBe(context(administrator).ip)
+        ).toBe(seesIp ? context(administrator).ip : null)
         const hrList = await security.reviewDevices(hr, {})
         expect(hrList.canViewIp).toBe(false)
         expect(

@@ -5,7 +5,6 @@ import {
   IconDeviceMobilePlus,
   IconShieldCheck,
 } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Skeleton } from '#/components/ui/skeleton'
 import { formatGeorgianDateTime } from '#/lib/date-format'
@@ -13,6 +12,7 @@ import { getGpsDiagnostics } from '../gps.functions'
 import { gpsKey } from '../gps.queries'
 import { gpsTimeZone } from '../gps.schemas'
 import { GpsErrorSheet } from './gps-error-sheet'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const activity = [
   {
@@ -62,11 +62,12 @@ export function GpsDeviceDiagnostics({
             <Skeleton className="h-14" aria-hidden="true" />
           </div>
         ) : query.isError ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              კავშირის დიაგნოსტიკა ვერ ჩაიტვირთა. განაახლეთ გვერდი.
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            კავშირის დიაგნოსტიკა ვერ ჩაიტვირთა. განაახლეთ გვერდი.
+          </LoadErrorAlert>
         ) : (
           <dl className="flex flex-col gap-2">
             {activity.map(({ kind, label, icon: Icon }) => {

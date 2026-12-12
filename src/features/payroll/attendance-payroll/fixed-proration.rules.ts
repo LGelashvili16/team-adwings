@@ -16,6 +16,7 @@ type OpenSegment = {
   monthlySalaryMinor: number
   coveredWorkingDays: number
   firstHalfCoveredWorkingDays: number
+  unpaidLeaveDays: number
 }
 
 /**
@@ -39,14 +40,18 @@ function emptyProration(): FixedProration {
 /**
  * Fixed base for a month without hourly terms, so the live payroll never waits for a manual base.
  * One net agreement covering the whole confirmed month pays its agreed amount, split evenly
- * between the halves (the first half rounds down to the tetri). A partial month or a mid-month
- * rate change is prorated by scheduled working days, exactly like a mixed month: each agreement
- * earns its monthly amount times the working days it covers over the month's working days.
+ * between the halves (the first half rounds down to the tetri). A partial month, a mid-month
+ * rate change or approved unpaid leave is prorated by scheduled working days, exactly like a mixed
+ * month: each agreement earns its monthly amount times the paid working days it covers over the
+ * month's working days. Unpaid leave days are not paid working days.
  * Null means it cannot be calculated safely (no confirmed employment, gross terms or schedule gaps).
  */
-export function resolveFixedOnlyBase(
-  ctx: MonthContext,
-): { amountMinor: number; firstHalfMinor: number; prorated: boolean } | null {
+export function resolveFixedOnlyBase(ctx: MonthContext): {
+  amountMinor: number
+  firstHalfMinor: number
+  prorated: boolean
+  unpaidLeaveDays: number
+} | null {
   if (
     ctx.hasMixedSalaryKinds ||
     !ctx.hasFixed ||
@@ -59,12 +64,23 @@ export function resolveFixedOnlyBase(
   const singleRate = terms.every(
     (term) => term.amountMinor === terms[0].amountMinor,
   )
-  if (ctx.fullMonthEmployed && singleRate) {
+  // The full agreed amount needs one rate on every day of the month. An agreement that starts
+  // after the 1st covers fewer days, so it is prorated even without unpaid leave; otherwise the
+  // amount would change depending on whether something else forced proration.
+  const agreementCoversMonth =
+    ctx.resolvedDailyTerms.length === ctx.input.scheduleDays.length
+  if (
+    ctx.fullMonthEmployed &&
+    singleRate &&
+    agreementCoversMonth &&
+    ctx.unpaidLeaveDates.size === 0
+  ) {
     const amountMinor = terms[0].amountMinor
     return {
       amountMinor,
       firstHalfMinor: Math.floor(amountMinor / 2),
       prorated: false,
+      unpaidLeaveDays: 0,
     }
   }
   const proration = prorateFixedSalary(ctx)
@@ -73,6 +89,10 @@ export function resolveFixedOnlyBase(
     amountMinor: proration.proratedFixedMinor,
     firstHalfMinor: proration.firstHalfProratedFixedMinor,
     prorated: true,
+    unpaidLeaveDays: proration.fixedProrationSegments.reduce(
+      (sum, segment) => sum + segment.unpaidLeaveDays,
+      0,
+    ),
   }
 }
 
@@ -133,11 +153,14 @@ function prorateFixedSalary(ctx: MonthContext): FixedProration {
         monthlySalaryMinor: term.amountMinor,
         coveredWorkingDays: 0,
         firstHalfCoveredWorkingDays: 0,
+        unpaidLeaveDays: 0,
       }
     } else {
       current.endDate = day.date
     }
-    if (day.kind === 'scheduled') {
+    if (day.kind === 'scheduled' && ctx.unpaidLeaveDates.has(day.date)) {
+      current.unpaidLeaveDays += 1
+    } else if (day.kind === 'scheduled') {
       current.coveredWorkingDays += 1
       if (day.date <= ctx.firstHalfCutoff) {
         current.firstHalfCoveredWorkingDays += 1

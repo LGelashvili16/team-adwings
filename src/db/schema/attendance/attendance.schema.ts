@@ -48,11 +48,13 @@ export const attendanceSession = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     /** Effective checkout; an automatic cutoff is provisional until reviewed. */
     endedAt: timestamp('ended_at', { withTimezone: true }),
-    /** Cutoff instant when the server automatically closed a forgotten session at the consecutive hour limit; such a checkout is provisional and needs review. */
+    /** Instant when the server closed a forgotten session that needs review: an after-hours session at the morning clock-out (which also blocks clock-in), or older sessions at the former 14-hour limit. Such a checkout is provisional until reviewed; null otherwise. */
     autoClosedAt: timestamp('auto_closed_at', { withTimezone: true }),
-    /** Earlier automatic checkout instant captured at clock-in: scheduled end plus the fixed-salary allowance. Set only for a clock-in on a scheduled workday while the employee's salary agreement is fixed monthly and before that instant; null means only the hour limit applies. */
+    /** Automatic clock-out instant captured at clock-in: the evening cutoff (the later of the evening clock-out time and the scheduled end) or, for an after-hours session, the next morning clock-out. Null for manual entries, which always have an end, and for sessions recorded before automatic clock-out existed. */
     scheduleCutoffAt: timestamp('schedule_cutoff_at', { withTimezone: true }),
-    /** Instant when the server closed the session at scheduleCutoffAt. An expected checkout, so unlike autoClosedAt it does not ask for review; null when the employee or a manager ended it. */
+    /** Which automatic clock-out scheduleCutoffAt is: 'evening' is an expected close with no review; 'after_hours' marks a session started outside working hours, which always needs review and, if the employee forgets to clock out, blocks clock-in until HR unblocks. Null exactly when scheduleCutoffAt is null. */
+    cutoffKind: text('cutoff_kind'),
+    /** Instant when the server closed the session at its evening cutoff. An expected checkout, so unlike autoClosedAt it does not ask for review; null when the employee or a manager ended it. */
     scheduleClosedAt: timestamp('schedule_closed_at', { withTimezone: true }),
     /** Original server punch retained when a manager corrects the effective interval. */
     originalStartedAt: timestamp('original_started_at', { withTimezone: true }),
@@ -66,7 +68,7 @@ export const attendanceSession = pgTable(
     approvedOutsideSeconds: integer('approved_outside_seconds')
       .notNull()
       .default(0),
-    /** Warning threshold captured at check-in; exceeding it never fabricates checkout. */
+    /** Long-session notice threshold in hours captured at check-in; reviewers are notified when an open session passes it. It never closes a session by itself. */
     maxOpenHours: integer('max_open_hours').notNull().default(14),
     /** Late-start grace in whole minutes, copied from the attendance setting at check-in. Arrivals within it are not labelled late. Rows created before the setting existed use the 15 minute default. */
     lateStartGraceMinutes: integer('late_start_grace_minutes')
@@ -113,7 +115,12 @@ export const attendanceSession = pgTable(
       'attendance_schedule_close_valid',
       sql`${table.scheduleClosedAt} is null or ${table.scheduleCutoffAt} is not null`,
     ),
-    // The background task looks up open sessions whose schedule cutoff has passed.
+    // A cutoff instant always states which rule produced it, and a kind never exists without its instant.
+    check(
+      'attendance_cutoff_kind_valid',
+      sql`(${table.cutoffKind} is null or ${table.cutoffKind} in ('evening', 'after_hours')) and (${table.cutoffKind} is null) = (${table.scheduleCutoffAt} is null)`,
+    ),
+    // The background task looks up open sessions whose automatic cutoff has passed.
     index('attendance_open_schedule_cutoff')
       .on(table.scheduleCutoffAt)
       .where(

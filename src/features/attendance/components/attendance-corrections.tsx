@@ -20,7 +20,6 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import {
@@ -34,6 +33,7 @@ import { readMyAttendanceCorrections } from '../attendance.functions'
 import type { AttendanceCorrection } from '../attendance.types'
 import { formatAttendanceTimestamp } from '../attendance.rules'
 import { formatGeorgianDate } from '#/lib/date-format'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 function exactTime(value: string | null, timezone: string) {
   if (!value) return 'არ იყო აღრიცხული'
@@ -156,12 +156,13 @@ export function AttendanceCorrections({
               >
                 <Skeleton className="h-40 rounded-xl" aria-hidden="true" />
               </div>
-            ) : query.isError || !result?.ok ? (
-              <Alert variant="destructive">
-                <AlertDescription>
-                  შესწორებების ისტორია ვერ ჩაიტვირთა.
-                </AlertDescription>
-              </Alert>
+            ) : !result?.ok ? (
+              <LoadErrorAlert
+                onRetry={() => query.refetch()}
+                retrying={query.isFetching}
+              >
+                შესწორებების ისტორია ვერ ჩაიტვირთა.
+              </LoadErrorAlert>
             ) : !result.value.items.length ? (
               <p className="text-caption md:text-sm">
                 დროის შესწორებები არ არის.

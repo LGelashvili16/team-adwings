@@ -1,3 +1,4 @@
+import { sessionNeedsCheck } from '#/features/attendance/attendance.rules'
 import { monthlyBounds } from '../monthly.rules'
 import { DEFAULT_PAYROLL_RATE_RULES } from '../rates/payroll-rates.rules'
 import {
@@ -27,6 +28,11 @@ export type MonthContext = {
   scheduledWorkingDays: number
   scheduleHasGaps: boolean
   fullMonthEmployed: boolean
+  /**
+   * Employed scheduled working days covered by approved unpaid leave. A fixed salary is not
+   * earned on them: the month is prorated by the remaining working days.
+   */
+  unpaidLeaveDates: ReadonlySet<string>
   /** Sessions that still count; rejected sessions never earn pay. */
   validSessions: readonly AttendanceSessionInput[]
   resolvedDailyTerms: readonly { day: EmployeeScheduleDay; term: SalaryTerm }[]
@@ -86,6 +92,21 @@ export function createMonthContext(input: EvaluateMonthInput): MonthContext {
       (day) => day.kind === 'unknown_history' || day.kind === 'unconfigured',
     ),
     fullMonthEmployed,
+    unpaidLeaveDates: new Set(
+      input.scheduleDays
+        .filter(
+          (day) =>
+            day.kind === 'scheduled' &&
+            isDateWithinEmployment(input.employmentPeriods, day.date) &&
+            input.approvedLeaves.some(
+              (leave) =>
+                leave.kind === 'unpaid_leave' &&
+                leave.startDate <= day.date &&
+                (leave.endDate === null || leave.endDate >= day.date),
+            ),
+        )
+        .map((day) => day.date),
+    ),
     validSessions: input.sessions.filter(
       (session) => session.reviewState !== 'rejected',
     ),
@@ -96,9 +117,38 @@ export function createMonthContext(input: EvaluateMonthInput): MonthContext {
   }
 }
 
-/** Open or auto-closed sessions need review before their time is trusted. */
+/**
+ * Open or automatically closed sessions need review before their time is trusted. This includes
+ * the evening automatic checkout: the employee forgot to clock out, so the real departure is
+ * unknown and the hours up to the cutoff may not have been worked.
+ */
 export function isIncompleteSession(session: AttendanceSessionInput) {
-  return session.endedAt === null || session.autoClosedAt !== null
+  return (
+    session.endedAt === null ||
+    session.autoClosedAt !== null ||
+    (session.scheduleClosedAt ?? null) !== null
+  )
+}
+
+/**
+ * The session is one attendance marks "გადასამოწმებელი" (after hours, an automatic evening
+ * close, a day without schedule, or more than 15 minutes outside the schedule) and nobody has
+ * decided it yet. Payroll holds hourly pay for that day until a reviewer decides it.
+ */
+export function attendanceNeedsCheck(session: AttendanceSessionInput) {
+  const check = session.attendanceCheck
+  if (!check || !session.endedAt) return false
+  return sessionNeedsCheck({
+    startedAt: session.startedAt.toISOString(),
+    endedAt: session.endedAt.toISOString(),
+    cutoffKind: check.cutoffKind,
+    scheduleClosedAt: session.scheduleClosedAt?.toISOString() ?? null,
+    expectedStartAt: check.expectedStartAt.toISOString(),
+    expectedEndAt: check.expectedEndAt.toISOString(),
+    reviewState: session.reviewState,
+    lateStartGraceMinutes: check.lateStartGraceMinutes,
+    earlyStartGraceMinutes: check.earlyStartGraceMinutes,
+  })
 }
 
 /** Stable session facts for review fingerprints. */

@@ -14,7 +14,6 @@ import {
   IconRefresh,
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
@@ -23,6 +22,7 @@ import { ScheduleVersionForm } from '#/features/scheduling/components/schedule-v
 import { CompanyNonWorkingDaysCard } from '#/features/scheduling/components/company-non-working-days-card'
 import { schedulingContent } from '../scheduling.content'
 import { AttendanceConfiguration } from '#/features/attendance/components/attendance-configuration'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function WorkSchedulePage({
   actorId,
@@ -127,14 +127,15 @@ function SettingsContent({
                 </div>
               </div>
             </div>
-          ) : query.isError || !result?.ok ? (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {result && !result.ok
-                  ? result.message
-                  : 'განრიგის ჩატვირთვა ვერ მოხერხდა. გადაამოწმეთ თქვენი წვდომა.'}
-              </AlertDescription>
-            </Alert>
+          ) : !result?.ok ? (
+            <LoadErrorAlert
+              onRetry={() => void refreshSettings()}
+              retrying={query.isFetching}
+            >
+              {result
+                ? result.message
+                : 'განრიგის ჩატვირთვა ვერ მოხერხდა. გადაამოწმეთ თქვენი წვდომა.'}
+            </LoadErrorAlert>
           ) : (
             <>
               {!result.value.current ? (
@@ -176,14 +177,15 @@ function SettingsContent({
                 className="h-96 max-w-4xl rounded-2xl"
               />
             </div>
-          ) : query.isError || !result?.ok ? (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {result && !result.ok
-                  ? result.message
-                  : 'დასვენების დღეები ვერ ჩაიტვირთა. გადაამოწმეთ თქვენი წვდომა.'}
-              </AlertDescription>
-            </Alert>
+          ) : !result?.ok ? (
+            <LoadErrorAlert
+              onRetry={() => void refreshSettings()}
+              retrying={query.isFetching}
+            >
+              {result
+                ? result.message
+                : 'დასვენების დღეები ვერ ჩაიტვირთა. გადაამოწმეთ თქვენი წვდომა.'}
+            </LoadErrorAlert>
           ) : (
             <CompanyNonWorkingDaysCard
               actorId={actorId}

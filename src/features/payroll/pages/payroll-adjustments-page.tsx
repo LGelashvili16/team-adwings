@@ -2,8 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, getRouteApi } from '@tanstack/react-router'
 import { toast } from 'sonner'
-import { IconAlertCircle, IconPlus } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
+import { IconPlus } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
 import { Badge } from '#/components/ui/badge'
 import {
@@ -25,6 +24,7 @@ import { PayrollPageHeader } from '../components/payroll-page-header'
 import { MonthlyFilters } from '../components/monthly-filters'
 import { MonthlyTable } from '../components/monthly-table'
 import { MonthlyAdjustmentsSheet } from '../components/monthly-adjustments-sheet'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/payroll/adjustments')
 
@@ -180,14 +180,14 @@ export function PayrollAdjustmentsPage() {
               <Skeleton className="h-80 rounded-2xl" aria-hidden="true" />
             </div>
           ) : !view ? (
-            <Alert variant="destructive">
-              <IconAlertCircle aria-hidden="true" />
-              <AlertDescription>
-                {query.data && !query.data.ok
-                  ? query.data.message
-                  : 'ჩანაწერები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
-              </AlertDescription>
-            </Alert>
+            <LoadErrorAlert
+              onRetry={() => query.refetch()}
+              retrying={query.isFetching}
+            >
+              {query.data && !query.data.ok
+                ? query.data.message
+                : 'ჩანაწერები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
+            </LoadErrorAlert>
           ) : (
             <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-card">
               {view.records.length ? (

@@ -3,15 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import {
   IconArrowUpRight,
   IconInfoCircle,
-  IconRefresh,
   IconWallet,
 } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 import { Badge } from '#/components/ui/badge'
-import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Skeleton } from '#/components/ui/skeleton'
-import { Spinner } from '#/components/ui/spinner'
 import { formatGeorgianMonth } from '#/lib/date-format'
 import { myLivePayrollQuery } from '#/features/payroll/attendance-payroll.queries'
 import { formatSalary } from '#/features/payroll/salary.presentation'
@@ -73,31 +70,16 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
             </div>
             <Skeleton className="h-16 w-full rounded-xl" aria-hidden="true" />
           </div>
-        ) : query.isError || !view ? (
-          <div className="flex flex-col items-start gap-3">
-            <Alert variant="destructive">
-              <AlertDescription>
-                {query.data && !query.data.ok
-                  ? query.data.message
-                  : 'ხელფასის მონაცემები ვერ ჩაიტვირთა.'}
-              </AlertDescription>
-            </Alert>
-            <Button
-              variant="outline"
-              size="sm"
-              depth="raised"
-              disabled={query.isFetching}
-              aria-busy={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              {query.isFetching ? (
-                <Spinner data-icon="inline-start" aria-hidden="true" />
-              ) : (
-                <IconRefresh data-icon="inline-start" aria-hidden="true" />
-              )}
-              ხელახლა ცდა
-            </Button>
-          </div>
+        ) : !view ? (
+          // Checks `view`, not `isError`: a failed background refetch keeps the last good month.
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            {query.data && !query.data.ok
+              ? query.data.message
+              : 'ხელფასის მონაცემები ვერ ჩაიტვირთა.'}
+          </LoadErrorAlert>
         ) : view.employment === 'not_employed' ? (
           <p className="flex items-start gap-2 text-sm text-muted-foreground">
             <IconInfoCircle

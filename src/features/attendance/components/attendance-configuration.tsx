@@ -3,10 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { IconClockHour4, IconHourglass } from '@tabler/icons-react'
 import { readAttendanceSettings } from '../attendance.functions'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
-import { AttendanceLimitForm } from './attendance-limit-form'
+import { AttendanceAutoCheckoutForm } from './attendance-auto-checkout-form'
 import { AttendanceStartGraceForm } from './attendance-start-grace-form'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function AttendanceConfiguration({ actorId }: { actorId: string }) {
   const query = useQuery({
@@ -31,15 +31,15 @@ export function AttendanceConfiguration({ actorId }: { actorId: string }) {
       </div>
     )
   const result = query.data
-  if (query.isError || !result?.ok)
+  // A failed background refetch keeps the last good result; keep showing it.
+  if (!result?.ok)
     return (
-      <Alert variant="destructive">
-        <AlertDescription>
-          {result && !result.ok
-            ? result.message
-            : 'დასწრების პარამეტრები ვერ ჩაიტვირთა.'}
-        </AlertDescription>
-      </Alert>
+      <LoadErrorAlert
+        onRetry={() => query.refetch()}
+        retrying={query.isFetching}
+      >
+        {result ? result.message : 'დასწრების პარამეტრები ვერ ჩაიტვირთა.'}
+      </LoadErrorAlert>
     )
   const settings = result.value
   // Both forms share one revisioned row: remounting on a new revision keeps each form's version current.
@@ -49,7 +49,7 @@ export function AttendanceConfiguration({ actorId }: { actorId: string }) {
         icon={<IconClockHour4 className="size-4" aria-hidden="true" />}
         title="ავტომატური სამუშაოს დასრულება"
       >
-        <AttendanceLimitForm
+        <AttendanceAutoCheckoutForm
           key={settings.setting.revision}
           setting={settings.setting}
         />

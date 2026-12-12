@@ -45,10 +45,37 @@ describe('leave boundary validation', () => {
     ])
       expect(cancelLeaveSchema.safeParse(value).success).toBe(false)
   })
+  it('accepts early leave only with one date and a time, and unpaid leave as a range', () => {
+    const early = {
+      ...input,
+      kind: 'early_leave',
+      endDate: input.startDate,
+      leaveTime: '16:00',
+    }
+    expect(createLeaveSchema.parse(early)).toMatchObject({ leaveTime: '16:00' })
+    expect(
+      createLeaveSchema.safeParse({ ...early, leaveTime: null }).success,
+    ).toBe(false)
+    expect(
+      createLeaveSchema.safeParse({ ...early, leaveTime: '25:00' }).success,
+    ).toBe(false)
+    expect(
+      createLeaveSchema.safeParse({ ...early, endDate: '2026-12-31' }).success,
+    ).toBe(false)
+    // A time sent with another kind is dropped, never stored.
+    expect(
+      createLeaveSchema.parse({
+        ...input,
+        kind: 'unpaid_leave',
+        endDate: '2026-12-31',
+        leaveTime: '16:00',
+      }),
+    ).toMatchObject({ kind: 'unpaid_leave', leaveTime: null })
+  })
   it('supports a single day and vacations and removes client-supplied identity', () => {
     expect(
       createLeaveSchema.parse({ ...input, requesterId: 'someone-else' }),
-    ).toEqual(input)
+    ).toEqual({ ...input, leaveTime: null })
     expect(
       createLeaveSchema.safeParse({
         ...input,

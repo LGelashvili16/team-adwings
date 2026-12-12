@@ -1,6 +1,7 @@
 import type { MonthlyAdjustment } from './monthly.schemas'
 import type {
   AttendancePayrollBreakdown,
+  AttendancePayrollFlag,
   AttendancePayrollPeriod,
 } from './attendance-payroll.types'
 import type {
@@ -174,4 +175,50 @@ export function isLivePayrollFinal({
     employment === 'confirmed' &&
     undatedCount === 0
   )
+}
+
+/**
+ * The employee's own view never shows a fixed-salary rest-day bonus or overtime item that HR has
+ * not approved yet, nor HR's salary start-date check: neither the item, nor its review count, nor
+ * its reasons. These items contribute nothing to the amounts while hidden, so only the review
+ * markers are recomputed from what is left.
+ */
+export function withoutHeldFixedBonuses<
+  TItem extends {
+    itemKind: string
+    reviewStatus: string
+    date: string
+    flags: AttendancePayrollFlag[]
+  },
+  TDay extends {
+    date: string
+    needsReviewCount: number
+    reviewFlags?: AttendancePayrollFlag[]
+  },
+>(items: readonly TItem[], days: readonly TDay[]) {
+  const visible = items.filter(
+    (item) =>
+      item.itemKind !== 'salary_start_check' &&
+      !(
+        item.reviewStatus === 'needs_review' &&
+        (item.itemKind === 'fixed_rest_day_bonus' ||
+          item.itemKind === 'fixed_overtime')
+      ),
+  )
+  const waiting = visible.filter(
+    (item) =>
+      item.reviewStatus === 'needs_review' &&
+      item.itemKind !== 'gps_job_earning',
+  )
+  return {
+    items: visible,
+    days: days.map((day) => {
+      const onDay = waiting.filter((item) => item.date === day.date)
+      return {
+        ...day,
+        needsReviewCount: onDay.length,
+        reviewFlags: [...new Set(onDay.flatMap((item) => item.flags))],
+      }
+    }),
+  }
 }

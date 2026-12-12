@@ -4,15 +4,13 @@ import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm'
 import { db } from '#/db'
 import {
   attendanceAudit,
+  attendanceClockBlock,
   attendanceSession,
-  attendanceSetting,
   employee,
   user,
 } from '#/db/schema'
 import type { AttendanceDay } from '../attendance.types'
-import type { SQL } from 'drizzle-orm'
 import {
-  DEFAULT_AUTO_CLOSE_HOURS,
   DEFAULT_EARLY_START_GRACE_MINUTES,
   DEFAULT_LATE_START_GRACE_MINUTES,
   startDeviationBeyondGrace,
@@ -23,24 +21,80 @@ export type AttendanceTransaction = Parameters<
 >[0]
 export const transactAttendance = db.transaction.bind(db)
 
-export function configuredAutoCloseHoursSql() {
-  return sql`coalesce((select ${attendanceSetting.maxOpenHours} from ${attendanceSetting} where ${attendanceSetting.id} = 1), ${DEFAULT_AUTO_CLOSE_HOURS})`
-}
-
-/** Automatic clock-out applies to consecutive open session hours using the configured limit or default 14h. */
-export function sessionAutomaticCutoffSql(startedAt: SQL) {
-  return sql`${startedAt} + make_interval(hours => ${configuredAutoCloseHoursSql()})`
-}
-
-export async function automaticCheckoutDue(
+/**
+ * The employee's active clock-in block with the session that caused it, or null. Callers that
+ * then write hold the employee row lock from employeeForActor, which orders this read against
+ * the background task that creates blocks.
+ */
+export async function activeClockBlock(
   tx: AttendanceTransaction,
-  startedAt: Date,
-  now: Date,
+  employeeId: string,
 ) {
-  const result = await tx.execute<{ due: boolean }>(
-    sql`select ${sessionAutomaticCutoffSql(sql`${startedAt}::timestamptz`)} <= ${now}::timestamptz as due`,
+  return (
+    (
+      await tx
+        .select({
+          id: attendanceClockBlock.id,
+          blockedAt: attendanceClockBlock.blockedAt,
+          sessionId: attendanceSession.id,
+          workDate: attendanceSession.workDate,
+          timezone: attendanceSession.timezone,
+          startedAt: attendanceSession.startedAt,
+          endedAt: attendanceSession.endedAt,
+          revision: attendanceSession.revision,
+        })
+        .from(attendanceClockBlock)
+        .innerJoin(
+          attendanceSession,
+          eq(attendanceSession.id, attendanceClockBlock.sessionId),
+        )
+        .where(
+          and(
+            eq(attendanceClockBlock.employeeId, employeeId),
+            isNull(attendanceClockBlock.liftedAt),
+          ),
+        )
+        .limit(1)
+    ).at(0) ?? null
   )
-  return result.rows[0].due
+}
+
+/** Locks a still-active block for unblocking; null when it does not exist or is already lifted. */
+export async function lockActiveClockBlock(
+  tx: AttendanceTransaction,
+  blockId: string,
+) {
+  return (
+    (
+      await tx
+        .select()
+        .from(attendanceClockBlock)
+        .where(
+          and(
+            eq(attendanceClockBlock.id, blockId),
+            isNull(attendanceClockBlock.liftedAt),
+          ),
+        )
+        .for('update')
+    ).at(0) ?? null
+  )
+}
+
+export async function liftClockBlock(
+  tx: AttendanceTransaction,
+  blockId: string,
+  lift: { liftedAt: Date; liftedById: string; liftReason: string },
+) {
+  return tx
+    .update(attendanceClockBlock)
+    .set(lift)
+    .where(
+      and(
+        eq(attendanceClockBlock.id, blockId),
+        isNull(attendanceClockBlock.liftedAt),
+      ),
+    )
+    .returning({ id: attendanceClockBlock.id })
 }
 
 export async function employeeDaySessions(
@@ -159,6 +213,7 @@ const sessionProjection = {
   lateStartGraceMinutes: attendanceSession.lateStartGraceMinutes,
   earlyStartGraceMinutes: attendanceSession.earlyStartGraceMinutes,
   scheduleCutoffAt: attendanceSession.scheduleCutoffAt,
+  cutoffKind: attendanceSession.cutoffKind,
 }
 export async function latestSession(
   tx: AttendanceTransaction,

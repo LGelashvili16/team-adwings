@@ -15,6 +15,7 @@ import {
   IconArrowUp,
   IconChevronRight,
   IconClock,
+  IconLock,
   IconLogin2,
   IconLogout2,
   IconStack2,
@@ -34,7 +35,9 @@ import {
 } from '#/components/ui/table'
 import {
   autoClosedSessionBadge,
+  clockBlockedLabel,
   formatAttendanceDate,
+  needsCheckSessionLabel,
 } from '../attendance.presentation'
 import {
   formatAttendanceLocalInput,
@@ -330,6 +333,30 @@ export function CompanyAttendanceUsersTable({
                     className="h-auto max-w-full whitespace-normal py-0.5 text-left leading-snug"
                   >
                     {autoClosed.label}
+                  </Badge>
+                ) : null}
+                {row.original.needsCheck ? (
+                  <Badge
+                    variant="yellow"
+                    className="h-auto max-w-full whitespace-normal py-0.5 text-left leading-snug"
+                  >
+                    {needsCheckSessionLabel}
+                  </Badge>
+                ) : null}
+                {row.original.clockBlocked ? (
+                  // The badge opens the employee page, where HR checks the hours and unblocks.
+                  <Badge
+                    variant="red"
+                    render={
+                      <Link
+                        to="/manage/attendance/$userId"
+                        params={{ userId: row.original.userId }}
+                        aria-label={`${clockBlockedLabel}: ${row.original.name}, საათების გადამოწმება და განბლოკვა`}
+                      />
+                    }
+                  >
+                    <IconLock aria-hidden="true" />
+                    {clockBlockedLabel}
                   </Badge>
                 ) : null}
               </div>

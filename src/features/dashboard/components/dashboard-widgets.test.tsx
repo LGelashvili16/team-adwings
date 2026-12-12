@@ -207,6 +207,7 @@ const liveMonth = (overrides: Partial<MyLivePayroll> = {}): MyLivePayroll => ({
     fixedBaseNeedsConfirmation: false,
   },
   needsReviewCount: 0,
+  unpaidLeaveDays: 0,
   lines: [],
   days: [],
   rates: DEFAULT_PAYROLL_RATE_RULES,

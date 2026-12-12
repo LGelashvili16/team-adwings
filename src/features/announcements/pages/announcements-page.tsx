@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { IconSpeakerphone } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { ConfirmModalContent } from '#/components/common/confirm-modal-content'
@@ -29,6 +28,7 @@ import { useDeleteAnnouncement } from '../hooks/use-delete-announcement'
 import { useRemindAnnouncement } from '../hooks/use-remind-announcement'
 import type { AnnouncementSearch } from '../announcements.schemas'
 import type { AnnouncementListItem } from '../announcements.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function AnnouncementsPage({
   actorId,
@@ -179,12 +179,13 @@ export function AnnouncementsPage({
               </div>
             ) : query.isError ? (
               <div className="p-3.5 md:p-5">
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    განცხადებები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ
-                    ხელახლა.
-                  </AlertDescription>
-                </Alert>
+                <LoadErrorAlert
+                  onRetry={() => query.refetch()}
+                  retrying={query.isFetching}
+                >
+                  განცხადებები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ
+                  ხელახლა.
+                </LoadErrorAlert>
               </div>
             ) : query.data.items.length ? (
               <AnnouncementsTable

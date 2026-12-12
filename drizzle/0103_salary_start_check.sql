@@ -1,0 +1,2 @@
+ALTER TABLE "payroll_attendance_decision" DROP CONSTRAINT "payroll_attendance_decision_kind_action";--> statement-breakpoint
+ALTER TABLE "payroll_attendance_decision" ADD CONSTRAINT "payroll_attendance_decision_kind_action" CHECK ("payroll_attendance_decision"."item_kind" in ('fixed_rest_day_bonus', 'fixed_overtime', 'salary_start_check', 'missing_scheduled_day', 'hourly_earning', 'gps_job_earning', 'gps_conflict') and "payroll_attendance_decision"."action" in ('approved', 'overridden', 'voided', 'resolved'));

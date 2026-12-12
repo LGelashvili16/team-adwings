@@ -314,10 +314,10 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         '2026-11-21T12:00:00+04:00',
       )
 
-      // The live amount shows the proposed bonus while the row asks for review.
+      // The proposed bonus is held out of the live amount until HR decides.
       const before = await liveRow('ap-fixed')
       expect(before.needsReviewCount).toBeGreaterThan(0)
-      expect(before.attendanceBonusMinor).toBe(13000)
+      expect(before.attendanceBonusMinor).toBe(0)
 
       const detail = await reviewService.readEmployeeAttendancePayrollDetail(
         hrActor,

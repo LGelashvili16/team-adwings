@@ -55,6 +55,7 @@ import {
 } from '../teams.schemas'
 import { teamsQuery } from '../teams.queries'
 import type { TeamSearch } from '../teams.schemas'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 type Team = {
   id: string
@@ -297,11 +298,12 @@ export function TeamsPage({
             <Skeleton className="h-48 w-full rounded-2xl" aria-hidden="true" />
           </div>
         ) : query.isError ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              გუნდები ვერ ჩაიტვირთა. განაახლეთ გვერდი.
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            გუნდები ვერ ჩაიტვირთა. განაახლეთ გვერდი.
+          </LoadErrorAlert>
         ) : (
           <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
             <Table>

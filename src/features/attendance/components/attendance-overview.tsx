@@ -7,10 +7,13 @@ import {
 } from '@tanstack/react-query'
 import { MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { toast } from 'sonner'
-import { IconRefresh } from '@tabler/icons-react'
+import { IconWifiOff } from '@tabler/icons-react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
-import { Button } from '#/components/ui/button'
-import { Spinner } from '#/components/ui/spinner'
+import {
+  LoadErrorAlert,
+  PageReloadButton,
+} from '#/components/common/load-error-alert'
+import { isTransientRequestError } from '#/lib/query/transient-request-error'
 import { attendanceOptions } from '../attendance.queries'
 import { AttendanceClock } from './attendance-clock'
 import { RecentAttendance } from './recent-attendance'
@@ -110,32 +113,23 @@ function OverviewContent({
       toast.success('დასწრების მონაცემები განახლებულია.')
     else toast.error('დასწრების განახლება ვერ მოხერხდა. სცადეთ ხელახლა.')
   }
-  if (query.isError || !result?.ok)
+  // A failed background refetch keeps the last good overview in `data`. Replacing the
+  // whole dashboard with an error then would hide valid data after a brief network
+  // drop, for example when a backgrounded tab or a waking phone refetches on focus.
+  if (!result?.ok)
     return (
       <div className="flex flex-col items-start gap-4">
         {heading}
-        <Alert variant="destructive">
-          <AlertDescription>
-            {result && !result.ok
-              ? result.message
-              : 'დასწრების ჩატვირთვა ვერ მოხერხდა. გადაამოწმეთ წვდომა.'}
-          </AlertDescription>
-        </Alert>
-        <Button
-          variant="outline"
-          size="sm"
-          depth="raised"
-          disabled={query.isFetching}
-          aria-busy={query.isFetching}
-          onClick={() => void refresh()}
+        <LoadErrorAlert
+          onRetry={() => void refresh()}
+          retrying={query.isFetching}
         >
-          {query.isFetching ? (
-            <Spinner data-icon="inline-start" aria-hidden="true" />
-          ) : (
-            <IconRefresh data-icon="inline-start" aria-hidden="true" />
-          )}
-          ხელახლა ცდა
-        </Button>
+          {result
+            ? result.message
+            : isTransientRequestError(query.error)
+              ? 'სერვერთან კავშირი ვერ დამყარდა. შეამოწმეთ ინტერნეტთან კავშირი და სცადეთ ხელახლა.'
+              : 'დასწრების ჩატვირთვა ვერ მოხერხდა. გადაამოწმეთ წვდომა.'}
+        </LoadErrorAlert>
       </div>
     )
   return (
@@ -150,6 +144,7 @@ function OverviewContent({
         )}
       >
         {heading ? <div className="mb-1 md:mb-2">{heading}</div> : null}
+        {query.isError ? <StaleOverviewNotice /> : null}
         {result.value.approvedLeave ? (
           <ApprovedLeaveNotice leave={result.value.approvedLeave} />
         ) : null}
@@ -199,5 +194,20 @@ function OverviewContent({
         <RecentAttendance overview={result.value} workLog={!dashboardLayout} />
       </motion.div>
     </MotionConfig>
+  )
+}
+
+/** Shown above still-visible data while background refreshes keep failing. */
+function StaleOverviewNotice() {
+  return (
+    <Alert variant="warning" role="status">
+      <IconWifiOff aria-hidden="true" />
+      <AlertDescription className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <span>
+          მონაცემები ვერ განახლდა. ნაჩვენებია ბოლოს ჩატვირთული ინფორმაცია.
+        </span>
+        <PageReloadButton />
+      </AlertDescription>
+    </Alert>
   )
 }

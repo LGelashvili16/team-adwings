@@ -7,8 +7,12 @@ import {
   livePayrollAmounts,
   livePayrollNeedsAttention,
   undatedAdjustmentIssue,
+  withoutHeldFixedBonuses,
 } from './live-payroll.rules'
-import type { AttendancePayrollBreakdown } from './attendance-payroll.types'
+import type {
+  AttendancePayrollBreakdown,
+  AttendancePayrollFlag,
+} from './attendance-payroll.types'
 import type { MonthlyAdjustment } from './monthly.schemas'
 
 const lines: MonthlyAdjustment[] = [
@@ -186,5 +190,49 @@ describe('isLivePayrollFinal', () => {
       false,
     )
     expect(isLivePayrollFinal({ ...settled, undatedCount: 1 })).toBe(false)
+  })
+})
+
+describe('withoutHeldFixedBonuses', () => {
+  it('hides pending fixed bonuses and their review markers from the employee', () => {
+    const item = (itemKind: string, reviewStatus: string, flags: string[]) => ({
+      itemKind,
+      reviewStatus,
+      date: '2026-12-02',
+      flags: flags as AttendancePayrollFlag[],
+    })
+    const result = withoutHeldFixedBonuses(
+      [
+        item('fixed_overtime', 'needs_review', ['overtime_needs_approval']),
+        item('fixed_rest_day_bonus', 'approved', []),
+        item('missing_scheduled_day', 'needs_review', [
+          'incomplete_attendance',
+        ]),
+        item('salary_start_check', 'needs_review', [
+          'salary_starts_mid_month',
+        ]),
+      ],
+      [
+        {
+          date: '2026-12-02',
+          needsReviewCount: 2,
+          reviewFlags: [
+            'overtime_needs_approval',
+            'incomplete_attendance',
+          ] as AttendancePayrollFlag[],
+        },
+      ],
+    )
+    expect(result.items.map((entry) => entry.itemKind)).toEqual([
+      'fixed_rest_day_bonus',
+      'missing_scheduled_day',
+    ])
+    expect(result.days).toEqual([
+      {
+        date: '2026-12-02',
+        needsReviewCount: 1,
+        reviewFlags: ['incomplete_attendance'],
+      },
+    ])
   })
 })

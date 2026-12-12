@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  QueryClient,
+  QueryClientProvider,
+  focusManager,
+} from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { useEffect } from 'react'
 import userEvent from '@testing-library/user-event'
@@ -117,6 +121,8 @@ function overview(): Overview {
     approvedLeave: null,
     remoteWorkday: false,
     restDayClockInAllowed: true,
+    clockBlock: null,
+    clockBlockExempt: false,
     workday: {
       date: '2026-11-04',
       timezone: 'Asia/Tbilisi',
@@ -725,7 +731,7 @@ describe('persisted attendance dashboard', () => {
           kind === 'sick_leave'
             ? 'დღეს ბიულეტენზე ხართ'
             : kind === 'vacation'
-              ? 'დღეს შვებულება გაქვთ'
+              ? 'დღეს შვებულებაში ხართ'
               : 'დღეს Day off გაქვთ',
           { selector: '[data-slot="alert-title"]' },
         ),
@@ -776,7 +782,7 @@ describe('persisted attendance dashboard', () => {
       await screen.findByRole('button', { name: 'სამუშაოს დასრულება' }),
     ).toBeEnabled()
     expect(screen.getByText('მუშაობთ')).toBeVisible()
-    expect(screen.getByText('დღეს შვებულება გაქვთ')).toBeVisible()
+    expect(screen.getByText('დღეს შვებულებაში ხართ')).toBeVisible()
     expect(
       screen.getByRole('timer', { name: 'ნამუშევარი დრო' }),
     ).toHaveTextContent('01:00:00')
@@ -897,6 +903,41 @@ describe('persisted attendance dashboard', () => {
       ).toBeVisible()
     },
   )
+  it('keeps the loaded dashboard when a refresh after returning to the tab fails', async () => {
+    calls.read
+      .mockResolvedValueOnce({ ok: true, value: overview() })
+      .mockRejectedValueOnce(new Error('private failure details'))
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" dashboardLayout />
+      </ModalProvider>,
+    )
+    await screen.findByRole('button', { name: 'სამუშაოს დაწყება' })
+    // The cached overview is stale after half an hour in another tab.
+    const returnedAt = Date.now() + 30 * 60_000
+    vi.spyOn(Date, 'now').mockReturnValue(returnedAt)
+    try {
+      act(() => {
+        focusManager.setFocused(false)
+        focusManager.setFocused(true)
+      })
+      expect(
+        await screen.findByText(
+          'მონაცემები ვერ განახლდა. ნაჩვენებია ბოლოს ჩატვირთული ინფორმაცია.',
+        ),
+      ).toBeVisible()
+    } finally {
+      focusManager.setFocused(undefined)
+    }
+    expect(calls.read).toHaveBeenCalledTimes(2)
+    expect(
+      screen.getByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'გვერდის განახლება' }),
+    ).toBeVisible()
+    expect(screen.queryByText(/private failure details/)).toBeNull()
+  })
   it('adds the Georgian current-day widget only to the compact dashboard layout', async () => {
     calls.read.mockResolvedValue({ ok: true, value: overview() })
     const view = (dashboardLayout: boolean) => (

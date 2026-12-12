@@ -25,6 +25,7 @@ import { OwnWeekList } from './own-week-list'
 import { OwnWeekTimeline } from './own-week-timeline'
 import { WorkLocationOverrides } from './work-location-overrides'
 import { formatAttendanceDate } from '#/features/attendance/attendance.presentation'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function OwnScheduleView({ actorId }: { actorId: string }) {
   const query = useQuery(ownScheduleOptions(actorId))
@@ -44,12 +45,12 @@ export function OwnScheduleView({ actorId }: { actorId: string }) {
     )
   if (!schedule)
     return (
-      <Alert variant="destructive">
-        <AlertDescription>
-          განრიგის ჩატვირთვა ვერ მოხერხდა. განაახლეთ გვერდი ან სცადეთ
-          მოგვიანებით.
-        </AlertDescription>
-      </Alert>
+      <LoadErrorAlert
+        onRetry={() => query.refetch()}
+        retrying={query.isFetching}
+      >
+        განრიგის ჩატვირთვა ვერ მოხერხდა. განაახლეთ გვერდი ან სცადეთ მოგვიანებით.
+      </LoadErrorAlert>
     )
   if (!schedule.week)
     return (
