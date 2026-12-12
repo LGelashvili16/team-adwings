@@ -23,6 +23,7 @@ import {
   IconGps,
   IconUserShield,
   IconMessageReport,
+  IconBook2,
 } from '@tabler/icons-react'
 import type { Permission } from '#/lib/authorization/permissions'
 
@@ -170,6 +171,12 @@ export const navigationItems = [
     icon: IconMessageReport,
     label: 'საჩივრების მართვა',
     permission: ['complaints.review.all', 'complaints.review.assigned'],
+  },
+  {
+    to: '/manage/guide',
+    icon: IconBook2,
+    label: 'სახელმძღვანელო',
+    permission: 'guide.read',
   },
   // Administration (high priority first)
   {

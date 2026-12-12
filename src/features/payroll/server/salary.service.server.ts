@@ -67,6 +67,11 @@ async function detail(
     ? ((await repository.paidThroughDates(tx, [target.id])).get(target.id) ??
       null)
     : null
+  const employmentStartDate = audit
+    ? ((
+        await repository.currentEmploymentStarts(tx, [target.id], workday.date)
+      ).get(target.id) ?? null)
+    : null
   // Management views warn when the start date is missing, because live payroll
   // cannot price any day until employment is confirmed.
   const employment = audit
@@ -86,7 +91,7 @@ async function detail(
       version,
       current,
       next,
-      ...(audit ? { paidThroughDate } : {}),
+      ...(audit ? { paidThroughDate, employmentStartDate } : {}),
     },
     ...(employment
       ? {

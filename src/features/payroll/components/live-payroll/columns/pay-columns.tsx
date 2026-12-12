@@ -89,7 +89,8 @@ function BonusCell({
       <Money amountMinor={row.adjustments.bonusMinor + attendance} />
       {attendance > 0 ? (
         <CellNote>
-          დასვენების დღე: {formatSalary({ amountMinor: attendance })}
+          დასვენების დღე და ზეგანაკვეთური:{' '}
+          {formatSalary({ amountMinor: attendance })}
         </CellNote>
       ) : null}
     </div>

@@ -172,10 +172,7 @@ it('warns about already-paid periods and defaults effectiveFrom to the day after
     await screen.findByText(/ხელფასი უკვე გაცემულია.*ჩათვლით/),
   ).toBeVisible()
   const user = userEvent.setup()
-  await user.type(
-    screen.getByRole('textbox', { name: /თანხა ლარში/ }),
-    '2100',
-  )
+  await user.type(screen.getByRole('textbox', { name: /თანხა ლარში/ }), '2100')
   await user.click(screen.getByRole('button', { name: 'შენახვა' }))
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
   expect(setSalaryTerms).toHaveBeenCalledWith({

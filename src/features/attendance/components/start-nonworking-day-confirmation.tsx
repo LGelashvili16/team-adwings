@@ -4,6 +4,7 @@ import { Button } from '#/components/ui/button'
 import { Spinner } from '#/components/ui/spinner'
 import { useModal } from '#/hooks/use-modal'
 import type { ApprovedLeave } from '#/features/leave/leave.types'
+import { todayLeaveMessages } from '#/features/leave/leave.presentation'
 
 export function StartNonworkingDayConfirmation({
   start,
@@ -33,7 +34,7 @@ export function StartNonworkingDayConfirmation({
     <div className="flex flex-col gap-group-gap">
       <p className="text-body text-muted-foreground">
         {leaveKind
-          ? `${leaveKind === 'sick_leave' ? 'დღეს ბიულეტენზე ხართ.' : leaveKind === 'vacation' ? 'დღეს შვებულებაში ხართ.' : 'დღეს Day off გაქვთ.'} გსურთ მუშაობის დაწყება? გაგრძელების შემთხვევაში სამუშაო დრო აღირიცხება.`
+          ? `${todayLeaveMessages[leaveKind]}. გსურთ მუშაობის დაწყება? გაგრძელების შემთხვევაში სამუშაო დრო აღირიცხება.`
           : 'დღეს თქვენი განრიგით არასამუშაო დღეა. დაწყების შემთხვევაში დრო აღირიცხება განრიგის გარეთ მუშაობად და საჭიროებს ხელმძღვანელის განხილვას.'}
       </p>
       <div className="flex flex-col-reverse gap-control-gap border-t pt-4 sm:flex-row sm:justify-end">

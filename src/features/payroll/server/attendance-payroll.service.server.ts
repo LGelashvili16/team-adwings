@@ -219,11 +219,18 @@ export async function evaluateEmployeesAttendancePayroll(
       employmentConfirmed: eligibility.status === 'confirmed',
       salaryTerms,
       scheduleDays,
-      approvedLeaves: approvedLeaves.map((leave) => ({
-        kind: leave.kind,
-        startDate: leave.startDate,
-        endDate: leave.endDate,
-      })),
+      // The repository leaves early leaves out; the narrowing keeps the type honest.
+      approvedLeaves: approvedLeaves.flatMap((leave) =>
+        leave.kind === 'early_leave'
+          ? []
+          : [
+              {
+                kind: leave.kind,
+                startDate: leave.startDate,
+                endDate: leave.endDate,
+              },
+            ],
+      ),
       restDayPolicyTimeline: restDayTimeline,
       sessions,
       gpsVisits,

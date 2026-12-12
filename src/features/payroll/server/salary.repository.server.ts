@@ -17,6 +17,7 @@ import {
 import { db } from '#/db'
 import {
   employee,
+  employeeEmploymentPeriod,
   employeeSalaryTerm as term,
   payrollMonthlyEntry,
   payrollPayment,
@@ -140,6 +141,39 @@ export async function insert(
   values: typeof term.$inferInsert,
 ) {
   await tx.insert(term).values(values)
+}
+
+/**
+ * Start date of the employment period in force on `today` per employee (the latest
+ * non-voided period that has started). A first salary agreement defaults to it, so entering
+ * the salary after the employee started never leaves the first days unpaid.
+ */
+export async function currentEmploymentStarts(
+  tx: PayrollTransaction,
+  employeeIds: readonly string[],
+  today: string,
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>()
+  if (employeeIds.length === 0) return result
+  const rows = await tx
+    .selectDistinctOn([employeeEmploymentPeriod.employeeId], {
+      employeeId: employeeEmploymentPeriod.employeeId,
+      startDate: employeeEmploymentPeriod.startDate,
+    })
+    .from(employeeEmploymentPeriod)
+    .where(
+      and(
+        inArray(employeeEmploymentPeriod.employeeId, [...employeeIds]),
+        isNull(employeeEmploymentPeriod.voidedAt),
+        lte(employeeEmploymentPeriod.startDate, today),
+      ),
+    )
+    .orderBy(
+      employeeEmploymentPeriod.employeeId,
+      desc(employeeEmploymentPeriod.startDate),
+    )
+  for (const row of rows) result.set(row.employeeId, row.startDate)
+  return result
 }
 
 /** Resolves the latest company-local date covered by an already-paid salary stage or finalized legacy statement per employee. */
@@ -319,10 +353,16 @@ export async function directory(
     tx,
     records.map((row) => row.id),
   )
+  const employmentStarts = await currentEmploymentStarts(
+    tx,
+    records.map((row) => row.id),
+    today,
+  )
   return {
     records: records.map(({ id, ...row }) => ({
       ...row,
       paidThroughDate: paidThroughByEmployee.get(id) ?? null,
+      employmentStartDate: employmentStarts.get(id) ?? null,
     })),
     total,
     counts,

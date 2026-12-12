@@ -17,7 +17,11 @@ export function amountForOverrideSeconds(
   >,
   seconds: number,
 ): number | null {
-  if (item.itemKind === 'missing_scheduled_day') return null
+  if (
+    item.itemKind === 'missing_scheduled_day' ||
+    item.itemKind === 'salary_start_check'
+  )
+    return null
   if (
     item.itemKind === 'fixed_rest_day_bonus' &&
     item.formula.restDayBasis !== 'hour'

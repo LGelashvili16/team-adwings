@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  scheduleCheckoutCutoff,
+  automaticCheckoutCutoff,
+  zonedWallTimeInstant,
+  sessionNeedsCheck,
   elapsedSeconds,
   formatAttendanceDuration,
   formatAttendanceDateTime,
@@ -59,47 +61,211 @@ it('returns complete Monday to Sunday weeks across month and year boundaries', (
   })
 })
 
-describe('scheduleCheckoutCutoff', () => {
-  const scheduledEnd = new Date('2026-11-05T15:00:00Z')
-  const startedAt = new Date('2026-11-05T06:00:00Z')
-  it('adds the allowance to the scheduled end for a fixed monthly salary', () => {
+describe('automaticCheckoutCutoff', () => {
+  // Tbilisi is UTC+4 all year: 10:00 local is 06:00Z, 18:00 is 14:00Z, 19:00 is 15:00Z.
+  const timezone = 'Asia/Tbilisi'
+  const defaults = {
+    timezone,
+    eveningTime: '19:00',
+    morningTime: '10:00',
+    allowanceMinutes: 15,
+  }
+  const cutoff = (
+    startedAt: string,
+    scheduledEnd: string | null,
+    scheduledStart: string | null = scheduledEnd
+      ? '2026-11-05T06:00:00Z'
+      : null,
+    allowanceMinutes = 15,
+  ) => {
+    const result = automaticCheckoutCutoff({
+      ...defaults,
+      allowanceMinutes,
+      startedAt: new Date(startedAt),
+      scheduledStart: scheduledStart ? new Date(scheduledStart) : null,
+      scheduledEnd: scheduledEnd ? new Date(scheduledEnd) : null,
+    })
+    return { at: result.at.toISOString(), kind: result.kind }
+  }
+  it('closes a scheduled day at its end plus the allowance', () => {
+    // 10:00-18:00: a forgotten clock-out closes at 18:15, not 19:00.
+    expect(cutoff('2026-11-05T06:00:00Z', '2026-11-05T14:00:00Z')).toEqual({
+      at: '2026-11-05T14:15:00.000Z',
+      kind: 'evening',
+    })
+    // With no allowance it closes exactly at the scheduled end.
     expect(
-      scheduleCheckoutCutoff({
-        salaryKind: 'monthly',
-        scheduledEnd,
-        startedAt,
-        graceMinutes: 30,
-      })?.toISOString(),
-    ).toBe('2026-11-05T15:30:00.000Z')
+      cutoff(
+        '2026-11-05T06:00:00Z',
+        '2026-11-05T14:00:00Z',
+        '2026-11-05T06:00:00Z',
+        0,
+      ).at,
+    ).toBe('2026-11-05T14:00:00.000Z')
   })
-  it('keeps only the hour limit for hourly, unknown salaries and unscheduled days', () => {
-    for (const salaryKind of ['hourly', null] as const)
-      expect(
-        scheduleCheckoutCutoff({
-          salaryKind,
-          scheduledEnd,
-          startedAt,
-          graceMinutes: 30,
-        }),
-      ).toBeNull()
+  it('never cuts a late shift before its scheduled end', () => {
+    // 12:00-20:00 closes at 20:15.
     expect(
-      scheduleCheckoutCutoff({
-        salaryKind: 'monthly',
+      cutoff(
+        '2026-11-05T08:00:00Z',
+        '2026-11-05T16:00:00Z',
+        '2026-11-05T08:00:00Z',
+      ),
+    ).toEqual({ at: '2026-11-05T16:15:00.000Z', kind: 'evening' })
+  })
+  it('uses 19:00 on a day without scheduled hours', () => {
+    expect(cutoff('2026-11-07T06:00:00Z', null)).toEqual({
+      at: '2026-11-07T15:00:00.000Z',
+      kind: 'evening',
+    })
+  })
+  it('treats a start at or after the cutoff as after-hours until 10:00 next morning', () => {
+    for (const startedAt of ['2026-11-05T14:15:00Z', '2026-11-05T15:30:00Z'])
+      expect(cutoff(startedAt, '2026-11-05T14:00:00Z')).toEqual({
+        at: '2026-11-06T06:00:00.000Z',
+        kind: 'after_hours',
+      })
+    // 18:10 is after the 18:00 end but inside the allowance, so it closes at 18:15.
+    expect(cutoff('2026-11-05T14:10:00Z', '2026-11-05T14:00:00Z')).toEqual({
+      at: '2026-11-05T14:15:00.000Z',
+      kind: 'evening',
+    })
+  })
+  it('treats 00:00 to 05:00 outside the schedule as after-hours closing at 10:00 the same morning', () => {
+    expect(cutoff('2026-11-05T22:00:00Z', null)).toEqual({
+      at: '2026-11-06T06:00:00.000Z',
+      kind: 'after_hours',
+    })
+    expect(
+      cutoff(
+        '2026-11-06T00:59:00Z',
+        '2026-11-06T14:00:00Z',
+        '2026-11-06T06:00:00Z',
+      ).kind,
+    ).toBe('after_hours')
+    expect(
+      cutoff(
+        '2026-11-06T01:00:00Z',
+        '2026-11-06T14:00:00Z',
+        '2026-11-06T06:00:00Z',
+      ),
+    ).toEqual({ at: '2026-11-06T14:15:00.000Z', kind: 'evening' })
+  })
+  it('never treats a start inside a scheduled night shift as after-hours', () => {
+    // Shift 00:00-08:00 Tbilisi; clock-in at 00:10 closes at 08:15.
+    expect(
+      cutoff(
+        '2026-11-05T20:10:00Z',
+        '2026-11-06T04:00:00Z',
+        '2026-11-05T20:00:00Z',
+      ),
+    ).toEqual({ at: '2026-11-06T04:15:00.000Z', kind: 'evening' })
+    // Arriving before that shift starts is still the early-morning after-hours window.
+    expect(
+      cutoff(
+        '2026-11-05T20:00:00Z',
+        '2026-11-06T04:00:00Z',
+        '2026-11-05T21:00:00Z',
+      ).kind,
+    ).toBe('after_hours')
+  })
+  it('uses the configured times', () => {
+    expect(
+      automaticCheckoutCutoff({
+        timezone,
+        eveningTime: '20:30',
+        morningTime: '09:00',
+        allowanceMinutes: 30,
+        startedAt: new Date('2026-11-05T16:45:00Z'),
+        scheduledStart: null,
         scheduledEnd: null,
-        startedAt,
-        graceMinutes: 30,
       }),
-    ).toBeNull()
+    ).toEqual({ at: new Date('2026-11-06T05:00:00Z'), kind: 'after_hours' })
   })
-  it('keeps only the hour limit for a clock-in at or after the cutoff', () => {
+  it('converts wall times across daylight saving changes', () => {
     expect(
-      scheduleCheckoutCutoff({
-        salaryKind: 'monthly',
-        scheduledEnd,
-        startedAt: new Date('2026-11-05T15:30:00Z'),
-        graceMinutes: 30,
+      zonedWallTimeInstant('2026-01-15', '10:00', 'Europe/Berlin'),
+    ).toEqual(new Date('2026-01-15T09:00:00Z'))
+    expect(
+      zonedWallTimeInstant('2026-03-29', '10:00', 'Europe/Berlin'),
+    ).toEqual(new Date('2026-03-29T08:00:00Z'))
+  })
+})
+
+describe('sessionNeedsCheck', () => {
+  // A 09:00-18:00 Tbilisi day, worked exactly to schedule and clocked out by the employee.
+  const session = {
+    startedAt: '2026-11-05T05:00:00Z',
+    endedAt: '2026-11-05T14:00:00Z',
+    cutoffKind: 'evening',
+    scheduleClosedAt: null,
+    expectedStartAt: '2026-11-05T05:00:00Z',
+    expectedEndAt: '2026-11-05T14:00:00Z',
+    reviewState: 'pending',
+    lateStartGraceMinutes: 15,
+    earlyStartGraceMinutes: 5,
+  }
+  it('flags an evening automatic checkout, because the real departure is unknown', () => {
+    expect(
+      sessionNeedsCheck({
+        ...session,
+        endedAt: '2026-11-05T15:00:00Z',
+        scheduleClosedAt: '2026-11-05T15:00:00Z',
       }),
-    ).toBeNull()
+    ).toBe(true)
+  })
+  it('flags more than 15 minutes outside the schedule, but not a few minutes', () => {
+    // Stayed until 18:15 and 18:16.
+    expect(
+      sessionNeedsCheck({ ...session, endedAt: '2026-11-05T14:15:00Z' }),
+    ).toBe(false)
+    expect(
+      sessionNeedsCheck({ ...session, endedAt: '2026-11-05T14:16:00Z' }),
+    ).toBe(true)
+    // Early starts count only beyond the 5-minute early grace: 08:56 is within it,
+    // 08:40 adds 20 minutes before the schedule.
+    expect(
+      sessionNeedsCheck({ ...session, startedAt: '2026-11-05T04:56:00Z' }),
+    ).toBe(false)
+    expect(
+      sessionNeedsCheck({ ...session, startedAt: '2026-11-05T04:40:00Z' }),
+    ).toBe(true)
+    // 10 minutes early plus 10 minutes late adds up past the tolerance.
+    expect(
+      sessionNeedsCheck({
+        ...session,
+        startedAt: '2026-11-05T04:50:00Z',
+        endedAt: '2026-11-05T14:10:00Z',
+      }),
+    ).toBe(true)
+  })
+  it('ignores open sessions; they are handled by the long-session notice', () => {
+    expect(
+      sessionNeedsCheck({
+        ...session,
+        endedAt: null,
+        cutoffKind: 'after_hours',
+      }),
+    ).toBe(false)
+  })
+  it('flags after-hours and non-working-day sessions until they are decided', () => {
+    expect(sessionNeedsCheck(session)).toBe(false)
+    expect(sessionNeedsCheck({ ...session, cutoffKind: 'after_hours' })).toBe(
+      true,
+    )
+    expect(
+      sessionNeedsCheck({
+        ...session,
+        expectedEndAt: session.expectedStartAt,
+      }),
+    ).toBe(true)
+    expect(
+      sessionNeedsCheck({
+        ...session,
+        cutoffKind: 'after_hours',
+        reviewState: 'approved',
+      }),
+    ).toBe(false)
   })
 })
 
@@ -110,8 +276,19 @@ describe('sessionAwaitsReview', () => {
     autoClosedAt: null,
     reviewState: 'pending',
     maxOpenHours: 16,
+    cutoffKind: 'evening',
+    scheduleClosedAt: null,
+    expectedStartAt: '2026-11-03T06:00:00Z',
+    expectedEndAt: '2026-11-03T15:00:00Z',
+    lateStartGraceMinutes: 15,
+    earlyStartGraceMinutes: 5,
   }
   const now = '2026-11-04T12:00:00Z'
+  it('flags a finished after-hours session the employee closed themselves', () => {
+    expect(
+      sessionAwaitsReview({ ...base, cutoffKind: 'after_hours' }, now),
+    ).toBe(true)
+  })
   it('ignores ordinary sessions that merely start as pending', () => {
     expect(sessionAwaitsReview(base, now)).toBe(false)
   })

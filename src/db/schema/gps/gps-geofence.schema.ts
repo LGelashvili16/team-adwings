@@ -90,6 +90,13 @@ export const gpsJobVisit = pgTable(
       table.confirmedEntryAt.desc(),
     ),
     index('gps_job_visit_date').on(table.workDate, table.deviceId),
+    // PostgreSQL does not index referencing columns. Visits are kept forever while old raw points
+    // are deleted daily, so the retention task's reference checks and the restrict foreign-key
+    // checks on each deleted point need these lookups to stay fast as visit history grows.
+    index('gps_job_visit_entry_fix').on(table.entryFixId),
+    index('gps_job_visit_exit_fix')
+      .on(table.exitFixId)
+      .where(sql`${table.exitFixId} is not null`),
     check(
       'gps_job_visit_state_valid',
       sql`${table.status} in ('open', 'completed', 'uncertain') and ${table.onSiteSeconds} >= 0 and ${table.geofenceDiameter} > 0 and ${table.geofenceVersion} >= 0`,

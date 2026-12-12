@@ -29,6 +29,10 @@ export default defineConfig({
   test: {
     // Match CI (no .env / DATABASE_URL) during unit tests so unmocked #/db imports fail locally.
     env: unitEnv,
+    // Database suites create, migrate and drop their own PostgreSQL databases in setup hooks.
+    // With every suite enabled those hooks compete for the machine and can exceed the 10-second
+    // default, so they get more time; unit-only runs keep the default.
+    hookTimeout: runningDbIntegrationTests ? 60_000 : undefined,
     projects: [
       {
         extends: true,

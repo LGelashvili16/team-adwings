@@ -21,6 +21,7 @@ import { decideLeave } from '../leave.functions'
 import { leaveKey } from '../leave.queries'
 import { dayOffAllowanceKey } from '../day-off-allowance.queries'
 import { kindLabels } from '../leave.presentation'
+import { TimeInput } from '#/components/common/time-input'
 import { LeaveDateInput } from './leave-date-input'
 import { LeaveSelect } from './leave-select'
 
@@ -39,11 +40,14 @@ export function LeaveReviewForm({
   const save = useServerFn(decideLeave)
   const client = useQueryClient()
   const [error, setError] = useState('')
+  // Day off and early leave cover exactly one date.
+  const singleDay = item.kind === 'day_off' || item.kind === 'early_leave'
   const defaultValues: ReviewLeaveInput = {
     id: item.id,
     revision: item.revision,
     startDate: item.startDate,
-    endDate: item.kind === 'day_off' ? item.startDate : item.endDate,
+    endDate: singleDay ? item.startDate : item.endDate,
+    leaveTime: item.leaveTime,
     reason: '',
     action: 'approved',
   }
@@ -107,7 +111,7 @@ export function LeaveReviewForm({
                   : 'grid gap-4 sm:grid-cols-2'
               }
             >
-              {(item.kind === 'day_off' ||
+              {(singleDay ||
               (item.kind === 'sick_leave' && item.endDate === null)
                 ? (['startDate'] as const)
                 : (['startDate', 'endDate'] as const)
@@ -116,7 +120,7 @@ export function LeaveReviewForm({
                   {(field) => (
                     <Field data-invalid={!field.state.meta.isValid}>
                       <FieldLabel htmlFor={`review-${name}`}>
-                        {item.kind === 'day_off'
+                        {singleDay
                           ? 'თარიღი'
                           : name === 'startDate'
                             ? 'დაწყება'
@@ -130,8 +134,7 @@ export function LeaveReviewForm({
                         invalid={!field.state.meta.isValid}
                         onChange={(value) => {
                           field.handleChange(value)
-                          if (item.kind === 'day_off')
-                            form.setFieldValue('endDate', value)
+                          if (singleDay) form.setFieldValue('endDate', value)
                         }}
                         onBlur={field.handleBlur}
                       />
@@ -143,6 +146,32 @@ export function LeaveReviewForm({
                   )}
                 </form.Field>
               ))}
+              {item.kind === 'early_leave' ? (
+                <form.Field name="leaveTime">
+                  {(field) => (
+                    <Field data-invalid={!field.state.meta.isValid}>
+                      <FieldLabel htmlFor="review-leave-time">
+                        წასვლის დრო <span aria-hidden="true">*</span>
+                      </FieldLabel>
+                      <TimeInput
+                        id="review-leave-time"
+                        className="h-control-md w-28 tabular-nums"
+                        required
+                        disabled={pending}
+                        aria-describedby="review-leave-time-error"
+                        aria-invalid={!field.state.meta.isValid}
+                        value={field.state.value ?? ''}
+                        onChange={field.handleChange}
+                        onBlur={field.handleBlur}
+                      />
+                      <FieldError
+                        id="review-leave-time-error"
+                        errors={field.state.meta.errors}
+                      />
+                    </Field>
+                  )}
+                </form.Field>
+              ) : null}
             </div>
             <form.Field name="action">
               {(field) => (

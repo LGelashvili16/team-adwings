@@ -8,7 +8,7 @@ import {
   ilike,
   inArray,
   isNotNull,
-  lt,
+  lte,
   or,
   sql,
 } from 'drizzle-orm'
@@ -316,7 +316,7 @@ async function queryLowBatteryDevices(scope?: SQL) {
     .where(
       and(
         eq(gpsDevice.enabled, true),
-        lt(battery.percent, gpsLowBatteryPercent),
+        lte(battery.percent, gpsLowBatteryPercent),
         scope,
       ),
     )

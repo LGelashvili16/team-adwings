@@ -6,6 +6,7 @@ import {
   DAILY_OVERTIME_NOTICE_SECONDS,
   needsSessionReview,
 } from './attendance.rules'
+import { absenceStatusBadges } from '#/features/leave/leave.presentation'
 
 export function workDurationStatus(seconds: number) {
   // Employees stay clocked in during the 1-hour break allowance, so the daily target is 9 recorded hours.
@@ -40,6 +41,7 @@ export function attendanceStatus(overview: AttendanceOverview): {
         ? { label: 'წინა დღეს დაწყებული', variant: 'secondary' }
         : { label: 'მუშაობთ', variant: 'green' }
   }
+  if (overview.clockBlock) return { label: 'შესვლა დაბლოკილია', variant: 'red' }
   if (overview.today) {
     return {
       label: 'დასრულებულია',
@@ -51,11 +53,7 @@ export function attendanceStatus(overview: AttendanceOverview): {
     }
   }
   if (overview.approvedLeave) {
-    return overview.approvedLeave.kind === 'sick_leave'
-      ? { label: 'ბიულეტენი', variant: 'blue' }
-      : overview.approvedLeave.kind === 'vacation'
-        ? { label: 'შვებულება', variant: 'blue' }
-        : { label: 'Day off', variant: 'secondary' }
+    return absenceStatusBadges[overview.approvedLeave.kind]
   }
   if (overview.workday.kind === 'unconfigured') {
     return { label: 'განრიგი არ არის', variant: 'orange' }
@@ -78,8 +76,14 @@ export function autoClosedSessionBadge(reviewState: string) {
       } as const)
 }
 
-/** Neutral badge for a fixed-salary session ended at its schedule cutoff; it needs no review. */
-export const scheduleClosedSessionLabel = 'განრიგით ავტომატურად დასრულდა'
+/** Neutral badge for a session ended at its evening cutoff; it needs no review. */
+export const scheduleClosedSessionLabel = 'საღამოს ავტომატურად დასრულდა'
+
+/** Session worked outside the schedule (after hours or on a day off) awaiting a decision. */
+export const needsCheckSessionLabel = 'განრიგის გარეთ, გადასამოწმებელია'
+
+/** Employee whose clock-in is blocked until HR checks the hours and unblocks. */
+export const clockBlockedLabel = 'დაბლოკილი'
 
 export function formatAttendanceDate(date: string, compact = false) {
   // Format a calendar date without depending on the host's Georgian ICU data.

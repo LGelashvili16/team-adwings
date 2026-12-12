@@ -1,8 +1,6 @@
 import { useId } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { IconAlertCircle } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
 import { PayrollPageHeader } from '../components/payroll-page-header'
 import { AttendancePayrollRulesPopover } from '../components/attendance-payroll-rules-popover'
@@ -10,12 +8,14 @@ import { AttendancePayrollReviewSheet } from '../components/attendance-payroll-r
 import { LivePayrollFilters } from '../components/live-payroll/live-payroll-filters'
 import { LivePayrollFilterPanel } from '../components/live-payroll/live-payroll-filter-panel'
 import { LivePayrollTable } from '../components/live-payroll/live-payroll-table'
+import { LivePayrollExportMenu } from '../components/live-payroll/live-payroll-export-menu'
 import { useLivePayrollSearch } from '../components/live-payroll/hooks/use-live-payroll-search'
 import { usePayrollSheetSelection } from '../components/live-payroll/hooks/use-payroll-sheet-selection'
 import { livePayrollQuery } from '../attendance-payroll.queries'
 import { useStartDateEditor } from '../hooks/use-start-date-editor'
 import { useSalaryTermsEditor } from '../hooks/use-salary-terms-editor'
 import { hasPermission } from '#/lib/authorization/permissions'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/payroll/monthly')
 
@@ -97,6 +97,17 @@ export function LivePayrollPage() {
             />
           </LivePayrollFilterPanel>
           <AttendancePayrollRulesPopover rates={directory?.rates ?? null} />
+          {/* Files include bonuses, premiums and fines, so attendance-only reviewers get none.
+              The export routes check the permission again. */}
+          {hasPermission(actor, 'payroll.read.all') && month ? (
+            <LivePayrollExportMenu
+              month={month}
+              period={period}
+              q={search.q}
+              onlyFlagged={search.onlyFlagged}
+              disabled={!directory || isSliceLoading}
+            />
+          ) : null}
         </form>
 
         {query.isPending ? (
@@ -104,14 +115,14 @@ export function LivePayrollPage() {
             <Skeleton className="h-80 rounded-2xl" aria-hidden="true" />
           </div>
         ) : !directory ? (
-          <Alert variant="destructive">
-            <IconAlertCircle aria-hidden="true" />
-            <AlertDescription>
-              {query.data && !query.data.ok
-                ? query.data.message
-                : 'ხელფასები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            {query.data && !query.data.ok
+              ? query.data.message
+              : 'ხელფასები ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
+          </LoadErrorAlert>
         ) : (
           <LivePayrollTable
             directory={directory}

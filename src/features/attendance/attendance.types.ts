@@ -14,8 +14,23 @@ export type WorkingSession = {
   /** Start grace minutes copied from the attendance setting at check-in. */
   lateStartGraceMinutes: number
   earlyStartGraceMinutes: number
-  /** Fixed-salary automatic checkout instant captured at check-in; null when only the hour limit applies. */
+  /** Automatic clock-out instant captured at check-in; null for manual entries and older sessions. */
   scheduleCutoffAt?: string | null
+  /** 'evening' expected close or 'after_hours' session that needs review; null with no cutoff. */
+  cutoffKind?: string | null
+}
+/** An active clock-in block and the after-hours session the server closed at the morning clock-out. */
+export type ClockBlock = {
+  id: string
+  blockedAt: string
+  session: {
+    id: string
+    workDate: string
+    timezone: string
+    startedAt: string
+    endedAt: string
+    revision: number
+  }
 }
 export type AttendanceDay = {
   date: string
@@ -47,7 +62,7 @@ export type ReviewSession = WorkingSession & {
   originalStartedAt: string | null
   originalEndedAt: string | null
   autoClosedAt: string | null
-  /** Instant the server ended the session at its fixed-salary schedule cutoff; no review needed. */
+  /** Instant the server ended the session at its evening cutoff; no review needed. */
   scheduleClosedAt: string | null
   canReview: boolean
   canCorrect: boolean
@@ -70,6 +85,10 @@ export type AttendanceOverview = {
   approvedLeave: ApprovedLeave | null
   openSession: WorkingSession | null
   lastSessionId: string | null
+  /** Active clock-in block; the clock button stays disabled until HR unblocks. */
+  clockBlock: ClockBlock | null
+  /** HR, admin and owner: a forgotten after-hours clock-out is reviewed but never blocks them. */
+  clockBlockExempt: boolean
   today: AttendanceDay | null
   recent: Array<AttendanceDay>
   week: {

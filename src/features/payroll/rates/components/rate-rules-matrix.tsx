@@ -55,6 +55,11 @@ export function RateRulesMatrix({ rules }: { rules: RateRules }) {
       value: premiumLabel(rules.fixedRestDayBonusPercent),
     },
     {
+      label: 'ფიქსირებული ხელფასის ზეგანაკვეთური სამუშაო',
+      window: 'საათობრივი ეკვივალენტი, განრიგზე მეტ დროზე',
+      value: premiumLabel(rules.fixedOvertimePercent),
+    },
+    {
       label: 'GPS დამატებითი დრო',
       window: 'ერთხელ სამუშაოზე დღეში',
       value: `+${formatMinutes(rules.gps.allowanceMinutes)}`,

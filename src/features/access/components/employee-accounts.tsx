@@ -5,7 +5,6 @@ import { IconUsers, IconUserPlus } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
 import { DataPagination } from '#/components/common/data-pagination'
 import { Skeleton } from '#/components/ui/skeleton'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import {
   Sheet,
   SheetContent,
@@ -25,6 +24,7 @@ import { EmployeeAccountsTable } from './employee-accounts-table'
 import type { IssuedAccountCode } from '../access.types'
 import type { Actor } from '#/lib/authorization/actor'
 import type { EmployeeAccountSearch } from '../access.schemas'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/employees/')
 
@@ -126,14 +126,16 @@ export function EmployeeAccounts({
                 ))}
               </div>
             </div>
-          ) : query.isError || !data ? (
-            <Alert className="mx-5 my-5 w-auto">
-              <AlertDescription>
-                {query.data && !query.data.ok
-                  ? query.data.message
-                  : 'ანგარიშების ჩატვირთვა ვერ მოხერხდა. გადაამოწმეთ თქვენი წვდომა.'}
-              </AlertDescription>
-            </Alert>
+          ) : !data ? (
+            <LoadErrorAlert
+              onRetry={() => query.refetch()}
+              retrying={query.isFetching}
+              className="p-5"
+            >
+              {query.data && !query.data.ok
+                ? query.data.message
+                : 'ანგარიშების ჩატვირთვა ვერ მოხერხდა. გადაამოწმეთ თქვენი წვდომა.'}
+            </LoadErrorAlert>
           ) : !data.records.length ? (
             <div className="flex flex-col items-center gap-3 px-5 py-12 text-center text-sm text-muted-foreground">
               <IconUsers className="size-8" aria-hidden="true" />

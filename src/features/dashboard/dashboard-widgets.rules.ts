@@ -1,5 +1,4 @@
 import type { DayOffBalanceView } from '#/features/leave/day-off-allowance.schemas'
-import type { SalaryStatement } from '#/features/payroll/salary.types'
 
 export type AllowanceMeter = {
   remaining: number
@@ -43,42 +42,5 @@ export function buildLeaveMeters(balance: DayOffBalanceView) {
       balance.vacationRemainingDays,
       balance.vacationAnnualDays,
     ),
-  }
-}
-
-export type SalaryAdjustmentSummary = {
-  month: string
-  baseMinor: number
-  bonusMinor: number
-  premiumMinor: number
-  rewardsMinor: number
-  fineMinor: number
-  totalMinor: number
-  baseRatio: number
-  rewardsRatio: number
-  fineRatio: number
-}
-
-/** Summarizes the latest published statement into comparable salary, reward, and fine shares. */
-export function buildSalaryAdjustmentSummary(
-  statement: SalaryStatement,
-): SalaryAdjustmentSummary {
-  const baseMinor = Math.max(0, statement.baseMinor)
-  const bonusMinor = Math.max(0, statement.bonusMinor)
-  const premiumMinor = Math.max(0, statement.premiumMinor)
-  const rewardsMinor = bonusMinor + premiumMinor
-  const fineMinor = Math.max(0, statement.fineMinor)
-  const magnitude = baseMinor + rewardsMinor + fineMinor
-  return {
-    month: statement.month,
-    baseMinor,
-    bonusMinor,
-    premiumMinor,
-    rewardsMinor,
-    fineMinor,
-    totalMinor: statement.totalMinor,
-    baseRatio: magnitude > 0 ? baseMinor / magnitude : 0,
-    rewardsRatio: magnitude > 0 ? rewardsMinor / magnitude : 0,
-    fineRatio: magnitude > 0 ? fineMinor / magnitude : 0,
   }
 }

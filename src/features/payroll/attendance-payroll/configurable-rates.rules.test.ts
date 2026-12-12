@@ -150,8 +150,8 @@ describe('configurable payroll rates', () => {
     const bonus = (result: typeof defaults) =>
       result.items.find((item) => item.itemKind === 'fixed_rest_day_bonus')
     // November 2026 has 21 working days: 2,100 / 21 = 100 GEL per day.
-    expect(bonus(defaults)?.effectiveAmountMinor).toBe(13000)
-    expect(bonus(changed)?.effectiveAmountMinor).toBe(15000)
+    expect(bonus(defaults)?.calculatedAmountMinor).toBe(13000)
+    expect(bonus(changed)?.calculatedAmountMinor).toBe(15000)
     expect(bonus(changed)?.formula.multiplierPercent).toBe(150)
     // A changed rate is part of the source, so an earlier HR decision would be flagged as stale.
     expect(bonus(changed)?.sourceHash).not.toBe(bonus(defaults)?.sourceHash)

@@ -2,7 +2,11 @@ import '@tanstack/react-start/server-only'
 import { endOfMonth, format, parseISO } from 'date-fns'
 import { hasPermission } from '#/lib/authorization/permissions'
 import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
-import { transactAttendance } from './attendance.repository.server'
+import {
+  activeClockBlock,
+  transactAttendance,
+} from './attendance.repository.server'
+import { clockBlockView } from './attendance.service.server'
 import {
   companyAttendanceListSchema,
   companyAttendanceUserSchema,
@@ -65,6 +69,8 @@ export async function listCompanyAttendanceUsers(
             hasDaySession,
             hasAutoClosed,
             hasPendingAutoClosed,
+            clockBlocked,
+            needsCheck,
             dayCheckIn,
             dayCheckOut,
             dayWorkedSeconds,
@@ -89,6 +95,8 @@ export async function listCompanyAttendanceUsers(
               autoClosedPending: Boolean(
                 showDayAttendance && hasPendingAutoClosed,
               ),
+              clockBlocked: Boolean(showDayAttendance && clockBlocked),
+              needsCheck: Boolean(showDayAttendance && needsCheck),
               remoteWorkday: Boolean(
                 employeeId && remoteEmployees.has(employeeId),
               ),
@@ -160,6 +168,15 @@ export async function readCompanyAttendanceUser(
           : (access.company &&
               hasPermission(access.actor, 'attendance.correct.all')) ||
             canReview
+      // Read access shows the block; only company-wide correctors may lift it, never their own.
+      const block =
+        result.subject.employeeId && access.canReadAttendance
+          ? await activeClockBlock(tx, result.subject.employeeId)
+          : null
+      const canUnblock =
+        result.subject.userId !== access.actor.id &&
+        access.company &&
+        hasPermission(access.actor, 'attendance.correct.all')
       const gpsVisits =
         result.subject.employeeId && access.canReadAttendance
           ? (
@@ -180,6 +197,8 @@ export async function readCompanyAttendanceUser(
         companyTimezone: workday.timezone,
         canReadAttendance: access.canReadAttendance,
         canReadTimesheets: access.canReadTimesheets,
+        clockBlock: block ? clockBlockView(block) : null,
+        canUnblock,
         gpsVisits,
         sessions: result.sessions.map((session) => ({
           ...session,

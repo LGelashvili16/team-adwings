@@ -16,7 +16,6 @@ import {
 import { Card, CardContent, CardHeader } from '#/components/ui/card'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Skeleton } from '#/components/ui/skeleton'
 import {
   Pagination,
@@ -38,6 +37,7 @@ import {
 } from '../attendance.presentation'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { matchGpsVisitsForSession } from '#/features/gps/gps-visit.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 export function EmployeeSessionSheet({
   actorId,
@@ -115,12 +115,13 @@ export function EmployeeSessionSheet({
               <Skeleton className="h-44 rounded-2xl" aria-hidden="true" />
               <Skeleton className="h-44 rounded-2xl" aria-hidden="true" />
             </div>
-          ) : query.isError || !result?.ok ? (
-            <Alert variant="destructive">
-              <AlertDescription>
-                სესიები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ ხელახლა.
-              </AlertDescription>
-            </Alert>
+          ) : !result?.ok ? (
+            <LoadErrorAlert
+              onRetry={() => query.refetch()}
+              retrying={query.isFetching}
+            >
+              სესიები ვერ ჩაიტვირთა. განაახლეთ გვერდი და სცადეთ ხელახლა.
+            </LoadErrorAlert>
           ) : !result.value.items.length ? (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed bg-muted/20 px-4 py-10 text-center">
               <span className="flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">

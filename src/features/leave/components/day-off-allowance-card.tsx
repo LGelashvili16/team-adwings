@@ -48,6 +48,7 @@ import {
 } from '../day-off-allowance.schemas'
 import type { DayOffBalanceView } from '../day-off-allowance.schemas'
 import { includedDayOffNote } from '../leave.presentation'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 function PendingBalance() {
   return (
@@ -64,11 +65,9 @@ function PendingBalance() {
 }
 function BalanceError() {
   return (
-    <Alert variant="destructive">
-      <AlertDescription>
-        Day off ბალანსი ვერ ჩაიტვირთა. განაახლეთ გვერდი.
-      </AlertDescription>
-    </Alert>
+    <LoadErrorAlert>
+      Day off ბალანსი ვერ ჩაიტვირთა. განაახლეთ გვერდი.
+    </LoadErrorAlert>
   )
 }
 export function OwnDayOffBalance({ actorId }: { actorId: string }) {

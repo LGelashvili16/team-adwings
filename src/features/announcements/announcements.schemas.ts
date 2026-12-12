@@ -73,6 +73,20 @@ export const publishAnnouncementSchema = z
     path: ['banner'],
     message: 'ბანერი ფანჯარაში ჩვენებასთან ერთად ვერ შეირჩევა.',
   })
+/**
+ * Edits replace the content and banner settings, never the delivery type. `remind` also shows a
+ * login modal or unexpired banner again to every recipient in the same step.
+ */
+export const editAnnouncementSchema = z.object(
+  {
+    id: announcementIdSchema,
+    title: announcementTitleSchema,
+    body: announcementBodySchema,
+    banner: announcementBannerSchema.nullable().default(null),
+    remind: z.boolean({ error: 'ხელახლა ჩვენების პარამეტრი არასწორია.' }),
+  },
+  { error: 'განცხადების მონაცემები არასწორია.' },
+)
 export const ANNOUNCEMENT_DELIVERIES = ['modal', 'banner', 'inbox'] as const
 export type AnnouncementDelivery = (typeof ANNOUNCEMENT_DELIVERIES)[number]
 /**
@@ -91,6 +105,8 @@ export const announcementFormSchema = z.object({
   bannerExpiresOn: z.union([z.literal(''), bannerExpiresOnSchema], {
     error: 'ჩვენების ბოლო დღე არასწორია.',
   }),
+  /** Editing only: show the edited modal or banner again to everyone. Ignored when publishing. */
+  remind: z.boolean({ error: 'ხელახლა ჩვენების პარამეტრი არასწორია.' }),
 })
 export type AnnouncementForm = z.input<typeof announcementFormSchema>
 export function announcementPublication(
@@ -112,6 +128,14 @@ export function announcementPublication(
         : null,
   }
 }
+/** Maps edit form values to the edit payload; the stored delivery type decides the banner part. */
+export function announcementEdit(
+  value: z.output<typeof announcementFormSchema>,
+  id: string,
+): z.input<typeof editAnnouncementSchema> {
+  const { banner, title, body } = announcementPublication(value, '')
+  return { id, title, body, banner, remind: value.remind }
+}
 export const announcementFilterSchema = z.object({
   q: announcementSearchSchema.shape.q.removeDefault(),
 })
@@ -123,4 +147,5 @@ export const acknowledgeAnnouncementSchema = announcementLookupSchema.extend({
   action: z.enum(['dismiss', 'read'], { error: 'მოქმედება არასწორია.' }),
 })
 export const deleteAnnouncementSchema = announcementLookupSchema
+export const remindAnnouncementSchema = announcementLookupSchema
 export type AnnouncementSearch = z.infer<typeof announcementSearchSchema>

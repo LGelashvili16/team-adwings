@@ -1,6 +1,6 @@
 # Team Adwings UI and design guidelines
 
-Status: required project instructions. Version: 113. Last updated: 2026-12-11.
+Status: required project instructions. Version: 118. Last updated: 2026-12-11.
 
 Read this guide before designing, implementing, changing, or reviewing application UI. Apply it alongside `AGENTS.md`, feature rules, and the installed library versions. This is a living standard, not a claim that every existing screen already complies.
 
@@ -40,39 +40,39 @@ Use the semantic light/dark CSS variables and 15 accent palettes in `src/styles.
 
 Use the semantic typography utilities defined in `src/styles.css` (Georgian-safe line heights, scaling at `md:` 768px). Avoid arbitrary pixel text sizes such as `text-[10px]`, `text-[11px]`, or `text-[13px]` in new or updated UI.
 
-| Role | Utility | Mobile (`< 768px`) | Desktop (`>= 768px`) | Use for |
-| --- | --- | --- | --- | --- |
-| Page title | `text-page-title` | 20px / 1.3 semibold | 24px / 1.25 semibold | Single page `h1` |
-| Section title | `text-section-title` | 16px / 1.35 semibold | 18px / 1.35 semibold | Major section `h2` |
-| Card / dialog title | `text-card-title` | 15px / 1.35 medium | 16px / 1.35 medium | Card, dialog, and sheet titles |
-| Body | `text-body` | 14px / 1.5 regular | 14px / 1.5 regular | Primary content and table cells |
-| Label | `text-label` | 14px / 1.35 medium | 14px / 1.35 medium | Form labels, controls, headings |
-| Caption / metadata | `text-caption` | 12px / 1.4 muted | 12px / 1.4 muted | Timestamps, secondary metadata |
-| Metric / timer | `text-metric` | 28px / 1.1 semibold | 36px / 1.1 semibold | Tabular-numeric KPIs and timers |
+| Role                | Utility              | Mobile (`< 768px`)   | Desktop (`>= 768px`) | Use for                         |
+| ------------------- | -------------------- | -------------------- | -------------------- | ------------------------------- |
+| Page title          | `text-page-title`    | 20px / 1.3 semibold  | 24px / 1.25 semibold | Single page `h1`                |
+| Section title       | `text-section-title` | 16px / 1.35 semibold | 18px / 1.35 semibold | Major section `h2`              |
+| Card / dialog title | `text-card-title`    | 15px / 1.35 medium   | 16px / 1.35 medium   | Card, dialog, and sheet titles  |
+| Body                | `text-body`          | 14px / 1.5 regular   | 14px / 1.5 regular   | Primary content and table cells |
+| Label               | `text-label`         | 14px / 1.35 medium   | 14px / 1.35 medium   | Form labels, controls, headings |
+| Caption / metadata  | `text-caption`       | 12px / 1.4 muted     | 12px / 1.4 muted     | Timestamps, secondary metadata  |
+| Metric / timer      | `text-metric`        | 28px / 1.1 semibold  | 36px / 1.1 semibold  | Tabular-numeric KPIs and timers |
 
 ### 3. Icon system
 
 Use `@tabler/icons-react` with default stroke weight and the tokenized icon scale in `src/styles.css`:
 
-| Token | Utility | Size | Use for |
-| --- | --- | --- | --- |
-| `--icon-xs` | `size-icon-xs` (`size-3`) | 12px | Badges, `Button size="xs"` |
-| `--icon-sm` | `size-icon-sm` (`size-3.5`) | 14px | Mobile page tabs, compact tabs, `Button size="sm"`, metadata |
-| `--icon-md` | `size-icon-md` (`size-4`) | 16px | Default buttons, inputs, selects, desktop tabs, alerts, navigation |
-| `--icon-lg` | `size-icon-lg` (`size-5`) | 20px | Card-title badges, prominent status indicators |
-| `--icon-xl` | `size-icon-xl` (`size-6`) | 24px | Empty states and hero illustrations |
+| Token       | Utility                     | Size | Use for                                                            |
+| ----------- | --------------------------- | ---- | ------------------------------------------------------------------ |
+| `--icon-xs` | `size-icon-xs` (`size-3`)   | 12px | Badges, `Button size="xs"`                                         |
+| `--icon-sm` | `size-icon-sm` (`size-3.5`) | 14px | Mobile page tabs, compact tabs, `Button size="sm"`, metadata       |
+| `--icon-md` | `size-icon-md` (`size-4`)   | 16px | Default buttons, inputs, selects, desktop tabs, alerts, navigation |
+| `--icon-lg` | `size-icon-lg` (`size-5`)   | 20px | Card-title badges, prominent status indicators                     |
+| `--icon-xl` | `size-icon-xl` (`size-6`)   | 24px | Empty states and hero illustrations                                |
 
 ### 4. Control height and density scale
 
 Align interactive controls along one height ladder defined in `src/styles.css` (`--control-xs` through `--control-touch`):
 
-| Token | Height | Matching controls |
-| --- | --- | --- |
-| `--control-xs` | 28px (`h-7`) | Ultra-compact inline controls |
-| `--control-sm` | 32px (`h-8`) | `Button size="sm"`, `SelectTrigger size="sm"`, `TabsList size="compact"` |
-| `--control-md` | 36px (`h-9`) | Default `Button`, `Input`, `InputGroup`, `SelectTrigger`, `Pagination`, `ContextMenuItem`, filter controls, and mobile `TabsList size="page"` |
-| `--control-lg` | 40px (`h-10`) | `Button size="lg"` / `icon-lg` for prominent actions and `TableHead` |
-| `--control-touch` | 44px (`h-11`) | Hero touch-priority CTAs (such as the attendance clock action button) |
+| Token             | Height        | Matching controls                                                                                                                             |
+| ----------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--control-xs`    | 28px (`h-7`)  | Ultra-compact inline controls                                                                                                                 |
+| `--control-sm`    | 32px (`h-8`)  | `Button size="sm"`, `SelectTrigger size="sm"`, `TabsList size="compact"`                                                                      |
+| `--control-md`    | 36px (`h-9`)  | Default `Button`, `Input`, `InputGroup`, `SelectTrigger`, `Pagination`, `ContextMenuItem`, filter controls, and mobile `TabsList size="page"` |
+| `--control-lg`    | 40px (`h-10`) | `Button size="lg"` / `icon-lg` for prominent actions and `TableHead`                                                                          |
+| `--control-touch` | 44px (`h-11`) | Hero touch-priority CTAs (such as the attendance clock action button)                                                                         |
 
 ### 5. Shared page tabs
 
@@ -82,12 +82,12 @@ Use `TabsList size="page"` in `src/components/ui/tabs.tsx` for higher-level page
 
 Use the responsive spacing tokens in `src/styles.css` (stepping up at `md:` 768px):
 
-| Token | Utility | Mobile (`< 768px`) | Desktop (`>= 768px`) | Purpose |
-| --- | --- | --- | --- | --- |
-| `--shell-gutter` | `p-shell-gutter` | 16px (`1rem`) | 32px (`2rem`) | Main content shell padding |
-| `--section-gap` | `gap-section-gap` | 16px (`1rem`) | 24px (`1.5rem`) | Major vertical page sections |
-| `--group-gap` | `gap-group-gap` | 12px (`0.75rem`) | 16px (`1rem`) | Related field or card groups |
-| `--control-gap` | `gap-control-gap` | 8px (`0.5rem`) | 8px (`0.5rem`) | Adjacent controls and label/input pairs |
+| Token            | Utility           | Mobile (`< 768px`) | Desktop (`>= 768px`) | Purpose                                 |
+| ---------------- | ----------------- | ------------------ | -------------------- | --------------------------------------- |
+| `--shell-gutter` | `p-shell-gutter`  | 16px (`1rem`)      | 32px (`2rem`)        | Main content shell padding              |
+| `--section-gap`  | `gap-section-gap` | 16px (`1rem`)      | 24px (`1.5rem`)      | Major vertical page sections            |
+| `--group-gap`    | `gap-group-gap`   | 12px (`0.75rem`)   | 16px (`1rem`)        | Related field or card groups            |
+| `--control-gap`  | `gap-control-gap` | 8px (`0.5rem`)     | 8px (`0.5rem`)       | Adjacent controls and label/input pairs |
 
 ### 7. Breakpoint policy
 
@@ -212,7 +212,9 @@ Choose feedback by purpose and lifetime. These components complement one another
 - Omit personal read status from the management announcement table. Keep it on the employee announcement table.
 
 - Personal `/announcements` uses a full-width TanStack Table with Georgian dates, titles, sortable publication date and read status. Omit delivery details from this view. `/manage/announcements` retains its management table and ჩვენება column.
-- Banner publications show one strip at the top of the app content, above the header, most severe first with a `1 / N` pager. Tones are semantic only (ინფორმაცია blue, წარმატება green, გაფრთხილება orange, კრიტიკული red) and reuse the badge status tokens; never offer free colors. The icon is optional and chosen from the curated Tabler list in `announcement-banner.presentation.tsx`, defaulting to the tone's icon. Show a one-line excerpt, a დაწვრილებით link to the reader and a raised გასაგებია button that marks the announcement read on the server. The strip reveals and collapses through grid rows (enter 200ms, exit 150ms) and cross-fades text between banners; reduced motion keeps only the fade. Only critical banners use `role="alert"`. Publishers choose modal, banner or inbox delivery as choice cards and see a live preview of the banner.
+- Banner publications show one strip at the top of the app content, above the header, most severe first with a `1 / N` pager. Tones are semantic only (ინფორმაცია blue, წარმატება green, გაფრთხილება orange, კრიტიკული red) and reuse the badge status tokens; never offer free colors. The icon is optional and chosen from the curated Tabler list in `announcement-banner.presentation.tsx`, defaulting to the tone's icon. Show a one-line excerpt, a დაწვრილებით link-styled button that opens the reader window in place (never navigates away from the current page) and a raised გასაგებია button that marks the announcement read on the server. The strip reveals and collapses through grid rows (enter 200ms, exit 150ms) and cross-fades text between banners; reduced motion keeps only the fade. Only critical banners use `role="alert"`. Publishers choose modal, banner or inbox delivery as choice cards and see a live preview of the banner.
+- Managers show a login modal or active banner again with a ghost repeat icon button before the delete button in the row's final column, after a confirmation that states it reappears for people who already read it; a modal confirmation also says it covers the screen until closed. Show the latest reminder day as a caption under the type badge. Hide the action on bell-only announcements and once a banner's last day has passed.
+- Managers edit a published announcement with a ghost pencil icon button, first in the row's final column. The edit sheet reuses the publishing form with the delivery choice cards disabled and an explanation below them, an optional ხელახლა ჩვენება ყველასთვის switch for modals and active banners, and a შენახვა submit button. Readers see რედაქტირებულია and the edit day after the publication date.
 - Modal publications appear immediately for signed-in employees and after sign-in for others. Show one oldest-first announcement at a time with a progress indicator; new arrivals join after the open item. Closing advances the queue and allows a reminder after a later sign-in. Explicit წავიკითხე acknowledgement stops future modal reminders. Suppress the publication toast for modal announcements, and pause automatic delivery while a manual announcement reader is open.
 
 ### Toasts
@@ -722,3 +724,13 @@ Version 111 (2026-12-11): Announcements gain a banner delivery mode: a semantic-
 Version 112 (2026-12-11): GPS device history replaces its paginated report table and range shortcuts with Jobs-style filters, period stat cards, route playback and a trips and stops timeline.
 
 Version 113 (2026-12-11): GPS device history adopts the Jobs map layout: a shared collapsible map tool rail with full-screen expansion, the timeline as a right panel, a floating playback bar and stat cards below the map.
+
+Version 114 (2026-12-11): Page-wide rules such as data retention are explained by a small round outline info button beside the page title (`InfoPopover`), opening a popover with an icon title and short paragraphs. The notifications page states the 30-day automatic deletion and GPS device history states the six-month route retention.
+
+Version 115 (2026-12-11): Managers can show a login modal or active banner again from its management row after confirmation; the latest reminder day appears under the type badge.
+
+Version 116 (2026-12-11): Managers can edit a published announcement's text and banner settings from its management row; the delivery type stays locked and readers see when it was edited.
+
+Version 117 (2026-12-11): The banner's დაწვრილებით opens the reader window over the current page instead of navigating to the announcements page.
+
+Version 118 (2026-12-11): File exports use a raised outline **ექსპორტი** dropdown at the end of the filter row. When a file can cover different periods, the menu starts with a radio group preselected from the page's own period, then one item per format. The button shows a Spinner while the file is prepared, and one toast names the downloaded file or gives the server's Georgian reason.

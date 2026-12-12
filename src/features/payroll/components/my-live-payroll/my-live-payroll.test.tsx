@@ -81,6 +81,7 @@ const view: MyLivePayrollView = {
     fixedBaseNeedsConfirmation: false,
   },
   needsReviewCount: 1,
+  unpaidLeaveDays: 0,
   lines: [
     { kind: 'bonus', date: '2026-11-05', amountMinor: 5000, reason: '' },
     {
@@ -146,6 +147,40 @@ it('shows a preliminary total, its parts, dated lines and the worked days', asyn
       selector: '[data-slot=badge]',
     }),
   ).toBeInTheDocument()
+})
+
+it('explains a reduced fixed salary after approved unpaid leave', async () => {
+  getMyLivePayroll.mockResolvedValue({
+    ok: true,
+    value: { ...view, salaryKind: 'monthly', unpaidLeaveDays: 2 },
+  })
+  renderSection()
+  expect(
+    await screen.findByText(/უხელფასო შვებულება: 2 სამუშაო დღე/),
+  ).toBeInTheDocument()
+})
+
+it('tells the employee why a day is being checked and to ask HR', async () => {
+  getMyLivePayroll.mockResolvedValue({
+    ok: true,
+    value: {
+      ...view,
+      days: [
+        {
+          ...day,
+          needsReviewCount: 1,
+          reviewFlags: ['incomplete_attendance'],
+        },
+      ],
+    },
+  })
+  renderSection()
+  fireEvent.click(await screen.findByRole('button', { name: /სამუშაო დღეები/ }))
+  expect(await screen.findByText('გადამოწმებაშია')).toBeInTheDocument()
+  expect(
+    screen.getByText(/გასვლა არ დაფიქსირდა და სესია სისტემამ ავტომატურად/),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/მიმართეთ HR-ს/)).toBeInTheDocument()
 })
 
 it('keeps the month in the URL when the half changes', async () => {

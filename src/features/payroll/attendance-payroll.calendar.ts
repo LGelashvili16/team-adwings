@@ -279,7 +279,8 @@ export function sliceAttendancePayrollSummary(
       .filter(
         (item) =>
           item.reviewStatus !== 'voided' &&
-          item.itemKind === 'fixed_rest_day_bonus',
+          (item.itemKind === 'fixed_rest_day_bonus' ||
+            item.itemKind === 'fixed_overtime'),
       )
       .reduce((sum, item) => sum + (item.effectiveAmountMinor ?? 0), 0)
     // Approved GPS items are paid like hourly work; waiting or voided ones are not.

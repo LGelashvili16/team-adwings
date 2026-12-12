@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { IconArrowLeft, IconEdit, IconAlertCircle } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
+import { IconArrowLeft, IconEdit } from '@tabler/icons-react'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Button } from '#/components/ui/button'
 import { Card } from '#/components/ui/card'
@@ -18,6 +17,7 @@ import { EmployeeRestDayPolicyCard } from '../components/employee-rest-day-polic
 import { SalaryStartDateNotice } from '../components/salary-start-date-notice'
 import type { Actor } from '#/lib/authorization/actor'
 import type { SalaryEmployee } from '../salary.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const employeeRoute = getRouteApi('/_authenticated/manage/payroll/$userId')
 export function EmployeeSalaryPage() {
@@ -114,14 +114,14 @@ export function SalaryWorkspace({
           </div>
         </div>
       ) : !view ? (
-        <Alert variant="destructive">
-          <IconAlertCircle aria-hidden="true" />
-          <AlertDescription>
-            {query.data && !query.data.ok
-              ? query.data.message
-              : 'ხელფასი ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
-          </AlertDescription>
-        </Alert>
+        <LoadErrorAlert
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        >
+          {query.data && !query.data.ok
+            ? query.data.message
+            : 'ხელფასი ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
+        </LoadErrorAlert>
       ) : (
         <>
           {view.employment ? (

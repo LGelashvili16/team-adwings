@@ -260,6 +260,10 @@ describe('workspace navigation', () => {
         expect(
           screen.getByRole('button', { name: 'ადმინისტრირება' }),
         ).toBeInTheDocument()
+      // The guide sits at the bottom of the sidebar, outside the management list.
+      expect(
+        screen.getByRole('link', { name: 'სახელმძღვანელო' }),
+      ).toHaveAttribute('href', '/manage/guide')
     },
   )
   it('keeps personal and admin navigation together on admin routes with a real account menu', async () => {
@@ -314,42 +318,46 @@ describe('workspace navigation', () => {
   it.each(['admin', 'owner'] as const)(
     'shows all workspace sections to %s',
     (role) => {
-    const { container } = renderSidebar(role)
-    const leaveLinks = screen.getAllByRole('link', {
-      name: 'შვებულება & ბიულეტენი',
-    })
-    expect(
-      leaveLinks.some((link) => link.getAttribute('href') === '/manage/leave'),
-    ).toBe(true)
-    expect(
-      Array.from(
-        container.querySelectorAll(
-          '[data-slot="sidebar-content"] a[href^="/manage/"]',
+      const { container } = renderSidebar(role)
+      const leaveLinks = screen.getAllByRole('link', {
+        name: 'შვებულება & ბიულეტენი',
+      })
+      expect(
+        leaveLinks.some(
+          (link) => link.getAttribute('href') === '/manage/leave',
         ),
-      ).map((link) => link.textContent.trim()),
-    ).toEqual([
-      'ხელფასები',
-      'დასწრებები',
-      'თანამშრომლები',
-      'გუნდები',
-      'GPS მოწყობილობები',
-      'დასწრების მოწყობილობები',
-      'შვებულება & ბიულეტენი',
-      'სამუშაო განრიგი',
-      'განცხადებების მართვა',
-      'საჩივრების მართვა',
-    ])
-    expect(screen.getByText('ჩემი სივრცე')).toBeInTheDocument()
-    expect(screen.getByText('მართვა')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'მთავარი' })).toHaveAttribute(
-      'href',
-      '/dashboard',
-    )
-    expect(screen.getByText('ადმინისტრირება')).toBeInTheDocument()
-    expect(
-      screen.queryByRole('link', { name: 'საათების განხილვა' }),
-    ).not.toBeInTheDocument()
-  })
+      ).toBe(true)
+      expect(
+        Array.from(
+          container.querySelectorAll(
+            '[data-slot="sidebar-content"] a[href^="/manage/"]',
+          ),
+        ).map((link) => link.textContent.trim()),
+      ).toEqual([
+        'ხელფასები',
+        'დასწრებები',
+        'თანამშრომლები',
+        'გუნდები',
+        'GPS მოწყობილობები',
+        'დასწრების მოწყობილობები',
+        'შვებულება & ბიულეტენი',
+        'სამუშაო განრიგი',
+        'განცხადებების მართვა',
+        'საჩივრების მართვა',
+        'სახელმძღვანელო',
+      ])
+      expect(screen.getByText('ჩემი სივრცე')).toBeInTheDocument()
+      expect(screen.getByText('მართვა')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'მთავარი' })).toHaveAttribute(
+        'href',
+        '/dashboard',
+      )
+      expect(screen.getByText('ადმინისტრირება')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'საათების განხილვა' }),
+      ).not.toBeInTheDocument()
+    },
+  )
   it('keeps personal work, team management and platform access for admins', () => {
     renderSidebar('admin')
     expect(screen.getByRole('link', { name: 'მთავარი' })).toHaveAttribute(
@@ -446,6 +454,7 @@ describe('workspace navigation', () => {
         'schedule',
         'announcements',
         'complaints',
+        'guide',
       ],
     },
     {
@@ -460,6 +469,7 @@ describe('workspace navigation', () => {
         'schedule',
         'announcements',
         'complaints',
+        'guide',
       ],
     },
     { roles: ['sales_manager'], paths: [] },
@@ -694,6 +704,10 @@ it('opens desktop administration on hover and closes with Escape', async () => {
   expect(
     await screen.findByRole('menuitem', { name: 'მომხმარებლების წვდომა' }),
   ).toHaveAttribute('href', '/admin/access')
+  // The guide is a sidebar link above this menu, not one of its items.
+  expect(
+    screen.queryByRole('menuitem', { name: 'სახელმძღვანელო' }),
+  ).not.toBeInTheDocument()
   await user.keyboard('{Escape}')
   expect(trigger).toHaveAttribute('aria-expanded', 'false')
 })

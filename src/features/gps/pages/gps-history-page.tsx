@@ -19,15 +19,18 @@ import {
   EmptyTitle,
 } from '#/components/ui/empty'
 import { Skeleton } from '#/components/ui/skeleton'
+import { InfoPopover } from '#/components/common/info-popover'
 import { GpsDeviceDiagnostics } from '../components/gps-device-diagnostics'
 import { GpsDeviceSummary } from '../components/gps-device-summary'
 import { GpsHistoryFilters } from '../components/gps-history-filters'
 import { GpsHistoryStats } from '../components/gps-history-stats'
 import { GpsRouteWorkspace } from '../components/gps-route-workspace'
+import { gpsPositionRetentionMonths } from '../gps-retention'
 import { summarizeGpsActivity } from '../gps-track'
 import { gpsHistoryQuery } from '../gps.queries'
 import type { GpsHistory } from '../gps.queries'
 import type { GpsHistorySearch } from '../gps.schemas'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 function HistoryLoadingSkeleton() {
   return (
@@ -94,6 +97,19 @@ function DeviceHeading({
         <h1 className="text-page-title min-w-0 wrap-anywhere">
           {history?.device.name ?? 'მდებარეობის ისტორია'}
         </h1>
+        <InfoPopover
+          label="მარშრუტის ისტორიის შენახვის ვადა"
+          title="მარშრუტის ისტორიის შენახვის ვადა"
+        >
+          <p>
+            GPS მარშრუტის წერტილები ინახება {gpsPositionRetentionMonths} თვე.
+            ამის შემდეგ ისინი ავტომატურად იშლება და იმ პერიოდის მოძრაობის ნახვა
+            ან დაკვრა აღარ იქნება შესაძლებელი.
+          </p>
+          <p>
+            სამუშაო ზონებში ვიზიტები და ხელფასისთვის დათვლილი GPS დრო არ იშლება.
+          </p>
+        </InfoPopover>
         {history && (
           <>
             <Badge variant={history.device.enabled ? 'green' : 'secondary'}>
@@ -210,11 +226,12 @@ export function GpsHistoryPage({
       {query.isPending ? (
         <HistoryLoadingSkeleton />
       ) : query.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            მდებარეობის ისტორია ვერ ჩაიტვირთა. განაახლეთ გვერდი.
-          </AlertDescription>
-        </Alert>
+        <LoadErrorAlert
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        >
+          მდებარეობის ისტორია ვერ ჩაიტვირთა. განაახლეთ გვერდი.
+        </LoadErrorAlert>
       ) : history ? (
         <HistoryContent
           actorId={actorId}

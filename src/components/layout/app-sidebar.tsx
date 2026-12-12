@@ -77,8 +77,15 @@ export function AppSidebar({
       items: navigationItems.filter(
         (item) =>
           item.to.startsWith('/manage') &&
+          item.to !== '/manage/guide' &&
           !('secondary' in item && item.secondary),
       ),
+    },
+    {
+      // Unlabelled group pinned to the bottom, directly above the administration menu.
+      label: 'სახელმძღვანელო',
+      bare: true,
+      items: navigationItems.filter((item) => item.to === '/manage/guide'),
     },
     {
       label: 'ადმინისტრირება',
@@ -92,6 +99,8 @@ export function AppSidebar({
       ),
     },
   ]
+  const showsGuide =
+    hasPermission(actor, 'manage.access') && hasPermission(actor, 'guide.read')
   return (
     <Sidebar variant={inset ? 'inset' : 'sidebar'}>
       <div className="sidebar-brand-halo" aria-hidden="true" />
@@ -128,6 +137,12 @@ export function AppSidebar({
           if (
             group.label === 'ადმინისტრირება' &&
             !hasPermission(actor, 'admin.access')
+          )
+            return null
+          // The guide lives under /manage, so it also needs management access.
+          if (
+            group.label === 'სახელმძღვანელო' &&
+            !hasPermission(actor, 'manage.access')
           )
             return null
           const items = group.items.filter(
@@ -294,7 +309,11 @@ export function AppSidebar({
             <SidebarGroup
               key={group.label}
               className={
-                group.label === 'ადმინისტრირება' ? 'mt-auto' : undefined
+                // The first bottom group takes the free space, so the guide sits right above administration.
+                group.label === 'სახელმძღვანელო' ||
+                (group.label === 'ადმინისტრირება' && !showsGuide)
+                  ? 'mt-auto'
+                  : undefined
               }
             >
               {popup ? (
@@ -345,6 +364,8 @@ export function AppSidebar({
                     </AccordionContent>
                   </AccordionItem>
                 </Accordion>
+              ) : 'bare' in group ? (
+                content
               ) : (
                 <>
                   <SidebarGroupLabel>{group.label}</SidebarGroupLabel>

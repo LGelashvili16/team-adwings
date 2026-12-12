@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { IconBeach } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import {
   Card,
@@ -32,6 +31,7 @@ import { followingDate } from '../scheduling.rules'
 import type { CompanyNonWorkingDay } from '../company-non-working-days.types'
 import { AddNonWorkingDayDialog } from './add-non-working-day-dialog'
 import { RemoveNonWorkingDayDialog } from './remove-non-working-day-dialog'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 /** Company-wide rest days of one year, with tools to add one-off days or the official holidays. */
 export function CompanyNonWorkingDaysCard({
@@ -121,15 +121,14 @@ function NonWorkingDaysBody({
       </div>
     )
   const result = query.data
-  if (query.isError || !result?.ok)
+  if (!result?.ok)
     return (
-      <Alert variant="destructive">
-        <AlertDescription>
-          {result && !result.ok
-            ? result.message
-            : 'დასვენების დღეები ვერ ჩაიტვირთა.'}
-        </AlertDescription>
-      </Alert>
+      <LoadErrorAlert
+        onRetry={() => query.refetch()}
+        retrying={query.isFetching}
+      >
+        {result ? result.message : 'დასვენების დღეები ვერ ჩაიტვირთა.'}
+      </LoadErrorAlert>
     )
 
   const { today, days } = result.value

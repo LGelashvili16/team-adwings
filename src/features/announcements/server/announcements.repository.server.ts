@@ -29,6 +29,7 @@ import type {
   AnnouncementSearch,
   publishAnnouncementSchema,
 } from '../announcements.schemas'
+import type { AnnouncementBanner } from '../announcements.types'
 import type { z } from 'zod'
 
 export type AnnouncementTransaction = Parameters<
@@ -106,6 +107,12 @@ export async function currentAccount(
 }
 // Deleted announcements disappear for every reader, including the author and managers.
 const visible = isNull(announcement.deletedAt)
+/** Banner days are company-local; a banner is shown through its last day inclusive. */
+const companyToday = sql`(now() at time zone ${ANNOUNCEMENT_TIMEZONE})::date`
+const bannerUnexpired = or(
+  isNull(announcement.bannerExpiresOn),
+  gte(announcement.bannerExpiresOn, companyToday),
+)
 const summary = {
   id: announcement.id,
   title: announcement.title,
@@ -114,7 +121,19 @@ const summary = {
   bannerTone: announcement.bannerTone,
   bannerIcon: announcement.bannerIcon,
   bannerExpiresOn: announcement.bannerExpiresOn,
+  remindedAt: announcement.remindedAt,
+  editedAt: announcement.editedAt,
+  // Login modals and unexpired banners can be shown again; bell-only delivery cannot.
+  remindable: sql<boolean>`(${announcement.showOnLogin} or (${announcement.bannerTone} is not null and ${bannerUnexpired}))`,
 }
+/**
+ * The recipient acknowledged the announcement before the latest manager reminder. Reading and
+ * closing both set dismissed_at, while read_at keeps the first reading for accountability.
+ */
+const acknowledgedBeforeReminder = lt(
+  sql`coalesce(${announcementRecipient.dismissedAt}, ${announcementRecipient.readAt})`,
+  announcement.remindedAt,
+)
 // Authors already know their publication; keep it visible with read status, without delivery.
 const reading = (actorId: string) =>
   sql<Date | null>`case when ${announcement.authorId} = ${actorId} then ${announcement.publishedAt} else ${announcementRecipient.readAt} end`.mapWith(
@@ -195,10 +214,17 @@ export async function nextLogin(
     visible,
     eq(announcement.showOnLogin, true),
     ne(announcement.authorId, actorId),
-    isNull(announcementRecipient.readAt),
     or(
-      isNull(announcementRecipient.dismissedAt),
-      lt(announcementRecipient.dismissedAt, loginAt),
+      // Unread modals return at every sign-in until read.
+      and(
+        isNull(announcementRecipient.readAt),
+        or(
+          isNull(announcementRecipient.dismissedAt),
+          lt(announcementRecipient.dismissedAt, loginAt),
+        ),
+      ),
+      // A reminder shows it once more, even to readers, until they close or read it again.
+      acknowledgedBeforeReminder,
     ),
   )
   const items = await tx
@@ -226,7 +252,6 @@ export async function activeBanners(
   tx: AnnouncementTransaction,
   actorId: string,
 ) {
-  const today = sql`(now() at time zone ${ANNOUNCEMENT_TIMEZONE})::date`
   return tx
     .select({
       id: announcement.id,
@@ -244,11 +269,8 @@ export async function activeBanners(
         visible,
         isNotNull(announcement.bannerTone),
         ne(announcement.authorId, actorId),
-        isNull(announcementRecipient.readAt),
-        or(
-          isNull(announcement.bannerExpiresOn),
-          gte(announcement.bannerExpiresOn, today),
-        ),
+        or(isNull(announcementRecipient.readAt), acknowledgedBeforeReminder),
+        bannerUnexpired,
       ),
     )
     .orderBy(
@@ -351,6 +373,76 @@ export async function deliveredPublication(
           visible,
         ),
       )
+  ).at(0)
+}
+
+/** Locks a visible announcement for editing, so concurrent edits and deletion apply in order. */
+export async function editable(tx: AnnouncementTransaction, id: string) {
+  return (
+    await tx
+      .select({
+        id: announcement.id,
+        title: announcement.title,
+        showOnLogin: announcement.showOnLogin,
+        bannerTone: announcement.bannerTone,
+        bannerExpiresOn: announcement.bannerExpiresOn,
+      })
+      .from(announcement)
+      .where(and(eq(announcement.id, id), visible))
+      .for('update')
+  ).at(0)
+}
+/** Replaces the editable content; delivery type, author and recipients never change here. */
+export async function updateContent(
+  tx: AnnouncementTransaction,
+  actorId: string,
+  id: string,
+  content: {
+    title: string
+    body: string
+    banner: AnnouncementBanner | null
+  },
+) {
+  return (
+    await tx
+      .update(announcement)
+      .set({
+        title: content.title,
+        body: content.body,
+        bannerTone: content.banner?.tone ?? null,
+        bannerIcon: content.banner?.icon ?? null,
+        bannerExpiresOn: content.banner?.expiresOn ?? null,
+        editedAt: sql`now()`,
+        editedById: actorId,
+      })
+      .where(and(eq(announcement.id, id), visible))
+      .returning({ id: announcement.id })
+  ).at(0)
+}
+/**
+ * Asks recipients to see a login modal or unexpired banner again. Conditional on the announcement
+ * still qualifying, so a concurrent deletion or a passed banner day leaves nothing to remind.
+ */
+export async function markReminded(
+  tx: AnnouncementTransaction,
+  actorId: string,
+  id: string,
+) {
+  return (
+    await tx
+      .update(announcement)
+      .set({ remindedAt: sql`now()`, remindedById: actorId })
+      .where(
+        and(
+          eq(announcement.id, id),
+          visible,
+          or(
+            eq(announcement.showOnLogin, true),
+            and(isNotNull(announcement.bannerTone), bannerUnexpired),
+          ),
+        ),
+      )
+      .returning({ id: announcement.id })
   ).at(0)
 }
 

@@ -148,6 +148,16 @@ export function ReviewEntries({
         />
       ) : null}
 
+      {!detail.hasMixedSalaryKinds && detail.fixedBase?.unpaidLeaveDays ? (
+        <Alert variant="info" role="status">
+          <AlertDescription>
+            უხელფასო შვებულება: {detail.fixedBase.unpaidLeaveDays} სამუშაო დღე.
+            ფიქსირებული ხელფასი ანაზღაურებადი სამუშაო დღეების პროპორციულად
+            შემცირდა.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       {detail.canEditSelf ? (
         <Alert variant="info" role="status">
           <AlertDescription>

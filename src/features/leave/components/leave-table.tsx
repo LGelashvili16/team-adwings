@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-table'
 import {
   IconCalendarPause,
+  IconCashOff,
+  IconClockShare,
   IconFirstAidKit,
   IconSun,
 } from '@tabler/icons-react'
@@ -42,6 +44,8 @@ const kindIcons = {
   day_off: IconCalendarPause,
   vacation: IconSun,
   sick_leave: IconFirstAidKit,
+  unpaid_leave: IconCashOff,
+  early_leave: IconClockShare,
 } as const
 
 const features = tableFeatures({})
@@ -140,7 +144,9 @@ export function LeaveTable({
           header: 'დასრულება',
           cell: (info) => (
             <span className="whitespace-nowrap tabular-nums">
-              {formatLeaveEndDate(info.getValue())}
+              {info.row.original.leaveTime
+                ? `${info.row.original.leaveTime}-დან`
+                : formatLeaveEndDate(info.getValue())}
             </span>
           ),
         }),

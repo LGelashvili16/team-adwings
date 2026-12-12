@@ -180,6 +180,7 @@ describe('rateRulesEqual', () => {
         hourlyRestDayPercent: 130,
         fixedRestDayBonusPercent: 130,
         fixedRestDayBasis: 'day',
+        fixedOvertimePercent: 100,
         daytimeAllowanceMinutes: 120,
       }),
     ) as RateRules
@@ -297,5 +298,17 @@ describe('rateSectionOfField', () => {
     expect(rateSectionOfField('rules.shortRestDayMinutes')).toBe('review')
     expect(rateSectionOfField('effectiveMonth')).toBeNull()
     expect(rateSectionOfField('reason')).toBeNull()
+  })
+})
+
+describe('fixed overtime percent', () => {
+  it('reads versions saved before it existed as 100%', () => {
+    const { fixedOvertimePercent: _omitted, ...stored } =
+      DEFAULT_PAYROLL_RATE_RULES
+    expect(normalizeStoredRateRules(stored).fixedOvertimePercent).toBe(100)
+    expect(
+      normalizeStoredRateRules({ ...stored, fixedOvertimePercent: 150 })
+        .fixedOvertimePercent,
+    ).toBe(150)
   })
 })

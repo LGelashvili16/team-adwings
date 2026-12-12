@@ -51,10 +51,13 @@ const DELIVERY_DETAILS: Record<AnnouncementDelivery, string> = {
 export function AnnouncementDeliveryField({
   value,
   disabled,
+  locked = false,
   onChange,
 }: {
   value: AnnouncementDelivery
   disabled: boolean
+  /** Editing: the published delivery type is shown but cannot change. */
+  locked?: boolean
   onChange: (value: AnnouncementDelivery) => void
 }) {
   return (
@@ -62,7 +65,7 @@ export function AnnouncementDeliveryField({
       <FieldLegend variant="label">ჩვენების წესი</FieldLegend>
       <RadioGroup
         value={value}
-        disabled={disabled}
+        disabled={disabled || locked}
         aria-describedby="announcement-delivery-help"
         onValueChange={(next) => {
           const option = DELIVERY_OPTIONS.find((item) => item.value === next)
@@ -97,7 +100,9 @@ export function AnnouncementDeliveryField({
         id="announcement-delivery-help"
         className="text-caption leading-relaxed"
       >
-        {DELIVERY_DETAILS[value]}
+        {locked
+          ? 'გამოქვეყნების შემდეგ ჩვენების წესი არ იცვლება. სხვა წესისთვის წაშალეთ და ხელახლა გამოაქვეყნეთ.'
+          : DELIVERY_DETAILS[value]}
       </FieldDescription>
     </FieldSet>
   )

@@ -17,12 +17,19 @@ export const attendancePayrollFlagLabels: Record<
 > = {
   missing_scheduled_attendance: 'დაგეგმილ დღეს დასწრება არ ფიქსირდება',
   short_rest_day_session: 'დასვენების დღეს 4 საათზე ნაკლები ნამუშევარია',
-  incomplete_attendance: 'სესია ღიაა ან ავტომატურად დაიხურა',
+  incomplete_attendance:
+    'სესია ღიაა ან გასვლა არ დაფიქსირდა და სისტემამ ავტომატურად დაასრულა',
   divisor_needs_review: 'არასრული თვე, შეცვლილი ტარიფი ან უცნობი განრიგი',
   excess_daytime_hours: 'დღის საათები აღემატება განრიგი + 2 სთ ზღვარს',
   schedule_unknown: 'ამ თარიღზე სამუშაო განრიგი უცნობია',
   gps_uncertain_visit: 'GPS ვიზიტი დაუსრულებელია ან დაუზუსტებელია',
   stale_override: 'წყარო შეიცვალა - საჭიროა ხელახალი გადამოწმება',
+  attendance_needs_check:
+    'დასწრება გადასამოწმებელია: განრიგის გარეთ ნამუშევარი ან ავტომატური დასრულება',
+  salary_starts_mid_month:
+    'ხელფასის შეთანხმება თვის შუიდან იწყება: გადაამოწმეთ დაწყების თარიღი',
+  overtime_needs_approval:
+    'ფიქსირებული ხელფასის დამატებითი ანაზღაურება ჩაითვლება მხოლოდ დადასტურების შემდეგ',
 }
 
 export const attendancePayrollStatusPresentation: Record<
@@ -45,6 +52,8 @@ export const attendancePayrollKindLabels: Record<
   string
 > = {
   fixed_rest_day_bonus: 'დასვენების დღის ბონუსი',
+  fixed_overtime: 'ზეგანაკვეთური სამუშაო',
+  salary_start_check: 'ხელფასის დაწყების თარიღი',
   missing_scheduled_day: 'დასწრების გადამოწმება',
   hourly_earning: 'საათობრივი დარიცხვა',
   gps_job_earning: 'GPS სამუშაო',

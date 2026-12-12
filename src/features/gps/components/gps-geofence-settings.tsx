@@ -1,7 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import {
@@ -20,6 +19,7 @@ import {
 import { updateJobGeofenceSettings } from '#/features/jobs/jobs.functions'
 import { jobGeofenceFormSchema } from '#/features/jobs/jobs.schemas'
 import type { JobGeofenceDiameter } from '#/features/jobs/jobs.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const diameterLabel = 'სამუშაოების გეოზონის დიამეტრი (მ)'
 const saveError = 'გეოზონის პარამეტრები ვერ შეინახა. სცადეთ ხელახლა.'
@@ -55,18 +55,12 @@ export function GpsGeofenceSettings({
           <Skeleton aria-hidden="true" className="h-9 w-32" />
         </div>
       ) : (
-        <Alert variant="destructive">
-          <AlertDescription>გეოზონის პარამეტრი ვერ ჩაიტვირთა.</AlertDescription>
-          <Button
-            variant="outline"
-            depth="raised"
-            size="sm"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
-            ხელახლა ცდა
-          </Button>
-        </Alert>
+        <LoadErrorAlert
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        >
+          გეოზონის პარამეტრი ვერ ჩაიტვირთა.
+        </LoadErrorAlert>
       )}
     </div>
   )

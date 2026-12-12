@@ -91,11 +91,16 @@ it.runIf(process.env.RUN_ACCOUNT_DB_TESTS === '1')(
             expect(hasPermission(auth, permission)).toBe(false)
         }
         if (record.id === 'sales') {
-          expect(hasPermission(auth, 'manage.access')).toBe(true)
+          // The sales manager role now grants only job management, with no management area.
+          expect(hasPermission(auth, 'manage.access')).toBe(false)
+          // The account's saved denial survives the migration.
           expect(hasPermission(auth, 'jobs.manage')).toBe(false)
+          expect(record.permission_overrides).toMatchObject({
+            deny: ['jobs.manage'],
+          })
         }
         if (record.id === 'operations') {
-          for (const permission of [
+          const retained = [
             'manage.access',
             'attendance.read.team',
             'schedule.manage',
@@ -103,8 +108,17 @@ it.runIf(process.env.RUN_ACCOUNT_DB_TESTS === '1')(
             'employees.read',
             'reports.read',
             'jobs.claim',
-          ] as const)
-            expect(hasPermission(auth, permission)).toBe(true)
+          ] as const
+          // The migration keeps every former grant on the account.
+          expect(record.permission_overrides).toMatchObject({
+            allow: expect.arrayContaining([...retained]),
+          })
+          // Since the role-restricted rule, an individual grant can no longer open management
+          // workflows for a plain employee; ordinary job grants still apply.
+          for (const permission of retained)
+            expect(hasPermission(auth, permission)).toBe(
+              permission === 'jobs.manage' || permission === 'jobs.claim',
+            )
           expect(hasPermission(auth, 'admin.access')).toBe(false)
         }
         if (record.id === 'combined')

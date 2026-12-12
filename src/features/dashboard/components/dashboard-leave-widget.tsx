@@ -4,20 +4,17 @@ import { motion, useReducedMotion } from 'motion/react'
 import {
   IconArrowUpRight,
   IconCalendarPause,
-  IconRefresh,
   IconSun,
 } from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
-import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Skeleton } from '#/components/ui/skeleton'
-import { Spinner } from '#/components/ui/spinner'
 import { ChartStatFlow } from '#/components/charts/chart-stat-flow'
 import { ownDayOffBalanceQuery } from '#/features/leave/day-off-allowance.queries'
 import { includedDayOffNote } from '#/features/leave/leave.presentation'
 import { cn } from '#/lib/utils'
 import { buildLeaveMeters } from '../dashboard-widgets.rules'
 import type { AllowanceMeter } from '../dashboard-widgets.rules'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const barEase = [0.23, 1, 0.32, 1] as const
 const maxSegmentedDays = 8
@@ -56,7 +53,7 @@ function AllowanceBarRow({
     : 'bg-gradient-to-r from-badge-orange-foreground/75 to-badge-orange-foreground'
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-border/60 bg-muted/25 p-3">
+    <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <span className="flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-foreground/90">
           <Icon
@@ -187,46 +184,30 @@ export function DashboardLeaveWidget({ actorId }: { actorId: string }) {
           </Link>
         </div>
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col justify-center gap-3">
+      <CardContent className="flex flex-1 flex-col justify-center gap-2.5">
         {query.isPending ? (
           <div
             role="status"
             aria-busy="true"
             aria-label="Day off და შვებულება იტვირთება"
-            className="flex flex-col gap-3"
+            className="flex flex-col gap-2.5"
           >
             <Skeleton
-              className="h-[5.75rem] w-full rounded-xl"
+              className="h-[5.25rem] w-full rounded-xl"
               aria-hidden="true"
             />
             <Skeleton
-              className="h-[5.75rem] w-full rounded-xl"
+              className="h-[5.25rem] w-full rounded-xl"
               aria-hidden="true"
             />
           </div>
         ) : !query.data ? (
-          <div className="flex flex-col items-start gap-3">
-            <Alert variant="destructive">
-              <AlertDescription>
-                Day off და შვებულების მონაცემები ვერ ჩაიტვირთა.
-              </AlertDescription>
-            </Alert>
-            <Button
-              variant="outline"
-              size="sm"
-              depth="raised"
-              disabled={query.isFetching}
-              aria-busy={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              {query.isFetching ? (
-                <Spinner data-icon="inline-start" aria-hidden="true" />
-              ) : (
-                <IconRefresh data-icon="inline-start" aria-hidden="true" />
-              )}
-              ხელახლა ცდა
-            </Button>
-          </div>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            Day off და შვებულების მონაცემები ვერ ჩაიტვირთა.
+          </LoadErrorAlert>
         ) : (
           (() => {
             const meters = buildLeaveMeters(query.data)

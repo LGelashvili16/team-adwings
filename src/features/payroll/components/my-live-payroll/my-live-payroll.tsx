@@ -1,11 +1,6 @@
 import { useId } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  IconAlertCircle,
-  IconChartBar,
-  IconInfoCircle,
-} from '@tabler/icons-react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
+import { IconChartBar, IconInfoCircle } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
@@ -24,6 +19,7 @@ import { MyLivePayrollAmounts } from './my-live-payroll-amounts'
 import { MyLivePayrollDays } from './my-live-payroll-days'
 import { MyLivePayrollLines } from './my-live-payroll-lines'
 import type { AttendancePayrollPeriod } from '../../attendance-payroll.types'
+import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 /**
  * The employee's own month as it stands now: salary with hours, bonuses, premiums, fines, the
@@ -110,14 +106,14 @@ export function MyLivePayroll({
             </div>
           </div>
         ) : !view ? (
-          <Alert variant="destructive">
-            <IconAlertCircle aria-hidden="true" />
-            <AlertDescription>
-              {query.data && !query.data.ok
-                ? query.data.message
-                : 'ხელფასი ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
-            </AlertDescription>
-          </Alert>
+          <LoadErrorAlert
+            onRetry={() => query.refetch()}
+            retrying={query.isFetching}
+          >
+            {query.data && !query.data.ok
+              ? query.data.message
+              : 'ხელფასი ვერ ჩაიტვირთა. განაახლეთ გვერდი.'}
+          </LoadErrorAlert>
         ) : (
           <>
             <div className="flex flex-col gap-2">
@@ -138,6 +134,16 @@ export function MyLivePayroll({
                 />
                 {myLivePayrollNote(view)}
               </p>
+              {view.unpaidLeaveDays > 0 ? (
+                <p className="flex items-start gap-2 text-caption text-muted-foreground">
+                  <IconInfoCircle
+                    className="mt-0.5 size-icon-sm shrink-0"
+                    aria-hidden="true"
+                  />
+                  უხელფასო შვებულება: {view.unpaidLeaveDays} სამუშაო დღე.
+                  ფიქსირებული ხელფასი ამ დღეების შესაბამისად შემცირდა.
+                </p>
+              ) : null}
             </div>
             <MyLivePayrollAmounts view={view} />
             <section

@@ -45,13 +45,19 @@ export const employeeAttendancePayrollQuery = (
     retry: false,
   })
 
-/** The employee's own live month on /payroll. Refreshes with the window so new work shows up. */
+export const myLivePayrollKey = (actorId: string) =>
+  ['my-live-payroll', actorId] as const
+
+/**
+ * The employee's own live month on /payroll and the dashboard salary widget. Refreshes with the
+ * window so new work shows up.
+ */
 export const myLivePayrollQuery = (
   actorId: string,
   request: MyLivePayrollRequest,
 ) =>
   queryOptions({
-    queryKey: ['my-live-payroll', actorId, request] as const,
+    queryKey: [...myLivePayrollKey(actorId), request] as const,
     queryFn: () => getMyLivePayroll({ data: request }),
     placeholderData: keepPreviousData,
     staleTime: 60_000,

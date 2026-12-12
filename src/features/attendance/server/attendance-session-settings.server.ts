@@ -3,9 +3,11 @@ import { attendanceSetting } from '#/db/schema'
 import type { db } from '#/db'
 import {
   DEFAULT_AUTO_CLOSE_HOURS,
+  DEFAULT_CHECKOUT_ALLOWANCE_MINUTES,
   DEFAULT_EARLY_START_GRACE_MINUTES,
-  DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES,
+  DEFAULT_EVENING_CHECKOUT_TIME,
   DEFAULT_LATE_START_GRACE_MINUTES,
+  DEFAULT_MORNING_CHECKOUT_TIME,
 } from '../attendance.rules'
 
 type SettingReader = Pick<
@@ -38,16 +40,30 @@ export async function sessionSettingSnapshot(tx: SettingReader) {
   )
 }
 
-/** Allowance after the scheduled end used to compute a fixed-salary clock-in's schedule cutoff. */
-export async function fixedSalaryCheckoutGraceMinutes(tx: SettingReader) {
-  return (
-    (
-      await tx
-        .select({
-          minutes: attendanceSetting.fixedSalaryCheckoutGraceMinutes,
-        })
-        .from(attendanceSetting)
-        .limit(1)
-    ).at(0)?.minutes ?? DEFAULT_FIXED_SALARY_CHECKOUT_GRACE_MINUTES
-  )
+/** PostgreSQL returns time values as HH:MM:SS; rules and forms use HH:MM. */
+export function wallClockTime(value: string) {
+  return value.slice(0, 5)
+}
+
+/** Company-local evening and morning clock-out times and the allowance after a scheduled end, used when a session starts. */
+export async function automaticCheckoutTimes(tx: SettingReader) {
+  const setting = (
+    await tx
+      .select({
+        evening: attendanceSetting.eveningCheckoutTime,
+        morning: attendanceSetting.morningCheckoutTime,
+        allowance: attendanceSetting.checkoutAllowanceMinutes,
+      })
+      .from(attendanceSetting)
+      .limit(1)
+  ).at(0)
+  return {
+    eveningTime: wallClockTime(
+      setting?.evening ?? DEFAULT_EVENING_CHECKOUT_TIME,
+    ),
+    morningTime: wallClockTime(
+      setting?.morning ?? DEFAULT_MORNING_CHECKOUT_TIME,
+    ),
+    allowanceMinutes: setting?.allowance ?? DEFAULT_CHECKOUT_ALLOWANCE_MINUTES,
+  }
 }

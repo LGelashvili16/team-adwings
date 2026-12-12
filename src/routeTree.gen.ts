@@ -43,6 +43,7 @@ import { Route as AuthenticatedManageAttendanceRouteRouteImport } from './routes
 import { Route as AuthenticatedManageComplaintsRouteImport } from './routes/_authenticated/manage/complaints'
 import { Route as AuthenticatedManageDevicesRouteImport } from './routes/_authenticated/manage/devices'
 import { Route as AuthenticatedManageGpsRouteImport } from './routes/_authenticated/manage/gps'
+import { Route as AuthenticatedManageGuideRouteImport } from './routes/_authenticated/manage/guide'
 import { Route as AuthenticatedManageLeaveRouteImport } from './routes/_authenticated/manage/leave'
 import { Route as AuthenticatedManageScheduleRouteImport } from './routes/_authenticated/manage/schedule'
 import { Route as AuthenticatedManageTeamsRouteImport } from './routes/_authenticated/manage/teams'
@@ -52,6 +53,8 @@ import { Route as AuthenticatedSettingsSecurityRouteImport } from './routes/_aut
 import { Route as AuthenticatedTimesheetsIndexRouteImport } from './routes/_authenticated/timesheets/index'
 import { Route as AuthenticatedTimesheetsTimesheetIdRouteImport } from './routes/_authenticated/timesheets/$timesheetId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiPayrollMonthlyPdfRouteImport } from './routes/api/payroll/monthly-pdf'
+import { Route as ApiPayrollMonthlyXlsxRouteImport } from './routes/api/payroll/monthly-xlsx'
 import { Route as AuthenticatedAdminSettingsApprovalsRouteImport } from './routes/_authenticated/admin/settings/approvals'
 import { Route as AuthenticatedAdminSettingsLeaveRouteImport } from './routes/_authenticated/admin/settings/leave'
 import { Route as AuthenticatedAdminSettingsNotificationsRouteImport } from './routes/_authenticated/admin/settings/notifications'
@@ -255,6 +258,12 @@ const AuthenticatedManageGpsRoute = AuthenticatedManageGpsRouteImport.update({
   path: '/gps',
   getParentRoute: () => AuthenticatedManageRouteRoute,
 } as any)
+const AuthenticatedManageGuideRoute =
+  AuthenticatedManageGuideRouteImport.update({
+    id: '/guide',
+    path: '/guide',
+    getParentRoute: () => AuthenticatedManageRouteRoute,
+  } as any)
 const AuthenticatedManageLeaveRoute =
   AuthenticatedManageLeaveRouteImport.update({
     id: '/leave',
@@ -306,6 +315,16 @@ const AuthenticatedTimesheetsTimesheetIdRoute =
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPayrollMonthlyPdfRoute = ApiPayrollMonthlyPdfRouteImport.update({
+  id: '/api/payroll/monthly-pdf',
+  path: '/api/payroll/monthly-pdf',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPayrollMonthlyXlsxRoute = ApiPayrollMonthlyXlsxRouteImport.update({
+  id: '/api/payroll/monthly-xlsx',
+  path: '/api/payroll/monthly-xlsx',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAdminSettingsApprovalsRoute =
@@ -454,6 +473,7 @@ export interface FileRoutesByFullPath {
   '/manage/complaints': typeof AuthenticatedManageComplaintsRoute
   '/manage/devices': typeof AuthenticatedManageDevicesRoute
   '/manage/gps': typeof AuthenticatedManageGpsRoute
+  '/manage/guide': typeof AuthenticatedManageGuideRoute
   '/manage/leave': typeof AuthenticatedManageLeaveRoute
   '/manage/schedule': typeof AuthenticatedManageScheduleRoute
   '/manage/teams': typeof AuthenticatedManageTeamsRoute
@@ -462,6 +482,8 @@ export interface FileRoutesByFullPath {
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/timesheets/$timesheetId': typeof AuthenticatedTimesheetsTimesheetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/payroll/monthly-pdf': typeof ApiPayrollMonthlyPdfRoute
+  '/api/payroll/monthly-xlsx': typeof ApiPayrollMonthlyXlsxRoute
   '/attendance/': typeof AuthenticatedAttendanceIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/jobs/': typeof AuthenticatedJobsIndexRoute
@@ -515,6 +537,7 @@ export interface FileRoutesByTo {
   '/manage/complaints': typeof AuthenticatedManageComplaintsRoute
   '/manage/devices': typeof AuthenticatedManageDevicesRoute
   '/manage/gps': typeof AuthenticatedManageGpsRoute
+  '/manage/guide': typeof AuthenticatedManageGuideRoute
   '/manage/leave': typeof AuthenticatedManageLeaveRoute
   '/manage/schedule': typeof AuthenticatedManageScheduleRoute
   '/manage/teams': typeof AuthenticatedManageTeamsRoute
@@ -523,6 +546,8 @@ export interface FileRoutesByTo {
   '/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/timesheets/$timesheetId': typeof AuthenticatedTimesheetsTimesheetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/payroll/monthly-pdf': typeof ApiPayrollMonthlyPdfRoute
+  '/api/payroll/monthly-xlsx': typeof ApiPayrollMonthlyXlsxRoute
   '/attendance': typeof AuthenticatedAttendanceIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/jobs': typeof AuthenticatedJobsIndexRoute
@@ -580,6 +605,7 @@ export interface FileRoutesById {
   '/_authenticated/manage/complaints': typeof AuthenticatedManageComplaintsRoute
   '/_authenticated/manage/devices': typeof AuthenticatedManageDevicesRoute
   '/_authenticated/manage/gps': typeof AuthenticatedManageGpsRoute
+  '/_authenticated/manage/guide': typeof AuthenticatedManageGuideRoute
   '/_authenticated/manage/leave': typeof AuthenticatedManageLeaveRoute
   '/_authenticated/manage/schedule': typeof AuthenticatedManageScheduleRoute
   '/_authenticated/manage/teams': typeof AuthenticatedManageTeamsRoute
@@ -588,6 +614,8 @@ export interface FileRoutesById {
   '/_authenticated/settings/security': typeof AuthenticatedSettingsSecurityRoute
   '/_authenticated/timesheets/$timesheetId': typeof AuthenticatedTimesheetsTimesheetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/payroll/monthly-pdf': typeof ApiPayrollMonthlyPdfRoute
+  '/api/payroll/monthly-xlsx': typeof ApiPayrollMonthlyXlsxRoute
   '/_authenticated/attendance/': typeof AuthenticatedAttendanceIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/jobs/': typeof AuthenticatedJobsIndexRoute
@@ -645,6 +673,7 @@ export interface FileRouteTypes {
     | '/manage/complaints'
     | '/manage/devices'
     | '/manage/gps'
+    | '/manage/guide'
     | '/manage/leave'
     | '/manage/schedule'
     | '/manage/teams'
@@ -653,6 +682,8 @@ export interface FileRouteTypes {
     | '/settings/security'
     | '/timesheets/$timesheetId'
     | '/api/auth/$'
+    | '/api/payroll/monthly-pdf'
+    | '/api/payroll/monthly-xlsx'
     | '/attendance/'
     | '/dashboard/'
     | '/jobs/'
@@ -706,6 +737,7 @@ export interface FileRouteTypes {
     | '/manage/complaints'
     | '/manage/devices'
     | '/manage/gps'
+    | '/manage/guide'
     | '/manage/leave'
     | '/manage/schedule'
     | '/manage/teams'
@@ -714,6 +746,8 @@ export interface FileRouteTypes {
     | '/settings/security'
     | '/timesheets/$timesheetId'
     | '/api/auth/$'
+    | '/api/payroll/monthly-pdf'
+    | '/api/payroll/monthly-xlsx'
     | '/attendance'
     | '/dashboard'
     | '/jobs'
@@ -770,6 +804,7 @@ export interface FileRouteTypes {
     | '/_authenticated/manage/complaints'
     | '/_authenticated/manage/devices'
     | '/_authenticated/manage/gps'
+    | '/_authenticated/manage/guide'
     | '/_authenticated/manage/leave'
     | '/_authenticated/manage/schedule'
     | '/_authenticated/manage/teams'
@@ -778,6 +813,8 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/security'
     | '/_authenticated/timesheets/$timesheetId'
     | '/api/auth/$'
+    | '/api/payroll/monthly-pdf'
+    | '/api/payroll/monthly-xlsx'
     | '/_authenticated/attendance/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/jobs/'
@@ -810,6 +847,8 @@ export interface RootRouteChildren {
   ApiEventsRoute: typeof ApiEventsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiPayrollMonthlyPdfRoute: typeof ApiPayrollMonthlyPdfRoute
+  ApiPayrollMonthlyXlsxRoute: typeof ApiPayrollMonthlyXlsxRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1052,6 +1091,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedManageGpsRouteImport
       parentRoute: typeof AuthenticatedManageRouteRoute
     }
+    '/_authenticated/manage/guide': {
+      id: '/_authenticated/manage/guide'
+      path: '/guide'
+      fullPath: '/manage/guide'
+      preLoaderRoute: typeof AuthenticatedManageGuideRouteImport
+      parentRoute: typeof AuthenticatedManageRouteRoute
+    }
     '/_authenticated/manage/leave': {
       id: '/_authenticated/manage/leave'
       path: '/leave'
@@ -1113,6 +1159,20 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/payroll/monthly-pdf': {
+      id: '/api/payroll/monthly-pdf'
+      path: '/api/payroll/monthly-pdf'
+      fullPath: '/api/payroll/monthly-pdf'
+      preLoaderRoute: typeof ApiPayrollMonthlyPdfRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/payroll/monthly-xlsx': {
+      id: '/api/payroll/monthly-xlsx'
+      path: '/api/payroll/monthly-xlsx'
+      fullPath: '/api/payroll/monthly-xlsx'
+      preLoaderRoute: typeof ApiPayrollMonthlyXlsxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/admin/settings/approvals': {
@@ -1326,6 +1386,7 @@ interface AuthenticatedManageRouteRouteChildren {
   AuthenticatedManageComplaintsRoute: typeof AuthenticatedManageComplaintsRoute
   AuthenticatedManageDevicesRoute: typeof AuthenticatedManageDevicesRoute
   AuthenticatedManageGpsRoute: typeof AuthenticatedManageGpsRoute
+  AuthenticatedManageGuideRoute: typeof AuthenticatedManageGuideRoute
   AuthenticatedManageLeaveRoute: typeof AuthenticatedManageLeaveRoute
   AuthenticatedManageScheduleRoute: typeof AuthenticatedManageScheduleRoute
   AuthenticatedManageTeamsRoute: typeof AuthenticatedManageTeamsRoute
@@ -1353,6 +1414,7 @@ const AuthenticatedManageRouteRouteChildren: AuthenticatedManageRouteRouteChildr
     AuthenticatedManageComplaintsRoute: AuthenticatedManageComplaintsRoute,
     AuthenticatedManageDevicesRoute: AuthenticatedManageDevicesRoute,
     AuthenticatedManageGpsRoute: AuthenticatedManageGpsRoute,
+    AuthenticatedManageGuideRoute: AuthenticatedManageGuideRoute,
     AuthenticatedManageLeaveRoute: AuthenticatedManageLeaveRoute,
     AuthenticatedManageScheduleRoute: AuthenticatedManageScheduleRoute,
     AuthenticatedManageTeamsRoute: AuthenticatedManageTeamsRoute,
@@ -1457,6 +1519,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiEventsRoute: ApiEventsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiPayrollMonthlyPdfRoute: ApiPayrollMonthlyPdfRoute,
+  ApiPayrollMonthlyXlsxRoute: ApiPayrollMonthlyXlsxRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
