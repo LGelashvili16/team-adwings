@@ -61,7 +61,7 @@ export function RateRulesMatrix({ rules }: { rules: RateRules }) {
     },
     {
       label: 'GPS დამატებითი დრო',
-      window: 'ერთხელ სამუშაოზე დღეში',
+      window: 'ერთხელ ზონაში ყოფნაზე',
       value: `+${formatMinutes(rules.gps.allowanceMinutes)}`,
     },
     {

@@ -12,11 +12,13 @@ const OPEN_SESSION_LOOKBACK_MS = 48 * 3600 * 1000
 /**
  * Clock-in sessions that overlap a GPS visit, and the exact seconds both counters share. GPS pay is
  * a separate reference today; these seconds are what would be replaced if GPS time later took
- * the place of overlapping clock-in time.
+ * the place of overlapping clock-in time. With `paidIntervals`, only the zone time this visit
+ * pays itself is compared, since time paid by an overlapping GPS visit is replaced there.
  */
 export function findClockInOverlaps(
   visit: Pick<GpsJobVisitPayrollInput, 'confirmedEntryAt' | 'confirmedExitAt'>,
   clockInSessions: readonly AttendanceSessionInput[],
+  paidIntervals?: readonly UtcInterval[],
 ): {
   overlappingSessions: OverlappingManualSessionSummary[]
   overlapSeconds: number
@@ -79,12 +81,18 @@ export function findClockInOverlaps(
     }
   }
 
+  const comparedIntervals =
+    paidIntervals ??
+    (visitEndMs !== null ? [{ startMs: visitStartMs, endMs: visitEndMs }] : [])
   const overlapSeconds =
-    visitEndMs !== null &&
-    visitEndMs > visitStartMs &&
-    closedManualIntervals.length > 0
-      ? subtractIntervals(visitStartMs, visitEndMs, closedManualIntervals)
-          .subtractedSeconds
+    visitEndMs !== null && closedManualIntervals.length > 0
+      ? comparedIntervals.reduce(
+          (sum, piece) =>
+            sum +
+            subtractIntervals(piece.startMs, piece.endMs, closedManualIntervals)
+              .subtractedSeconds,
+          0,
+        )
       : 0
   return { overlappingSessions, overlapSeconds }
 }

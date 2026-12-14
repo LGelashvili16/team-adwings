@@ -2,6 +2,10 @@ import { bandAtLocalMinute } from '../rates/payroll-rates.rules'
 import { resolveSalaryTermOnDate } from './effective-terms.rules'
 import { findClockInOverlaps } from './gps-clock-in-overlap.rules'
 import { isCountedGpsItem } from './gps-counted.rules'
+import {
+  createGpsTimeAttribution,
+  selectGpsAllowanceVisits,
+} from './gps-visit-overlap.rules'
 import { splitIntervalByLocalBands } from './hourly-bands.rules'
 import { getLocalParts } from './local-time.rules'
 import { calculateHourlySegmentMinor } from './pay-amounts.rules'
@@ -23,13 +27,13 @@ import type { MonthContext } from './month-context.rules'
 export type GpsVisitItems = {
   items: AttendancePayrollItem[]
   itemByVisitId: Map<string, AttendancePayrollItem>
-  /** Zone intervals of approved visits; overlapping clock-in time is not paid again. */
+  /** Paid zone intervals of approved visits; overlapping clock-in time is not paid again. */
   countedIntervals: UtcInterval[]
   firstHalfMinor: number
   firstHalfSeconds: number
 }
 
-/** GPS visits in entry order, so the once-per-job-per-day allowance goes to the earliest completed visit. */
+/** GPS visits in entry order: shared zone time and the allowance go to the earliest visit. */
 export function sortGpsVisits(visits: readonly GpsJobVisitPayrollInput[]) {
   return [...visits].sort(
     (a, b) =>
@@ -41,7 +45,10 @@ export function sortGpsVisits(visits: readonly GpsJobVisitPayrollInput[]) {
 /**
  * Prices every GPS job visit as the separate GPS counter: time inside the zone is split at the
  * GPS bands like clock-in time (base rate by day, its own evening and night premiums, one
- * rest-day premium), and a completed visit adds the paid allowance once per job per day.
+ * rest-day premium), and a completed stay adds the paid allowance once (see
+ * `selectGpsAllowanceVisits`). When zones overlap, the person's time is paid once: each second
+ * goes to the earliest-entered visit covering it, and later visits are flagged with the
+ * shared time (see `createGpsTimeAttribution`).
  *
  * Every item waits for a reviewer. Until it is approved or adjusted it is only a reference. Once
  * counted, its zone interval replaces the overlapping clock-in time and the rest is added, so
@@ -59,37 +66,43 @@ export function buildGpsVisitItems(
     firstHalfMinor: 0,
     firstHalfSeconds: 0,
   }
-  const allowanceGranted = new Set<string>()
   const gpsRules = ctx.rates.gps
+  const pricedVisits = sortedVisits.flatMap((visit) => {
+    const term = resolveSalaryTermOnDate(ctx.input.salaryTerms, visit.workDate)
+    if (!term || term.kind !== 'hourly') return []
+    if (visit.workDate < ctx.start || visit.workDate > ctx.end) return []
+    return [{ visit, rateMinor: term.amountMinor }]
+  })
+  const allowanceVisitIds = selectGpsAllowanceVisits(
+    pricedVisits.map(({ visit }) => visit),
+  )
+  const attribution = createGpsTimeAttribution()
 
-  for (const visit of sortedVisits) {
-    const termOnDay = resolveSalaryTermOnDate(
-      ctx.input.salaryTerms,
-      visit.workDate,
-    )
-    if (!termOnDay || termOnDay.kind !== 'hourly') continue
-    if (visit.workDate < ctx.start || visit.workDate > ctx.end) continue
-
-    const allowanceKey = `${visit.jobId}:${visit.workDate}`
-    const grantAllowance =
-      visit.status === 'completed' && !allowanceGranted.has(allowanceKey)
-    if (grantAllowance) allowanceGranted.add(allowanceKey)
+  for (const { visit, rateMinor } of pricedVisits) {
+    const grantAllowance = allowanceVisitIds.has(visit.visitId)
+    const share = attribution.share(visit)
 
     const segments = priceGpsVisit(
       ctx,
       visit,
-      termOnDay.amountMinor,
+      share.paidIntervals,
+      rateMinor,
       grantAllowance ? gpsRules.allowanceMinutes * 60 : 0,
     )
     const payableSeconds = segments.reduce((sum, seg) => sum + seg.seconds, 0)
     const flags: AttendancePayrollFlag[] =
       visit.status === 'completed' ? [] : ['gps_uncertain_visit']
+    if (share.sharedSeconds > 0) flags.push('gps_overlapping_visit')
     // Only a review hint: a tracker left in the zone overnight keeps a visit running, and the
     // reviewer decides how much of it was work. The recorded and priced time stay unchanged.
     if (visit.onSiteSeconds > ctx.rates.gpsLongVisitMinutes * 60)
       flags.push('gps_long_visit')
     const itemKey = `gps_job_earning:${visit.visitId}`
-    const overlap = findClockInOverlaps(visit, clockInSessions)
+    const overlap = findClockInOverlaps(
+      visit,
+      clockInSessions,
+      share.paidIntervals,
+    )
 
     const decided = applyDecision(
       {
@@ -108,7 +121,10 @@ export function buildGpsVisitItems(
           confirmedEntryAt: visit.confirmedEntryAt.toISOString(),
           confirmedExitAt: visit.confirmedExitAt?.toISOString() ?? null,
           status: visit.status,
-          rateMinor: termOnDay.amountMinor,
+          rateMinor,
+          // Another visit's approval or rejection can move shared time onto this one.
+          sharedSeconds: share.sharedSeconds,
+          sharedWith: share.sharedWith.map((shared) => shared.visitId),
           // An approval replaces exactly this clock-in time, so a correction to it reopens review.
           clockIn: overlap.overlappingSessions.map((session) => [
             session.id,
@@ -131,7 +147,7 @@ export function buildGpsVisitItems(
         flags,
         stage: 'salary',
         formula: {
-          hourlyRateMinor: termOnDay.amountMinor,
+          hourlyRateMinor: rateMinor,
           allowanceMinutes: grantAllowance ? gpsRules.allowanceMinutes : 0,
           jobId: visit.jobId,
           jobTitle: visit.jobTitle,
@@ -139,6 +155,8 @@ export function buildGpsVisitItems(
           confirmedEntryAt: visit.confirmedEntryAt.toISOString(),
           confirmedExitAt: visit.confirmedExitAt?.toISOString() ?? null,
           onSiteSeconds: visit.onSiteSeconds,
+          sharedGpsSeconds: share.sharedSeconds,
+          sharedGpsVisits: share.sharedWith,
           ...overlap,
           segments,
         },
@@ -154,11 +172,10 @@ export function buildGpsVisitItems(
 
     result.itemByVisitId.set(visit.visitId, item)
     result.items.push(item)
+    // A rejected visit pays nothing, so the next visit covering its time pays it instead.
+    if (item.reviewStatus !== 'voided') attribution.claim(visit, share)
     if (isCountedGpsItem(item) && visit.confirmedExitAt) {
-      result.countedIntervals.push({
-        startMs: visit.confirmedEntryAt.getTime(),
-        endMs: visit.confirmedExitAt.getTime(),
-      })
+      result.countedIntervals.push(...share.paidIntervals)
       if (item.date <= ctx.firstHalfCutoff) {
         result.firstHalfMinor += item.effectiveAmountMinor ?? 0
         result.firstHalfSeconds += item.effectiveSeconds ?? 0
@@ -169,13 +186,14 @@ export function buildGpsVisitItems(
 }
 
 /**
- * Splits one visit's confirmed zone time at the GPS band edges and local midnight. A slice on a
+ * Splits the zone time a visit pays at the GPS band edges and local midnight. A slice on a
  * scheduled rest day uses the single GPS rest-day premium instead of its band. The allowance is
  * priced like the minute the crew left the zone, in its own segment so reviewers can see it.
  */
 function priceGpsVisit(
   ctx: MonthContext,
   visit: GpsJobVisitPayrollInput,
+  paidIntervals: readonly UtcInterval[],
   rateMinor: number,
   allowanceSeconds: number,
 ): HourlyBandSegment[] {
@@ -215,17 +233,19 @@ function priceGpsVisit(
     })
   }
 
-  const slices = splitIntervalByLocalBands(
-    visit.confirmedEntryAt.getTime(),
-    visit.confirmedExitAt.getTime(),
-    ctx.monthStartMs,
-    ctx.nextMonthStartMs,
-    timezone,
-    gpsRules.bands,
-  )
-  for (const slice of slices) {
-    const { band, percent } = priced(slice.date, slice.band)
-    add(slice.date, band, percent, slice.seconds)
+  for (const piece of paidIntervals) {
+    const slices = splitIntervalByLocalBands(
+      piece.startMs,
+      piece.endMs,
+      ctx.monthStartMs,
+      ctx.nextMonthStartMs,
+      timezone,
+      gpsRules.bands,
+    )
+    for (const slice of slices) {
+      const { band, percent } = priced(slice.date, slice.band)
+      add(slice.date, band, percent, slice.seconds)
+    }
   }
 
   if (allowanceSeconds > 0) {

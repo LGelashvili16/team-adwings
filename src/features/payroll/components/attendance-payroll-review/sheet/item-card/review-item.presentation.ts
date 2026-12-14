@@ -150,12 +150,17 @@ export function buildReviewItemBreakdownRows(
     ]
   }
   if (item.itemKind === 'gps_job_earning') {
-    // A visit still on site has no priced time yet.
+    // No priced time: the visit is still on site, or an earlier overlapping visit pays it all.
+    const fullyShared =
+      Boolean(item.formula.confirmedExitAt) &&
+      (item.formula.sharedGpsSeconds ?? 0) > 0
     return [
       {
         key: item.itemKind,
         title: 'GPS ობიექტი',
-        window: 'ვიზიტი ჯერ არ დასრულებულა',
+        window: fullyShared
+          ? 'მთელი დრო სხვა GPS ვიზიტით ანაზღაურდება'
+          : 'ვიზიტი ჯერ არ დასრულებულა',
         rateLabel: 'GPS წესებით',
         badgeVariant: 'purple',
         seconds: display.seconds ?? 0,

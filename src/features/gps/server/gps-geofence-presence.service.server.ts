@@ -71,7 +71,9 @@ async function readCurrentGeofenceSetting(tx: GpsPresenceTx) {
 /**
  * Opens a confirmed visit and snapshots the job's crew at entry. The GPS counter is independent
  * of clock-in attendance: it never creates or closes attendance sessions, so a crew member's
- * GPS time and their clock-in time are recorded side by side for review.
+ * GPS time and their clock-in time are recorded side by side for review. Overlapping job zones
+ * open ordinary visits: payroll pays each crew member's shared time once, whichever trackers
+ * recorded it, and flags the overlap for the reviewer.
  */
 async function handleVisitEntry(
   tx: GpsPresenceTx,
@@ -83,7 +85,6 @@ async function handleVisitEntry(
     geofenceVersion: number
     geofenceDiameter: number
     timezone: string
-    overlappingOtherJob: boolean
     now: Date
   },
 ) {
@@ -101,10 +102,8 @@ async function handleVisitEntry(
         entryFixId: params.entryFixId,
         confirmedEntryAt: params.entryAt,
         onSiteSeconds: 0,
-        status: params.overlappingOtherJob ? 'uncertain' : 'open',
-        note: params.overlappingOtherJob
-          ? 'ტრეკერი ერთდროულად რამდენიმე აქტიური სამუშაოს გეოზონაში დაფიქსირდა - საჭიროა HR/ადმინისტრატორის გადამოწმება.'
-          : '',
+        status: 'open',
+        note: '',
         processedAt: params.now,
       })
       .onConflictDoNothing({
@@ -478,10 +477,6 @@ export async function processGpsGeofencePresence(options?: {
             step.action.kind === 'confirm_entry' ||
             step.action.kind === 'confirm_entry_then_pending_exit'
           ) {
-            const otherOpenVisits = [...presenceByJob.entries()].filter(
-              ([otherJobId, otherRow]) =>
-                otherJobId !== j.jobId && otherRow.activeVisitId !== null,
-            )
             const entryRes = await handleVisitEntry(tx, {
               deviceId,
               jobId: j.jobId,
@@ -490,7 +485,6 @@ export async function processGpsGeofencePresence(options?: {
               geofenceVersion: setting.version,
               geofenceDiameter: setting.diameter,
               timezone: workday.timezone,
-              overlappingOtherJob: otherOpenVisits.length > 0,
               now,
             })
             activeVisitId = entryRes.visit?.id ?? activeVisitId

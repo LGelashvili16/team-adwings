@@ -26,7 +26,7 @@ export type RateBands = {
 /**
  * The GPS job counter's own rules. GPS time inside a job zone is priced like clock-in time: base
  * rate in its daytime band, its own evening and night premiums, one rest-day premium, plus a paid
- * allowance once per job per day. The bands are independent of the clock-in bands.
+ * allowance once per stay (overlapping zones count as one stay, and a job at most once a day). The bands are independent of the clock-in bands.
  */
 export type GpsRateRules = {
   bands: RateBands

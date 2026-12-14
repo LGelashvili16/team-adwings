@@ -68,7 +68,7 @@ export const gpsJobVisit = pgTable(
     confirmedExitAt: timestamp('confirmed_exit_at', { withTimezone: true }),
     /** Exact elapsed seconds spent on site between confirmed entry and confirmed exit; zero while open. */
     onSiteSeconds: integer('on_site_seconds').notNull().default(0),
-    /** Lifecycle state: open while on site (also after the job is completed or rejected, until the crew leaves), completed after confirmed exit, or uncertain when overlapping jobs, a silent tracker or other anomalies require review. */
+    /** Lifecycle state: open while on site (also after the job is completed or rejected, until the crew leaves), completed after confirmed exit, or uncertain when a silent tracker or another anomaly requires review. Overlapping job zones are not uncertain: payroll pays shared crew time once. */
     status: text('status').$type<GpsVisitStatus>().notNull(),
     /** Optional Georgian diagnostic or conflict summary when review is needed. */
     note: text('note').notNull().default(''),

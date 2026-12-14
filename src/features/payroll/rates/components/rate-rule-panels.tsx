@@ -46,7 +46,7 @@ export function GpsRulesPanel({ form, baseline }: RulePanelProps) {
         <PayRuleRow
           id="rate-gps-row-allowance"
           title="დამატებითი დრო"
-          window="ერთხელ სამუშაოზე დღეში, ზონიდან გასვლისას"
+          window="ერთხელ ზონაში ყოფნაზე, ზონიდან გასვლისას"
           value={
             <RateNumberField
               form={form}

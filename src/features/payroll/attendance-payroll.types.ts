@@ -16,6 +16,8 @@ export type AttendancePayrollFlag =
   | 'gps_uncertain_visit'
   /** The GPS visit is longer than the review limit, for example a tracker left on site overnight. */
   | 'gps_long_visit'
+  /** Part of the GPS visit's zone time is already paid through an earlier overlapping visit. */
+  | 'gps_overlapping_visit'
   | 'stale_override'
   | 'attendance_needs_check'
   | 'overtime_needs_approval'
@@ -100,6 +102,10 @@ export type AttendancePayrollItem = {
     /** GPS seconds that were also clock-in time; an approved GPS item pays them instead of clock-in. */
     overlapSeconds?: number
     overlappingSessions?: OverlappingManualSessionSummary[]
+    /** Zone seconds of this visit already paid through earlier overlapping GPS visits. */
+    sharedGpsSeconds?: number
+    /** The earlier overlapping GPS visits that pay the shared seconds. */
+    sharedGpsVisits?: Array<{ visitId: string; jobTitle: string }>
     sessionIds?: string[]
     /** Clock-in seconds on this date removed because an approved GPS visit pays that time. */
     carvedGpsSeconds?: number
