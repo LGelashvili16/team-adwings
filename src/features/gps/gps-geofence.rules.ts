@@ -6,6 +6,45 @@ export const GPS_ENTRY_DWELL_SECONDS = 3 * 60
 export const GPS_EXIT_DWELL_SECONDS = 5 * 60
 /** Small outer margin (meters) applied only to exit checks to avoid jitter right on the circle boundary. */
 export const GPS_EXIT_HYSTERESIS_METERS = 10
+/**
+ * An open visit is closed when its tracker has sent nothing at all, neither a position nor a
+ * heartbeat, for this long. A tracker asleep in the zone keeps sending heartbeats, so only a dead
+ * battery, a switched-off tracker or a lost connection reaches this limit.
+ */
+export const GPS_SILENT_TRACKER_CLOSE_SECONDS = 2 * 60 * 60
+
+/** Whether a tracker last heard from at `lastHeardAt` counts as silent at `now`. */
+export function isGpsTrackerSilent(lastHeardAt: Date | null, now: Date) {
+  if (!lastHeardAt) return false
+  return (
+    now.getTime() - lastHeardAt.getTime() >=
+    GPS_SILENT_TRACKER_CLOSE_SECONDS * 1000
+  )
+}
+
+/**
+ * Where a silent tracker's open visit ends: the start of an exit already under way, otherwise the
+ * last moment the tracker was heard while no outside fix had arrived (it was still in the zone).
+ * Never before entry and never after `now`.
+ */
+export function silentVisitExitAt(params: {
+  state: GpsPresenceState
+  candidateSince: Date | null
+  lastInsideFixAt: Date | null
+  lastContactAt: Date | null
+  confirmedEntryAt: Date
+  now: Date
+}): Date {
+  const evidence =
+    params.state === 'pending_exit' && params.candidateSince
+      ? [params.candidateSince]
+      : [params.lastInsideFixAt, params.lastContactAt]
+  const latest = Math.max(
+    params.confirmedEntryAt.getTime(),
+    ...evidence.flatMap((at) => (at ? [at.getTime()] : [])),
+  )
+  return new Date(Math.min(latest, params.now.getTime()))
+}
 
 const EARTH_RADIUS_METERS = 6371000
 
@@ -82,6 +121,8 @@ export type PresenceStepResult = {
  * Key invariants:
  * - Invalid fixes or older/out-of-order fixes never alter confirmed presence.
  * - Silence (sleep mode while parked inside) NEVER generates an exit; duration runs until confirmed exit.
+ *   Only total silence, with no heartbeats either, closes a visit, outside this state machine
+ *   (see `GPS_SILENT_TRACKER_CLOSE_SECONDS`).
  * - If a tracker sends an inside fix (`pending_entry`), enters sleep mode for >= 3 minutes, and wakes up outside,
  *   the visit entry is confirmed at the original inside fix and exit confirmation starts at the wake-up outside fix.
  * - Brief drive-bys (< 3 min inside) reset cleanly to `outside`.
@@ -93,10 +134,20 @@ export function evaluatePresenceFix(
   zone: GeofenceZone,
 ): PresenceStepResult {
   if (!fix.valid) {
-    return { next: current, action: { kind: 'none' }, distanceMeters: null, inside: null }
+    return {
+      next: current,
+      action: { kind: 'none' },
+      distanceMeters: null,
+      inside: null,
+    }
   }
   if (current.lastFixAt && fix.fixAt.getTime() <= current.lastFixAt.getTime()) {
-    return { next: current, action: { kind: 'none' }, distanceMeters: null, inside: null }
+    return {
+      next: current,
+      action: { kind: 'none' },
+      distanceMeters: null,
+      inside: null,
+    }
   }
 
   const radius = zone.diameterMeters / 2

@@ -55,10 +55,3 @@ export type PayrollRatesHistory = {
   /** Company timezone for showing when each event was recorded. */
   timezone: string
 }
-
-/** Employee-facing projection: rules only, without authors or administrative reasons. */
-export type OwnPayrollRates = {
-  currentMonth: string
-  current: RateRules
-  upcoming: { effectiveMonth: string; rules: RateRules } | null
-}

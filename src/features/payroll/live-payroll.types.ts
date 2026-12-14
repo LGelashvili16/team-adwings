@@ -4,7 +4,6 @@ import type {
   AttendancePayrollPeriod,
   AttendancePayrollReviewRow,
 } from './attendance-payroll.types'
-import type { MonthlyAdjustment } from './monthly.schemas'
 import type { RateRules } from './rates/payroll-rates.rules'
 
 /** Manual bonuses, premiums and fines whose line date falls in the shown period. */
@@ -81,8 +80,6 @@ export type MyLivePayroll = {
   needsReviewCount: number
   /** Scheduled working days of the month removed from the fixed salary by approved unpaid leave. */
   unpaidLeaveDays: number
-  /** Manual bonuses, premiums and fines in the period, oldest first; undated lines last. */
-  lines: MonthlyAdjustment[]
   /** Days with recorded work or earnings in the period, oldest first. */
   days: AttendancePayrollDailySummary[]
   rates: RateRules

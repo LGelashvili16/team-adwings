@@ -14,6 +14,8 @@ export type AttendancePayrollFlag =
   | 'excess_daytime_hours'
   | 'schedule_unknown'
   | 'gps_uncertain_visit'
+  /** The GPS visit is longer than the review limit, for example a tracker left on site overnight. */
+  | 'gps_long_visit'
   | 'stale_override'
   | 'attendance_needs_check'
   | 'overtime_needs_approval'

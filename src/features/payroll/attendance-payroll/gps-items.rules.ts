@@ -84,6 +84,10 @@ export function buildGpsVisitItems(
     const payableSeconds = segments.reduce((sum, seg) => sum + seg.seconds, 0)
     const flags: AttendancePayrollFlag[] =
       visit.status === 'completed' ? [] : ['gps_uncertain_visit']
+    // Only a review hint: a tracker left in the zone overnight keeps a visit running, and the
+    // reviewer decides how much of it was work. The recorded and priced time stay unchanged.
+    if (visit.onSiteSeconds > ctx.rates.gpsLongVisitMinutes * 60)
+      flags.push('gps_long_visit')
     const itemKey = `gps_job_earning:${visit.visitId}`
     const overlap = findClockInOverlaps(visit, clockInSessions)
 

@@ -17,14 +17,13 @@ import { PayrollPeriodIcon } from '../attendance-payroll-review/shared/payroll-p
 import { BandMetricGrid } from '../attendance-payroll-review/sheet/summary/band-metric-grid'
 import { MyLivePayrollAmounts } from './my-live-payroll-amounts'
 import { MyLivePayrollDays } from './my-live-payroll-days'
-import { MyLivePayrollLines } from './my-live-payroll-lines'
 import type { AttendancePayrollPeriod } from '../../attendance-payroll.types'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 /**
- * The employee's own month as it stands now: salary with hours, bonuses, premiums, fines, the
- * day-part hours and where each amount came from. Shown to every employee and labelled
- * preliminary until the month is over and fully reviewed.
+ * The employee's own month as it stands now: salary with hours, bonus, premium and fine totals,
+ * the day-part hours (hourly pay only) and the worked days. Shown to every employee and
+ * labelled preliminary until the month is over and fully reviewed.
  */
 export function MyLivePayroll({
   actorId,
@@ -146,26 +145,25 @@ export function MyLivePayroll({
               ) : null}
             </div>
             <MyLivePayrollAmounts view={view} />
-            <section
-              aria-labelledby={`${resultsId}-bands`}
-              className="flex flex-col gap-control-gap"
-            >
-              <h3 id={`${resultsId}-bands`} className="text-sm font-semibold">
-                სამუშაო დრო დღის მონაკვეთების მიხედვით
-              </h3>
-              <BandMetricGrid
-                breakdown={view.breakdown}
-                gpsVisits={[]}
-                rates={view.rates}
-                hasSalary={view.salaryKind !== null}
-                restDayPercent={
-                  view.salaryKind === 'monthly'
-                    ? view.rates.fixedRestDayBonusPercent
-                    : view.rates.hourlyRestDayPercent
-                }
-              />
-            </section>
-            <MyLivePayrollLines lines={view.lines} />
+            {/* A fixed salary has no evening or night premium, so band tiles would show hours
+                beside 0 GEL premiums and read as unpaid money. Fixed pay shows only its amounts. */}
+            {view.salaryKind === 'monthly' ? null : (
+              <section
+                aria-labelledby={`${resultsId}-bands`}
+                className="flex flex-col gap-control-gap"
+              >
+                <h3 id={`${resultsId}-bands`} className="text-sm font-semibold">
+                  სამუშაო დრო დღის მონაკვეთების მიხედვით
+                </h3>
+                <BandMetricGrid
+                  breakdown={view.breakdown}
+                  gpsVisits={[]}
+                  rates={view.rates}
+                  hasSalary={view.salaryKind !== null}
+                  restDayPercent={view.rates.hourlyRestDayPercent}
+                />
+              </section>
+            )}
             <MyLivePayrollDays view={view} />
           </>
         )}

@@ -74,6 +74,11 @@ export function RateRulesMatrix({ rules }: { rules: RateRules }) {
       window: 'გადამოწმების ზღვარი',
       value: formatMinutes(rules.shortRestDayMinutes),
     },
+    {
+      label: 'GPS გრძელი ვიზიტის ზღვარი',
+      window: 'გადამოწმების ზღვარი',
+      value: formatMinutes(rules.gpsLongVisitMinutes),
+    },
   ]
   return (
     <div className="flex min-w-0 flex-col gap-4">

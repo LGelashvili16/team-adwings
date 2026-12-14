@@ -290,6 +290,135 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       expect(detailB.hourlyCalculatedMinor).toBe(0)
     })
 
+    it('keeps counting after the job is completed until the crew actually leaves the zone', async () => {
+      await insertFix(deviceId, '2026-11-21T07:00:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(deviceId, '2026-11-21T07:10:00Z', INSIDE_LAT, INSIDE_LNG)
+      expect(
+        (
+          await presenceService.processGpsGeofencePresence({
+            now: new Date('2026-11-21T07:15:00Z'),
+          })
+        ).visitsOpened,
+      ).toBe(1)
+
+      // The job is marked done while the crew is still packing up inside the zone.
+      await sql().query(
+        `update job set status = 'completed', assignee_id = 'gps-hourly-a' where id = $1`,
+        [jobId],
+      )
+      await insertFix(deviceId, '2026-11-21T08:30:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(
+        deviceId,
+        '2026-11-21T09:00:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T09:06:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      expect(
+        (
+          await presenceService.processGpsGeofencePresence({
+            now: new Date('2026-11-21T09:10:00Z'),
+          })
+        ).visitsCompleted,
+      ).toBe(1)
+      expect(
+        (
+          await sql().query(
+            `select status, confirmed_exit_at, on_site_seconds, exit_fix_id is not null as has_exit_fix from gps_job_visit`,
+          )
+        ).rows,
+      ).toEqual([
+        {
+          status: 'completed',
+          confirmed_exit_at: new Date('2026-11-21T09:00:00Z'),
+          on_site_seconds: 7200,
+          has_exit_fix: true,
+        },
+      ])
+
+      // With its visit closed, the completed job is no longer tracked: a return opens nothing.
+      await insertFix(deviceId, '2026-11-21T10:00:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(deviceId, '2026-11-21T10:10:00Z', INSIDE_LAT, INSIDE_LNG)
+      const after = await presenceService.processGpsGeofencePresence({
+        now: new Date('2026-11-21T10:15:00Z'),
+      })
+      expect(after.devicesProcessed).toBe(0)
+      expect(
+        (await sql().query('select count(*)::int as total from gps_job_visit'))
+          .rows[0].total,
+      ).toBe(1)
+    })
+
+    it('closes the visit of a silent tracker at its last contact for review, and reopens when it returns', async () => {
+      await insertFix(deviceId, '2026-11-21T07:00:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(deviceId, '2026-11-21T07:10:00Z', INSIDE_LAT, INSIDE_LNG)
+      // Heartbeats while asleep in the zone kept the contact time moving until the battery died.
+      await sql().query(
+        `update gps_device set last_contact_at = '2026-11-21T08:30:00Z' where id = $1`,
+        [deviceId],
+      )
+      await presenceService.processGpsGeofencePresence({
+        now: new Date('2026-11-21T08:31:00Z'),
+      })
+      expect(
+        (
+          await presenceService.processGpsGeofencePresence({
+            now: new Date('2026-11-21T10:29:00Z'),
+          })
+        ).visitsClosedSilent,
+      ).toBe(0)
+      expect(
+        (
+          await presenceService.processGpsGeofencePresence({
+            now: new Date('2026-11-21T10:30:00Z'),
+          })
+        ).visitsClosedSilent,
+      ).toBe(1)
+
+      const [visit] = (
+        await sql().query(
+          `select status, confirmed_exit_at, on_site_seconds, exit_fix_id, note from gps_job_visit`,
+        )
+      ).rows
+      expect(visit).toMatchObject({
+        status: 'uncertain',
+        confirmed_exit_at: new Date('2026-11-21T08:30:00Z'),
+        on_site_seconds: 5400,
+        exit_fix_id: null,
+      })
+      expect(visit.note).toContain('ბატარეა')
+      expect(
+        (
+          await sql().query(
+            `select distinct on_site_seconds from gps_job_visit_crew`,
+          )
+        ).rows,
+      ).toEqual([{ on_site_seconds: 5400 }])
+      expect(
+        (
+          await sql().query(
+            `select state, active_visit_id from gps_job_presence`,
+          )
+        ).rows,
+      ).toEqual([{ state: 'outside', active_visit_id: null }])
+
+      // Recharged and still at the active job: its next fixes open a new visit.
+      await insertFix(deviceId, '2026-11-21T11:00:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(deviceId, '2026-11-21T11:05:00Z', INSIDE_LAT, INSIDE_LNG)
+      expect(
+        (
+          await presenceService.processGpsGeofencePresence({
+            now: new Date('2026-11-21T11:06:00Z'),
+          })
+        ).visitsOpened,
+      ).toBe(1)
+    })
+
     it('deletes raw points older than six months but keeps visit evidence, resume points and payroll unchanged', async () => {
       // A completed April visit: entry fix 07:00, exit fix 09:00, presence resumes from 09:05.
       await insertSleepModeVisit(deviceId, '2026-04-18')

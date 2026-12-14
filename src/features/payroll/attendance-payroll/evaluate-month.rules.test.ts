@@ -11,6 +11,8 @@ import {
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 import type { SalaryTerm } from '../salary.types'
 import type { AttendancePayrollDecisionRecord } from '../attendance-payroll.types'
+import { DEFAULT_PAYROLL_RATE_RULES } from '../rates/payroll-rates.rules'
+import type { RateRules } from '../rates/payroll-rates.rules'
 
 const TZ = 'Asia/Tbilisi'
 
@@ -522,6 +524,62 @@ describe('attendance-payroll pure calculation rules', () => {
       corrected.items.find((item) => item.itemKind === 'hourly_earning')!
         .effectiveSeconds,
     ).toBe(2 * 3600)
+  })
+
+  it('flags GPS visits longer than the review limit without changing their time', () => {
+    const visit = (
+      visitId: string,
+      start: string,
+      end: string,
+      seconds: number,
+    ) => ({
+      visitId,
+      jobId: `job-${visitId}`,
+      jobTitle: 'ბანერის მონტაჟი',
+      workDate: '2026-11-17',
+      confirmedEntryAt: tbilisi('2026-11-17', start),
+      confirmedExitAt: tbilisi(end > start ? '2026-11-17' : '2026-11-18', end),
+      onSiteSeconds: seconds,
+      status: 'completed' as const,
+    })
+    const evaluate = (rates?: RateRules) =>
+      evaluateAttendancePayrollMonth({
+        month: '2026-11',
+        today: '2026-11-25',
+        timezone: TZ,
+        employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
+        employmentConfirmed: true,
+        salaryTerms: [hourly20],
+        scheduleDays: buildMonthSchedule('2026-11'),
+        approvedLeaves: [],
+        restDayPolicyTimeline: [],
+        sessions: [],
+        // A normal 2h visit, and a tracker left on site from 18:00 to 07:00 the next day.
+        gpsVisits: [
+          visit('short', '11:00', '13:00', 2 * 3600),
+          visit('overnight', '18:00', '07:00', 13 * 3600),
+        ],
+        decisionsByKey: new Map(),
+        rates,
+      })
+    const flagsOf = (result: ReturnType<typeof evaluate>, visitId: string) =>
+      result.items.find((item) => item.itemKey === `gps_job_earning:${visitId}`)
+        ?.flags
+
+    const byDefault = evaluate()
+    expect(flagsOf(byDefault, 'short')).toEqual([])
+    expect(flagsOf(byDefault, 'overnight')).toEqual(['gps_long_visit'])
+    expect(
+      byDefault.items.find(
+        (item) => item.itemKey === 'gps_job_earning:overnight',
+      )?.formula.onSiteSeconds,
+    ).toBe(13 * 3600)
+
+    const stricter = evaluate({
+      ...DEFAULT_PAYROLL_RATE_RULES,
+      gpsLongVisitMinutes: 90,
+    })
+    expect(flagsOf(stricter, 'short')).toEqual(['gps_long_visit'])
   })
 
   it('detects stale HR overrides when underlying attendance changes', () => {

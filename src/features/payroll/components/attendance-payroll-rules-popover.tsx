@@ -58,7 +58,7 @@ function hourlyBandRules(rates: RateRules) {
       window: 'ცალკე მთვლელი',
       rate: `+${gpsAllowance}`,
       variant: 'purple' as const,
-      note: `GPS ზონის დრო ცალკე ითვლება: დღე ${bandWindowLabel(gps.bands, 'daytime')} საბაზისო, საღამო ${bandWindowLabel(gps.bands, 'evening')} ${premiumLabel(gps.eveningPercent)}, ღამე ${bandWindowLabel(gps.bands, 'night')} ${premiumLabel(gps.nightPercent)}, დასვენების დღე ${premiumLabel(gps.restDayPercent)}. დამატებითი ${gpsAllowance} ემატება ერთხელ სამუშაოზე დღეში. დადასტურებამდე თანხა ხელფასს არ ემატება, დადასტურებისას კი GPS დრო ჩაანაცვლებს იმავე დროის ღილაკით დასწრებას.`,
+      note: `GPS ზონის დრო ცალკე ითვლება: დღე ${bandWindowLabel(gps.bands, 'daytime')} საბაზისო, საღამო ${bandWindowLabel(gps.bands, 'evening')} ${premiumLabel(gps.eveningPercent)}, ღამე ${bandWindowLabel(gps.bands, 'night')} ${premiumLabel(gps.nightPercent)}, დასვენების დღე ${premiumLabel(gps.restDayPercent)}. დამატებითი ${gpsAllowance} ემატება ერთხელ სამუშაოზე დღეში. დადასტურებამდე თანხა ხელფასს არ ემატება, დადასტურებისას კი GPS დრო ჩაანაცვლებს იმავე დროის ღილაკით დასწრებას. ${formatMinutes(rates.gpsLongVisitMinutes)}-ზე გრძელი ვიზიტი გადასამოწმებლად მოინიშნება.`,
     },
   ]
 }

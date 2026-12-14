@@ -28,7 +28,12 @@ import { defaultJobGeofenceDiameter } from '#/features/jobs/jobs.schemas'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
-import { evaluatePresenceFix } from '../gps-geofence.rules'
+import {
+  GPS_SILENT_TRACKER_CLOSE_SECONDS,
+  evaluatePresenceFix,
+  isGpsTrackerSilent,
+  silentVisitExitAt,
+} from '../gps-geofence.rules'
 import type { EmployeeGpsZoneVisit } from '../gps-visit.types'
 import type { GpsJobVisitPayrollInput } from '#/features/payroll/attendance-payroll/evaluation.types'
 import type { PayrollTransaction } from '#/features/payroll/server/payroll-settings.repository.server'
@@ -41,6 +46,8 @@ export type ProcessGpsPresenceResult = {
   fixesEvaluated: number
   visitsOpened: number
   visitsCompleted: number
+  /** Open visits closed because their tracker sent nothing for too long. */
+  visitsClosedSilent: number
 }
 
 async function readCurrentGeofenceSetting(tx: GpsPresenceTx) {
@@ -203,8 +210,102 @@ async function handleVisitExit(
   return true
 }
 
+const silentVisitNote = `ტრეკერიდან ${GPS_SILENT_TRACKER_CLOSE_SECONDS / 3600} საათზე მეტხანს სიგნალი არ მოსულა (შესაძლოა ბატარეა დაჯდა ან ტრეკერი გამოირთო). ვიზიტი დაიხურა ბოლო ცნობილი დროით - საჭიროა HR/ადმინისტრატორის გადამოწმება.`
+
 /**
- * Evaluates persisted, authenticated GPS fixes against active mapped jobs with assigned trackers.
+ * Fallback for a dead or switched-off tracker: once it has sent nothing for the silence limit,
+ * its open visits end at the last moment the crew was known to be in the zone and are marked
+ * uncertain, so payroll holds them for review instead of counting the dead time. If the tracker
+ * returns while still inside an active job's zone, a new visit opens from its next fixes.
+ */
+async function closeSilentTrackerVisits(
+  tx: GpsPresenceTx,
+  params: {
+    deviceId: string
+    presenceRows: ReadonlyArray<typeof gpsJobPresence.$inferSelect>
+    now: Date
+  },
+) {
+  const open = params.presenceRows.filter((row) => row.activeVisitId)
+  if (open.length === 0) return 0
+  const lastContactAt =
+    (
+      await tx
+        .select({ lastContactAt: gpsDevice.lastContactAt })
+        .from(gpsDevice)
+        .where(eq(gpsDevice.id, params.deviceId))
+    ).at(0)?.lastContactAt ?? null
+  // Heartbeats update the contact time; a fix alone also proves the tracker was alive.
+  const heardMs = Math.max(
+    ...[lastContactAt, ...open.map((row) => row.lastFixAt)].flatMap((at) =>
+      at ? [at.getTime()] : [],
+    ),
+  )
+  const lastHeardAt = Number.isFinite(heardMs) ? new Date(heardMs) : null
+  if (!isGpsTrackerSilent(lastHeardAt, params.now)) return 0
+
+  let closed = 0
+  for (const row of open) {
+    if (!row.activeVisitId) continue
+    const visit = (
+      await tx
+        .select()
+        .from(gpsJobVisit)
+        .where(eq(gpsJobVisit.id, row.activeVisitId))
+        .for('update')
+    ).at(0)
+    if (visit && !visit.confirmedExitAt) {
+      const exitAt = silentVisitExitAt({
+        state: row.state,
+        candidateSince: row.candidateSince,
+        lastInsideFixAt: row.lastInsideFixAt,
+        lastContactAt,
+        confirmedEntryAt: visit.confirmedEntryAt,
+        now: params.now,
+      })
+      const onSiteSeconds = Math.round(
+        (exitAt.getTime() - visit.confirmedEntryAt.getTime()) / 1000,
+      )
+      await tx
+        .update(gpsJobVisit)
+        .set({
+          confirmedExitAt: exitAt,
+          onSiteSeconds,
+          status: 'uncertain',
+          note: visit.note
+            ? `${visit.note}\n${silentVisitNote}`
+            : silentVisitNote,
+          processedAt: params.now,
+        })
+        .where(eq(gpsJobVisit.id, visit.id))
+      await tx
+        .update(gpsJobVisitCrew)
+        .set({ onSiteSeconds })
+        .where(eq(gpsJobVisitCrew.visitId, visit.id))
+      closed++
+    }
+    await tx
+      .update(gpsJobPresence)
+      .set({
+        state: 'outside',
+        activeVisitId: null,
+        candidateSince: null,
+        candidateFixId: null,
+        updatedAt: params.now,
+      })
+      .where(
+        and(
+          eq(gpsJobPresence.deviceId, row.deviceId),
+          eq(gpsJobPresence.jobId, row.jobId),
+        ),
+      )
+  }
+  return closed
+}
+
+/**
+ * Evaluates persisted, authenticated GPS fixes against active mapped jobs with assigned trackers,
+ * and against any job whose visit is still open, then closes visits of silent trackers.
  * Runs outside the TCP receiver's acknowledgment path and is completely retry-safe.
  */
 export async function processGpsGeofencePresence(options?: {
@@ -232,14 +333,36 @@ export async function processGpsGeofencePresence(options?: {
       ),
     )
 
+  // A visit already open keeps being evaluated after its job is completed or rejected, or its
+  // tracker is unassigned or disabled, so crew time runs until they actually leave the zone
+  // (or the tracker falls silent). The pair drops out once that visit closes.
+  const openVisits = await db
+    .select({
+      jobId: gpsJobPresence.jobId,
+      deviceId: gpsJobPresence.deviceId,
+      latitude: job.latitude,
+      longitude: job.longitude,
+    })
+    .from(gpsJobPresence)
+    .innerJoin(job, eq(job.id, gpsJobPresence.jobId))
+    .where(
+      and(
+        isNotNull(gpsJobPresence.activeVisitId),
+        options?.deviceId
+          ? eq(gpsJobPresence.deviceId, options.deviceId)
+          : undefined,
+      ),
+    )
+
   const jobsByDevice = new Map<
     string,
     { jobId: string; latitude: number; longitude: number }[]
   >()
-  for (const row of activeJobs) {
+  for (const row of [...activeJobs, ...openVisits]) {
     if (!row.deviceId || row.latitude === null || row.longitude === null)
       continue
     const list = jobsByDevice.get(row.deviceId) ?? []
+    if (list.some((entry) => entry.jobId === row.jobId)) continue
     list.push({
       jobId: row.jobId,
       latitude: row.latitude,
@@ -253,6 +376,7 @@ export async function processGpsGeofencePresence(options?: {
     fixesEvaluated: 0,
     visitsOpened: 0,
     visitsCompleted: 0,
+    visitsClosedSilent: 0,
   }
 
   for (const [deviceId, deviceJobs] of jobsByDevice) {
@@ -316,8 +440,6 @@ export async function processGpsGeofencePresence(options?: {
           asc(gpsPosition.id),
         )
         .limit(2000)
-
-      if (fixes.length === 0) return
 
       for (const fix of fixes) {
         summary.fixesEvaluated++
@@ -424,6 +546,16 @@ export async function processGpsGeofencePresence(options?: {
             updatedAt: now,
           })
         }
+      }
+
+      const silentClosures = await closeSilentTrackerVisits(tx, {
+        deviceId,
+        presenceRows: [...presenceByJob.values()],
+        now,
+      })
+      if (silentClosures > 0) {
+        summary.visitsClosedSilent += silentClosures
+        deviceTransition = true
       }
 
       if (deviceTransition) {
