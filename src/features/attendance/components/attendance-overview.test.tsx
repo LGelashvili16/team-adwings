@@ -137,6 +137,8 @@ function overview(): Overview {
     lastSessionId: null,
     today: null,
     recent: [],
+    salaryKind: 'monthly',
+    gpsZone: null,
     week: { seconds: 0, days: 0, lateSeconds: 0, daily: [] },
   }
 }

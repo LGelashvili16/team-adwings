@@ -85,6 +85,9 @@ export const needsCheckSessionLabel = 'განრიგის გარეთ,
 /** Employee whose clock-in is blocked until HR checks the hours and unblocks. */
 export const clockBlockedLabel = 'დაბლოკილი'
 
+/** Employee whose crew tracker is inside a job's GPS zone right now, whether clocked in or not. */
+export const gpsZonePresenceLabel = 'GPS ზონაში'
+
 export function formatAttendanceDate(date: string, compact = false) {
   // Format a calendar date without depending on the host's Georgian ICU data.
   return format(parseISO(date), compact ? 'd MMM' : 'd MMMM yyyy', {

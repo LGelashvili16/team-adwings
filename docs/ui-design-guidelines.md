@@ -1,6 +1,6 @@
 # Team Adwings UI and design guidelines
 
-Status: required project instructions. Version: 118. Last updated: 2026-12-11.
+Status: required project instructions. Version: 119. Last updated: 2026-12-14.
 
 Read this guide before designing, implementing, changing, or reviewing application UI. Apply it alongside `AGENTS.md`, feature rules, and the installed library versions. This is a living standard, not a claim that every existing screen already complies.
 
@@ -114,6 +114,10 @@ Keep `თანამდებობა` as employee profile data, separate from
 Group weekly work-location switches under the employee schedule and show the selected location beside each working day. Use ადგილზე as the default. Put date-specific changes in a separate field group on the employee edit sheet, with the date before the work location. Show saved upcoming changes beside the recurring week on the employee profile and personal schedule.
 
 Show a blue დისტანციურად badge immediately before the status badge in the dashboard timer header, and immediately after the today's attendance status badge in the `/manage/attendance` directory, when today's effective working day is remote.
+
+When today is selected in the `/manage/attendance` directory and an employee is a counted crew member of an open GPS job visit, show a sky GPS ზონაში badge with a map pin after the დისტანციურად badge, whatever the clock status, and a muted caption below the badges with the job title and the zone entry time. It updates live through the attendance event stream. Its status filter offers GPS ზონაში: people inside a zone now for today, and people with a counted zone visit on a past date.
+
+On the dashboard, the დღეს ნამუშევარი card shows a GPS ზონა panel between the timer and the clock-in line: a sky map-pin tile with a soft reduced-motion-safe pulse, the ზონაშია badge, and the job title and entry time. Show status only, without a zone time counter: zone time is paid only after review. Keep the panel surface neutral like the timer panel. Show it only to hourly employees while their crew tracker is inside a job zone; it disappears when they leave.
 
 During account activation, keep the username's typed case and replace spaces with hyphens as they are entered. Show a compact orange warning Alert below the field when a replacement occurs. Save and look up usernames in lowercase.
 

@@ -301,6 +301,66 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         ).visitsOpened,
       ).toBe(1)
 
+      // The attendance directory shows today's open visit for every counted crew member,
+      // although nobody clocked in, and drops it once the visit closes below.
+      const zonesByUser = async () =>
+        Object.fromEntries(
+          (
+            await companyAttendanceService.listCompanyAttendanceUsers(hrActor, {
+              pageSize: 50,
+            })
+          ).items.map((item) => [
+            item.userId,
+            { status: item.attendanceStatus, zone: item.gpsZone },
+          ]),
+        )
+      const openZones = await zonesByUser()
+      for (const userId of ['gps-hourly-a', 'gps-hourly-b', 'gps-fixed-c'])
+        expect(openZones[userId]).toEqual({
+          status: 'not-recorded',
+          zone: {
+            jobTitle: 'ბანერის მონტაჟი',
+            enteredAt: '2026-11-21T07:00:00.000Z',
+          },
+        })
+      expect(openZones['gps-hr'].zone).toBeNull()
+      const inZoneUserIds = async () =>
+        (
+          await companyAttendanceService.listCompanyAttendanceUsers(hrActor, {
+            attendance: 'in-gps-zone',
+            pageSize: 50,
+          })
+        ).items
+          .map((item) => item.userId)
+          .sort()
+      expect(await inZoneUserIds()).toEqual([
+        'gps-fixed-c',
+        'gps-hourly-a',
+        'gps-hourly-b',
+      ])
+      const crewEmployeeId = (
+        await sql().query(
+          `select id from employee where user_id = 'gps-hourly-a'`,
+        )
+      ).rows[0].id as string
+      // The employee's own dashboard shows the zone they are inside now.
+      expect(
+        await presenceService.readEmployeesInGpsZone(applicationDatabase!, [
+          crewEmployeeId,
+        ]),
+      ).toEqual(
+        new Map([
+          [
+            crewEmployeeId,
+            {
+              jobId,
+              jobTitle: 'ბანერის მონტაჟი',
+              enteredAt: '2026-11-21T07:00:00.000Z',
+            },
+          ],
+        ]),
+      )
+
       // The job is marked done while the crew is still packing up inside the zone.
       await sql().query(
         `update job set status = 'completed', assignee_id = 'gps-hourly-a' where id = $1`,
@@ -340,6 +400,15 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
           has_exit_fix: true,
         },
       ])
+      expect((await zonesByUser())['gps-hourly-a'].zone).toBeNull()
+      expect(await inZoneUserIds()).toEqual([])
+      expect(
+        (
+          await presenceService.readEmployeesInGpsZone(applicationDatabase!, [
+            crewEmployeeId,
+          ])
+        ).size,
+      ).toBe(0)
 
       // With its visit closed, the completed job is no longer tracked: a return opens nothing.
       await insertFix(deviceId, '2026-11-21T10:00:00Z', INSIDE_LAT, INSIDE_LNG)

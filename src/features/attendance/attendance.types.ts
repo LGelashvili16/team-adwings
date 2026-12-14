@@ -91,6 +91,10 @@ export type AttendanceOverview = {
   clockBlockExempt: boolean
   today: AttendanceDay | null
   recent: Array<AttendanceDay>
+  /** Salary agreement in effect on the work date; null when none is configured. */
+  salaryKind: 'monthly' | 'hourly' | null
+  /** The job zone the employee's crew tracker is inside now; null when outside every zone. */
+  gpsZone: { jobTitle: string; enteredAt: string } | null
   week: {
     seconds: number
     days: number

@@ -151,6 +151,7 @@ beforeEach(() => {
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: false,
+          gpsZone: null,
           dayCheckIn: '2026-11-17T06:30:00.000Z',
           dayCheckOut: null,
           dayWorkedSeconds: 3600,
@@ -687,6 +688,7 @@ it.each([
             clockBlocked: false,
             needsCheck: false,
             remoteWorkday: false,
+            gpsZone: null,
             dayCheckIn: null,
             dayCheckOut: null,
             dayWorkedSeconds: null,
@@ -828,6 +830,7 @@ it('sorts clocked-in and clocked-out employees from the toolbar and table header
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: false,
+          gpsZone: null,
           dayCheckIn: null,
           dayCheckOut: null,
           dayWorkedSeconds: null,
@@ -869,6 +872,7 @@ it.each([true, false])(
             clockBlocked: false,
             needsCheck: false,
             remoteWorkday,
+            gpsZone: null,
             dayCheckIn: null,
             dayCheckOut: null,
             dayWorkedSeconds: null,
@@ -886,6 +890,67 @@ it.each([true, false])(
     else expect(screen.queryByText('დისტანციურად')).not.toBeInTheDocument()
   },
 )
+
+it('shows live GPS zone presence with its job and entry time for an employee who has not clocked in', () => {
+  render(
+    <CompanyAttendanceUsersTable
+      items={[
+        {
+          userId: 'field-worker',
+          name: 'ნიკა',
+          username: 'nika',
+          state: 'active',
+          jobTitle: null,
+          salaryKind: 'hourly',
+          attendanceStatus: 'not-recorded',
+          autoClosed: false,
+          autoClosedPending: false,
+          clockBlocked: false,
+          needsCheck: false,
+          remoteWorkday: false,
+          gpsZone: {
+            jobTitle: 'ვაკის ობიექტი',
+            enteredAt: '2026-11-17T05:15:00.000Z',
+          },
+          dayCheckIn: null,
+          dayCheckOut: null,
+          dayWorkedSeconds: null,
+          daySessionCount: 0,
+        },
+        {
+          userId: 'office-worker',
+          name: 'ანა',
+          username: 'ana',
+          state: 'active',
+          jobTitle: null,
+          salaryKind: 'monthly',
+          attendanceStatus: 'not-recorded',
+          autoClosed: false,
+          autoClosedPending: false,
+          clockBlocked: false,
+          needsCheck: false,
+          remoteWorkday: false,
+          gpsZone: null,
+          dayCheckIn: null,
+          dayCheckOut: null,
+          dayWorkedSeconds: null,
+          daySessionCount: 0,
+        },
+      ]}
+      timezone="Asia/Tbilisi"
+      search={{ page: 1, sort: 'name-asc' }}
+    />,
+  )
+  const [field, office] = screen.getAllByRole('row').slice(1)
+  expect(within(field).getByText('არ დაფიქსირებულა')).toBeInTheDocument()
+  expect(within(field).getByText('GPS ზონაში')).toBeInTheDocument()
+  expect(within(field).getByText('ვაკის ობიექტი')).toBeInTheDocument()
+  expect(within(field).getByText('09:15-დან')).toHaveAttribute(
+    'datetime',
+    '2026-11-17T05:15:00.000Z',
+  )
+  expect(within(office).queryByText('GPS ზონაში')).not.toBeInTheDocument()
+})
 
 it('shows the employee profile and derives weekly summaries without counting a second check-in as a late day', async () => {
   mount('detail')
@@ -1096,6 +1161,7 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: true,
+          gpsZone: null,
           dayCheckIn: '2026-11-14T06:24:00.000Z',
           dayCheckOut: '2026-11-14T15:10:00.000Z',
           dayWorkedSeconds: 28800,
@@ -1114,6 +1180,7 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: false,
+          gpsZone: null,
           dayCheckIn: '2026-11-14T18:00:00.000Z',
           dayCheckOut: '2026-11-15T02:00:00.000Z',
           dayWorkedSeconds: 28800,

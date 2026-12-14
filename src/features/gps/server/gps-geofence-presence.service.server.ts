@@ -8,6 +8,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   lte,
   sql,
 } from 'drizzle-orm'
@@ -27,7 +28,10 @@ import {
 import { defaultJobGeofenceDiameter } from '#/features/jobs/jobs.schemas'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
-import { signalRealtime } from '#/lib/realtime/postgres-events.server'
+import {
+  signalRealtime,
+  signalRealtimeBatch,
+} from '#/lib/realtime/postgres-events.server'
 import {
   GPS_SILENT_TRACKER_CLOSE_SECONDS,
   evaluatePresenceFix,
@@ -227,7 +231,8 @@ async function closeSilentTrackerVisits(
   },
 ) {
   const open = params.presenceRows.filter((row) => row.activeVisitId)
-  if (open.length === 0) return 0
+  const closed: Array<string> = []
+  if (open.length === 0) return closed
   const lastContactAt =
     (
       await tx
@@ -242,9 +247,8 @@ async function closeSilentTrackerVisits(
     ),
   )
   const lastHeardAt = Number.isFinite(heardMs) ? new Date(heardMs) : null
-  if (!isGpsTrackerSilent(lastHeardAt, params.now)) return 0
+  if (!isGpsTrackerSilent(lastHeardAt, params.now)) return closed
 
-  let closed = 0
   for (const row of open) {
     if (!row.activeVisitId) continue
     const visit = (
@@ -282,7 +286,7 @@ async function closeSilentTrackerVisits(
         .update(gpsJobVisitCrew)
         .set({ onSiteSeconds })
         .where(eq(gpsJobVisitCrew.visitId, visit.id))
-      closed++
+      closed.push(visit.id)
     }
     await tx
       .update(gpsJobPresence)
@@ -381,7 +385,8 @@ export async function processGpsGeofencePresence(options?: {
 
   for (const [deviceId, deviceJobs] of jobsByDevice) {
     await db.transaction(async (tx) => {
-      let deviceTransition = false
+      // Visits opened or closed in this pass; their crew members get a personal live update.
+      const transitionedVisitIds = new Set<string>()
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext('gps-geofence-presence'), hashtext(${deviceId}))`,
       )
@@ -489,9 +494,9 @@ export async function processGpsGeofencePresence(options?: {
               now,
             })
             activeVisitId = entryRes.visit?.id ?? activeVisitId
-            if (entryRes.created) {
+            if (entryRes.created && entryRes.visit) {
               summary.visitsOpened++
-              deviceTransition = true
+              transitionedVisitIds.add(entryRes.visit.id)
             }
           } else if (step.action.kind === 'confirm_exit' && activeVisitId) {
             const completed = await handleVisitExit(tx, {
@@ -502,7 +507,7 @@ export async function processGpsGeofencePresence(options?: {
             })
             if (completed) {
               summary.visitsCompleted++
-              deviceTransition = true
+              transitionedVisitIds.add(activeVisitId)
             }
             activeVisitId = null
           }
@@ -553,13 +558,30 @@ export async function processGpsGeofencePresence(options?: {
         presenceRows: [...presenceByJob.values()],
         now,
       })
-      if (silentClosures > 0) {
-        summary.visitsClosedSilent += silentClosures
-        deviceTransition = true
-      }
+      summary.visitsClosedSilent += silentClosures.length
+      for (const visitId of silentClosures) transitionedVisitIds.add(visitId)
 
-      if (deviceTransition) {
+      if (transitionedVisitIds.size > 0) {
         await signalRealtime(tx, { topic: 'jobs' })
+        // The attendance directory shows who is inside a GPS zone right now. One unscoped
+        // wake-up per device transition is enough: readers recheck their scope on refetch.
+        await signalRealtime(tx, { topic: 'attendance' })
+        const crewUserIds = await tx
+          .selectDistinct({ userId: gpsJobVisitCrew.userId })
+          .from(gpsJobVisitCrew)
+          .where(
+            and(
+              inArray(gpsJobVisitCrew.visitId, [...transitionedVisitIds]),
+              eq(gpsJobVisitCrew.outcome, 'recorded'),
+            ),
+          )
+        await signalRealtimeBatch(
+          tx,
+          crewUserIds.map(({ userId }) => ({
+            topic: 'gps-presence' as const,
+            recipientId: userId,
+          })),
+        )
       }
     })
   }
@@ -625,6 +647,56 @@ export async function readEmployeeGpsZoneVisits(
     visitStatus: row.status,
     note: row.note || null,
   }))
+}
+
+/** A counted GPS job zone the employee is inside right now. */
+export type EmployeeGpsZonePresence = {
+  jobId: string
+  jobTitle: string
+  /** UTC instant the tracker's entry into the zone was confirmed. */
+  enteredAt: string
+}
+
+/**
+ * Current GPS zone presence for the given employees: a crew member of a still-open, counted visit.
+ * Presence is independent of clock-in, so field crews whose clock-in is limited to the office
+ * network remain visible while on site. With overlapping open visits the earliest entry wins.
+ * Caller owns authorization and transaction.
+ */
+export async function readEmployeesInGpsZone(
+  tx: GpsReadTx,
+  employeeIds: readonly string[],
+): Promise<Map<string, EmployeeGpsZonePresence>> {
+  const uniqueIds = [...new Set(employeeIds.filter(Boolean))]
+  const result = new Map<string, EmployeeGpsZonePresence>()
+  if (uniqueIds.length === 0) return result
+  const rows = await tx
+    .select({
+      employeeId: gpsJobVisitCrew.employeeId,
+      jobId: gpsJobVisit.jobId,
+      jobTitle: job.title,
+      confirmedEntryAt: gpsJobVisit.confirmedEntryAt,
+    })
+    .from(gpsJobVisitCrew)
+    .innerJoin(gpsJobVisit, eq(gpsJobVisit.id, gpsJobVisitCrew.visitId))
+    .innerJoin(job, eq(job.id, gpsJobVisit.jobId))
+    .where(
+      and(
+        inArray(gpsJobVisitCrew.employeeId, uniqueIds),
+        eq(gpsJobVisitCrew.outcome, 'recorded'),
+        isNull(gpsJobVisit.confirmedExitAt),
+      ),
+    )
+    .orderBy(asc(gpsJobVisit.confirmedEntryAt), asc(gpsJobVisit.id))
+  for (const row of rows) {
+    if (result.has(row.employeeId)) continue
+    result.set(row.employeeId, {
+      jobId: row.jobId,
+      jobTitle: row.jobTitle,
+      enteredAt: row.confirmedEntryAt.toISOString(),
+    })
+  }
+  return result
 }
 
 /** Batched reader of GPS job visits across employees in a date range for the separate GPS payroll counter. */

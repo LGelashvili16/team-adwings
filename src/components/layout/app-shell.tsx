@@ -1,6 +1,7 @@
 import { useBusinessNotificationRefresh } from '#/hooks/use-business-notification-refresh'
 import { unreadJobsQueryOptions } from '#/features/jobs/jobs.queries'
 import { useJobsRealtime } from '#/features/jobs/hooks/use-jobs-realtime'
+import { useGpsPresenceRealtime } from '#/features/attendance/hooks/use-gps-presence-realtime'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNotificationRealtime } from '#/features/notifications/hooks/use-notification-realtime'
@@ -52,6 +53,7 @@ function WorkspaceShell({ actor }: { actor: Actor }) {
   useNotificationRealtime(actor.id)
   useBusinessNotificationRefresh(actor.id)
   useJobsRealtime(actor.id)
+  useGpsPresenceRealtime(actor.id)
   const unreadJobs = useQuery(unreadJobsQueryOptions(actor.id))
   const notificationsSummary = useQuery(
     notificationsQueryOptions(actor.id, 1, 0, { scope: 'all' }),
