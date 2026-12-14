@@ -196,6 +196,9 @@ export function GpsTrackerMarker({ device, selected, onSelect, now }: Props) {
       longitude={device.position.longitude}
       latitude={device.position.latitude}
       elevated={selected}
+      // A live crew position stays visible above job pins (1-4) when a vehicle
+      // waits at a job; only a selected job (6) and open popups draw above it.
+      priority={5}
     >
       <div
         className="group relative flex flex-col items-center"
