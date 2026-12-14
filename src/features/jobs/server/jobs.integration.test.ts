@@ -1893,6 +1893,26 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         .total,
     ).toBe(1)
     expect(
+      (
+        await service.listCompanyJobs(worker, {
+          ...search,
+          status: ['en_route', 'completed'],
+        })
+      ).total,
+    ).toBe(1)
+    expect(
+      (
+        await service.listCompanyJobs(worker, {
+          ...search,
+          status: ['completed', 'rejected'],
+          kind: ['measurement', 'other'],
+        })
+      ).total,
+    ).toBe(0)
+    // Without a status filter only open work is listed, which is all of it here.
+    const { status: _status, ...openWork } = search
+    expect((await service.listCompanyJobs(worker, openWork)).total).toBe(14)
+    expect(
       (await service.listCompanyJobs(worker, { ...search, q: 'ინსტრუქცია' }))
         .total,
     ).toBe(14)

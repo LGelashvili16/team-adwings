@@ -205,6 +205,13 @@ describe('accent registry and startup restoration', () => {
         document.documentElement.dataset.accent = 'sapphire'
         item.remove()
       }
+      // Multi-choice rows show their state with a checkbox, so the row stays untinted.
+      const checkboxRow = document.createElement('div')
+      checkboxRow.dataset.slot = 'select-item'
+      checkboxRow.dataset.indicator = 'checkbox'
+      checkboxRow.setAttribute('data-selected', '')
+      popup.append(checkboxRow)
+      expect(selectedRules(checkboxRow)).toHaveLength(0)
     } finally {
       popup.remove()
       style.remove()

@@ -118,7 +118,7 @@ it('supports generic jobs consistently in forms, creates, edits and URL filters'
   expect(
     editJobSchema.parse({ ...fields, kind: 'other', id, version: 1 }).kind,
   ).toBe('other')
-  expect(jobSearchSchema.parse({ kind: 'other' }).kind).toBe('other')
+  expect(jobSearchSchema.parse({ kind: 'other' }).kind).toEqual(['other'])
   expect(
     jobFieldsSchema.safeParse({ ...fields, kind: 'unknown' }).success,
   ).toBe(false)
@@ -233,12 +233,32 @@ describe('job boundary validation', () => {
       }).success,
     ).toBe(false)
   })
+  it('reads status and type as ordered, deduplicated lists and keeps old links working', () => {
+    expect(
+      jobSearchSchema.parse({
+        status: ['completed', 'pending', 'completed'],
+        kind: ['other', 'installation'],
+      }),
+    ).toMatchObject({
+      status: ['pending', 'completed'],
+      kind: ['installation', 'other'],
+    })
+    expect(jobSearchSchema.parse({ status: 'all', kind: 'all' })).toMatchObject(
+      {
+        status: ['pending', 'en_route', 'on_site', 'completed', 'rejected'],
+        kind: ['installation', 'measurement', 'other'],
+      },
+    )
+    expect(jobSearchSchema.parse({ status: 'completed' }).status).toEqual([
+      'completed',
+    ])
+  })
   it('bounds URL search, filters, sort, page and selected pin', () => {
     expect(jobSearchSchema.parse({ page: '2' })).toEqual({
       ...jobsMonthRange(),
       q: '',
-      status: 'all',
-      kind: 'all',
+      status: ['pending', 'en_route', 'on_site'],
+      kind: ['installation', 'measurement', 'other'],
       scope: 'all',
       deadlineState: 'all',
       sort: 'newest',
@@ -252,6 +272,10 @@ describe('job boundary validation', () => {
       { page: 0 },
       { page: 10001 },
       { status: 'invalid' },
+      { status: [] },
+      { status: ['completed', 'invalid'] },
+      { kind: [] },
+      { kind: 'invalid' },
       { deadlineState: 'invalid' },
       { sort: 'sql' },
       { q: 'ა'.repeat(101) },
@@ -259,6 +283,12 @@ describe('job boundary validation', () => {
       { view: 'unknown' },
     ])
       expect(jobSearchSchema.safeParse(input).success).toBe(false)
+    for (const input of [{ status: [] }, { kind: ['bad'] }]) {
+      const result = jobSearchSchema.safeParse(input)
+      if (!result.success)
+        for (const issue of result.error.issues)
+          expect(issue.message).toMatch(/[ა-ჰ]/)
+    }
     const errors = jobFieldsSchema.safeParse({
       title: 9,
       address: 7,
