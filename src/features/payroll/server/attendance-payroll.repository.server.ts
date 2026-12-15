@@ -22,6 +22,7 @@ import {
   payrollAttendanceDecision,
   user,
 } from '#/db/schema'
+import { awaitingClockUnblockSql } from '#/features/attendance/server/attendance-counted-time.server'
 import type { PayrollTransaction } from './payroll-settings.repository.server'
 import type { AttendanceSessionInput } from '../attendance-payroll/evaluation.types'
 
@@ -53,6 +54,7 @@ export async function readMonthAttendanceSessionsBatch(
           expectedEndAt: attendanceSession.expectedEndAt,
           lateStartGraceMinutes: attendanceSession.lateStartGraceMinutes,
           earlyStartGraceMinutes: attendanceSession.earlyStartGraceMinutes,
+          awaitingClockUnblock: awaitingClockUnblockSql,
         })
         .from(attendanceSession)
         .where(
@@ -201,6 +203,28 @@ export async function latestDecisionVersion(
       ),
     )
   return value ?? 0
+}
+
+/** Whether any revision of this item converted it into a manual line, so it cannot be paid twice. */
+export async function hasConversion(
+  tx: PayrollTransaction,
+  employeeId: string,
+  month: string,
+  itemKey: string,
+) {
+  const rows = await tx
+    .select({ id: payrollAttendanceDecision.id })
+    .from(payrollAttendanceDecision)
+    .where(
+      and(
+        eq(payrollAttendanceDecision.employeeId, employeeId),
+        eq(payrollAttendanceDecision.month, `${month}-01`),
+        eq(payrollAttendanceDecision.itemKey, itemKey),
+        eq(payrollAttendanceDecision.action, 'converted'),
+      ),
+    )
+    .limit(1)
+  return rows.length > 0
 }
 
 export function decisionRetry(

@@ -10,6 +10,7 @@ import {
   gte,
   gt,
   ilike,
+  inArray,
   isNotNull,
   lt,
   notInArray,
@@ -20,6 +21,7 @@ import { jobsTimeZone } from '../jobs.dates'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '#/db'
 import {
+  companyOffice,
   employee,
   gpsDevice,
   job,
@@ -35,6 +37,8 @@ import {
 } from './job-assignments.repository.server'
 import {
   defaultJobGeofenceDiameter,
+  jobKindSchema,
+  jobStatusSchema,
   jobsMapLimit,
   jobsPageSize,
 } from '../jobs.schemas'
@@ -78,6 +82,59 @@ export async function saveGeofenceSetting(
   const setting = { diameter, version: current.version + 1 }
   await tx.insert(jobGeofenceSetting).values({ ...setting, actorId })
   return { setting, changed: true }
+}
+
+/** The current company office, or null until a manager first sets it. */
+export async function readCompanyOffice(tx: JobsTransaction) {
+  return (
+    (
+      await tx
+        .select({
+          version: companyOffice.version,
+          latitude: companyOffice.latitude,
+          longitude: companyOffice.longitude,
+          diameter: companyOffice.diameter,
+          updatedAt: companyOffice.createdAt,
+        })
+        .from(companyOffice)
+        .orderBy(desc(companyOffice.version))
+        .limit(1)
+    ).at(0) ?? null
+  )
+}
+
+/** Appends an office revision; an unchanged location and diameter save nothing. */
+export async function saveCompanyOffice(
+  tx: JobsTransaction,
+  actorId: string,
+  office: { latitude: number; longitude: number; diameter: number },
+) {
+  // Serialize revisions, including the first save, and keep retries idempotent.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext('team-adwings-company-office'))`,
+  )
+  const current = await readCompanyOffice(tx)
+  if (
+    current &&
+    current.latitude === office.latitude &&
+    current.longitude === office.longitude &&
+    current.diameter === office.diameter
+  )
+    return { office: current, changed: false }
+  const saved = (
+    await tx
+      .insert(companyOffice)
+      .values({ ...office, version: (current?.version ?? 0) + 1, actorId })
+      .returning({
+        version: companyOffice.version,
+        latitude: companyOffice.latitude,
+        longitude: companyOffice.longitude,
+        diameter: companyOffice.diameter,
+        updatedAt: companyOffice.createdAt,
+      })
+  ).at(0)
+  if (!saved) throw new Error('Office revision was not stored.')
+  return { office: saved, changed: true }
 }
 
 function unreadJob(actorId: string) {
@@ -231,8 +288,13 @@ export async function listJobs(
           ilike(job.locationLabelEn, term),
         )
       : undefined,
-    search.status !== 'all' ? eq(job.status, search.status) : undefined,
-    search.kind !== 'all' ? eq(job.kind, search.kind) : undefined,
+    // A full selection is no filter, so it adds no condition to the query plan.
+    search.status.length < jobStatusSchema.options.length
+      ? inArray(job.status, search.status)
+      : undefined,
+    search.kind.length < jobKindSchema.options.length
+      ? inArray(job.kind, search.kind)
+      : undefined,
     search.scope === 'mine' ? assignedToActor : undefined,
     search.scope === 'related'
       ? or(eq(job.createdBy, actorId), assignedToActor)

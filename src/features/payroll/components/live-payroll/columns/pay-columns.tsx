@@ -76,27 +76,6 @@ function SalaryCell({
   )
 }
 
-function BonusCell({
-  row,
-  includeAttendance,
-}: {
-  row: LivePayrollRow
-  includeAttendance: boolean
-}) {
-  const attendance = includeAttendance ? row.attendanceBonusMinor : 0
-  return (
-    <div className="flex flex-col gap-0.5">
-      <Money amountMinor={row.adjustments.bonusMinor + attendance} />
-      {attendance > 0 ? (
-        <CellNote>
-          დასვენების დღე და ზეგანაკვეთური:{' '}
-          {formatSalary({ amountMinor: attendance })}
-        </CellNote>
-      ) : null}
-    </div>
-  )
-}
-
 /** With day-part details the salary column is hidden, so the total carries the worked hours. */
 function TotalCell({
   row,
@@ -155,7 +134,7 @@ export function buildPayColumns({
     id: 'bonuses',
     header: 'ბონუსები',
     cell: ({ row }) => (
-      <BonusCell row={row.original} includeAttendance={!details} />
+      <Money amountMinor={row.original.adjustments.bonusMinor} />
     ),
   })
   const premiums = livePayrollColumnHelper.display({

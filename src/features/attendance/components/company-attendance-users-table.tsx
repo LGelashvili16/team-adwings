@@ -18,6 +18,8 @@ import {
   IconLock,
   IconLogin2,
   IconLogout2,
+  IconMapPin,
+  IconMoonStars,
   IconStack2,
 } from '@tabler/icons-react'
 import { cn } from 'cn'
@@ -37,8 +39,11 @@ import {
   autoClosedSessionBadge,
   clockBlockedLabel,
   formatAttendanceDate,
+  gpsZonePresenceLabel,
+  premiumBandLabels,
   needsCheckSessionLabel,
 } from '../attendance.presentation'
+import { premiumLabel } from '#/features/payroll/rates/payroll-rates.rules'
 import {
   formatAttendanceLocalInput,
   formatWorkedTime,
@@ -125,6 +130,36 @@ function PunchTimeCell({
         ) : null}
       </time>
     </div>
+  )
+}
+
+/** Live GPS zone presence: shown beside the clock status because field crews may not clock in. */
+function GpsZonePresence({
+  zone,
+  timezone,
+}: {
+  zone: NonNullable<CompanyAttendanceAccount['gpsZone']>
+  timezone: string
+}) {
+  const enteredTime = formatAttendanceLocalInput(
+    zone.enteredAt,
+    timezone,
+  ).slice(11, 16)
+  return (
+    <p className="flex max-w-full min-w-0 items-center gap-1 text-[11px] leading-4 text-muted-foreground">
+      <IconMapPin aria-hidden="true" className="size-3 shrink-0" />
+      <span className="truncate" title={zone.jobTitle}>
+        {zone.jobTitle}
+      </span>
+      <span aria-hidden="true">·</span>
+      <time
+        dateTime={zone.enteredAt}
+        title={formatGeorgianDateTime(zone.enteredAt, timezone)}
+        className="shrink-0 font-mono tabular-nums"
+      >
+        {enteredTime}-დან
+      </time>
+    </p>
   )
 }
 
@@ -311,53 +346,75 @@ export function CompanyAttendanceUsersTable({
                   row.original.autoClosedPending ? 'pending' : 'resolved',
                 )
               : null
+            const gpsZone = row.original.gpsZone
             return (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant={status === 'working' ? 'green' : 'secondary'}>
-                  {status === 'working'
-                    ? 'სამუშაოზეა'
-                    : status === 'recorded'
-                      ? 'დაფიქსირებულია'
-                      : status === 'unavailable'
-                        ? 'წვდომა შეზღუდულია'
-                        : status === 'former'
-                          ? 'ყოფილი თანამშრომელი'
-                          : 'არ დაფიქსირებულა'}
-                </Badge>
-                {row.original.remoteWorkday ? (
-                  <Badge variant="blue">{workLocationLabel(true)}</Badge>
-                ) : null}
-                {autoClosed ? (
-                  <Badge
-                    variant={autoClosed.variant}
-                    className="h-auto max-w-full whitespace-normal py-0.5 text-left leading-snug"
-                  >
-                    {autoClosed.label}
+              <div className="flex min-w-0 flex-col items-start gap-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant={status === 'working' ? 'green' : 'secondary'}>
+                    {status === 'working'
+                      ? 'სამუშაოზეა'
+                      : status === 'recorded'
+                        ? 'დაფიქსირებულია'
+                        : status === 'unavailable'
+                          ? 'წვდომა შეზღუდულია'
+                          : status === 'former'
+                            ? 'ყოფილი თანამშრომელი'
+                            : 'არ დაფიქსირებულა'}
                   </Badge>
-                ) : null}
-                {row.original.needsCheck ? (
-                  <Badge
-                    variant="yellow"
-                    className="h-auto max-w-full whitespace-normal py-0.5 text-left leading-snug"
-                  >
-                    {needsCheckSessionLabel}
-                  </Badge>
-                ) : null}
-                {row.original.clockBlocked ? (
-                  // The badge opens the employee page, where HR checks the hours and unblocks.
-                  <Badge
-                    variant="red"
-                    render={
-                      <Link
-                        to="/manage/attendance/$userId"
-                        params={{ userId: row.original.userId }}
-                        aria-label={`${clockBlockedLabel}: ${row.original.name}, საათების გადამოწმება და განბლოკვა`}
+                  {row.original.remoteWorkday ? (
+                    <Badge variant="blue">{workLocationLabel(true)}</Badge>
+                  ) : null}
+                  {gpsZone ? (
+                    <Badge variant="sky">
+                      <IconMapPin data-icon="inline-start" aria-hidden="true" />
+                      {gpsZonePresenceLabel}
+                    </Badge>
+                  ) : null}
+                  {row.original.premium ? (
+                    <Badge variant="purple">
+                      <IconMoonStars
+                        data-icon="inline-start"
+                        aria-hidden="true"
                       />
-                    }
-                  >
-                    <IconLock aria-hidden="true" />
-                    {clockBlockedLabel}
-                  </Badge>
+                      {premiumBandLabels[row.original.premium.band]}{' '}
+                      {premiumLabel(row.original.premium.percent)}
+                    </Badge>
+                  ) : null}
+                  {autoClosed ? (
+                    <Badge
+                      variant={autoClosed.variant}
+                      className="h-auto max-w-full whitespace-normal py-0.5 text-left leading-snug"
+                    >
+                      {autoClosed.label}
+                    </Badge>
+                  ) : null}
+                  {row.original.needsCheck ? (
+                    <Badge
+                      variant="yellow"
+                      className="h-auto max-w-full whitespace-normal py-0.5 text-left leading-snug"
+                    >
+                      {needsCheckSessionLabel}
+                    </Badge>
+                  ) : null}
+                  {row.original.clockBlocked ? (
+                    // The badge opens the employee page, where HR checks the hours and unblocks.
+                    <Badge
+                      variant="red"
+                      render={
+                        <Link
+                          to="/manage/attendance/$userId"
+                          params={{ userId: row.original.userId }}
+                          aria-label={`${clockBlockedLabel}: ${row.original.name}, საათების გადამოწმება და განბლოკვა`}
+                        />
+                      }
+                    >
+                      <IconLock aria-hidden="true" />
+                      {clockBlockedLabel}
+                    </Badge>
+                  ) : null}
+                </div>
+                {gpsZone ? (
+                  <GpsZonePresence zone={gpsZone} timezone={timezone} />
                 ) : null}
               </div>
             )

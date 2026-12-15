@@ -59,11 +59,9 @@ function withLiveFields(result: {
       ...result.value,
       records: result.value.records.map((record) => {
         const breakdown = record.breakdown as { totalEarnedMinor: number }
-        const autoBonusMinor = record.autoBonusMinor as number
         return {
           employment: 'confirmed',
-          salaryMinor: breakdown.totalEarnedMinor - autoBonusMinor,
-          attendanceBonusMinor: autoBonusMinor,
+          salaryMinor: breakdown.totalEarnedMinor,
           adjustments: {
             bonusMinor: 0,
             premiumMinor: 0,
@@ -176,7 +174,6 @@ describe('LivePayrollPage', () => {
             proratedFixedMinor: 0,
             autoRestDayBonusEnabled: true,
             restDayClockInAllowed: true,
-            autoBonusMinor: 13000,
             hourlyCalculatedMinor: 0,
             hourlyPayableSeconds: 0,
             breakdown: {
@@ -241,7 +238,6 @@ describe('LivePayrollPage', () => {
         proratedFixedMinor: 0,
         autoRestDayBonusEnabled: false,
         restDayClockInAllowed: false,
-        autoBonusMinor: 0,
         hourlyCalculatedMinor: 0,
         hourlyPayableSeconds: 0,
         salaryMinor: null,
@@ -423,7 +419,6 @@ describe('LivePayrollPage', () => {
             proratedFixedMinor: 0,
             autoRestDayBonusEnabled: true,
             restDayClockInAllowed: true,
-            autoBonusMinor: 13000,
             hourlyCalculatedMinor: 0,
             hourlyPayableSeconds: 0,
             breakdown: {
@@ -567,7 +562,6 @@ describe('LivePayrollPage', () => {
             proratedFixedMinor: 0,
             autoRestDayBonusEnabled: false,
             restDayClockInAllowed: true,
-            autoBonusMinor: 0,
             hourlyCalculatedMinor: 32400,
             hourlyPayableSeconds: 16 * 3600,
             breakdown: {
@@ -623,7 +617,6 @@ describe('LivePayrollPage', () => {
         proratedFixedMinor: 0,
         firstHalfProratedFixedMinor: 0,
         fixedProrationSegments: [],
-        autoBonusMinor: 0,
         hourlyCalculatedMinor: 32400,
         hourlyPayableSeconds: 16 * 3600,
         firstHalfHourlyMinor: 32400,
@@ -665,7 +658,6 @@ describe('LivePayrollPage', () => {
             gpsAmountMinor: 0,
             totalWorkedSeconds: 8 * 3600,
             earnedMinor: 16000,
-            autoBonusMinor: 0,
             hourlyEarnedMinor: 16000,
             needsReviewCount: 0,
             itemCount: 1,
@@ -690,7 +682,6 @@ describe('LivePayrollPage', () => {
             gpsAmountMinor: 0,
             totalWorkedSeconds: 8 * 3600,
             earnedMinor: 16400,
-            autoBonusMinor: 0,
             hourlyEarnedMinor: 16400,
             needsReviewCount: 1,
             itemCount: 1,
@@ -888,7 +879,6 @@ describe('LivePayrollPage', () => {
             proratedFixedMinor: 0,
             autoRestDayBonusEnabled: false,
             restDayClockInAllowed: true,
-            autoBonusMinor: 0,
             hourlyCalculatedMinor: 18000,
             hourlyPayableSeconds: 9 * 3600,
             breakdown: {
@@ -944,7 +934,6 @@ describe('LivePayrollPage', () => {
         proratedFixedMinor: 0,
         firstHalfProratedFixedMinor: 0,
         fixedProrationSegments: [],
-        autoBonusMinor: 0,
         hourlyCalculatedMinor: 18000,
         hourlyPayableSeconds: 9 * 3600,
         firstHalfHourlyMinor: 0,

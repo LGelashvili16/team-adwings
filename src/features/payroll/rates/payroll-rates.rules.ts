@@ -26,7 +26,7 @@ export type RateBands = {
 /**
  * The GPS job counter's own rules. GPS time inside a job zone is priced like clock-in time: base
  * rate in its daytime band, its own evening and night premiums, one rest-day premium, plus a paid
- * allowance once per job per day. The bands are independent of the clock-in bands.
+ * allowance once per stay (overlapping zones count as one stay, and a job at most once a day). The bands are independent of the clock-in bands.
  */
 export type GpsRateRules = {
   bands: RateBands
@@ -49,6 +49,11 @@ export type RateRules = {
   gps: GpsRateRules
   daytimeAllowanceMinutes: number
   shortRestDayMinutes: number
+  /**
+   * Review limit: a GPS job visit longer than this many minutes is flagged for HR, for example a
+   * tracker left in the zone overnight. It never changes the recorded or priced time.
+   */
+  gpsLongVisitMinutes: number
 }
 
 /**
@@ -77,6 +82,7 @@ export const DEFAULT_PAYROLL_RATE_RULES: RateRules = {
   },
   daytimeAllowanceMinutes: 120,
   shortRestDayMinutes: 240,
+  gpsLongVisitMinutes: 720,
 }
 
 const DAY_MINUTES = 24 * 60
@@ -159,7 +165,7 @@ export function multiplierLabel(percent: number) {
  */
 export type StoredRateRules = Omit<
   RateRules,
-  'fixedRestDayBasis' | 'fixedOvertimePercent' | 'gps'
+  'fixedRestDayBasis' | 'fixedOvertimePercent' | 'gps' | 'gpsLongVisitMinutes'
 > & {
   fixedRestDayBasis?: FixedRestDayBasis
   /** Added 2026-12-12; older versions read as 100%. */
@@ -167,6 +173,8 @@ export type StoredRateRules = Omit<
   gps?: GpsRateRules
   gpsPercent?: number
   gpsAllowanceMinutes?: number
+  /** Added 2026-12-14; older versions read as 12 hours. */
+  gpsLongVisitMinutes?: number
 }
 
 /**
@@ -196,6 +204,9 @@ export function normalizeStoredRateRules(rules: StoredRateRules): RateRules {
     },
     daytimeAllowanceMinutes: rules.daytimeAllowanceMinutes,
     shortRestDayMinutes: rules.shortRestDayMinutes,
+    gpsLongVisitMinutes:
+      rules.gpsLongVisitMinutes ??
+      DEFAULT_PAYROLL_RATE_RULES.gpsLongVisitMinutes,
   }
 }
 
@@ -207,6 +218,7 @@ const ruleNumberKeys = [
   'fixedOvertimePercent',
   'daytimeAllowanceMinutes',
   'shortRestDayMinutes',
+  'gpsLongVisitMinutes',
 ] as const satisfies readonly (keyof Omit<
   RateRules,
   'bands' | 'fixedRestDayBasis' | 'gps'

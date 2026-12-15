@@ -423,3 +423,53 @@ export async function addTerminationCompensation(
   )
   return { month }
 }
+
+/**
+ * Attendance review interface: pays an automatic fixed-salary extra (rest-day bonus, overtime,
+ * evening and night premium) by appending an ordinary dated bonus or premium line to that month.
+ * The caller owns the transaction and has taken the month lock before locking the employee, so
+ * the line commits or rolls back with the review decision that records the conversion. Payroll
+ * write permission is checked here against the current persisted identity, the same as for a
+ * line typed on the adjustments page.
+ */
+export async function addConvertedExtraLine(
+  tx: PayrollTransaction,
+  actor: Actor,
+  input: {
+    userId: string
+    month: string
+    line: {
+      kind: 'bonus' | 'premium'
+      date: string
+      amountMinor: number
+      reason: string
+    }
+  },
+) {
+  const current = await authorize(tx, actor, true)
+  if (current.id === input.userId)
+    throw new MonthlyPayrollError('საკუთარი ჩანაწერების შეცვლა დაუშვებელია.')
+  const target = await salaries.person(tx, input.userId, 'share')
+  if (!target) throw new MonthlyPayrollError('თანამშრომელი ვერ მოიძებნა.')
+  const previous = await repository.currentEntry(tx, target.id, input.month)
+  const existing = previous?.status === 'draft' ? previous.adjustments : []
+  if (existing.length >= 20)
+    throw new MonthlyPayrollError(
+      'ამ თვეში უკვე 20 დამატებითი ჩანაწერია. ჯერ გაათავისუფლეთ ადგილი ბონუსების, პრემიებისა და ჯარიმების გვერდზე.',
+    )
+  const data = monthlyAdjustmentsSaveSchema.parse({
+    month: input.month,
+    userId: input.userId,
+    expectedVersion: previous?.version ?? 0,
+    // The review decision is single-use through its own version check, so a fresh retry identity is safe here.
+    requestId: randomUUID(),
+    adjustments: [...existing, input.line],
+  })
+  await writeMonthlyAdjustments(
+    tx,
+    current.id,
+    data,
+    fingerprint({ operation: 'converted-extra', ...data }),
+    () => 'ავტომატური დამატება ბონუსად დაემატა.',
+  )
+}

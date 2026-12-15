@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   isLivePayrollFinal,
-  linesInPeriod,
   adjustmentsInPeriod,
   isDateInPeriod,
   livePayrollAmounts,
   livePayrollNeedsAttention,
   undatedAdjustmentIssue,
-  withoutHeldFixedBonuses,
+  ownPayrollView,
 } from './live-payroll.rules'
 import type {
   AttendancePayrollBreakdown,
+  AttendancePayrollDailySummary,
   AttendancePayrollFlag,
+  AttendancePayrollItem,
 } from './attendance-payroll.types'
 import type { MonthlyAdjustment } from './monthly.schemas'
 
@@ -81,11 +82,10 @@ const breakdown = {
 } as AttendancePayrollBreakdown
 
 describe('livePayrollAmounts', () => {
-  it('separates the attendance bonus from salary and subtracts fines from the total', () => {
+  it('adds the manual lines to the salary and subtracts fines', () => {
     expect(
       livePayrollAmounts({
         breakdown,
-        autoBonusMinor: 13000,
         adjustments: {
           bonusMinor: 1000,
           premiumMinor: 2000,
@@ -94,8 +94,7 @@ describe('livePayrollAmounts', () => {
         },
       }),
     ).toEqual({
-      salaryMinor: 220000,
-      attendanceBonusMinor: 13000,
+      salaryMinor: 233000,
       totalMinor: 235500,
     })
   })
@@ -103,7 +102,6 @@ describe('livePayrollAmounts', () => {
   it('leaves salary and total unknown when the fixed base cannot be calculated', () => {
     const result = livePayrollAmounts({
       breakdown: { ...breakdown, fixedBaseNeedsConfirmation: true },
-      autoBonusMinor: 0,
       adjustments: {
         bonusMinor: 1000,
         premiumMinor: 0,
@@ -137,41 +135,6 @@ describe('livePayrollNeedsAttention', () => {
   })
 })
 
-describe('linesInPeriod', () => {
-  const periodLines: MonthlyAdjustment[] = [
-    {
-      kind: 'fine',
-      date: '2026-11-20',
-      amountMinor: 500,
-      reason: 'დაგვიანება',
-    },
-    { kind: 'bonus', amountMinor: 1000, reason: 'ძველი' },
-    { kind: 'bonus', date: '2026-11-03', amountMinor: 2000, reason: '' },
-    { kind: 'compensation', date: '2026-11-04', amountMinor: 9000, reason: '' },
-  ]
-
-  it('orders the month by date, puts undated lines last and leaves out compensation', () => {
-    expect(
-      linesInPeriod(periodLines, '2026-11', 'all').map(
-        (line) => line.amountMinor,
-      ),
-    ).toEqual([2000, 500, 1000])
-  })
-
-  it('keeps only dated lines of the chosen half', () => {
-    expect(
-      linesInPeriod(periodLines, '2026-11', 'first').map(
-        (line) => line.amountMinor,
-      ),
-    ).toEqual([2000])
-    expect(
-      linesInPeriod(periodLines, '2026-11', 'second').map(
-        (line) => line.amountMinor,
-      ),
-    ).toEqual([500])
-  })
-})
-
 describe('isLivePayrollFinal', () => {
   const settled = {
     inProgress: false,
@@ -193,46 +156,117 @@ describe('isLivePayrollFinal', () => {
   })
 })
 
-describe('withoutHeldFixedBonuses', () => {
-  it('hides pending fixed bonuses and their review markers from the employee', () => {
-    const item = (itemKind: string, reviewStatus: string, flags: string[]) => ({
+describe('ownPayrollView', () => {
+  const item = (
+    itemKind: AttendancePayrollItem['itemKind'],
+    reviewStatus: AttendancePayrollItem['reviewStatus'],
+    flags: AttendancePayrollFlag[],
+    date = '2026-12-02',
+    seconds: { calculated: number; effective: number } = {
+      calculated: 0,
+      effective: 0,
+    },
+  ) =>
+    ({
       itemKind,
       reviewStatus,
-      date: '2026-12-02',
-      flags: flags as AttendancePayrollFlag[],
-    })
-    const result = withoutHeldFixedBonuses(
-      [
-        item('fixed_overtime', 'needs_review', ['overtime_needs_approval']),
-        item('fixed_rest_day_bonus', 'approved', []),
+      date,
+      flags,
+      calculatedSeconds: seconds.calculated,
+      effectiveSeconds: seconds.effective,
+    }) as AttendancePayrollItem
+  const summary = (
+    date: string,
+    overrides: Partial<AttendancePayrollDailySummary>,
+  ) =>
+    ({
+      date,
+      salaryKind: 'monthly',
+      scheduleKind: 'scheduled',
+      totalWorkedSeconds: 0,
+      restDayAmountMinor: 0,
+      earnedMinor: 0,
+      autoBonusMinor: 0,
+      needsReviewCount: 0,
+      reviewFlags: [],
+      ...overrides,
+    }) as AttendancePayrollDailySummary
+
+  it('removes every automatic fixed extra and keeps only their hours', () => {
+    const result = ownPayrollView({
+      items: [
+        item('fixed_overtime', 'approved', [], '2026-12-02', {
+          calculated: 5400,
+          effective: 5400,
+        }),
+        item('fixed_evening_premium', 'needs_review', [
+          'overtime_needs_approval',
+        ]),
+        item('fixed_rest_day_bonus', 'resolved', [], '2026-12-05'),
         item('missing_scheduled_day', 'needs_review', [
           'incomplete_attendance',
         ]),
-        item('salary_start_check', 'needs_review', [
-          'salary_starts_mid_month',
-        ]),
+        item('salary_start_check', 'needs_review', ['salary_starts_mid_month']),
       ],
-      [
-        {
-          date: '2026-12-02',
-          needsReviewCount: 2,
-          reviewFlags: [
-            'overtime_needs_approval',
-            'incomplete_attendance',
-          ] as AttendancePayrollFlag[],
-        },
+      days: [
+        summary('2026-12-02', {
+          totalWorkedSeconds: 10.5 * 3600,
+          needsReviewCount: 3,
+        }),
+        summary('2026-12-05', {
+          scheduleKind: 'day_off',
+          totalWorkedSeconds: 3 * 3600,
+        }),
       ],
-    )
+      salaryKind: 'monthly',
+    })
+
     expect(result.items.map((entry) => entry.itemKind)).toEqual([
-      'fixed_rest_day_bonus',
       'missing_scheduled_day',
     ])
-    expect(result.days).toEqual([
-      {
-        date: '2026-12-02',
-        needsReviewCount: 1,
-        reviewFlags: ['incomplete_attendance'],
-      },
-    ])
+    expect(result.needsReviewCount).toBe(1)
+    expect(result.days[0]).toMatchObject({
+      extraWorkedSeconds: 5400,
+      needsReviewCount: 1,
+      reviewFlags: ['incomplete_attendance'],
+    })
+    expect(result.days[1]).toMatchObject({ extraWorkedSeconds: 3 * 3600 })
+    expect(result.extraWorkedSeconds).toBe(5400 + 3 * 3600)
+  })
+
+  it('uses HR-corrected overtime hours, keeps declined hours and leaves hourly days untouched', () => {
+    const hourlyDay = summary('2026-12-03', {
+      salaryKind: 'hourly',
+      earnedMinor: 18000,
+      restDayAmountMinor: 0,
+    })
+    const result = ownPayrollView({
+      items: [
+        item('fixed_overtime', 'needs_review', [], '2026-12-02', {
+          calculated: 7200,
+          effective: 3600,
+        }),
+        item('fixed_overtime', 'voided', [], '2026-12-04', {
+          calculated: 1800,
+          effective: 0,
+        }),
+      ],
+      days: [summary('2026-12-02', {}), hourlyDay, summary('2026-12-04', {})],
+      salaryKind: 'monthly',
+    })
+    expect(result.days[0].extraWorkedSeconds).toBe(3600)
+    expect(result.days[1]).toEqual({ ...hourlyDay, needsReviewCount: 0 })
+    expect(result.days[2].extraWorkedSeconds).toBe(1800)
+    expect(result.extraWorkedSeconds).toBe(3600 + 1800)
+  })
+
+  it('reports no extra hours without fixed-salary days', () => {
+    expect(
+      ownPayrollView({
+        items: [],
+        days: [summary('2026-12-03', { salaryKind: 'hourly' })],
+        salaryKind: 'hourly',
+      }).extraWorkedSeconds,
+    ).toBeNull()
   })
 })

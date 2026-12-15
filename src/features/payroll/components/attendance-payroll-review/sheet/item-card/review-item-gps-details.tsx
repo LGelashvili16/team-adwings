@@ -23,6 +23,8 @@ export function GpsZoneDetails({
   // The visit popover compares against the first overlapping clock-in session.
   const firstOverlap = overlappingSessions.at(0)
   const overlapSeconds = formula.overlapSeconds ?? 0
+  const sharedGpsSeconds = formula.sharedGpsSeconds ?? 0
+  const sharedGpsVisits = formula.sharedGpsVisits ?? []
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border bg-muted/25 p-2.5 text-xs">
@@ -62,6 +64,25 @@ export function GpsZoneDetails({
           />
         ) : null}
       </div>
+      {sharedGpsSeconds > 0 ? (
+        // Overlapping zones pay a person's time once; the earlier visit pays the shared part.
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground tabular-nums">
+          <span>
+            სხვა GPS ვიზიტთან საერთო დრო:{' '}
+            <strong className="font-medium text-foreground">
+              {formatWorkedTime(sharedGpsSeconds)}
+            </strong>
+          </span>
+          {sharedGpsVisits.length > 0 ? (
+            <span>
+              ანაზღაურდება ვიზიტით:{' '}
+              <strong className="font-medium text-foreground">
+                {sharedGpsVisits.map((visit) => visit.jobTitle).join(', ')}
+              </strong>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {overlappingSessions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground tabular-nums">
           <span>

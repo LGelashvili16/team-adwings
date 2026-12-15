@@ -3,6 +3,7 @@ import { subtractIntervals } from './intervals.rules'
 import {
   attendanceNeedsCheck,
   isIncompleteSession,
+  isUncountedForgottenSession,
 } from './month-context.rules'
 import type { HourlyBandName } from '../rates/payroll-rates.rules'
 import type { AttendanceSessionInput } from './evaluation.types'
@@ -15,6 +16,8 @@ export type HourlyDayBucket = {
   incompleteSessionIds: string[]
   /** Sessions attendance marks as needs check and nobody has decided yet. */
   needsCheckSessionIds: string[]
+  /** Forgotten after-hours sessions that count 0 hours until HR unblocks clock-in. */
+  uncountedSessionIds: string[]
   allSessionIds: Set<string>
   /** Clock-in seconds removed because an approved GPS visit pays that time instead. */
   carvedGpsSeconds: number
@@ -37,6 +40,7 @@ export function collectHourlyDayBuckets(
         slices: [],
         incompleteSessionIds: [],
         needsCheckSessionIds: [],
+        uncountedSessionIds: [],
         allSessionIds: new Set(),
         carvedGpsSeconds: 0,
       }
@@ -75,6 +79,11 @@ export function collectHourlyDayBuckets(
       if (!bucket.incompleteSessionIds.includes(session.id)) {
         bucket.incompleteSessionIds.push(session.id)
       }
+      if (
+        isUncountedForgottenSession(session) &&
+        !bucket.uncountedSessionIds.includes(session.id)
+      )
+        bucket.uncountedSessionIds.push(session.id)
       bucket.allSessionIds.add(session.id)
     }
     if (session.endedAt === null) continue

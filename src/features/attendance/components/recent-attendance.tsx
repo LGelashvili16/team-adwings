@@ -16,7 +16,10 @@ import {
 } from '#/components/ui/table'
 import { formatAttendanceTime, formatWorkedTime } from '../attendance.rules'
 import type { AttendanceDay, AttendanceOverview } from '../attendance.types'
-import { formatAttendanceDate } from '../attendance.presentation'
+import {
+  forgottenSessionDayLabel,
+  formatAttendanceDate,
+} from '../attendance.presentation'
 import { AttendanceDeviationBadges } from './attendance-deviation-badges'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
@@ -129,8 +132,12 @@ export function RecentAttendance({
                               : 'მიმდინარე'}
                         </Badge>
                       ) : null}
+                      {day.uncounted ? (
+                        <Badge variant="red">{forgottenSessionDayLabel}</Badge>
+                      ) : null}
                       <AttendanceDeviationBadges {...day} />
                       {!day.incomplete &&
+                      !day.uncounted &&
                       !day.lateSeconds &&
                       !day.earlySeconds &&
                       !day.outsideSeconds ? (

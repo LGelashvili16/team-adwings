@@ -4,7 +4,7 @@ import { employeeReviewReasonLabels } from '../../my-live-payroll.presentation'
 
 /**
  * On the employee's own day card: why the day is still being checked, with a pointer to HR.
- * Fixed-salary bonuses and overtime waiting for HR never reach this view, so they never appear.
+ * Automatic fixed-salary extras never reach this view, so they never appear.
  */
 export function MyPayrollDayNotice({
   day,
@@ -12,9 +12,15 @@ export function MyPayrollDayNotice({
   day: AttendancePayrollDailySummary
 }) {
   if (day.needsReviewCount === 0) return null
-  const reasons = (day.reviewFlags ?? []).map(
-    (flag) => employeeReviewReasonLabels[flag],
-  )
+  const flags = day.reviewFlags ?? []
+  // The forgotten-session reason already explains the automatic close, so the generic one is left out.
+  const reasons = flags
+    .filter(
+      (flag) =>
+        flag !== 'incomplete_attendance' ||
+        !flags.includes('forgotten_session_uncounted'),
+    )
+    .map((flag) => employeeReviewReasonLabels[flag])
   return (
     <div className="flex items-start gap-1.5 rounded-lg bg-badge-yellow/60 px-2.5 py-2 text-caption text-badge-yellow-foreground">
       <IconAlertTriangle

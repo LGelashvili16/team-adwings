@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_PAYROLL_RATE_RULES } from '../../rates/payroll-rates.rules'
 import { MyLivePayroll } from './my-live-payroll'
@@ -30,7 +30,6 @@ const day = {
   gpsWaitingCount: 0,
   totalWorkedSeconds: 4 * 3600,
   earnedMinor: 10400,
-  autoBonusMinor: 0,
   hourlyEarnedMinor: 10400,
   needsReviewCount: 0,
   itemCount: 1,
@@ -49,7 +48,7 @@ const view: MyLivePayrollView = {
   employment: 'confirmed',
   autoRestDayBonusEnabled: false,
   salaryMinor: 54400,
-  attendanceBonusMinor: 0,
+  extraWorkedSeconds: null,
   adjustments: {
     bonusMinor: 5000,
     premiumMinor: 0,
@@ -82,15 +81,6 @@ const view: MyLivePayrollView = {
   },
   needsReviewCount: 1,
   unpaidLeaveDays: 0,
-  lines: [
-    { kind: 'bonus', date: '2026-11-05', amountMinor: 5000, reason: '' },
-    {
-      kind: 'fine',
-      date: '2026-11-20',
-      amountMinor: 1500,
-      reason: 'დაგვიანება',
-    },
-  ],
   days: [day],
   rates: DEFAULT_PAYROLL_RATE_RULES,
 }
@@ -116,7 +106,7 @@ beforeEach(() => {
   getMyLivePayroll.mockReset()
 })
 
-it('shows a preliminary total, its parts, dated lines and the worked days', async () => {
+it('shows a preliminary total, its parts and the worked days', async () => {
   getMyLivePayroll.mockResolvedValue({ ok: true, value: view })
   renderSection()
 
@@ -130,12 +120,10 @@ it('shows a preliminary total, its parts, dated lines and the worked days', asyn
     data: { month: undefined, period: 'all' },
   })
 
-  const lines = screen.getByRole('region', {
-    name: 'ბონუსები, პრემიები და ჯარიმები',
-  })
-  expect(within(lines).getByText('დაგვიანება')).toBeInTheDocument()
-  expect(within(lines).getByText('-15,00 ₾')).toBeInTheDocument()
-  expect(within(lines).getByText('+50,00 ₾')).toBeInTheDocument()
+  // The amount cards already total the lines, so the per-line list is not repeated.
+  expect(
+    screen.queryByRole('region', { name: 'ბონუსები, პრემიები და ჯარიმები' }),
+  ).not.toBeInTheDocument()
 
   const days = screen.getByRole('button', { name: /სამუშაო დღეები/ })
   expect(days).toHaveAttribute('aria-expanded', 'false')
@@ -147,6 +135,62 @@ it('shows a preliminary total, its parts, dated lines and the worked days', asyn
       selector: '[data-slot=badge]',
     }),
   ).toBeInTheDocument()
+})
+
+it('shows day-part bands only for hourly pay', async () => {
+  getMyLivePayroll.mockResolvedValue({ ok: true, value: view })
+  renderSection()
+  expect(
+    await screen.findByRole('heading', {
+      name: 'სამუშაო დრო დღის მონაკვეთების მიხედვით',
+    }),
+  ).toBeInTheDocument()
+  cleanup()
+
+  // A fixed salary has no evening or night premium, so the grid would show unpaid-looking 0 GEL.
+  getMyLivePayroll.mockResolvedValue({
+    ok: true,
+    value: { ...view, salaryKind: 'monthly' },
+  })
+  renderSection()
+  expect(await screen.findByText('წინასწარი')).toBeInTheDocument()
+  expect(
+    screen.queryByRole('heading', {
+      name: 'სამუშაო დრო დღის მონაკვეთების მიხედვით',
+    }),
+  ).not.toBeInTheDocument()
+})
+
+it('shows a fixed salary with extra hours but no automatic amounts or rates', async () => {
+  const fixedDay = {
+    ...day,
+    salaryKind: 'monthly' as const,
+    restDayAmountMinor: 0,
+    earnedMinor: 0,
+    hourlyEarnedMinor: 0,
+    extraWorkedSeconds: 4 * 3600,
+  }
+  getMyLivePayroll.mockResolvedValue({
+    ok: true,
+    value: {
+      ...view,
+      salaryKind: 'monthly',
+      salaryMinor: 200000,
+      totalMinor: 203500,
+      extraWorkedSeconds: 5.5 * 3600,
+      days: [fixedDay],
+    },
+  })
+  renderSection()
+  expect(await screen.findByText('განრიგზე მეტი: 05:30:00')).toBeInTheDocument()
+  // The bonus tile holds only the manual bonus; no automatic line is listed under it.
+  expect(screen.getByText('50,00 ₾')).toBeInTheDocument()
+  expect(screen.queryByText(/ზეგანაკვეთური/)).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: /სამუშაო დღეები/ }))
+  expect(await screen.findByText('განრიგზე მეტი: 04:00:00')).toBeInTheDocument()
+  expect(screen.queryByText(/\+30%/)).not.toBeInTheDocument()
+  expect(screen.getByText('ფიქს. ტარიფი')).toBeInTheDocument()
 })
 
 it('explains a reduced fixed salary after approved unpaid leave', async () => {

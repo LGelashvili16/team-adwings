@@ -123,6 +123,7 @@ function overview(): Overview {
     restDayClockInAllowed: true,
     clockBlock: null,
     clockBlockExempt: false,
+    nightLock: null,
     workday: {
       date: '2026-11-04',
       timezone: 'Asia/Tbilisi',
@@ -137,6 +138,8 @@ function overview(): Overview {
     lastSessionId: null,
     today: null,
     recent: [],
+    salaryKind: 'monthly',
+    gpsZone: null,
     week: { seconds: 0, days: 0, lateSeconds: 0, daily: [] },
   }
 }
@@ -192,6 +195,7 @@ beforeEach(() => {
     value: {
       browserApprovalRequired: false,
       passkeyRequired: false,
+      clockNetworkAllowed: true,
       currentDevice: null,
     },
   })
@@ -249,6 +253,58 @@ describe('persisted attendance dashboard', () => {
     expect(
       screen.queryByText(/18-საათიანი ჯამური ზღვარი/),
     ).not.toBeInTheDocument()
+  })
+  it.each([
+    ['სამუშაოს დაწყება', false],
+    ['სამუშაოს დასრულება', true],
+  ])(
+    'disables %s with a workplace network warning off the office network',
+    async (label, clockedIn) => {
+      calls.read.mockResolvedValue({
+        ok: true,
+        value: clockedIn ? working() : overview(),
+      })
+      calls.deviceStatus.mockResolvedValue({
+        ok: true,
+        value: {
+          browserApprovalRequired: false,
+          passkeyRequired: false,
+          clockNetworkAllowed: false,
+          currentDevice: null,
+        },
+      })
+      const user = userEvent.setup()
+      render(
+        <ModalProvider>
+          <AttendanceOverview actorId="employee" />
+        </ModalProvider>,
+      )
+      expect(
+        await screen.findByText(
+          /შესაძლებელია მხოლოდ სამსახურის ინტერნეტთან დაკავშირებისას/,
+        ),
+      ).toBeInTheDocument()
+      expect(screen.getByText('საჭიროა სამსახურის ქსელი')).toBeInTheDocument()
+      const button = screen.getByRole('button', { name: label })
+      expect(button).toBeDisabled()
+      await user.click(button)
+      expect(calls.verify).not.toHaveBeenCalled()
+      expect(calls.start).not.toHaveBeenCalled()
+      expect(calls.finish).not.toHaveBeenCalled()
+    },
+  )
+  it('keeps the clock button enabled without a warning on the office network', async () => {
+    calls.read.mockResolvedValue({ ok: true, value: overview() })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    await waitFor(() => expect(calls.deviceStatus).toHaveBeenCalled())
+    expect(
+      await screen.findByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).toBeEnabled()
+    expect(screen.queryByText('საჭიროა სამსახურის ქსელი')).toBeNull()
   })
   it.each([false, true])(
     'waits for explicit activation on a newly identified browser with Passkey=%s',
@@ -1626,6 +1682,116 @@ describe('persisted attendance dashboard', () => {
       screen.queryByText('გასვლა აღირიცხება ადრე დასრულებად.'),
     ).not.toBeInTheDocument()
     expect(calls.finish).not.toHaveBeenCalled()
+  })
+  it('disables clock-in during a night clock-out lock and names when it ends', async () => {
+    calls.read.mockResolvedValue({
+      ok: true,
+      value: {
+        ...overview(),
+        serverNow: '2026-11-04T22:00:00.000Z',
+        nightLock: {
+          id: sessionId,
+          sessionId,
+          clockedOutAt: '2026-11-04T20:10:00.000Z',
+          endsAt: '2026-11-04T23:10:00.000Z',
+        },
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    expect(
+      await screen.findByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByText('სამუშაოს ხელახლა დაწყება შესაძლებელია 03:10-დან'),
+    ).toBeVisible()
+  })
+  it('tells a blocked employee that the forgotten session was not counted', async () => {
+    const initial = overview()
+    calls.read.mockResolvedValue({
+      ok: true,
+      value: {
+        ...initial,
+        serverNow: '2026-11-05T07:00:00.000Z',
+        clockBlock: {
+          id: sessionId,
+          blockedAt: '2026-11-05T06:00:00.000Z',
+          session: {
+            id: sessionId,
+            workDate: '2026-11-04',
+            timezone: 'Asia/Tbilisi',
+            startedAt: '2026-11-04T16:00:00.000Z',
+            endedAt: '2026-11-05T06:00:00.000Z',
+            revision: 1,
+          },
+        },
+        recent: [
+          {
+            date: '2026-11-04',
+            timezone: 'Asia/Tbilisi',
+            firstIn: '2026-11-04T06:00:00.000Z',
+            lastOut: '2026-11-05T06:00:00.000Z',
+            // Only the scheduled shift counts while the block is active.
+            seconds: 9 * 3600,
+            lateSeconds: 0,
+            earlySeconds: 0,
+            earlyStartSeconds: 0,
+            outsideSeconds: 0,
+            approvedOutsideSeconds: 0,
+            pendingReviews: 1,
+            rejectedReviews: 0,
+            requiresReview: true,
+            corrected: false,
+            incomplete: false,
+            uncounted: true,
+          },
+        ],
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    expect(
+      await screen.findByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByText(/ეს სესია ნამუშევარ დროში არ ჩაითვალა/),
+    ).toBeVisible()
+    expect(screen.getByText('დავიწყებული სესია არ ჩაითვალა')).toBeVisible()
+    expect(screen.queryByText('დროულად')).not.toBeInTheDocument()
+  })
+  it('warns before a night finish that would lock clock-in, only inside the window', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const confirmation = (secondsUntilWindow: number) => (
+      <ModalProvider>
+        <FinishWorkConfirmation
+          oldSession={false}
+          workedSeconds={3600}
+          clockStartedAt={0}
+          remainingSeconds={0}
+          nightLock={{
+            serverNow: '2026-11-04T19:59:00.000Z',
+            secondsUntilWindow,
+            timezone: 'Asia/Tbilisi',
+          }}
+          finish={calls.finish}
+          submitting={{ current: false }}
+        />
+      </ModalProvider>
+    )
+    const lockText = /სამუშაოს ხელახლა დაწყებას 3 საათის განმავლობაში/
+    const { unmount } = render(confirmation(60))
+    // 23:59: finishing now locks nothing.
+    expect(screen.queryByText(lockText)).not.toBeInTheDocument()
+    // The modal stays open past midnight: the warning appears with the live end time.
+    act(() => vi.advanceTimersByTime(61_000))
+    expect(screen.getByText(lockText)).toHaveTextContent('03:00-მდე')
+    unmount()
   })
   it('keeps the timer mounted and resynchronizes without double-counting when a new server sample arrives', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })

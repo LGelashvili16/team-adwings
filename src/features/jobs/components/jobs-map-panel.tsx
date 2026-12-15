@@ -1,5 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import { ClientOnly } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 
 import { Skeleton } from '#/components/ui/skeleton'
 import { Button } from '#/components/ui/button'
@@ -14,7 +15,11 @@ import {
 import { cn } from '#/lib/utils'
 import { hasPermission } from '#/lib/authorization/permissions'
 import { GpsMapToggleLayer } from '#/features/gps/components/gps-map-toggle-layer'
-import { hasJobCoordinates } from '../jobs.rules'
+import { canManageCompanyOffice, hasJobCoordinates } from '../jobs.rules'
+import { companyOfficeQueryOptions } from '../jobs.queries'
+import { defaultOfficeDiameter } from '../jobs.schemas'
+import { CompanyOfficeDialog } from './company-office-dialog'
+import type { CompanyOfficeDraft } from './company-office-dialog'
 import { useJobMapSearch } from '../hooks/use-job-map-search'
 import { JobsMapOverlays, JobsMapLegend } from './jobs-map-overlays'
 import { JobMapSearch } from './job-map-search'
@@ -56,6 +61,7 @@ export function JobsMapPanel({
   onCreate,
   onShowJobs,
   onQueryChange,
+  onShowCompletedChange,
   showEmpty,
 }: {
   actor: Actor
@@ -73,6 +79,8 @@ export function JobsMapPanel({
   onCreate: (position: JobMapPosition) => void
   onShowJobs: (q: string) => void
   onQueryChange: (q: string) => void
+  /** Adds or removes completed jobs from the URL status filter. */
+  onShowCompletedChange: (show: boolean) => void
   showEmpty: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -80,7 +88,26 @@ export function JobsMapPanel({
   const [showBuildings, setShowBuildings] = useState(false)
   const [showGeofences, setShowGeofences] = useState(true)
   const [showGps, setShowGps] = useState(true)
-  const [showCompleted, setShowCompleted] = useState(true)
+  const office = useQuery(companyOfficeQueryOptions(actor.id)).data ?? null
+  // Administrators and owners only; the server checks the same permissions again.
+  const canManageOffice = canManageCompanyOffice(actor)
+  // The draft outlives the dialog's open state, so the form stays mounted while it closes.
+  const [officeDraft, setOfficeDraft] = useState<CompanyOfficeDraft | null>(
+    null,
+  )
+  const [officeOpen, setOfficeOpen] = useState(false)
+  function pickOffice(position: JobMapPosition) {
+    setOfficeDraft({
+      latitude: position.latitude,
+      longitude: position.longitude,
+      diameter: office?.diameter ?? defaultOfficeDiameter,
+      moving: office !== null,
+    })
+    setOfficeOpen(true)
+  }
+  // The map tool mirrors the status filter, so the server already leaves
+  // completed jobs out while it is off.
+  const showCompleted = search.status.includes('completed')
   // The server also requires these permissions; this only decides whether to offer the layer.
   const canViewGps =
     hasPermission(actor, 'manage.access') && hasPermission(actor, 'gps.read')
@@ -117,7 +144,7 @@ export function JobsMapPanel({
             <JobsMap
               actor={actor}
               showCompleted={showCompleted}
-              onCompletedChange={setShowCompleted}
+              onCompletedChange={onShowCompletedChange}
               controlExtras={
                 canViewGps ? (
                   <Button
@@ -149,7 +176,13 @@ export function JobsMapPanel({
               geofenceDiameter={geofenceDiameter}
               initialPin={initialPin.current}
               selected={
-                selected && hasJobCoordinates(selected) ? selected : undefined
+                // A job whose new status the filter excludes leaves the map,
+                // even while its details stay open in the side panel.
+                selected &&
+                hasJobCoordinates(selected) &&
+                search.status.includes(selected.status)
+                  ? selected
+                  : undefined
               }
               location={search.pin ? undefined : (location ?? undefined)}
               onSelect={selectJob}
@@ -159,6 +192,8 @@ export function JobsMapPanel({
               camera={camera}
               focused={focused}
               canCreate={canCreate}
+              office={office}
+              onOfficePick={canManageOffice ? pickOffice : undefined}
               expanded={expanded}
               onExpand={toggleExpanded}
             >
@@ -252,6 +287,14 @@ export function JobsMapPanel({
         ) : null}
       </Dialog>
       {!expanded ? editor : null}
+      {canManageOffice ? (
+        <CompanyOfficeDialog
+          actorId={actor.id}
+          draft={officeDraft}
+          open={officeOpen}
+          onOpenChange={setOfficeOpen}
+        />
+      ) : null}
     </>
   )
 }

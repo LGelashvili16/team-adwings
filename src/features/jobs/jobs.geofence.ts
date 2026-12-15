@@ -5,11 +5,13 @@ const radiansPerDegree = Math.PI / 180
 const ringSegments = 64
 
 export const jobGeofenceColor = '#8250df'
+/** Office pin and zone color: Tailwind teal-700, distinct from the job zone purple and every job kind color. */
+export const companyOfficeColor = '#0f766e'
 
 /** The geographic ring uses half the diameter as the distance from the center. */
 export function jobGeofenceRing(
   center: { longitude: number; latitude: number },
-  diameter: JobGeofenceDiameter,
+  diameter: JobGeofenceDiameter | number,
 ): Array<[number, number]> {
   const longitude = center.longitude * radiansPerDegree
   const latitude = center.latitude * radiansPerDegree

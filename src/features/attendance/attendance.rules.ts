@@ -117,10 +117,14 @@ function nextCalendarDate(date: string) {
  * - On a scheduled day the evening cutoff is the scheduled end (the employee's own schedule, or an
  *   approved early leave time) plus the allowance, so a forgotten clock-out pays at most the
  *   allowance and a late shift is never cut off mid-shift. On a day without scheduled hours it is
- *   the evening clock-out time. A session that starts before it closes there, with no block.
- * - A session that starts at or after the evening cutoff, or between 00:00 and 05:00, is an
- *   after-hours session. It closes at the next morning clock-out time (the same morning for an
- *   early-morning start), always needs review, and blocks clock-in if the server has to close it.
+ *   the evening clock-out time. A session that starts before the shift ends (or, without a
+ *   schedule, before the evening time) closes there, with no block.
+ * - A session that starts at or after the scheduled end (without a schedule, at or after the
+ *   evening time), or between 00:00 and 05:00, is an after-hours session. It closes at the next
+ *   morning clock-out time (the same morning for an early-morning start), always needs review, and
+ *   blocks clock-in if the server has to close it. The allowance only covers a session that was
+ *   already running when the shift ended: a clock-in at 19:13 after a 19:00 end would otherwise
+ *   get the 19:15 cutoff and be closed two minutes later.
  * - A session that starts inside the day's scheduled hours is never after-hours, so a shift
  *   scheduled to start between 00:00 and 05:00 is an ordinary working session.
  */
@@ -163,7 +167,8 @@ export function automaticCheckoutCutoff({
       at: zonedWallTimeInstant(localDate, morningTime, timezone),
       kind: 'after_hours',
     }
-  if (startedAt < evening) return { at: evening, kind: 'evening' }
+  const afterHoursFrom = scheduledStart && scheduledEnd ? scheduledEnd : evening
+  if (startedAt < afterHoursFrom) return { at: evening, kind: 'evening' }
   return {
     at: zonedWallTimeInstant(
       nextCalendarDate(localDate),
@@ -342,4 +347,39 @@ export function formatAttendanceLocalInput(instant: string, timezone: string) {
 
 export function formatAttendanceDateTime(instant: string, timezone: string) {
   return formatGeorgianDateTime(instant, timezone)
+}
+
+/** Hours an employee cannot start work after ending an after-hours session at night. */
+export const NIGHT_CLOCK_OUT_LOCK_HOURS = 3
+
+/**
+ * Instant from which ending this session starts the night clock-out lock (decided on 2026-12-15),
+ * or null when the session can never create it. Only an after-hours session counts: scheduled
+ * night shifts and ordinary shift sessions are never after-hours. Its window runs from local
+ * midnight of the morning it would close automatically until that morning clock-out. So before
+ * midnight an employee may end and start after-hours sessions freely, a session ended after
+ * midnight locks, and a previous evening's session ended in the morning locks too.
+ */
+export function nightLockWindowStart(session: {
+  cutoffKind: string | null
+  scheduleCutoffAt: Date | null
+  timezone: string
+}) {
+  if (session.cutoffKind !== 'after_hours' || !session.scheduleCutoffAt)
+    return null
+  const closingDate = formatAttendanceLocalInput(
+    session.scheduleCutoffAt.toISOString(),
+    session.timezone,
+  ).slice(0, 10)
+  return zonedWallTimeInstant(closingDate, '00:00', session.timezone)
+}
+
+/** End of the lock a clock-out at `clockOutAt` starts, or null when it starts none. */
+export function nightLockEndsAt(
+  session: Parameters<typeof nightLockWindowStart>[0],
+  clockOutAt: Date,
+) {
+  const windowStart = nightLockWindowStart(session)
+  if (!windowStart || clockOutAt < windowStart) return null
+  return new Date(clockOutAt.getTime() + NIGHT_CLOCK_OUT_LOCK_HOURS * 3_600_000)
 }

@@ -27,6 +27,14 @@ import { resolveRatesForMonth } from '../rates/server/payroll-rates.timeline.ser
 import { currentAccount } from './payroll-settings.repository.server'
 import * as salaries from './salary.repository.server'
 import * as monthlyRepository from './monthly.repository.server'
+import {
+  addConvertedExtraLine,
+  MonthlyPayrollError,
+} from './monthly.service.server'
+import {
+  fixedExtraActions,
+  isFixedExtraItemKind,
+} from '../attendance-payroll/held-fixed-items.rules'
 import * as policyRepository from './rest-day-policy.repository.server'
 import * as repository from './attendance-payroll.repository.server'
 import type { PayrollTransaction } from './payroll-settings.repository.server'
@@ -35,6 +43,7 @@ import type { Permission } from '#/lib/authorization/permissions'
 import type {
   AttendancePayrollDecisionRecord,
   AttendancePayrollEmployeeDetail,
+  AttendancePayrollItem,
   EmployeeAttendancePayrollEvaluation,
 } from '../attendance-payroll.types'
 import type { GpsJobVisitPayrollInput } from '../attendance-payroll/evaluation.types'
@@ -50,6 +59,7 @@ const DEFAULT_DECISION_NOTES: Record<PayrollAttendanceDecisionAction, string> =
     overridden: 'თანხა ან საათები შესწორდა.',
     voided: 'ჩანაწერი გაუქმდა.',
     resolved: 'ჩანაწერი განხილულია.',
+    converted: 'ავტომატური დამატება ბონუსად ან პრემიად დაემატა.',
   }
 
 function shiftDate(date: string, delta: number) {
@@ -329,6 +339,31 @@ export async function readEmployeeAttendancePayrollDetail(
   )
 }
 
+/**
+ * Automatic fixed-salary extras are paid only by conversion into a manual line, or declined; other
+ * items keep their actions and can never be converted.
+ */
+function assertActionFits(
+  item: AttendancePayrollItem,
+  action: PayrollAttendanceDecisionAction,
+) {
+  if (isFixedExtraItemKind(item.itemKind)) {
+    const allowed: readonly PayrollAttendanceDecisionAction[] =
+      fixedExtraActions(item)
+    if (!allowed.includes(action))
+      throw new AttendancePayrollError(
+        item.decision?.action === 'converted'
+          ? 'ეს ჩანაწერი უკვე დაემატა ბონუსად. მონიშნეთ გადაწყვეტილად ან თანხა შეცვალეთ ბონუსების გვერდზე.'
+          : 'ავტომატური თანხა ხელფასში აღარ ითვლება. დაამატეთ ბონუსად ან პრემიად, ან უარყავით.',
+      )
+    return
+  }
+  if (action === 'converted')
+    throw new AttendancePayrollError(
+      'ბონუსად დამატება მხოლოდ ფიქსირებული ხელფასის ავტომატურ დამატებაზეა შესაძლებელი.',
+    )
+}
+
 export async function saveAttendancePayrollDecision(
   actor: Actor | null,
   input: unknown,
@@ -342,6 +377,10 @@ export async function saveAttendancePayrollDecision(
         'საკუთარი გამოთვლების გადამოწმება ან შეცვლა დაუშვებელია.',
       )
     await repository.lockDecisionCommand(tx, currentActor.id, data.requestId)
+    // A conversion also writes the month's manual lines. Taking the month lock before the employee
+    // lock keeps the same order as the adjustments page, so the two cannot deadlock.
+    if (data.action === 'converted')
+      await monthlyRepository.lockMonth(tx, data.month)
     const prior = (
       await repository.decisionRetry(tx, currentActor.id, data.requestId)
     ).at(0)
@@ -383,6 +422,7 @@ export async function saveAttendancePayrollDecision(
       throw new AttendancePayrollError(
         'წყარო მონაცემები შეიცვალა. განაახლეთ და ხელახლა გადაამოწმეთ ჩანაწერი.',
       )
+    assertActionFits(item, data.action)
     const latestVersion = await repository.latestDecisionVersion(
       tx,
       target.id,
@@ -407,6 +447,31 @@ export async function saveAttendancePayrollDecision(
       )
     }
 
+    if (data.action === 'converted') {
+      if (
+        await repository.hasConversion(tx, target.id, data.month, data.itemKey)
+      )
+        throw new AttendancePayrollError(
+          'ეს ჩანაწერი უკვე დაემატა ბონუსად. თანხა შეცვალეთ ბონუსების, პრემიებისა და ჯარიმების გვერდზე.',
+        )
+      try {
+        await addConvertedExtraLine(tx, currentActor, {
+          userId: data.userId,
+          month: data.month,
+          line: {
+            kind: data.lineKind ?? 'bonus',
+            date: item.date,
+            amountMinor: data.overrideAmountMinor ?? 0,
+            reason: data.note ?? '',
+          },
+        })
+      } catch (error) {
+        if (error instanceof MonthlyPayrollError)
+          throw new AttendancePayrollError(error.message)
+        throw error
+      }
+    }
+
     const nextVersion = latestVersion + 1
     await repository.insertAttendancePayrollDecision(tx, {
       employeeId: target.id,
@@ -421,7 +486,7 @@ export async function saveAttendancePayrollDecision(
         data.action === 'overridden' ? (data.overrideSeconds ?? null) : null,
       calculatedAmountMinor: item.calculatedAmountMinor,
       overrideAmountMinor:
-        data.action === 'overridden'
+        data.action === 'overridden' || data.action === 'converted'
           ? (data.overrideAmountMinor ?? null)
           : null,
       note: data.note ?? '',

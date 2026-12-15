@@ -11,15 +11,21 @@ export const employeeReviewReasonLabels: Record<AttendancePayrollFlag, string> =
     short_rest_day_session: 'დასვენების დღეს 4 საათზე ნაკლები იმუშავეთ.',
     incomplete_attendance:
       'გასვლა არ დაფიქსირდა და სესია სისტემამ ავტომატურად დაასრულა, ან სესია ჯერ ღიაა.',
+    forgotten_session_uncounted:
+      'სამუშაო საათების შემდეგ დაწყებულ სესიაზე გასვლა არ დააფიქსირეთ, ამიტომ ის არ ჩაითვალა. ითვლება მხოლოდ რეალურად ნამუშევარი განრიგის საათები. HR გადაამოწმებს.',
     divisor_needs_review: 'თვის ხელფასის გაანგარიშება დაზუსტებას საჭიროებს.',
     excess_daytime_hours:
       'დღის საათები განრიგს და დასაშვებ დამატებით დროს აღემატება.',
     schedule_unknown: 'ამ დღის სამუშაო განრიგი არ არის განსაზღვრული.',
     gps_uncertain_visit: 'GPS ვიზიტი დაზუსტებას საჭიროებს.',
+    gps_long_visit: 'GPS ვიზიტი ჩვეულებრივზე გრძელია და მოწმდება.',
+    gps_overlapping_visit:
+      'GPS ზონები ერთმანეთს ემთხვევა: საერთო დრო ერთხელ ითვლება.',
     stale_override: 'ჩანაწერი შეიცვალა და თავიდან მოწმდება.',
     attendance_needs_check:
       'ნამუშევარი დრო განრიგის გარეთაა ან სესია ავტომატურად დასრულდა.',
     overtime_needs_approval: 'დამატებითი ანაზღაურება განხილვაშია.',
+    auto_approval_retired: 'დამატებითი ანაზღაურება განხილვაშია.',
     salary_starts_mid_month: 'ხელფასის დაწყების თარიღი მოწმდება.',
   }
 

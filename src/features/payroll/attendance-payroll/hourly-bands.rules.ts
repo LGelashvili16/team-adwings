@@ -66,3 +66,21 @@ export function splitIntervalByLocalBands(
   }
   return slices
 }
+
+/** Clock-in bands that earn a premium on top of the base rate. */
+export type PremiumBandName = Exclude<HourlyBandName, 'daytime'>
+
+/**
+ * Company-local date and premium band of one instant: `evening` from the evening start, `night`
+ * from the night start, null in the daytime band. The live clock-in badge uses it; payroll prices
+ * whole intervals with `splitIntervalByLocalBands`, which applies the same band edges.
+ */
+export function premiumTimeAt(
+  instantMs: number,
+  timezone: string,
+  bands: RateBands,
+): { date: string; band: PremiumBandName | null } {
+  const local = getLocalParts(instantMs, timezone)
+  const band = bandAtLocalMinute(bands, local.hour * 60 + local.minute)
+  return { date: local.date, band: band === 'daytime' ? null : band }
+}

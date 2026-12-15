@@ -64,6 +64,31 @@ export const jobLocationSchema = z
     message: georgiaLocationError,
   })
 
+/** Zone diameter offered for a newly placed office, in meters. */
+export const defaultOfficeDiameter = 200
+/** The company office: a point in Georgia and its zone diameter, saved by administrators and owners. */
+export const companyOfficeSchema = z
+  .object({
+    longitude: jobLocationSchema.shape.longitude,
+    latitude: jobLocationSchema.shape.latitude,
+    diameter: jobGeofenceDiameterSchema,
+  })
+  .refine(isLocationInGeorgia, {
+    path: ['latitude'],
+    message: georgiaLocationError,
+  })
+/** Office dialog: the point comes from the map, the diameter is typed. */
+export const companyOfficeFormSchema = z
+  .object({
+    longitude: jobLocationSchema.shape.longitude,
+    latitude: jobLocationSchema.shape.latitude,
+    diameter: jobGeofenceFormSchema.shape.diameter,
+  })
+  .refine(isLocationInGeorgia, {
+    path: ['latitude'],
+    message: georgiaLocationError,
+  })
+
 const jobEmployeeIdsSchema = z
   .array(
     z
@@ -234,6 +259,50 @@ export const jobDateRangeSchema = z
     path: ['to'],
     message: 'დასასრული დასაწყისზე ადრე არ უნდა იყოს.',
   })
+/**
+ * Statuses that still need field work. The jobs map and list show only these by
+ * default, so completed and rejected jobs leave the view once they are closed.
+ */
+export const activeJobStatuses: Array<z.infer<typeof jobStatusSchema>> = [
+  'pending',
+  'en_route',
+  'on_site',
+]
+/**
+ * Multi-choice filters must keep at least one value. Values are deduplicated and
+ * kept in the enum's own order so equal selections give the same URL and cache key.
+ */
+const jobStatusListSchema = z
+  .array(jobStatusSchema, { error: 'სტატუსი არასწორია.' })
+  .min(1, 'აირჩიეთ მინიმუმ ერთი სტატუსი.')
+  .max(jobStatusSchema.options.length, 'სტატუსი არასწორია.')
+  .transform((values) =>
+    jobStatusSchema.options.filter((option) => values.includes(option)),
+  )
+const jobKindListSchema = z
+  .array(jobKindSchema, { error: 'ტიპი არასწორია.' })
+  .min(1, 'აირჩიეთ მინიმუმ ერთი ტიპი.')
+  .max(jobKindSchema.options.length, 'ტიპი არასწორია.')
+  .transform((values) =>
+    jobKindSchema.options.filter((option) => values.includes(option)),
+  )
+/** Older links carry `all` or a single value; read them as the matching list. */
+const jobStatusSearchSchema = z.union(
+  [
+    jobStatusListSchema,
+    z.literal('all').transform(() => [...jobStatusSchema.options]),
+    jobStatusSchema.transform((value) => [value]),
+  ],
+  { error: 'სტატუსი არასწორია.' },
+)
+const jobKindSearchSchema = z.union(
+  [
+    jobKindListSchema,
+    z.literal('all').transform(() => [...jobKindSchema.options]),
+    jobKindSchema.transform((value) => [value]),
+  ],
+  { error: 'ტიპი არასწორია.' },
+)
 export const jobFilterSchema = z
   .object({
     from: jobDateSchema,
@@ -242,12 +311,8 @@ export const jobFilterSchema = z
       .string({ error: 'საძიებო ტექსტი არასწორია.' })
       .trim()
       .max(100, 'საძიებო ტექსტი ძალიან გრძელია.'),
-    status: z.enum(['all', ...jobStatusSchema.options], {
-      error: 'სტატუსი არასწორია.',
-    }),
-    kind: z.enum(['all', ...jobKindSchema.options], {
-      error: 'ტიპი არასწორია.',
-    }),
+    status: jobStatusListSchema,
+    kind: jobKindListSchema,
     scope: z.enum(['all', 'mine', 'related'], { error: 'ფილტრი არასწორია.' }),
     deadlineState: z.enum(['all', 'upcoming', 'overdue'], {
       error: 'ვადის ფილტრი არასწორია.',
@@ -268,8 +333,8 @@ export const jobSearchSchema = z
     from: jobDateSchema.optional(),
     to: jobDateSchema.optional(),
     q: jobFilterSchema.shape.q.default(''),
-    status: jobFilterSchema.shape.status.default('all'),
-    kind: jobFilterSchema.shape.kind.default('all'),
+    status: jobStatusSearchSchema.default(() => [...activeJobStatuses]),
+    kind: jobKindSearchSchema.default(() => [...jobKindSchema.options]),
     scope: jobFilterSchema.shape.scope.default('all'),
     deadlineState: jobFilterSchema.shape.deadlineState.default('all'),
     sort: jobFilterSchema.shape.sort.optional(),

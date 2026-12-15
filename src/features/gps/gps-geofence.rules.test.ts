@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { evaluatePresenceFix, haversineMeters } from './gps-geofence.rules'
+import {
+  GPS_SILENT_TRACKER_CLOSE_SECONDS,
+  evaluatePresenceFix,
+  haversineMeters,
+  isGpsTrackerSilent,
+  silentVisitExitAt,
+} from './gps-geofence.rules'
 import type { GeofenceZone, PresenceSnapshot } from './gps-geofence.rules'
 
 const zone: GeofenceZone = {
@@ -168,7 +174,12 @@ describe('GPS geofence presence state machine', () => {
     }
     const invalid = evaluatePresenceFix(
       insideState,
-      { id: 'bad', fixAt: at('2026-11-21T07:20:00Z'), valid: false, ...OUTSIDE },
+      {
+        id: 'bad',
+        fixAt: at('2026-11-21T07:20:00Z'),
+        valid: false,
+        ...OUTSIDE,
+      },
       zone,
     )
     expect(invalid.next).toEqual(insideState)
@@ -181,5 +192,67 @@ describe('GPS geofence presence state machine', () => {
     )
     expect(oldReplay.next).toEqual(insideState)
     expect(oldReplay.action.kind).toBe('none')
+  })
+})
+
+describe('silent tracker fallback', () => {
+  const now = at('2026-11-21T14:00:00Z')
+  it('treats a tracker as silent only after the full limit without any contact', () => {
+    const limitMs = GPS_SILENT_TRACKER_CLOSE_SECONDS * 1000
+    expect(isGpsTrackerSilent(new Date(now.getTime() - limitMs), now)).toBe(
+      true,
+    )
+    expect(
+      isGpsTrackerSilent(new Date(now.getTime() - limitMs + 1000), now),
+    ).toBe(false)
+    expect(isGpsTrackerSilent(null, now)).toBe(false)
+  })
+  it('ends an inside visit at the last contact, since no outside fix had arrived', () => {
+    expect(
+      silentVisitExitAt({
+        state: 'inside',
+        candidateSince: null,
+        lastInsideFixAt: at('2026-11-21T09:05:00Z'),
+        // Heartbeats kept arriving while the tracker slept in the zone.
+        lastContactAt: at('2026-11-21T11:30:00Z'),
+        confirmedEntryAt: at('2026-11-21T09:00:00Z'),
+        now,
+      }),
+    ).toEqual(at('2026-11-21T11:30:00Z'))
+  })
+  it('ends a visit at the first outside fix when the crew was already leaving', () => {
+    expect(
+      silentVisitExitAt({
+        state: 'pending_exit',
+        candidateSince: at('2026-11-21T10:00:00Z'),
+        lastInsideFixAt: at('2026-11-21T09:58:00Z'),
+        lastContactAt: at('2026-11-21T10:01:00Z'),
+        confirmedEntryAt: at('2026-11-21T09:00:00Z'),
+        now,
+      }),
+    ).toEqual(at('2026-11-21T10:00:00Z'))
+  })
+  it('never ends before entry or after now', () => {
+    const entry = at('2026-11-21T09:00:00Z')
+    expect(
+      silentVisitExitAt({
+        state: 'inside',
+        candidateSince: null,
+        lastInsideFixAt: null,
+        lastContactAt: null,
+        confirmedEntryAt: entry,
+        now,
+      }),
+    ).toEqual(entry)
+    expect(
+      silentVisitExitAt({
+        state: 'inside',
+        candidateSince: null,
+        lastInsideFixAt: entry,
+        lastContactAt: at('2026-11-21T15:00:00Z'),
+        confirmedEntryAt: entry,
+        now,
+      }),
+    ).toEqual(now)
   })
 })

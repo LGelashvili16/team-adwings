@@ -19,17 +19,25 @@ export const attendancePayrollFlagLabels: Record<
   short_rest_day_session: 'დასვენების დღეს 4 საათზე ნაკლები ნამუშევარია',
   incomplete_attendance:
     'სესია ღიაა ან გასვლა არ დაფიქსირდა და სისტემამ ავტომატურად დაასრულა',
+  forgotten_session_uncounted:
+    'დავიწყებული სესია 0 საათად ითვლება, სანამ HR შესვლას არ განბლოკავს და საათებს არ გადაამოწმებს',
   divisor_needs_review: 'არასრული თვე, შეცვლილი ტარიფი ან უცნობი განრიგი',
   excess_daytime_hours: 'დღის საათები აღემატება განრიგი + 2 სთ ზღვარს',
   schedule_unknown: 'ამ თარიღზე სამუშაო განრიგი უცნობია',
   gps_uncertain_visit: 'GPS ვიზიტი დაუსრულებელია ან დაუზუსტებელია',
+  gps_long_visit:
+    'GPS ვიზიტი ზღვარზე გრძელია - შეამოწმეთ, ხომ არ დარჩა ტრეკერი ობიექტზე',
+  gps_overlapping_visit:
+    'GPS ვიზიტი სხვა GPS ვიზიტს ემთხვევა: საერთო დრო მხოლოდ ერთხელ ანაზღაურდება',
   stale_override: 'წყარო შეიცვალა - საჭიროა ხელახალი გადამოწმება',
   attendance_needs_check:
     'დასწრება გადასამოწმებელია: განრიგის გარეთ ნამუშევარი ან ავტომატური დასრულება',
   salary_starts_mid_month:
     'ხელფასის შეთანხმება თვის შუიდან იწყება: გადაამოწმეთ დაწყების თარიღი',
   overtime_needs_approval:
-    'ფიქსირებული ხელფასის დამატებითი ანაზღაურება ჩაითვლება მხოლოდ დადასტურების შემდეგ',
+    'ავტომატური თანხა ხელფასში არ ითვლება: ასანაზღაურებლად დაამატეთ ბონუსად ან პრემიად',
+  auto_approval_retired:
+    'ადრე დადასტურდა, მაგრამ ავტომატური თანხა აღარ ითვლება: დაამატეთ ბონუსად ან უარყავით',
 }
 
 export const attendancePayrollStatusPresentation: Record<
@@ -53,6 +61,7 @@ export const attendancePayrollKindLabels: Record<
 > = {
   fixed_rest_day_bonus: 'დასვენების დღის ბონუსი',
   fixed_overtime: 'ზეგანაკვეთური სამუშაო',
+  fixed_evening_premium: 'საღამოს და ღამის დანამატი',
   salary_start_check: 'ხელფასის დაწყების თარიღი',
   missing_scheduled_day: 'დასწრების გადამოწმება',
   hourly_earning: 'საათობრივი დარიცხვა',
@@ -67,6 +76,7 @@ export const attendancePayrollActionLabels: Record<
   overridden: 'კორექტირება',
   voided: 'გაუქმება',
   resolved: 'გადაწყვეტილად მონიშვნა',
+  converted: 'ბონუსად დამატება',
 }
 
 export type HourlyBandDetail = {
@@ -128,7 +138,7 @@ export function hourlyBandDetails(
     },
     gps_allowance: {
       title: 'დამატებითი დრო',
-      window: `+${formatMinutes(rates.gps.allowanceMinutes)}, ერთხელ სამუშაოზე დღეში`,
+      window: `+${formatMinutes(rates.gps.allowanceMinutes)}, ერთხელ ზონაში ყოფნაზე`,
       rateLabel: 'გასვლის მონაკვეთით',
       badgeVariant: 'purple',
     },

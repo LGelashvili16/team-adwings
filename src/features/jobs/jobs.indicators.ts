@@ -2,15 +2,23 @@ import { jobsToday } from './jobs.dates'
 import type { JobStatus } from './jobs.types'
 
 export const newJobPulseDuration = 5 * 60_000
+/**
+ * Stacking order for overlapping pins; higher is drawn on top. Closed jobs sit
+ * beneath every open one, so finished work never covers a job still to be done.
+ * GPS trackers use 5, above unselected jobs but below the selected one. Popups
+ * opened from a pin use a higher layer of their own.
+ */
 export function jobMarkerPriority(
   indicators: { isNew: boolean; dueTomorrow: boolean; isOverdue: boolean },
   selected: boolean,
+  status: JobStatus,
 ) {
-  if (selected) return 4
+  if (selected) return 6
+  if (status === 'completed' || status === 'rejected') return 0
   const hasDeadlineIndicator = indicators.dueTomorrow || indicators.isOverdue
-  if (indicators.isNew && hasDeadlineIndicator) return 3
-  if (indicators.isNew) return 2
-  return hasDeadlineIndicator ? 1 : 0
+  if (indicators.isNew && hasDeadlineIndicator) return 4
+  if (indicators.isNew) return 3
+  return hasDeadlineIndicator ? 2 : 1
 }
 export function jobIndicators(
   job: {

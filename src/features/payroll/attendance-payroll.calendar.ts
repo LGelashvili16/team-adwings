@@ -265,7 +265,6 @@ export function sliceAttendancePayrollSummary(
   items: AttendancePayrollItem[]
   needsReviewCount: number
   totalItems: number
-  autoBonusMinor: number
   hourlyCalculatedMinor: number
   hourlyPayableSeconds: number
 } {
@@ -275,14 +274,6 @@ export function sliceAttendancePayrollSummary(
     const needsReviewCount = source.items.filter((item) =>
       blocksSalaryReview(item),
     ).length
-    const autoBonusMinor = source.items
-      .filter(
-        (item) =>
-          item.reviewStatus !== 'voided' &&
-          (item.itemKind === 'fixed_rest_day_bonus' ||
-            item.itemKind === 'fixed_overtime'),
-      )
-      .reduce((sum, item) => sum + (item.effectiveAmountMinor ?? 0), 0)
     // Approved GPS items are paid like hourly work; waiting or voided ones are not.
     const hourlyItems = source.items.filter(
       (item) =>
@@ -299,7 +290,6 @@ export function sliceAttendancePayrollSummary(
       items: [...source.items],
       needsReviewCount,
       totalItems: source.items.length,
-      autoBonusMinor,
       hourlyCalculatedMinor: hourlyItems.reduce(
         (sum, item) => sum + (item.effectiveAmountMinor ?? 0),
         0,
@@ -344,7 +334,6 @@ export function sliceAttendancePayrollSummary(
   let fulfilledShiftDays = 0
   let scheduledShiftDays = 0
   let scheduledShiftSeconds = 0
-  let autoBonusMinor = 0
   let hourlyCalculatedMinor = 0
 
   for (const day of days) {
@@ -371,7 +360,6 @@ export function sliceAttendancePayrollSummary(
       scheduledShiftSeconds += day.scheduledSeconds
       if (day.fulfilledShift) fulfilledShiftDays += 1
     }
-    autoBonusMinor += day.autoBonusMinor
     hourlyCalculatedMinor += day.hourlyEarnedMinor
   }
 
@@ -400,10 +388,10 @@ export function sliceAttendancePayrollSummary(
       sliceSalary.hasMixedSalaryKinds
     ) {
       standardAmountMinor = hourlyStandardMinor
-      totalEarnedMinor = hourlyCalculatedMinor + autoBonusMinor
+      totalEarnedMinor = hourlyCalculatedMinor
     } else if (sliceSalary.salaryKind === 'monthly') {
       standardAmountMinor = null
-      totalEarnedMinor = autoBonusMinor > 0 ? autoBonusMinor : null
+      totalEarnedMinor = null
     }
   } else {
     // Half-month view (1/2 = days 1..15, 2/2 = days 16..end).
@@ -433,15 +421,9 @@ export function sliceAttendancePayrollSummary(
             ? hourlyStandardMinor
             : null
       totalEarnedMinor = sliceSalary.hasMixedSalaryKinds
-        ? halfFixedBase !== null
-          ? halfFixedBase + hourlyCalculatedMinor + autoBonusMinor
-          : hourlyCalculatedMinor + autoBonusMinor
+        ? (halfFixedBase ?? 0) + hourlyCalculatedMinor
         : sliceSalary.salaryKind === 'monthly'
-          ? halfFixedBase !== null
-            ? halfFixedBase + autoBonusMinor
-            : autoBonusMinor > 0
-              ? autoBonusMinor
-              : null
+          ? halfFixedBase
           : sliceSalary.salaryKind === 'hourly'
             ? hourlyCalculatedMinor
             : null
@@ -456,12 +438,7 @@ export function sliceAttendancePayrollSummary(
         fixedBaseNeedsConfirmation = source.breakdown.fixedBaseNeedsConfirmation
       }
       standardAmountMinor = halfFixedBase
-      totalEarnedMinor =
-        halfFixedBase !== null
-          ? halfFixedBase + autoBonusMinor
-          : autoBonusMinor > 0
-            ? autoBonusMinor
-            : null
+      totalEarnedMinor = halfFixedBase
     } else if (sliceSalary.salaryKind === 'hourly') {
       standardAmountMinor = hourlyStandardMinor
       totalEarnedMinor = hourlyCalculatedMinor
@@ -497,7 +474,6 @@ export function sliceAttendancePayrollSummary(
     items,
     needsReviewCount,
     totalItems: items.length,
-    autoBonusMinor,
     hourlyCalculatedMinor,
     hourlyPayableSeconds,
   }

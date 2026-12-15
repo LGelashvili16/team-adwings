@@ -23,6 +23,7 @@ export const rateNumberFields = [
   'gps.allowanceMinutes',
   'daytimeAllowanceMinutes',
   'shortRestDayMinutes',
+  'gpsLongVisitMinutes',
 ] as const
 export type RateNumberField = (typeof rateNumberFields)[number]
 
@@ -38,6 +39,7 @@ export const rateFieldLabels: Record<RateNumberField, string> = {
   'gps.allowanceMinutes': 'GPS დამატებითი დრო',
   daytimeAllowanceMinutes: 'დამატებითი დღის საათები',
   shortRestDayMinutes: 'მოკლე ცვლის ზღვარი',
+  gpsLongVisitMinutes: 'GPS გრძელი ვიზიტის ზღვარი',
 }
 
 /** Reads one numeric rule by its path. */
@@ -58,7 +60,13 @@ export function rateFieldValue(rules: RateRules, field: RateNumberField) {
 
 /** Upper bound of a minutes field, matching the Zod schema. */
 export function rateFieldMaxMinutes(field: RateNumberField) {
-  return field === 'gps.allowanceMinutes' ? 120 : 720
+  if (field === 'gps.allowanceMinutes') return 120
+  return field === 'gpsLongVisitMinutes' ? 2880 : 720
+}
+
+/** Lower bound of a minutes field, matching the Zod schema. */
+export function rateFieldMinMinutes(field: RateNumberField) {
+  return field === 'gpsLongVisitMinutes' ? 60 : 0
 }
 
 export const bandNames: Record<HourlyBandName, string> = {
@@ -74,8 +82,8 @@ export const fixedRestDayBasisLabels: Record<FixedRestDayBasis, string> = {
 
 export const fixedRestDayBasisDescriptions: Record<FixedRestDayBasis, string> =
   {
-    day: 'დღიური განაკვეთი ნებისმიერი ხანგრძლივობის მუშაობაზე, HR-ის დადასტურების შემდეგ.',
-    hour: 'საათობრივი განაკვეთი ყოველ ნამუშევარ საათზე, HR-ის დადასტურების შემდეგ.',
+    day: 'დღიური განაკვეთი ნებისმიერი ხანგრძლივობის მუშაობაზე. HR მას ბონუსად ამატებს.',
+    hour: 'საათობრივი განაკვეთი ყოველ ნამუშევარ საათზე. HR მას ბონუსად ამატებს.',
   }
 
 /** What the fixed rest-day bonus percentage is applied to, for rule summaries. */
@@ -212,7 +220,11 @@ function sectionValues(section: RateSection, rules: RateRules) {
         rules.fixedOvertimePercent,
       ]
     case 'review':
-      return [rules.daytimeAllowanceMinutes, rules.shortRestDayMinutes]
+      return [
+        rules.daytimeAllowanceMinutes,
+        rules.shortRestDayMinutes,
+        rules.gpsLongVisitMinutes,
+      ]
   }
 }
 
@@ -242,7 +254,7 @@ export const rateSections = [
  * that it holds a validation error. Fields outside the rules (month, reason) have no group.
  */
 export function rateSectionOfField(name: string): RateSection | null {
-  if (name.startsWith('rules.gps')) return 'gps'
+  if (name.startsWith('rules.gps.')) return 'gps'
   if (
     name.startsWith('rules.bands') ||
     name === 'rules.eveningPercent' ||
@@ -257,7 +269,8 @@ export function rateSectionOfField(name: string): RateSection | null {
     return 'fixed'
   if (
     name === 'rules.daytimeAllowanceMinutes' ||
-    name === 'rules.shortRestDayMinutes'
+    name === 'rules.shortRestDayMinutes' ||
+    name === 'rules.gpsLongVisitMinutes'
   )
     return 'review'
   return null

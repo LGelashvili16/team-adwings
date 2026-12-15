@@ -25,7 +25,6 @@ import { activeChanges } from './payroll-rates.timeline.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { PayrollTransaction } from '../../server/payroll-settings.repository.server'
 import type {
-  OwnPayrollRates,
   PayrollRatesHistory,
   PayrollRatesView,
 } from '../payroll-rates.types'
@@ -240,38 +239,4 @@ export async function cancelPayrollRates(actor: Actor | null, input: unknown) {
       reason: data.reason || DEFAULT_CANCEL_NOTE,
     })
   })
-}
-
-/** The signed-in employee's view: rules for the current month and the next scheduled change, nothing administrative. */
-export async function readOwnPayrollRates(
-  actor: Actor | null,
-): Promise<OwnPayrollRates> {
-  if (!actor) throw new AuthorizationError()
-  return repository.transactPayrollRates(
-    async (tx) => {
-      const workday = await getCompanyWorkday(new Date(), tx)
-      const currentMonth = workday.date.slice(0, 7)
-      const timeline = activeChanges(await repository.listEvents(tx))
-      const upcoming = timeline
-        .filter((point) => point.effectiveMonth > currentMonth)
-        .sort(
-          (a, b) =>
-            a.effectiveMonth.localeCompare(b.effectiveMonth) ||
-            b.version - a.version,
-        )
-        .at(0)
-      return {
-        currentMonth,
-        current: resolveRateRulesForMonth(timeline, currentMonth).rules,
-        upcoming: upcoming
-          ? {
-              effectiveMonth: upcoming.effectiveMonth,
-              rules: resolveRateRulesForMonth(timeline, upcoming.effectiveMonth)
-                .rules,
-            }
-          : null,
-      }
-    },
-    { isolationLevel: 'repeatable read' },
-  )
 }

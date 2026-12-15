@@ -122,9 +122,7 @@ export function DashboardSalaryWidget({ actorId }: { actorId: string }) {
             </div>
             <SalaryMonthBreakdown
               salaryMinor={view.salaryMinor}
-              bonusMinor={
-                view.adjustments.bonusMinor + view.attendanceBonusMinor
-              }
+              bonusMinor={view.adjustments.bonusMinor}
               premiumMinor={view.adjustments.premiumMinor}
               fineMinor={view.adjustments.fineMinor}
             />

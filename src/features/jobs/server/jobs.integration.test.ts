@@ -39,11 +39,12 @@ const originalUrl = process.env.DATABASE_URL
 const databaseName = `team_adwings_jobs_test_${randomBytes(8).toString('hex')}`
 // PostgreSQL refuses to TRUNCATE a table unless every table referencing it is
 // truncated in the same statement. GPS geofence presence and visits (0077)
-// reference job, and visit crews reference visits. This suite never writes
+// reference job, and visit crews reference visits. GPS departures of
+// after-hours sessions (0108) reference job and visits. This suite never writes
 // them, but they must be listed. Kept explicit rather than CASCADE so a new
 // table referencing jobs fails loudly instead of being cleared silently.
 const jobTablesTruncate =
-  'TRUNCATE gps_job_visit_crew, gps_job_visit, gps_job_presence, job_employee, job_read, job_event, job'
+  'TRUNCATE attendance_gps_departure, gps_job_visit_crew, gps_job_visit, gps_job_presence, job_employee, job_read, job_event, job'
 let admin: pg.Client | undefined
 let connection: pg.Client | undefined
 let database: typeof Database | undefined
@@ -1209,7 +1210,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     )
   }, 30_000)
   beforeEach(async () => {
-    await sql().query('TRUNCATE job_geofence_setting')
+    await sql().query('TRUNCATE job_geofence_setting, company_office')
     await sql().query(jobTablesTruncate)
     await sql().query(
       'TRUNCATE notification, notification_policy, notification_policy_audit',
@@ -1708,6 +1709,69 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       },
     ])
   })
+  it('lets only administrators and owners set and move the office, which every map reader sees', async () => {
+    // No office until a manager sets it.
+    expect(await service.getCompanyOffice(worker)).toBeNull()
+    await expect(service.getCompanyOffice(null)).rejects.toThrow()
+    const office = { latitude: 41.7151, longitude: 44.8271, diameter: 150 }
+    // Only administrators and owners: a supervisor and HR manage GPS but may not set the office.
+    for (const denied of [
+      worker,
+      ordinaryEmployee,
+      manager,
+      actor('jobs-hr', ['hr_manager']),
+    ])
+      await expect(
+        service.saveCompanyOfficeLocation(denied, office),
+      ).rejects.toThrow('წვდომა')
+    // Outside Georgia or an invalid diameter is refused.
+    for (const invalid of [
+      { ...office, latitude: 48.85, longitude: 2.35 },
+      { ...office, diameter: 0 },
+    ])
+      await expect(
+        service.saveCompanyOfficeLocation(platformAdmin, invalid),
+      ).rejects.toThrow('მოთხოვნა არასწორია')
+    // Two identical concurrent saves record one revision.
+    const saved = await Promise.all([
+      service.saveCompanyOfficeLocation(platformAdmin, office),
+      service.saveCompanyOfficeLocation(platformAdmin, office),
+    ])
+    expect(saved.map(({ version }) => version)).toEqual([1, 1])
+    expect(await service.getCompanyOffice(worker)).toMatchObject({
+      ...office,
+      version: 1,
+    })
+    // Moving it appends a revision; the history keeps who saved each one.
+    await service.saveCompanyOfficeLocation(platformAdmin, {
+      ...office,
+      latitude: 41.72,
+    })
+    expect(await service.getCompanyOffice(ordinaryEmployee)).toMatchObject({
+      version: 2,
+      latitude: 41.72,
+    })
+    expect(
+      (
+        await sql().query(
+          'SELECT version, latitude, diameter, actor_id FROM company_office ORDER BY version',
+        )
+      ).rows,
+    ).toEqual([
+      {
+        version: 1,
+        latitude: 41.7151,
+        diameter: 150,
+        actor_id: platformAdmin.id,
+      },
+      {
+        version: 2,
+        latitude: 41.72,
+        diameter: 150,
+        actor_id: platformAdmin.id,
+      },
+    ])
+  })
   it('keeps legacy diameters on edit and clears them when removing the mapped location', async () => {
     const { id } = await createPin()
     await sql().query('UPDATE job SET geofence_diameter = 100 WHERE id = $1', [
@@ -1892,6 +1956,26 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       (await service.listCompanyJobs(worker, { ...search, status: 'en_route' }))
         .total,
     ).toBe(1)
+    expect(
+      (
+        await service.listCompanyJobs(worker, {
+          ...search,
+          status: ['en_route', 'completed'],
+        })
+      ).total,
+    ).toBe(1)
+    expect(
+      (
+        await service.listCompanyJobs(worker, {
+          ...search,
+          status: ['completed', 'rejected'],
+          kind: ['measurement', 'other'],
+        })
+      ).total,
+    ).toBe(0)
+    // Without a status filter only open work is listed, which is all of it here.
+    const { status: _status, ...openWork } = search
+    expect((await service.listCompanyJobs(worker, openWork)).total).toBe(14)
     expect(
       (await service.listCompanyJobs(worker, { ...search, q: 'ინსტრუქცია' }))
         .total,

@@ -19,6 +19,9 @@ import {
 } from '../attendance.schemas'
 import {
   automaticCheckoutCutoff,
+  formatAttendanceTime,
+  nightLockEndsAt,
+  nightLockWindowStart,
   startOfWorkWeek,
   zonedWallTimeInstant,
 } from '../attendance.rules'
@@ -28,7 +31,11 @@ import {
   sessionSettingSnapshot,
 } from './attendance-session-settings.server'
 import type { Actor } from '#/lib/authorization/actor'
-import type { AttendanceOverview, ClockBlock } from '../attendance.types'
+import type {
+  AttendanceOverview,
+  ClockBlock,
+  NightLock,
+} from '../attendance.types'
 import {
   authorizeClockAction,
   recordPunch,
@@ -37,7 +44,11 @@ import type { clockProofSchema } from '#/features/attendance-security/attendance
 import type { ClockSecurityContext } from '#/features/attendance-security/server/attendance-security-context.server'
 import type { z } from 'zod'
 import { currentActor } from '#/features/attendance-security/server/attendance-security.repository.server'
-import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
+import {
+  readEmployeeGpsZoneVisits,
+  readEmployeesInGpsZone,
+} from '#/features/gps/server/gps-geofence-presence.service.server'
+import { readSalaryKindOnDate } from '#/features/payroll/server/salary-kind.server'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 
@@ -61,6 +72,63 @@ export async function getAssistedClockState(actor: Actor, userId: string) {
 
 export class AttendanceWorkflowError extends Error {}
 
+/**
+ * Schedule columns and automatic clock-out of a session that starts at `startedAt` on `workday`:
+ * the expected interval (empty on a day without scheduled hours, so every second stays outside
+ * the schedule and subject to review), shortened by an approved early leave, and the evening or
+ * after-hours cutoff. Shared by clock-in and the arrival HR records when unblocking clock-in.
+ */
+export async function scheduledSessionValues(
+  tx: repository.AttendanceTransaction,
+  subjectUserId: string,
+  workday: Awaited<ReturnType<typeof getEmployeeWorkday>>,
+  startedAt: Date,
+) {
+  const nonWorkingDay = workday.kind === 'day_off'
+  if (
+    workday.kind === 'unconfigured' ||
+    !workday.effectiveFrom ||
+    (!nonWorkingDay && (!workday.startsAt || !workday.endsAt))
+  )
+    throw new AttendanceWorkflowError(
+      'დღეს სამუშაო განრიგი არ არის განსაზღვრული.',
+    )
+  const scheduledStart =
+    nonWorkingDay || !workday.startsAt ? null : new Date(workday.startsAt)
+  let scheduledEnd =
+    nonWorkingDay || !workday.endsAt ? null : new Date(workday.endsAt)
+  // An approved early leave inside the shift becomes this day's scheduled end.
+  const earlyLeaveTime =
+    scheduledStart && scheduledEnd
+      ? await readApprovedEarlyLeaveTime(tx, subjectUserId, workday.date)
+      : null
+  if (earlyLeaveTime && scheduledStart && scheduledEnd) {
+    const leaveAt = zonedWallTimeInstant(
+      workday.date,
+      earlyLeaveTime,
+      workday.timezone,
+    )
+    if (scheduledStart < leaveAt && leaveAt < scheduledEnd)
+      scheduledEnd = leaveAt
+  }
+  const cutoff = automaticCheckoutCutoff({
+    startedAt,
+    timezone: workday.timezone,
+    scheduledStart,
+    scheduledEnd,
+    ...(await automaticCheckoutTimes(tx)),
+  })
+  return {
+    workDate: workday.date,
+    timezone: workday.timezone,
+    scheduleEffectiveFrom: workday.effectiveFrom,
+    expectedStartAt: scheduledStart ?? startedAt,
+    expectedEndAt: scheduledEnd ?? startedAt,
+    scheduleCutoffAt: cutoff.at,
+    cutoffKind: cutoff.kind,
+  }
+}
+
 /** Serializable projection of an active block and the session that caused it. */
 export function clockBlockView(
   block: NonNullable<Awaited<ReturnType<typeof repository.activeClockBlock>>>,
@@ -76,6 +144,17 @@ export function clockBlockView(
       endedAt: block.endedAt?.toISOString() ?? block.blockedAt.toISOString(),
       revision: block.revision,
     },
+  }
+}
+/** Serializable projection of a night clock-out lock still in force. */
+export function nightLockView(
+  lock: NonNullable<Awaited<ReturnType<typeof repository.activeNightLock>>>,
+): NightLock {
+  return {
+    id: lock.id,
+    sessionId: lock.sessionId,
+    clockedOutAt: lock.clockedOutAt.toISOString(),
+    endsAt: lock.endsAt.toISOString(),
   }
 }
 async function activeEmployee(
@@ -120,6 +199,11 @@ export async function getAttendanceOverview(
     const open = await repository.openSession(tx, employeeId)
     const last = await repository.latestSession(tx, employeeId)
     const block = await repository.activeClockBlock(tx, employeeId)
+    const nightLock = await repository.activeNightLock(tx, employeeId, now)
+    // Display only, like clockBlockExempt: the clock-out decides from the stored account.
+    const lockExempt = hasPermission(actor, 'attendance.correct.all')
+    const nightLockFrom =
+      open && !lockExempt ? nightLockWindowStart(open) : null
     const recentRaw = await repository.attendanceDays(tx, employeeId, now)
     const recentDates = recentRaw.map((day) => day.date).sort()
     const gpsByDate = new Map<string, EmployeeGpsZoneVisit[]>()
@@ -146,6 +230,10 @@ export async function getAttendanceOverview(
       now,
       startOfWorkWeek(workday.date),
     )
+    const gpsZone = (await readEmployeesInGpsZone(tx, [employeeId])).get(
+      employeeId,
+    )
+    const salaryKind = await readSalaryKindOnDate(tx, employeeId, workday.date)
     return {
       serverNow: now.toISOString(),
       workday,
@@ -155,10 +243,12 @@ export async function getAttendanceOverview(
       lastSessionId: last?.id ?? null,
       clockBlock: block ? clockBlockView(block) : null,
       // Display only: the scheduled close decides authoritatively from the stored account.
-      clockBlockExempt: hasPermission(actor, 'attendance.correct.all'),
+      clockBlockExempt: lockExempt,
+      nightLock: nightLock ? nightLockView(nightLock) : null,
       openSession: open
         ? {
             ...open,
+            nightLockFrom: nightLockFrom?.toISOString() ?? null,
             startedAt: open.startedAt.toISOString(),
             endedAt: open.endedAt?.toISOString() ?? null,
             expectedEndAt: open.expectedEndAt.toISOString(),
@@ -168,6 +258,10 @@ export async function getAttendanceOverview(
         : null,
       today: recent.find((day) => day.date === workday.date) ?? null,
       recent,
+      salaryKind,
+      gpsZone: gpsZone
+        ? { jobTitle: gpsZone.jobTitle, enteredAt: gpsZone.enteredAt }
+        : null,
       week: {
         seconds: weekDays.reduce((sum, day) => sum + day.seconds, 0),
         days: weekDays.length,
@@ -231,6 +325,11 @@ export async function checkIn(
 ) {
   if (!actor) throw new AuthorizationError()
   return repository.transactAttendance(async (tx) => {
+    // Own punches lock the employee row first, so concurrent punches queue instead of deadlocking.
+    // An assisted punch locks the subject's row only after authorization, as before: it never
+    // share-locks that row, so it cannot deadlock this way.
+    if (!proof?.intent.targetUserId)
+      await repository.lockOwnEmployeeForPunch(tx, actor.id)
     const result = checkInSchema.safeParse(input)
     if (!result.success)
       throw new AttendanceWorkflowError(
@@ -285,6 +384,20 @@ export async function checkIn(
         'დროის აღრიცხვა დროებით მიუწვდომელია. სცადეთ ხელახლა.',
       )
     const workday = await getEmployeeWorkday(now, employeeId, tx)
+    // A night clock-out locks every new clock-in for three hours, HR-assisted ones included. The
+    // employee row lock taken above orders this check against the clock-out that creates it.
+    const nightLock = await repository.activeNightLock(tx, employeeId, now)
+    if (nightLock) {
+      const until = formatAttendanceTime(
+        nightLock.endsAt.toISOString(),
+        workday.timezone,
+      )
+      throw new AttendanceWorkflowError(
+        security.intent.targetUserId
+          ? `თანამშრომელმა სამუშაო ღამით დაასრულა, ამიტომ ხელახლა დაწყება ${until}-მდე შეზღუდულია. საჭიროების შემთხვევაში ჯერ მოხსენით შეზღუდვა მის დასწრების გვერდზე.`
+          : `სამუშაო ღამით დაასრულეთ, ამიტომ ხელახლა დაწყება შესაძლებელია ${until}-დან.`,
+      )
+    }
     const nonWorkingDay = workday.kind === 'day_off'
     // Self-service clock-in on a configured rest day respects the employee's effective switch.
     // Assisted HR/admin punches and closing already-open sessions remain allowed.
@@ -322,43 +435,12 @@ export async function checkIn(
       throw new AttendanceWorkflowError(
         'დღეს სამუშაო განრიგი არ არის განსაზღვრული.',
       )
-    const scheduledStart = nonWorkingDay ? null : new Date(workday.startsAt!)
-    let scheduledEnd = nonWorkingDay ? null : new Date(workday.endsAt!)
-    // An approved early leave inside the shift becomes this day's scheduled end.
-    const earlyLeaveTime =
-      scheduledStart && scheduledEnd
-        ? await readApprovedEarlyLeaveTime(tx, subjectUserId, workday.date)
-        : null
-    if (earlyLeaveTime && scheduledStart && scheduledEnd) {
-      const leaveAt = zonedWallTimeInstant(
-        workday.date,
-        earlyLeaveTime,
-        workday.timezone,
-      )
-      if (scheduledStart < leaveAt && leaveAt < scheduledEnd)
-        scheduledEnd = leaveAt
-    }
-    const cutoff = automaticCheckoutCutoff({
-      startedAt: now,
-      timezone: workday.timezone,
-      scheduledStart,
-      scheduledEnd,
-      ...(await automaticCheckoutTimes(tx)),
-    })
     const created = await repository.insertSession(tx, {
       employeeId,
       requestId: result.data.requestId,
-      workDate: workday.date,
-      timezone: workday.timezone,
-      scheduleEffectiveFrom: workday.effectiveFrom,
-      // An empty expected interval retains the absence of scheduled hours.
-      // Every actual second is outside schedule and remains subject to review.
-      expectedStartAt: scheduledStart ?? now,
-      expectedEndAt: scheduledEnd ?? now,
+      ...(await scheduledSessionValues(tx, subjectUserId, workday, now)),
       startedAt: now,
       originalStartedAt: now,
-      scheduleCutoffAt: cutoff.at,
-      cutoffKind: cutoff.kind,
       ...(await sessionSettingSnapshot(tx)),
     })
     if (!created)
@@ -395,6 +477,11 @@ export async function checkOut(
 ) {
   if (!actor) throw new AuthorizationError()
   return repository.transactAttendance(async (tx) => {
+    // Own punches lock the employee row first, so concurrent punches queue instead of deadlocking.
+    // An assisted punch locks the subject's row only after authorization, as before: it never
+    // share-locks that row, so it cannot deadlock this way.
+    if (!proof?.intent.targetUserId)
+      await repository.lockOwnEmployeeForPunch(tx, actor.id)
     const result = checkOutSchema.safeParse(input)
     if (!result.success)
       throw new AttendanceWorkflowError('გასვლის მოთხოვნა არასწორია.')
@@ -439,6 +526,25 @@ export async function checkOut(
       throw new AttendanceWorkflowError(
         'გასვლა ვერ დაფიქსირდა. განაახლეთ გვერდი.',
       )
+    // Ending one's own after-hours session at night locks clock-in for three hours. A clock-out by
+    // HR is HR's decision, and HR, administrators and owners are exempt, as with the 10:00 block:
+    // nobody could lift their own lock.
+    const lockEndsAt = security.intent.targetUserId
+      ? null
+      : nightLockEndsAt(open, now)
+    let nightLockEndsAtIso: string | null = null
+    if (
+      lockEndsAt &&
+      !hasPermission(await currentActor(tx, actor), 'attendance.correct.all')
+    ) {
+      await repository.insertNightLock(tx, {
+        employeeId,
+        sessionId: open.id,
+        clockedOutAt: now,
+        endsAt: lockEndsAt,
+      })
+      nightLockEndsAtIso = lockEndsAt.toISOString()
+    }
     await recordPunch(
       tx,
       {
@@ -458,6 +564,6 @@ export async function checkOut(
       security.networkExemption,
     )
     await signalRealtime(tx, { topic: 'attendance', subjectId: employeeId })
-    return { id: open.id }
+    return { id: open.id, nightLockEndsAt: nightLockEndsAtIso }
   })
 }

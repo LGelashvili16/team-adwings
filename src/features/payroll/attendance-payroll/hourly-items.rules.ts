@@ -56,6 +56,8 @@ export function buildHourlyEarningItems(
     const flags: AttendancePayrollFlag[] = []
     if (bucket.incompleteSessionIds.length > 0)
       flags.push('incomplete_attendance')
+    if (bucket.uncountedSessionIds.length > 0)
+      flags.push('forgotten_session_uncounted')
     if (bucket.needsCheckSessionIds.length > 0)
       flags.push('attendance_needs_check')
     if (

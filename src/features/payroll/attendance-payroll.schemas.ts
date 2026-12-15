@@ -13,6 +13,7 @@ export const attendancePayrollItemKindSchema = z.enum(
   [
     'fixed_rest_day_bonus',
     'fixed_overtime',
+    'fixed_evening_premium',
     'salary_start_check',
     'missing_scheduled_day',
     'hourly_earning',
@@ -22,9 +23,14 @@ export const attendancePayrollItemKindSchema = z.enum(
 )
 
 export const attendancePayrollActionSchema = z.enum(
-  ['approved', 'overridden', 'voided', 'resolved'],
+  ['approved', 'overridden', 'voided', 'resolved', 'converted'],
   { error: 'გადაწყვეტილების ტიპი არასწორია.' },
 )
+
+/** Kind of the manual line a converted fixed-salary extra becomes. */
+export const conversionLineKindSchema = z.enum(['bonus', 'premium'], {
+  error: 'აირჩიეთ ბონუსი ან პრემია.',
+})
 
 export const attendancePayrollPeriodSchema = z.enum(
   ['all', 'first', 'second'],
@@ -90,6 +96,8 @@ export const saveAttendancePayrollDecisionSchema = z
         .nullable()
         .optional(),
       note: optionalNote.optional(),
+      /** Converted only: whether the manual line is a bonus or a premium. */
+      lineKind: conversionLineKindSchema.optional(),
       reason: decisionReason.default(''),
       requestId: z
         .uuid({ error: 'განაახლეთ ფორმა.' })
@@ -103,6 +111,15 @@ export const saveAttendancePayrollDecisionSchema = z
     {
       path: ['overrideAmountMinor'],
       message: 'კორექტირებისას მიუთითეთ ახალი თანხა.',
+    },
+  )
+  .refine(
+    (value) =>
+      value.action !== 'converted' ||
+      ((value.overrideAmountMinor ?? 0) > 0 && value.lineKind !== undefined),
+    {
+      path: ['overrideAmountMinor'],
+      message: 'ბონუსად დამატებისას მიუთითეთ ნულზე მეტი თანხა.',
     },
   )
 
@@ -134,6 +151,7 @@ export const attendancePayrollDecisionFormSchema = z
       z.literal(''),
     ]),
     note: noteText,
+    lineKind: conversionLineKindSchema,
     reason: decisionReason,
   })
   .refine(
@@ -141,6 +159,14 @@ export const attendancePayrollDecisionFormSchema = z
     {
       path: ['overrideAmount'],
       message: 'კორექტირებისას მიუთითეთ ახალი თანხა ლარში.',
+    },
+  )
+  .refine(
+    (value) =>
+      value.action !== 'converted' || salaryToMinor(value.overrideAmount) > 0,
+    {
+      path: ['overrideAmount'],
+      message: 'მიუთითეთ ნულზე მეტი თანხა ლარში.',
     },
   )
 

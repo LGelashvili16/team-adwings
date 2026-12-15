@@ -10,7 +10,6 @@ import { PayrollMonthControl } from '../components/payroll-month-control'
 import { SalaryHistory } from '../components/salary-history'
 import { SalaryStatements } from '../components/salary-statements'
 import { SalarySummary } from '../components/salary-summary'
-import { OwnPayrollRatesCard } from '../rates/components/own-payroll-rates-card'
 import { mySalaryQuery } from '../salary.queries'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
@@ -60,12 +59,6 @@ export function MySalaryPage() {
               })
             }}
           />
-          {view.employee.current ? (
-            <OwnPayrollRatesCard
-              actorId={actor.id}
-              salaryKind={view.employee.current.kind}
-            />
-          ) : null}
           {/* Payouts are no longer recorded, so the archive appears only for people with history. */}
           {view.statements.total > 0 || search.month ? (
             <SalaryStatements

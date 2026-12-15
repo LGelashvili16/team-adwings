@@ -37,7 +37,6 @@ const row = (overrides: Partial<LivePayrollRow> = {}): LivePayrollRow => ({
   proratedFixedMinor: 150000,
   autoRestDayBonusEnabled: false,
   restDayClockInAllowed: true,
-  autoBonusMinor: 0,
   hourlyCalculatedMinor: 0,
   hourlyPayableSeconds: 0,
   breakdown: { ...breakdown, totalWorkedSeconds: 80 * 3600 },
@@ -45,7 +44,6 @@ const row = (overrides: Partial<LivePayrollRow> = {}): LivePayrollRow => ({
   totalItems: 0,
   employment: 'confirmed',
   salaryMinor: 150000,
-  attendanceBonusMinor: 0,
   adjustments: {
     bonusMinor: 10000,
     premiumMinor: 12000,
@@ -58,17 +56,14 @@ const row = (overrides: Partial<LivePayrollRow> = {}): LivePayrollRow => ({
 })
 
 describe('livePayrollExportLines', () => {
-  it('prints the amounts of the table, joining the rest-day bonus to manual bonuses', () => {
-    const [line] = livePayrollExportLines(
-      [row({ attendanceBonusMinor: 5000 })],
-      false,
-    )
+  it('prints the amounts of the table', () => {
+    const [line] = livePayrollExportLines([row()], false)
     expect(line).toEqual({
       employeeName: 'ლადო გელაშვილი',
       salaryKind: 'ყოველთვიური',
       workedSeconds: 80 * 3600,
       salaryMinor: 150000,
-      bonusMinor: 15000,
+      bonusMinor: 10000,
       premiumMinor: 12000,
       fineMinor: 3000,
       totalMinor: 169000,

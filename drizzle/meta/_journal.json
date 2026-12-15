@@ -729,6 +729,41 @@
       "when": 1797099386651,
       "tag": "0103_salary_start_check",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1797341182112,
+      "tag": "0104_fixed_evening_premium",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797345097842,
+      "tag": "0105_fixed_extra_conversion",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797346837526,
+      "tag": "0106_attendance_night_lock",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797358339607,
+      "tag": "0107_company_office",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797361204098,
+      "tag": "0108_attendance_gps_departure",
+      "breakpoints": true
     }
   ]
 }

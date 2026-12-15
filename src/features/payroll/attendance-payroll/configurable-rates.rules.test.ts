@@ -236,15 +236,16 @@ describe('configurable payroll rates', () => {
       expect(item.effectiveAmountMinor).toBe(0)
       // A short shift is already paid less, so it is not flagged as short.
       expect(item.flags).not.toContain('short_rest_day_session')
-      expect(result.autoBonusMinor).toBe(0)
+      expect(result.breakdown.restDayAmountMinor).toBe(0)
       expect(result.adjustmentsNeedsReviewCount).toBe(1)
     })
 
-    it('counts the bonus once approved and uses an adjusted amount', () => {
+    it('never counts the bonus and asks HR to convert an earlier approval', () => {
       const { item: proposed } = bonusOf(fixedInput())
       const approved = bonusOf(fixedInput(decision(proposed.sourceHash)))
-      expect(approved.item.reviewStatus).toBe('approved')
-      expect(approved.result.autoBonusMinor).toBe(4333)
+      expect(approved.item.reviewStatus).toBe('needs_review')
+      expect(approved.item.flags).toContain('auto_approval_retired')
+      expect(approved.item.effectiveAmountMinor).toBe(0)
 
       const adjusted = bonusOf(
         fixedInput(
@@ -254,7 +255,21 @@ describe('configurable payroll rates', () => {
           }),
         ),
       )
-      expect(adjusted.result.autoBonusMinor).toBe(5000)
+      expect(adjusted.item.effectiveAmountMinor).toBe(0)
+      expect(adjusted.item.flags).toContain('auto_approval_retired')
+
+      const converted = bonusOf(
+        fixedInput(
+          decision(proposed.sourceHash, {
+            action: 'converted',
+            overrideAmountMinor: 4333,
+          }),
+        ),
+      )
+      expect(converted.item.reviewStatus).toBe('resolved')
+      expect(converted.item.flags).not.toContain('overtime_needs_approval')
+      expect(converted.item.effectiveAmountMinor).toBe(0)
+      expect(converted.result.adjustmentsNeedsReviewCount).toBe(0)
     })
 
     it('holds the bonus again when attendance changes after approval', () => {
@@ -266,7 +281,7 @@ describe('configurable payroll rates', () => {
       const { result, item } = bonusOf(changed)
       expect(item.flags).toContain('stale_override')
       expect(item.effectiveAmountMinor).toBe(0)
-      expect(result.autoBonusMinor).toBe(0)
+      expect(result.adjustmentsNeedsReviewCount).toBe(1)
     })
 
     it('splits overnight sessions at local midnight like hourly pay', () => {

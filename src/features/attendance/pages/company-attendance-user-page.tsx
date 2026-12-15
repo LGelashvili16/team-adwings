@@ -11,6 +11,7 @@ import { AttendanceDayPicker } from '../components/attendance-day-picker'
 import { companyAttendanceUserQuery } from '../company-attendance.queries'
 import { EmployeeAttendanceSummary } from '../components/employee-attendance-summary'
 import { ClockBlockAlert } from '../components/clock-block-alert'
+import { NightLockAlert } from '../components/night-lock-alert'
 import { Avatar, AvatarImage, AvatarFallback } from '#/components/ui/avatar'
 import { Button } from '#/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
@@ -156,6 +157,14 @@ function EmployeeAttendanceWorkspace() {
                   block={result.clockBlock}
                   employeeName={result.subject.name}
                   canUnblock={result.canUnblock}
+                />
+              ) : null}
+              {result.nightLock ? (
+                <NightLockAlert
+                  lock={result.nightLock}
+                  timezone={result.companyTimezone}
+                  employeeName={result.subject.name}
+                  canLift={result.canUnblock}
                 />
               ) : null}
               <Tabs

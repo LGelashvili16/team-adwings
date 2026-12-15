@@ -16,13 +16,14 @@ import { user } from '../auth/auth.schema'
 export type PayrollAttendanceItemKind =
   | 'fixed_rest_day_bonus'
   | 'fixed_overtime'
+  | 'fixed_evening_premium'
   | 'salary_start_check'
   | 'missing_scheduled_day'
   | 'hourly_earning'
   | 'gps_job_earning'
 
 export type PayrollAttendanceDecisionAction =
-  'approved' | 'overridden' | 'voided' | 'resolved'
+  'approved' | 'overridden' | 'voided' | 'resolved' | 'converted'
 
 /** Immutable HR/admin review and override history for attendance-based payroll calculation items. Latest version per (employee, month, item_key) wins; source_hash detects stale overrides if underlying attendance or salary terms change. */
 export const payrollAttendanceDecision = pgTable(
@@ -38,11 +39,11 @@ export const payrollAttendanceDecision = pgTable(
     month: date('month', { mode: 'string' }).notNull(),
     /** Stable deterministic key identifying the calculated item within the employee and month. */
     itemKey: text('item_key').notNull(),
-    /** Classification of the calculated item: fixed rest-day bonus, fixed-salary overtime, salary start check (a first fixed agreement starting after the employee was already employed that month), missing scheduled day, hourly earning or GPS job earning. Rows written before 2026-12-10 may hold the retired `gps_conflict` kind; no current item uses that key, so they stay only as audit history. */
+    /** Classification of the calculated item: fixed rest-day bonus, fixed-salary overtime, fixed-salary evening and night premium (added 2026-12-15), salary start check (a first fixed agreement starting after the employee was already employed that month), missing scheduled day, hourly earning or GPS job earning. Rows written before 2026-12-10 may hold the retired `gps_conflict` kind; no current item uses that key, so they stay only as audit history. */
     itemKind: text('item_kind').$type<PayrollAttendanceItemKind>().notNull(),
     /** Monotonic per-item revision preventing concurrent overwrites. */
     version: integer('version').notNull(),
-    /** Review outcome: approved as calculated, overridden with custom values, voided to exclude from payout, or resolved for warning-only items. */
+    /** Review outcome: approved as calculated, overridden with custom values, voided to exclude from payout, resolved for warning-only items, or converted (since 2026-12-15) when HR paid an automatic fixed-salary extra as a manual bonus or premium line of the same month. Fixed-salary extras approved or overridden before that date no longer count by themselves. */
     action: text('action').$type<PayrollAttendanceDecisionAction>().notNull(),
     /** SHA-256 hex digest of the source inputs at decision time; mismatches flag the decision for re-review. */
     sourceHash: text('source_hash').notNull(),
@@ -52,7 +53,7 @@ export const payrollAttendanceDecision = pgTable(
     overrideSeconds: integer('override_seconds'),
     /** Calculated amount in integer tetri before this decision, or null for non-monetary review items. */
     calculatedAmountMinor: integer('calculated_amount_minor'),
-    /** Reviewer-supplied amount in integer tetri when action is overridden, or null otherwise. */
+    /** Reviewer-supplied amount in integer tetri when action is overridden, the amount of the manual line written when action is converted, or null otherwise. */
     overrideAmountMinor: integer('override_amount_minor'),
     /** Optional Georgian display note override for bonus/earning lines; empty preserves the automatic note. */
     note: text('note').notNull().default(''),
@@ -93,11 +94,11 @@ export const payrollAttendanceDecision = pgTable(
     // Keeps accepting the retired `gps_conflict` kind so earlier immutable decisions stay valid.
     check(
       'payroll_attendance_decision_kind_action',
-      sql`${table.itemKind} in ('fixed_rest_day_bonus', 'fixed_overtime', 'salary_start_check', 'missing_scheduled_day', 'hourly_earning', 'gps_job_earning', 'gps_conflict') and ${table.action} in ('approved', 'overridden', 'voided', 'resolved')`,
+      sql`${table.itemKind} in ('fixed_rest_day_bonus', 'fixed_overtime', 'fixed_evening_premium', 'salary_start_check', 'missing_scheduled_day', 'hourly_earning', 'gps_job_earning', 'gps_conflict') and ${table.action} in ('approved', 'overridden', 'voided', 'resolved', 'converted')`,
     ),
     check(
       'payroll_attendance_decision_amounts',
-      sql`(${table.calculatedAmountMinor} is null or ${table.calculatedAmountMinor} between 0 and 100000000) and (${table.overrideAmountMinor} is null or ${table.overrideAmountMinor} between 0 and 100000000) and (${table.action} <> 'overridden' or ${table.overrideAmountMinor} is not null) and (${table.calculatedSeconds} is null or ${table.calculatedSeconds} between 0 and 2678400) and (${table.overrideSeconds} is null or ${table.overrideSeconds} between 0 and 2678400)`,
+      sql`(${table.calculatedAmountMinor} is null or ${table.calculatedAmountMinor} between 0 and 100000000) and (${table.overrideAmountMinor} is null or ${table.overrideAmountMinor} between 0 and 100000000) and (${table.action} <> 'overridden' or ${table.overrideAmountMinor} is not null) and (${table.action} <> 'converted' or ${table.overrideAmountMinor} > 0) and (${table.calculatedSeconds} is null or ${table.calculatedSeconds} between 0 and 2678400) and (${table.overrideSeconds} is null or ${table.overrideSeconds} between 0 and 2678400)`,
     ),
     check(
       'payroll_attendance_decision_audit',

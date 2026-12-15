@@ -31,6 +31,8 @@ const map = vi.hoisted(() => ({
   addLayer: vi.fn(),
   on: vi.fn(),
   off: vi.fn(),
+  getCanvas: () => document.createElement('canvas'),
+  getCenter: () => ({ lng: 44.8, lat: 41.7 }),
 }))
 const bounds = vi.hoisted(() => ({ extend: vi.fn() }))
 vi.mock('#/components/ui/map', () => ({
@@ -298,6 +300,84 @@ it('frames default geofences and can hide or show them without changing the came
   expect(map.flyTo).toHaveBeenCalledWith(
     expect.objectContaining({ center: [42.7, 42.2] }),
   )
+})
+
+it('shows the office pin and zone, lets only GPS managers open it, and hides the zone with geofences', async () => {
+  map.addSource.mockClear()
+  const office = {
+    version: 1,
+    latitude: 41.7151,
+    longitude: 44.8271,
+    diameter: 150,
+    updatedAt: '2026-12-15T10:00:00.000Z',
+  }
+  const props = {
+    pins: [],
+    pinsReady: true,
+    showEmpty: false,
+    onPick: vi.fn(),
+    onSelect: vi.fn(),
+    camera: { current: null },
+    focused: { current: null },
+    canCreate: false,
+    expanded: false,
+    onExpand: vi.fn(),
+    focusRequest: 0,
+    actor: {
+      id: 'employee',
+      name: 'თანამშრომელი',
+      email: null,
+      emailVerified: false,
+      roles: [],
+    },
+    showPlaces: false,
+    onPlacesChange: vi.fn(),
+    showBuildings: false,
+    onBuildingsChange: vi.fn(),
+    office,
+  }
+  const view = render(<JobsMap {...props} />)
+  // Readers see a labelled pin they cannot open.
+  expect(
+    screen.getByRole('img', { name: 'ოფისი, ზონის დიამეტრი 150 მ' }),
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: /ოფისის მდებარეობის შეცვლა/ }),
+  ).not.toBeInTheDocument()
+  expect(map.addSource).toHaveBeenCalledWith(
+    'company-office-zone',
+    expect.objectContaining({
+      data: expect.objectContaining({
+        features: [
+          expect.objectContaining({
+            geometry: {
+              type: 'Polygon',
+              coordinates: [jobGeofenceRing(office, 150)],
+            },
+          }),
+        ],
+      }),
+    }),
+  )
+  // The geofence switch hides the office zone too.
+  const source = { setData: vi.fn() }
+  map.getSource.mockReturnValue(source)
+  view.rerender(<JobsMap {...props} showGeofences={false} />)
+  expect(source.setData).toHaveBeenCalledWith({
+    type: 'FeatureCollection',
+    features: [],
+  })
+  map.getSource.mockReset()
+  // An administrator opens the editor from the pin at the office's own point.
+  const onOfficePick = vi.fn()
+  view.rerender(<JobsMap {...props} onOfficePick={onOfficePick} />)
+  await userEvent.click(
+    screen.getByRole('button', { name: /ოფისის მდებარეობის შეცვლა/ }),
+  )
+  expect(onOfficePick).toHaveBeenCalledWith({
+    longitude: office.longitude,
+    latitude: office.latitude,
+  })
 })
 
 it('exposes an accessible buildings toggle with the controlled state', async () => {

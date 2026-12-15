@@ -54,7 +54,6 @@ export function createDailyLedger(ctx: MonthContext): DailyLedger {
         gpsVisits: [],
         totalWorkedSeconds: 0,
         earnedMinor: 0,
-        autoBonusMinor: 0,
         hourlyEarnedMinor: 0,
         needsReviewCount: 0,
         itemCount: 0,

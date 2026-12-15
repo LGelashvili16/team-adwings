@@ -27,20 +27,6 @@ vi.mock('../attendance-payroll.functions', () => ({
     message: 'თანამშრომლის ჩანაწერი ვერ მოიძებნა.',
   }),
 }))
-vi.mock('../rates/payroll-rates.functions', async () => {
-  const { DEFAULT_PAYROLL_RATE_RULES } =
-    await import('../rates/payroll-rates.rules')
-  return {
-    getOwnPayrollRates: vi.fn().mockResolvedValue({
-      currentMonth: '2026-11',
-      current: DEFAULT_PAYROLL_RATE_RULES,
-      upcoming: {
-        effectiveMonth: '2027-01',
-        rules: { ...DEFAULT_PAYROLL_RATE_RULES, eveningPercent: 115 },
-      },
-    }),
-  }
-})
 vi.mock('../monthly.functions', () => ({
   getMonthlyPayroll: vi.fn(),
   getMonthlyEmployee: vi.fn(),
@@ -146,15 +132,10 @@ it('shows the real agreed rate and upcoming change without inventing monthly tak
   expect(screen.getByText('საათში')).toBeVisible()
   expect(screen.getByText('დარიცხული თანხა')).toBeVisible()
   expect(screen.queryByText('გადასახდელი თანხა')).not.toBeInTheDocument()
-  // Hourly employees see their bands and premiums, never internal review limits.
+  // Company pay rules are explained by HR and the guide, not repeated on the salary page.
   expect(
-    await screen.findByRole('heading', { name: 'ანაზღაურების წესები' }),
-  ).toBeVisible()
-  expect(screen.getByText('21:00-00:00')).toBeVisible()
-  expect(screen.queryByText('მოკლე ცვლის ზღვარი')).not.toBeInTheDocument()
-  expect(screen.queryByText('დასვენების დღის ბონუსი')).not.toBeInTheDocument()
-  expect(screen.getByText(/წესები იცვლება/)).toBeVisible()
-  expect(screen.getByText('საღამოს საათები: +10% → +15%')).toBeVisible()
+    screen.queryByRole('heading', { name: 'ანაზღაურების წესები' }),
+  ).not.toBeInTheDocument()
 })
 it('shows finalized statement components and monthly pagination', async () => {
   vi.mocked(getMySalary).mockResolvedValue({

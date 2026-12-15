@@ -9,17 +9,36 @@ it.each(['dueTomorrow', 'isOverdue'] as const)(
     const deadline = { ...ordinary, [indicator]: true }
     const unread = { ...ordinary, isNew: true }
     const both = { ...deadline, isNew: true }
-    expect(jobMarkerPriority(deadline, false)).toBeGreaterThan(
-      jobMarkerPriority(ordinary, false),
+    expect(jobMarkerPriority(deadline, false, 'pending')).toBeGreaterThan(
+      jobMarkerPriority(ordinary, false, 'pending'),
     )
-    expect(jobMarkerPriority(unread, false)).toBeGreaterThan(
-      jobMarkerPriority(deadline, false),
+    expect(jobMarkerPriority(unread, false, 'pending')).toBeGreaterThan(
+      jobMarkerPriority(deadline, false, 'pending'),
     )
-    expect(jobMarkerPriority(both, false)).toBeGreaterThan(
-      jobMarkerPriority(unread, false),
+    expect(jobMarkerPriority(both, false, 'pending')).toBeGreaterThan(
+      jobMarkerPriority(unread, false, 'pending'),
     )
-    expect(jobMarkerPriority(ordinary, true)).toBeGreaterThan(
-      jobMarkerPriority(both, false),
+    expect(jobMarkerPriority(ordinary, true, 'pending')).toBeGreaterThan(
+      jobMarkerPriority(both, false, 'pending'),
+    )
+  },
+)
+it('leaves GPS trackers (priority 5) between unselected and selected jobs', () => {
+  const both = { isNew: true, dueTomorrow: true, isOverdue: true }
+  expect(jobMarkerPriority(both, false, 'pending')).toBeLessThan(5)
+  expect(jobMarkerPriority(both, true, 'completed')).toBeGreaterThan(5)
+})
+it.each(['completed', 'rejected'] as const)(
+  'keeps %s pins beneath every open job unless selected',
+  (status) => {
+    const ordinary = { isNew: false, dueTomorrow: false, isOverdue: false }
+    const unread = { ...ordinary, isNew: true }
+    for (const open of ['pending', 'en_route', 'on_site'] as const)
+      expect(jobMarkerPriority(ordinary, false, open)).toBeGreaterThan(
+        jobMarkerPriority(unread, false, status),
+      )
+    expect(jobMarkerPriority(ordinary, true, status)).toBeGreaterThan(
+      jobMarkerPriority(unread, false, 'pending'),
     )
   },
 )

@@ -58,7 +58,7 @@ function hourlyBandRules(rates: RateRules) {
       window: 'ცალკე მთვლელი',
       rate: `+${gpsAllowance}`,
       variant: 'purple' as const,
-      note: `GPS ზონის დრო ცალკე ითვლება: დღე ${bandWindowLabel(gps.bands, 'daytime')} საბაზისო, საღამო ${bandWindowLabel(gps.bands, 'evening')} ${premiumLabel(gps.eveningPercent)}, ღამე ${bandWindowLabel(gps.bands, 'night')} ${premiumLabel(gps.nightPercent)}, დასვენების დღე ${premiumLabel(gps.restDayPercent)}. დამატებითი ${gpsAllowance} ემატება ერთხელ სამუშაოზე დღეში. დადასტურებამდე თანხა ხელფასს არ ემატება, დადასტურებისას კი GPS დრო ჩაანაცვლებს იმავე დროის ღილაკით დასწრებას.`,
+      note: `GPS ზონის დრო ცალკე ითვლება: დღე ${bandWindowLabel(gps.bands, 'daytime')} საბაზისო, საღამო ${bandWindowLabel(gps.bands, 'evening')} ${premiumLabel(gps.eveningPercent)}, ღამე ${bandWindowLabel(gps.bands, 'night')} ${premiumLabel(gps.nightPercent)}, დასვენების დღე ${premiumLabel(gps.restDayPercent)}. დამატებითი ${gpsAllowance} ემატება ერთხელ ზონაში ყოფნაზე. ერთმანეთზე გადაფარულ ზონებში ერთი და იგივე დრო მხოლოდ ერთხელ ანაზღაურდება. დადასტურებამდე თანხა ხელფასს არ ემატება, დადასტურებისას კი GPS დრო ჩაანაცვლებს იმავე დროის ღილაკით დასწრებას. ${formatMinutes(rates.gpsLongVisitMinutes)}-ზე გრძელი ვიზიტი გადასამოწმებლად მოინიშნება.`,
     },
   ]
 }
@@ -175,8 +175,8 @@ function RulesContent({ rates }: { rates: RateRules }) {
                 აქვს.
               </li>
               <li>
-                თითოეული ბონუსი ჯამში შედის მხოლოდ HR-ის ან ადმინისტრატორის
-                დადასტურების შემდეგ.
+                თანხა მხოლოდ შემოთავაზებაა და ჯამში არ შედის. ასანაზღაურებლად HR
+                მას ბონუსად ან პრემიად ამატებს.
               </li>
             </ul>
           </>
@@ -188,13 +188,17 @@ function RulesContent({ rates }: { rates: RateRules }) {
             </p>
             <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted-foreground">
               <li>
-                ბონუსი ავტომატურად ირიცხება მხოლოდ იმ თანამშრომელზე, ვისაც ეს
+                ბონუსი ავტომატურად ითვლება მხოლოდ იმ თანამშრომელზე, ვისაც ეს
                 ფუნქცია ჩართული აქვს.
               </li>
               <li>
                 თუ დასვენების დღეს {formatMinutes(rates.shortRestDayMinutes)}
                 -ზე ნაკლები იმუშავა ან თვე არასრულია, ჩანაწერი გადასამოწმებლად
                 მოინიშნება.
+              </li>
+              <li>
+                თანხა მხოლოდ შემოთავაზებაა და ჯამში არ შედის. ასანაზღაურებლად HR
+                მას ბონუსად ან პრემიად ამატებს.
               </li>
             </ul>
           </>

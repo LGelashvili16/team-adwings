@@ -50,7 +50,7 @@ export const attendanceSession = pgTable(
     endedAt: timestamp('ended_at', { withTimezone: true }),
     /** Instant when the server closed a forgotten session that needs review: an after-hours session at the morning clock-out (which also blocks clock-in), or older sessions at the former 14-hour limit. Such a checkout is provisional until reviewed; null otherwise. */
     autoClosedAt: timestamp('auto_closed_at', { withTimezone: true }),
-    /** Automatic clock-out instant captured at clock-in: the evening cutoff (the later of the evening clock-out time and the scheduled end) or, for an after-hours session, the next morning clock-out. Null for manual entries, which always have an end, and for sessions recorded before automatic clock-out existed. */
+    /** Automatic clock-out instant captured at clock-in: the evening cutoff (the scheduled end plus the allowance, or the evening clock-out time on a day without scheduled hours) or, for an after-hours session (started at or after the scheduled end), the next morning clock-out. Null for manual entries, which always have an end, and for sessions recorded before automatic clock-out existed. */
     scheduleCutoffAt: timestamp('schedule_cutoff_at', { withTimezone: true }),
     /** Which automatic clock-out scheduleCutoffAt is: 'evening' is an expected close with no review; 'after_hours' marks a session started outside working hours, which always needs review and, if the employee forgets to clock out, blocks clock-in until HR unblocks. Null exactly when scheduleCutoffAt is null. */
     cutoffKind: text('cutoff_kind'),

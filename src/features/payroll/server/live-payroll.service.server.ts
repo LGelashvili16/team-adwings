@@ -17,10 +17,9 @@ import type { LivePayrollRequest } from '../live-payroll.schemas'
 import {
   adjustmentsInPeriod,
   isLivePayrollFinal,
-  linesInPeriod,
   livePayrollAmounts,
   livePayrollNeedsAttention,
-  withoutHeldFixedBonuses,
+  ownPayrollView,
 } from '../live-payroll.rules'
 import { resolveRatesForMonth } from '../rates/server/payroll-rates.timeline.server'
 import { currentAccount } from './payroll-settings.repository.server'
@@ -140,7 +139,6 @@ async function readLivePayrollRows(
       proratedFixedMinor: evaluation.proratedFixedMinor,
       autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
       restDayClockInAllowed: evaluation.restDayClockInAllowed,
-      autoBonusMinor: sliced.autoBonusMinor,
       hourlyCalculatedMinor: sliced.hourlyCalculatedMinor,
       hourlyPayableSeconds: sliced.hourlyPayableSeconds,
       breakdown: sliced.breakdown,
@@ -151,7 +149,6 @@ async function readLivePayrollRows(
       adjustments,
       ...livePayrollAmounts({
         breakdown: sliced.breakdown,
-        autoBonusMinor: sliced.autoBonusMinor,
         adjustments,
       }),
       needsAttention: livePayrollNeedsAttention({
@@ -278,11 +275,6 @@ export async function readMyLivePayroll(
             self.employeeId,
           ])
         ).get(self.employeeId) ?? []
-      // Pending fixed-salary bonuses and overtime stay with HR until approved.
-      const visible = withoutHeldFixedBonuses(
-        evaluation.items,
-        evaluation.dailySummaries,
-      )
       const sliced = sliceAttendancePayrollSummary(
         {
           month,
@@ -293,16 +285,22 @@ export async function readMyLivePayroll(
           firstHalfProratedFixedMinor: evaluation.firstHalfProratedFixedMinor,
           fixedBase: evaluation.fixedBase,
           breakdown: evaluation.breakdown,
-          dailySummaries: visible.days,
+          dailySummaries: evaluation.dailySummaries,
           gpsVisits: evaluation.gpsVisits,
-          items: visible.items,
+          items: evaluation.items,
         },
         data.period,
       )
+      // Automatic fixed-salary extras stay with HR; the employee sees their hours only.
+      const own = ownPayrollView({
+        items: sliced.items,
+        days: sliced.days,
+        salaryKind: sliced.salaryKind,
+      })
       const adjustments = adjustmentsInPeriod(allLines, month, data.period)
+      // The same figures as HR's live row, so both sides always show one total.
       const amounts = livePayrollAmounts({
         breakdown: sliced.breakdown,
-        autoBonusMinor: sliced.autoBonusMinor,
         adjustments,
       })
       const inProgress = month >= currentMonth
@@ -314,7 +312,7 @@ export async function readMyLivePayroll(
         inProgress,
         final: isLivePayrollFinal({
           inProgress,
-          needsReviewCount: sliced.needsReviewCount,
+          needsReviewCount: own.needsReviewCount,
           salaryMinor: amounts.salaryMinor,
           employment,
           undatedCount: adjustments.undatedCount,
@@ -323,7 +321,9 @@ export async function readMyLivePayroll(
         hasMixedSalaryKinds: sliced.hasMixedSalaryKinds,
         employment,
         autoRestDayBonusEnabled: evaluation.autoRestDayBonusEnabled,
-        ...amounts,
+        salaryMinor: amounts.salaryMinor,
+        totalMinor: amounts.totalMinor,
+        extraWorkedSeconds: own.extraWorkedSeconds,
         adjustments,
         hourlyPayableSeconds: sliced.hourlyPayableSeconds,
         workedSeconds: sliced.days.reduce(
@@ -338,10 +338,9 @@ export async function readMyLivePayroll(
           pendingGpsAmountMinor: 0,
           gpsWaitingCount: 0,
         },
-        needsReviewCount: sliced.needsReviewCount,
+        needsReviewCount: own.needsReviewCount,
         unpaidLeaveDays: evaluation.fixedBase?.unpaidLeaveDays ?? 0,
-        lines: linesInPeriod(allLines, month, data.period),
-        days: sliced.days
+        days: own.days
           .filter(
             (day) =>
               day.totalWorkedSeconds > 0 ||

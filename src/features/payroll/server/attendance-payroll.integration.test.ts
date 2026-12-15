@@ -297,7 +297,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       ).rejects.toThrow('მხოლოდ ფიქსირებული')
     })
 
-    it('calculates fixed rest-day bonus, blocks short-shift payout until HR reviews, and flows approved override into adjustments payment', async () => {
+    it('suggests a fixed rest-day bonus that HR pays only by converting it into a manual line', async () => {
       await restDayService.saveEmployeeRestDayPolicy(hrActor, {
         userId: 'ap-fixed',
         expectedVersion: 0,
@@ -314,10 +314,10 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         '2026-11-21T12:00:00+04:00',
       )
 
-      // The proposed bonus is held out of the live amount until HR decides.
+      // The suggested bonus counts in no total.
       const before = await liveRow('ap-fixed')
       expect(before.needsReviewCount).toBeGreaterThan(0)
-      expect(before.attendanceBonusMinor).toBe(0)
+      expect(before.totalMinor).toBe(before.salaryMinor)
 
       const detail = await reviewService.readEmployeeAttendancePayrollDetail(
         hrActor,
@@ -329,27 +329,72 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       expect(bonusItem.calculatedAmountMinor).toBe(13000)
       expect(bonusItem.flags).toContain('short_rest_day_session')
 
-      // HR overrides bonus to 95.00 GEL with required reason
-      await reviewService.saveAttendancePayrollDecision(hrActor, {
-        month: '2026-11',
-        userId: 'ap-fixed',
-        itemKey: bonusItem.itemKey,
-        itemKind: bonusItem.itemKind,
-        expectedVersion: 0,
-        sourceHash: bonusItem.sourceHash,
-        action: 'overridden',
-        overrideAmountMinor: 9500,
-        overrideSeconds: 7200,
-        reason: '2 საათიანი ვიზიტის კორექტირება',
-        requestId: randomUUID(),
-      })
+      const decide = (
+        action: 'overridden' | 'converted',
+        expectedVersion: number,
+      ) =>
+        reviewService.saveAttendancePayrollDecision(hrActor, {
+          month: '2026-11',
+          userId: 'ap-fixed',
+          itemKey: bonusItem.itemKey,
+          itemKind: bonusItem.itemKind,
+          expectedVersion,
+          sourceHash: bonusItem.sourceHash,
+          action,
+          overrideAmountMinor: 9500,
+          lineKind: 'bonus',
+          note: 'დასვენების დღეს მუშაობა',
+          reason: '2 საათიანი ვიზიტის ანაზღაურება',
+          requestId: randomUUID(),
+        })
+      // An automatic amount can no longer be approved or adjusted into pay.
+      await expect(decide('overridden', 0)).rejects.toThrow(
+        'ავტომატური თანხა ხელფასში აღარ ითვლება',
+      )
 
+      // HR pays 95.00 GEL as an ordinary bonus line dated on the rest day.
+      await decide('converted', 0)
       const after = await liveRow('ap-fixed')
-      expect(after.attendanceBonusMinor).toBe(9500)
+      expect(after.adjustments.bonusMinor).toBe(9500)
       expect(after.totalMinor).toBe((after.salaryMinor ?? 0) + 9500)
+      expect(after.salaryMinor).toBe(before.salaryMinor)
+      const lines = (
+        await sql().query<{ adjustments: unknown }>(
+          `select e.adjustments from payroll_monthly_entry e
+             join employee m on m.id = e.employee_id
+            where m.user_id = 'ap-fixed' order by e.version desc limit 1`,
+        )
+      ).rows[0]?.adjustments
+      expect(lines).toEqual([
+        {
+          kind: 'bonus',
+          date: '2026-11-21',
+          amountMinor: 9500,
+          reason: 'დასვენების დღეს მუშაობა',
+        },
+      ])
+      // The same suggestion cannot be paid twice.
+      await expect(decide('converted', 1)).rejects.toThrow(
+        'უკვე დაემატა ბონუსად',
+      )
+
+      // The employee sees the same total: the salary plus the bonus line, and the extra hours.
+      const own = await liveService.readMyLivePayroll(employeeActor, {
+        month: '2026-11',
+      })
+      expect(own.salaryMinor).toBe(after.salaryMinor)
+      expect(own.totalMinor).toBe(after.totalMinor)
+      expect(own.adjustments.bonusMinor).toBe(9500)
+      expect(own.extraWorkedSeconds).toBe(7200)
+      const saturday = own.days.find((day) => day.date === '2026-11-21')
+      expect(saturday).toMatchObject({
+        restDayAmountMinor: 0,
+        earnedMinor: 0,
+        extraWorkedSeconds: 7200,
+      })
     })
 
-    it('prices an hour-based rest-day bonus from stored rules, holds it until HR approves, then pays it', async () => {
+    it('prices an hour-based rest-day bonus from stored rules and pays it once HR converts it', async () => {
       // A saved company rule switches November to per-hour rest-day pricing. It keeps the stored
       // shape used before 2026-12-10, with a flat GPS percent, which must still read correctly.
       await sql().query(
@@ -420,7 +465,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
 
       const held = await liveRow('ap-fixed')
       expect(held.needsReviewCount).toBeGreaterThan(0)
-      expect(held.attendanceBonusMinor).toBe(0)
+      expect(held.totalMinor).toBe(held.salaryMinor)
 
       for (const item of bonuses) {
         await reviewService.saveAttendancePayrollDecision(hrActor, {
@@ -430,14 +475,18 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
           itemKind: item.itemKind,
           expectedVersion: 0,
           sourceHash: item.sourceHash,
-          action: 'approved',
+          action: 'converted',
+          overrideAmountMinor: item.calculatedAmountMinor ?? 0,
+          lineKind: 'premium',
+          note: 'დასვენების დღის საათები',
           reason: 'დასვენების დღის საათები შემოწმდა',
           requestId: randomUUID(),
         })
       }
 
-      const approved = await liveRow('ap-fixed')
-      expect(approved.attendanceBonusMinor).toBe(10110 + 1444)
+      const converted = await liveRow('ap-fixed')
+      expect(converted.adjustments.premiumMinor).toBe(10110 + 1444)
+      expect(converted.needsReviewCount).toBe(held.needsReviewCount - 2)
     })
 
     it('calculates hourly time bands and overnight splits into the first half and the whole month', async () => {
@@ -505,10 +554,8 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         hourlyPayableSeconds: 11 * 3600,
         totalMinor: 22000 + 5000 - 1500,
       })
-      expect(month.lines.map((line) => line.date)).toEqual([
-        '2026-11-05',
-        '2026-11-20',
-      ])
+      // Individual lines stay with HR; the employee gets only the totals.
+      expect(month).not.toHaveProperty('lines')
       // Only the employee's own day appears; the colleague's session on the 11th does not.
       expect(month.days.map((day) => day.date)).toEqual(['2026-11-10'])
       expect(month.days[0]).not.toHaveProperty('gpsVisits')
@@ -517,7 +564,6 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         period: 'second',
       })
       expect(secondHalf.salaryMinor).toBe(0)
-      expect(secondHalf.lines).toHaveLength(1)
       expect(secondHalf.adjustments.fineMinor).toBe(1500)
 
       await expect(

@@ -18,9 +18,11 @@ import { JobPinShape } from './job-pin-shape'
 import { jobIndicators, jobMarkerPriority } from '../jobs.indicators'
 import { jobGeofenceRing } from '../jobs.geofence'
 import { defaultJobGeofenceDiameter } from '../jobs.schemas'
-import { JobsGeofenceLayer } from './jobs-geofence-layer'
+import { JobsGeofenceLayer, OfficeZoneLayer } from './jobs-geofence-layer'
+import { OfficeMarker } from './office-marker'
 import type { Actor } from '#/lib/authorization/actor'
 import type {
+  CompanyOffice,
   JobGeofenceDiameter,
   JobMapPosition,
   JobMarker,
@@ -223,6 +225,7 @@ function MapFocus({
           priority={jobMarkerPriority(
             jobIndicators(pin, now),
             selected?.id === pin.id,
+            pin.status,
           )}
         >
           <JobMapMarker
@@ -293,6 +296,8 @@ export default function JobsMap({
   showCompleted = true,
   onCompletedChange,
   controlExtras,
+  office = null,
+  onOfficePick,
 }: {
   pins: Array<JobMarker>
   pinsReady: boolean
@@ -320,8 +325,13 @@ export default function JobsMap({
   showCompleted?: boolean
   onCompletedChange?: (show: boolean) => void
   controlExtras?: ReactNode
+  /** The company office pin and zone; null until an administrator sets it. */
+  office?: CompanyOffice | null
+  /** Administrators and owners only: opens the office editor at a point picked on the map or on the office pin. */
+  onOfficePick?: (position: JobMapPosition) => void
 }) {
   const [position, setPosition] = useState<JobMapPosition | null>(null)
+  const hasMenu = canCreate || Boolean(onOfficePick)
   const [restoreCamera] = useState(() => Boolean(camera.current))
   const visiblePins = showCompleted
     ? pins
@@ -409,7 +419,26 @@ export default function JobsMap({
           </>
         }
       />
-      {canCreate ? <MapContextLocation onPoint={setPosition} /> : null}
+      {office ? (
+        <>
+          <OfficeZoneLayer office={office} visible={showGeofences} />
+          <MapMarker longitude={office.longitude} latitude={office.latitude}>
+            <OfficeMarker
+              office={office}
+              onEdit={
+                onOfficePick
+                  ? () =>
+                      onOfficePick({
+                        longitude: office.longitude,
+                        latitude: office.latitude,
+                      })
+                  : undefined
+              }
+            />
+          </MapMarker>
+        </>
+      ) : null}
+      {hasMenu ? <MapContextLocation onPoint={setPosition} /> : null}
       {children}
       {showEmpty && !location ? (
         <div className="pointer-events-none absolute bottom-10 left-3 flex max-w-64 items-start gap-2.5 rounded-xl border bg-background/95 p-2.5 text-xs shadow-popover md:bottom-12 md:left-4 md:gap-3 md:p-3 md:text-sm">
@@ -422,8 +451,16 @@ export default function JobsMap({
       ) : null}
     </Map>
   )
-  return canCreate ? (
-    <JobsMapMenu position={position} onCreate={onPick}>
+  return hasMenu ? (
+    <JobsMapMenu
+      position={position}
+      onCreate={canCreate ? onPick : undefined}
+      office={
+        onOfficePick
+          ? { moving: Boolean(office), onPick: onOfficePick }
+          : undefined
+      }
+    >
       {content}
     </JobsMapMenu>
   ) : (

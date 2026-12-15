@@ -59,7 +59,7 @@ export function livePayrollExportLines(
     salaryKind: salaryKindLabel(row),
     workedSeconds: row.breakdown.totalWorkedSeconds,
     salaryMinor: row.salaryMinor,
-    bonusMinor: row.adjustments.bonusMinor + row.attendanceBonusMinor,
+    bonusMinor: row.adjustments.bonusMinor,
     premiumMinor: row.adjustments.premiumMinor,
     fineMinor: row.adjustments.fineMinor,
     totalMinor: row.totalMinor,

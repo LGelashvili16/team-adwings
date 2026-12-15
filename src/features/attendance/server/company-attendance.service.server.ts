@@ -4,9 +4,11 @@ import { hasPermission } from '#/lib/authorization/permissions'
 import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
 import {
   activeClockBlock,
+  activeNightLock,
   transactAttendance,
 } from './attendance.repository.server'
-import { clockBlockView } from './attendance.service.server'
+import { clockBlockView, nightLockView } from './attendance.service.server'
+import { readWorkingPremiums } from './attendance-premium-time.server'
 import {
   companyAttendanceListSchema,
   companyAttendanceUserSchema,
@@ -18,7 +20,21 @@ import {
   getCompanyWorkday,
   readRemoteWorkdayEmployeeIds,
 } from '#/features/scheduling/server/scheduling.service.server'
-import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
+import {
+  readEmployeeGpsZoneVisits,
+  readEmployeesInGpsZone,
+} from '#/features/gps/server/gps-geofence-presence.service.server'
+import type { EmployeeGpsZonePresence } from '#/features/gps/server/gps-geofence-presence.service.server'
+import type { WorkingPremium } from './attendance-premium-time.server'
+
+/** Minimal directory projection of a live GPS zone presence. */
+function gpsZoneView(
+  employeeId: string | null,
+  zones: ReadonlyMap<string, EmployeeGpsZonePresence>,
+) {
+  const zone = employeeId ? zones.get(employeeId) : undefined
+  return zone ? { jobTitle: zone.jobTitle, enteredAt: zone.enteredAt } : null
+}
 
 export async function listCompanyAttendanceUsers(
   actor: Actor | null,
@@ -46,17 +62,45 @@ export async function listCompanyAttendanceUsers(
           canReadAttendance: access.canReadAttendance,
         },
       )
+      const activeEmployeeIds = result.items.flatMap((item) =>
+        item.employeeId && item.employmentStatus !== 'inactive'
+          ? [item.employeeId]
+          : [],
+      )
       const remoteEmployees = access.canReadAttendance
         ? await readRemoteWorkdayEmployeeIds(
             selectedWorkday,
-            result.items.flatMap((item) =>
-              item.employeeId && item.employmentStatus !== 'inactive'
-                ? [item.employeeId]
-                : [],
-            ),
+            activeEmployeeIds,
             tx,
           )
         : new Set<string>()
+      // GPS zone presence is a live, current fact, so it is shown only for today.
+      const gpsZones =
+        access.canReadAttendance && isToday
+          ? await readEmployeesInGpsZone(tx, activeEmployeeIds)
+          : new Map<string, EmployeeGpsZonePresence>()
+      // Like GPS presence, the evening and night premium is a live fact shown only for today. Only
+      // company-wide readers (HR, administrators and owners) see it, not team supervisors.
+      const premiums =
+        access.company && isToday
+          ? await readWorkingPremiums(
+              tx,
+              now,
+              todayWorkday,
+              result.items.flatMap((item) =>
+                item.employeeId &&
+                item.hasOpenSession &&
+                item.employmentStatus !== 'inactive'
+                  ? [
+                      {
+                        employeeId: item.employeeId,
+                        salaryKind: item.salaryKind,
+                      },
+                    ]
+                  : [],
+              ),
+            )
+          : new Map<string, WorkingPremium>()
       return {
         ...result,
         date: selectedDate,
@@ -100,6 +144,11 @@ export async function listCompanyAttendanceUsers(
               remoteWorkday: Boolean(
                 employeeId && remoteEmployees.has(employeeId),
               ),
+              gpsZone: gpsZoneView(employeeId, gpsZones),
+              premium:
+                showDayAttendance && hasOpenSession && employeeId
+                  ? (premiums.get(employeeId) ?? null)
+                  : null,
               dayCheckIn:
                 showDayAttendance && dayCheckIn
                   ? new Date(dayCheckIn).toISOString()
@@ -173,6 +222,10 @@ export async function readCompanyAttendanceUser(
         result.subject.employeeId && access.canReadAttendance
           ? await activeClockBlock(tx, result.subject.employeeId)
           : null
+      const nightLock =
+        result.subject.employeeId && access.canReadAttendance
+          ? await activeNightLock(tx, result.subject.employeeId, now)
+          : null
       const canUnblock =
         result.subject.userId !== access.actor.id &&
         access.company &&
@@ -198,6 +251,7 @@ export async function readCompanyAttendanceUser(
         canReadAttendance: access.canReadAttendance,
         canReadTimesheets: access.canReadTimesheets,
         clockBlock: block ? clockBlockView(block) : null,
+        nightLock: nightLock ? nightLockView(nightLock) : null,
         canUnblock,
         gpsVisits,
         sessions: result.sessions.map((session) => ({

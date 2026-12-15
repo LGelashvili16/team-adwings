@@ -1,9 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
-import {
-  authenticatedMiddleware,
-  permissionsMiddleware,
-} from '#/lib/auth/auth.middleware'
+import { permissionsMiddleware } from '#/lib/auth/auth.middleware'
 import { enforcePolicy } from '#/lib/authorization/guards.server'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import {
@@ -14,7 +11,6 @@ import {
 import {
   cancelPayrollRates,
   PayrollRatesError,
-  readOwnPayrollRates,
   readPayrollRates,
   readPayrollRatesHistory,
   savePayrollRates,
@@ -71,11 +67,3 @@ export const withdrawPayrollRates = createServerFn({ method: 'POST' })
       'ცვლილება ვერ გაუქმდა. სცადეთ ხელახლა.',
     ),
   )
-
-/** Self-service: the subject is always the signed-in account; no input is accepted. */
-export const getOwnPayrollRates = createServerFn({ method: 'GET' })
-  .middleware([authenticatedMiddleware])
-  .handler(({ context }) => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    return enforcePolicy(() => readOwnPayrollRates(context.actor))
-  })

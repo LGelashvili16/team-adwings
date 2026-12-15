@@ -6,9 +6,15 @@ import {
   resolveSalaryTermOnDate,
   scheduledDurationSeconds,
 } from './effective-terms.rules'
+import { buildFixedEveningPremiumItems } from './fixed-evening-premium.rules'
+import { keepAsSuggestion } from './held-fixed-items.rules'
 import { splitIntervalByLocalBands } from './hourly-bands.rules'
 import { closedSessionSeconds } from './intervals.rules'
-import { isIncompleteSession, sessionFingerprint } from './month-context.rules'
+import {
+  isIncompleteSession,
+  isUncountedForgottenSession,
+  sessionFingerprint,
+} from './month-context.rules'
 import {
   calculateFixedRestDayBonusMinor,
   calculateHourlySegmentMinor,
@@ -32,9 +38,10 @@ export const FIXED_OVERTIME_THRESHOLD_SECONDS = 15 * 60
 
 /**
  * Fixed monthly salary items: review flags for missed or incomplete scheduled days (never an
- * automatic deduction), rest-day bonuses where the employee's switch is on, and overtime on
- * scheduled days. Bonuses and overtime are proposals: they count, and the employee sees them,
- * only once HR or an administrator approves or adjusts them.
+ * automatic deduction), rest-day bonuses where the employee's switch is on, overtime on
+ * scheduled days, and the evening and night premium. Bonuses, overtime and the premium are
+ * proposals: they count, and the employee sees them, only once HR or an administrator approves
+ * or adjusts them.
  */
 export function buildFixedSalaryItems(
   ctx: MonthContext,
@@ -97,11 +104,12 @@ export function buildFixedSalaryItems(
       if (overtime) items.push(overtime)
     }
   }
+  items.push(...buildFixedEveningPremiumItems(ctx, divisors))
   return items
 }
 
 /** Month-wide facts that turn a monthly salary into a daily or hourly rate. */
-type FixedBonusDivisors = {
+export type FixedBonusDivisors = {
   /** Every fixed day of the month uses the same salary, so one divisor is fair. */
   singleFixedRate: boolean
   /** Planned shift seconds of all scheduled working days in the month. */
@@ -160,16 +168,6 @@ function salaryStartCheckItem(ctx: MonthContext): AttendancePayrollItem | null {
 }
 
 /**
- * A fixed-salary bonus or overtime item never counts by itself: it waits for HR or an
- * administrator to approve or adjust it, and a stale decision holds it again until re-checked.
- */
-function holdUntilApproved(decided: AttendancePayrollItem) {
-  if (decided.reviewStatus === 'ready') decided.reviewStatus = 'needs_review'
-  if (decided.reviewStatus === 'needs_review') decided.effectiveAmountMinor = 0
-  return decided
-}
-
-/**
  * Time worked on a scheduled day beyond the planned shift, priced at the monthly salary's hourly
  * equivalent (salary divided by the month's scheduled hours) times the configurable overtime
  * percentage (100% by default). Proposed only beyond
@@ -205,7 +203,7 @@ function fixedOvertimeItem(
   )
   const multiplierPercent = ctx.rates.fixedOvertimePercent
   const itemKey = `fixed_overtime:${day.date}`
-  return holdUntilApproved(
+  return keepAsSuggestion(
     applyDecision(
       {
         itemKey,
@@ -325,7 +323,9 @@ function scheduledDayItem(
         0,
       ),
       calculatedAmountMinor: 0,
-      flags: ['incomplete_attendance'],
+      flags: daySessions.some(isUncountedForgottenSession)
+        ? ['incomplete_attendance', 'forgotten_session_uncounted']
+        : ['incomplete_attendance'],
       stage: 'salary',
       formula: { sessionIds: daySessions.map((s) => s.id) },
     },
@@ -358,6 +358,8 @@ function restDayBonusItem(
   const flags: AttendancePayrollFlag[] = []
   const hasIncomplete = sessions.some(isIncompleteSession)
   if (hasIncomplete) flags.push('incomplete_attendance')
+  if (sessions.some(isUncountedForgottenSession))
+    flags.push('forgotten_session_uncounted')
 
   const closedSeconds = hourBasis
     ? (onDate?.seconds ?? 0)
@@ -410,7 +412,7 @@ function restDayBonusItem(
   const sessionIds = sessions.map((s) => s.id)
 
   if (!hourBasis) {
-    return holdUntilApproved(
+    return keepAsSuggestion(
       applyDecision(
         {
           ...base,
@@ -472,5 +474,5 @@ function restDayBonusItem(
     },
     decision,
   )
-  return holdUntilApproved(decided)
+  return keepAsSuggestion(decided)
 }

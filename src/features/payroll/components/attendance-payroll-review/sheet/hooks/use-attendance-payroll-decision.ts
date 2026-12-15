@@ -22,6 +22,8 @@ export type DecisionFormValues = {
   overrideAmount: string
   overrideHours: string
   note: string
+  /** Converted only: the manual line's kind. */
+  lineKind: 'bonus' | 'premium'
   reason: string
 }
 
@@ -55,6 +57,7 @@ export function useAttendancePayrollDecision({
   const mutation = useMutation({
     mutationFn: (values: DecisionFormValues) => {
       const isOverride = values.action === 'overridden'
+      const isConversion = values.action === 'converted'
       return decideAttendancePayrollItem({
         data: {
           month: target.month,
@@ -65,7 +68,7 @@ export function useAttendancePayrollDecision({
           sourceHash: item.sourceHash,
           action: values.action,
           overrideAmountMinor:
-            isOverride && values.overrideAmount
+            (isOverride || isConversion) && values.overrideAmount
               ? salaryToMinor(values.overrideAmount)
               : null,
           overrideSeconds:
@@ -76,6 +79,7 @@ export function useAttendancePayrollDecision({
                 )
               : null,
           note: values.note,
+          lineKind: isConversion ? values.lineKind : undefined,
           reason: values.reason,
           requestId,
         },
@@ -96,7 +100,11 @@ export function useAttendancePayrollDecision({
         toast.error(result.message)
         return
       }
-      toast.success('გადაწყვეტილება შენახულია.')
+      toast.success(
+        values.action === 'converted'
+          ? 'თანხა დაემატა ბონუსების, პრემიებისა და ჯარიმების სიას.'
+          : 'გადაწყვეტილება შენახულია.',
+      )
       await Promise.all([
         client.invalidateQueries({
           queryKey: attendancePayrollKey(target.actorId),

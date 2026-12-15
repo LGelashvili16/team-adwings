@@ -5,7 +5,6 @@ import { DEFAULT_PAYROLL_RATE_RULES } from '../payroll-rates.rules'
 import {
   PayrollRatesError,
   cancelPayrollRates,
-  readOwnPayrollRates,
   readPayrollRates,
   savePayrollRates,
 } from './payroll-rates.service.server'
@@ -101,24 +100,6 @@ describe('payroll rates authorization', () => {
     await expect(savePayrollRates(actor, saveInput())).rejects.toBeInstanceOf(
       AuthorizationError,
     )
-  })
-
-  it('lets any signed-in user read their own rules without authors or reasons', async () => {
-    mocks.account = { ...mocks.account, roles: 'employee' }
-    mocks.events = [
-      {
-        version: 1,
-        effectiveMonth: '2027-01-01',
-        rules: changedRules,
-        cancelsVersion: null,
-      },
-    ]
-    const own = await readOwnPayrollRates(actor)
-    expect(own).toEqual({
-      currentMonth: '2026-12',
-      current: DEFAULT_PAYROLL_RATE_RULES,
-      upcoming: { effectiveMonth: '2027-01', rules: changedRules },
-    })
   })
 })
 

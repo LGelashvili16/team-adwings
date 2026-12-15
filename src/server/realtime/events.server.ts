@@ -7,6 +7,7 @@ import { complaintRealtimeHandler } from '#/features/complaints/server/complaint
 import { deviceRealtimeHandler } from '#/features/attendance-security/server/devices-stream.server'
 import { attendanceRealtimeHandler } from '#/features/attendance/server/attendance-stream.server'
 import { leaveRealtimeHandler } from '#/features/leave/server/leave-stream.server'
+import { gpsPresenceRealtimeHandler } from '#/features/gps/server/gps-presence-stream.server'
 
 /** Compose feature handlers here; shared transport never imports business features. */
 export function applicationEventsResponse(request: Request) {
@@ -18,5 +19,6 @@ export function applicationEventsResponse(request: Request) {
     deviceRealtimeHandler,
     attendanceRealtimeHandler,
     leaveRealtimeHandler,
+    gpsPresenceRealtimeHandler,
   ])
 }

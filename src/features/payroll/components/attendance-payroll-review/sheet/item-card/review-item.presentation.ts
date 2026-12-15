@@ -1,5 +1,6 @@
 import { formatAttendanceTime } from '#/features/attendance/attendance.rules'
 import { isCountedGpsItem } from '#/features/payroll/attendance-payroll/gps-counted.rules'
+import { isFixedExtraItemKind } from '#/features/payroll/attendance-payroll/held-fixed-items.rules'
 import { hourlyBandDetails } from '#/features/payroll/attendance-payroll.presentation'
 import type {
   AttendancePayrollItem,
@@ -56,10 +57,12 @@ export function reviewItemSubtitle(item: AttendancePayrollItem): string | null {
 
 export type ReviewItemDisplay = {
   /**
-   * An undecided fixed-salary rest-day bonus or overtime item is held out of totals until HR
-   * decides, so its calculated values are shown muted instead.
+   * An automatic fixed-salary extra is only a suggestion that counts in no total, so its
+   * calculated values are shown muted. Once converted, the item shows the manual line's amount.
    */
-  isHeldForApproval: boolean
+  isSuggestion: boolean
+  /** Amount HR paid as a manual bonus or premium line; null unless the item was converted. */
+  convertedAmountMinor: number | null
   isOverridden: boolean
   isVoided: boolean
   isFlagged: boolean
@@ -70,22 +73,27 @@ export type ReviewItemDisplay = {
 export function resolveReviewItemDisplay(
   item: AttendancePayrollItem,
 ): ReviewItemDisplay {
-  const isHeldForApproval =
-    item.reviewStatus === 'needs_review' &&
-    (item.itemKind === 'fixed_rest_day_bonus' ||
-      item.itemKind === 'fixed_overtime')
+  const isSuggestion = isFixedExtraItemKind(item.itemKind)
+  const convertedAmountMinor =
+    isSuggestion && item.decision?.action === 'converted'
+      ? item.decision.overrideAmountMinor
+      : null
   return {
-    isHeldForApproval,
+    isSuggestion,
+    convertedAmountMinor,
     isOverridden:
       item.reviewStatus === 'overridden' &&
       item.calculatedAmountMinor !== null &&
       item.calculatedAmountMinor !== item.effectiveAmountMinor,
     isVoided: item.reviewStatus === 'voided',
     isFlagged: item.reviewStatus === 'needs_review',
-    amountMinor: isHeldForApproval
-      ? item.calculatedAmountMinor
+    amountMinor: isSuggestion
+      ? (convertedAmountMinor ?? item.calculatedAmountMinor)
       : item.effectiveAmountMinor,
-    seconds: isHeldForApproval ? item.calculatedSeconds : item.effectiveSeconds,
+    seconds:
+      isSuggestion && item.reviewStatus === 'voided'
+        ? item.calculatedSeconds
+        : item.effectiveSeconds,
   }
 }
 
@@ -111,6 +119,8 @@ export function buildReviewItemBreakdownRows(
         badgeVariant: band.badgeVariant,
         seconds: segment.seconds,
         amountMinor: segment.amountMinor,
+        // A fixed-salary premium is a suggestion, so its calculated amounts are muted.
+        muted: display.isSuggestion,
       }
     })
   }
@@ -129,7 +139,7 @@ export function buildReviewItemBreakdownRows(
         badgeVariant: 'blue',
         seconds: display.seconds ?? 0,
         amountMinor: display.amountMinor,
-        muted: display.isHeldForApproval,
+        muted: display.isSuggestion,
       },
     ]
   }
@@ -145,17 +155,22 @@ export function buildReviewItemBreakdownRows(
         badgeVariant: 'orange',
         seconds: display.seconds ?? 0,
         amountMinor: display.amountMinor,
-        muted: display.isHeldForApproval,
+        muted: display.isSuggestion,
       },
     ]
   }
   if (item.itemKind === 'gps_job_earning') {
-    // A visit still on site has no priced time yet.
+    // No priced time: the visit is still on site, or an earlier overlapping visit pays it all.
+    const fullyShared =
+      Boolean(item.formula.confirmedExitAt) &&
+      (item.formula.sharedGpsSeconds ?? 0) > 0
     return [
       {
         key: item.itemKind,
         title: 'GPS ობიექტი',
-        window: 'ვიზიტი ჯერ არ დასრულებულა',
+        window: fullyShared
+          ? 'მთელი დრო სხვა GPS ვიზიტით ანაზღაურდება'
+          : 'ვიზიტი ჯერ არ დასრულებულა',
         rateLabel: 'GPS წესებით',
         badgeVariant: 'purple',
         seconds: display.seconds ?? 0,

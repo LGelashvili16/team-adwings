@@ -21,7 +21,9 @@ export function ClockRulesPanel({ form, baseline }: RulePanelProps) {
   return (
     <>
       <PanelScope>
-        ღილაკით აღრიცხული დრო, საათობრივი ხელფასის თანამშრომლებისთვის.
+        ღილაკით აღრიცხული დრო, საათობრივი ხელფასის თანამშრომლებისთვის. საღამოს
+        და ღამის საათები და დანამატები ფიქსირებული ხელფასის დანამატსაც
+        განსაზღვრავს.
       </PanelScope>
       <PayBandHeadings />
       <PayBandRows form={form} baseline={baseline} scope="clock" />
@@ -46,7 +48,7 @@ export function GpsRulesPanel({ form, baseline }: RulePanelProps) {
         <PayRuleRow
           id="rate-gps-row-allowance"
           title="დამატებითი დრო"
-          window="ერთხელ სამუშაოზე დღეში, ზონიდან გასვლისას"
+          window="ერთხელ ზონაში ყოფნაზე, ზონიდან გასვლისას"
           value={
             <RateNumberField
               form={form}
@@ -66,9 +68,11 @@ export function FixedSalaryRulesPanel({ form, baseline }: RulePanelProps) {
   return (
     <>
       <PanelScope>
-        ფიქსირებული ხელფასის თანამშრომლების ბონუსი დასვენების დღეს ნამუშევარზე
-        და ზეგანაკვეთურ სამუშაოზე. ორივე ხელფასს ემატება მხოლოდ დადასტურების
-        შემდეგ.
+        ფიქსირებული ხელფასის თანამშრომლების ბონუსი დასვენების დღეს ნამუშევარზე,
+        ზეგანაკვეთურ სამუშაოზე და სამუშაო დღის საღამოს და ღამის საათებზე.
+        დანამატი ითვლება ღილაკით დასწრების საღამოს და ღამის წესებით, მხოლოდ
+        პროცენტის ზედმეტი ნაწილით. თანხები მხოლოდ შემოთავაზებაა: ხელფასს ემატება
+        მაშინ, როცა HR მას ბონუსად ან პრემიად დაამატებს.
       </PanelScope>
       <div className="grid gap-4 p-5 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @3xl:items-start">
         <FixedRestDayBasisField
@@ -119,10 +123,11 @@ export function ReviewLimitsPanel({ form, baseline }: RulePanelProps) {
         selector={(state) => ({
           daytime: state.values.rules.daytimeAllowanceMinutes,
           short: state.values.rules.shortRestDayMinutes,
+          longVisit: state.values.rules.gpsLongVisitMinutes,
         })}
       >
-        {({ daytime, short }) => (
-          <div className="grid gap-4 p-5 @lg:grid-cols-2">
+        {({ daytime, short, longVisit }) => (
+          <div className="grid gap-4 p-5 @lg:grid-cols-2 @4xl:grid-cols-3">
             <RateNumberField
               form={form}
               name="daytimeAllowanceMinutes"
@@ -140,6 +145,16 @@ export function ReviewLimitsPanel({ form, baseline }: RulePanelProps) {
               description={
                 Number.isFinite(short)
                   ? `${formatMinutes(short)}-ზე მოკლე დასვენების დღის ცვლა გადასამოწმებლად მოინიშნება.`
+                  : undefined
+              }
+            />
+            <RateNumberField
+              form={form}
+              name="gpsLongVisitMinutes"
+              baseline={baseline.gpsLongVisitMinutes}
+              description={
+                Number.isFinite(longVisit)
+                  ? `${formatMinutes(longVisit)}-ზე გრძელი GPS ვიზიტი, მაგალითად ობიექტზე დარჩენილი ტრეკერით, გადასამოწმებლად მოინიშნება.`
                   : undefined
               }
             />

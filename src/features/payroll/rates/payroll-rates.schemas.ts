@@ -92,6 +92,10 @@ export const payrollRateRulesSchema = z.strictObject(
     gps: payrollGpsRateRulesSchema,
     daytimeAllowanceMinutes: minutes('დამატებითი დღის დრო', 720),
     shortRestDayMinutes: minutes('მოკლე ცვლის ზღვარი', 720),
+    gpsLongVisitMinutes: minutes('GPS გრძელი ვიზიტის ზღვარი', 2880).min(
+      60,
+      'ზღვარი 60 წუთზე ნაკლები ვერ იქნება.',
+    ),
   },
   { error: 'ანაზღაურების წესები არასწორია.' },
 )
