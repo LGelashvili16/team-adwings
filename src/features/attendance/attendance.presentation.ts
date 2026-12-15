@@ -86,6 +86,12 @@ export const needsCheckSessionLabel = 'განრიგის გარეთ,
 /** Employee whose clock-in is blocked until HR checks the hours and unblocks. */
 export const clockBlockedLabel = 'დაბლოკილი'
 
+/** Forgotten after-hours session: its hours count 0 until HR unblocks clock-in and decides. */
+export const uncountedSessionLabel = 'არ ითვლება HR-ის გადაწყვეტილებამდე'
+
+/** Employee's own day with a forgotten after-hours session that is not counted yet. */
+export const forgottenSessionDayLabel = 'დავიწყებული სესია არ ჩაითვალა'
+
 /** Employee whose crew tracker is inside a job's GPS zone right now, whether clocked in or not. */
 export const gpsZonePresenceLabel = 'GPS ზონაში'
 

@@ -2,9 +2,11 @@ import type { z } from 'zod'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
-import { IconLockOpen } from '@tabler/icons-react'
+import { IconClockOff, IconLockOpen } from '@tabler/icons-react'
 import { toast } from 'sonner'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { Switch } from '#/components/ui/switch'
 import { Textarea } from '#/components/ui/textarea'
 import {
   Field,
@@ -41,14 +43,21 @@ export function ClockUnblockForm({
     retry: false,
   })
   const { session } = block
+  const automaticEnd = formatAttendanceLocalInput(
+    session.endedAt,
+    session.timezone,
+  )
+  const defaultValues: z.input<typeof attendanceClockUnblockSchema> = {
+    blockId: block.id,
+    sessionId: session.id,
+    revision: session.revision,
+    end: automaticEnd,
+    includeArrival: false,
+    arrivedAt: '',
+    reason: '',
+  }
   const form = useForm({
-    defaultValues: {
-      blockId: block.id,
-      sessionId: session.id,
-      revision: session.revision,
-      end: formatAttendanceLocalInput(session.endedAt, session.timezone),
-      reason: '',
-    } satisfies z.input<typeof attendanceClockUnblockSchema>,
+    defaultValues,
     validators: { onSubmit: attendanceClockUnblockSchema },
     onSubmit: async ({ value }) => {
       onPending(true)
@@ -63,7 +72,9 @@ export function ClockUnblockForm({
         return
       }
       toast.success(
-        'შესვლა განბლოკილია. თანამშრომელს შეუძლია მუშაობის დაწყება.',
+        result.value.arrivalSessionId
+          ? 'შესვლა განბლოკილია და დღევანდელი მოსვლა აღირიცხა.'
+          : 'შესვლა განბლოკილია. თანამშრომელს შეუძლია მუშაობის დაწყება.',
       )
       close()
       await Promise.all([
@@ -96,6 +107,14 @@ export function ClockUnblockForm({
           </dd>
         </div>
       </dl>
+      <Alert variant="warning">
+        <IconClockOff aria-hidden="true" />
+        <AlertDescription>
+          შენახვამდე ეს სესია 0 საათად ითვლება დასწრებაში, აღრიცხვაში და
+          ხელფასში. ავტომატური დროის დატოვება ჩაწერილ საათებს დაადასტურებს, უფრო
+          ადრეული გასვლა კი რეალურ საათებს ჩაითვლის.
+        </AlertDescription>
+      </Alert>
       <FieldGroup className="gap-group-gap">
         <form.Field name="end">
           {(field) => (
@@ -120,6 +139,59 @@ export function ClockUnblockForm({
             </div>
           )}
         </form.Field>
+        <form.Field name="includeArrival">
+          {(field) => (
+            <Field orientation="horizontal">
+              <div className="min-w-0 flex-1">
+                <FieldLabel htmlFor={`unblock-arrival-switch-${block.id}`}>
+                  დღევანდელი მოსვლის აღრიცხვა
+                </FieldLabel>
+                <FieldDescription>
+                  თუ თანამშრომელი უკვე სამსახურშია, მიუთითეთ როდის მოვიდა.
+                  ჩანაწერი ამ დროიდან მიმდინარე იქნება.
+                </FieldDescription>
+              </div>
+              <Switch
+                id={`unblock-arrival-switch-${block.id}`}
+                checked={field.state.value}
+                disabled={mutation.isPending}
+                onCheckedChange={(checked) => {
+                  field.handleChange(checked)
+                  if (checked && !form.state.values.arrivedAt)
+                    form.setFieldValue('arrivedAt', form.state.values.end)
+                }}
+              />
+            </Field>
+          )}
+        </form.Field>
+        <form.Subscribe
+          selector={(state) => ({
+            includeArrival: state.values.includeArrival,
+            end: state.values.end,
+          })}
+        >
+          {({ includeArrival, end }) =>
+            includeArrival ? (
+              <form.Field name="arrivedAt">
+                {(field) => (
+                  <AttendanceDateTimeField
+                    id={`unblock-arrival-${block.id}`}
+                    label="მოსვლის დრო"
+                    dateLabel="მოსვლის თარიღი"
+                    workDate={end.slice(0, 10) || session.workDate}
+                    fixedDate={false}
+                    disabled={mutation.isPending}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    onBlur={field.handleBlur}
+                    invalid={!field.state.meta.isValid}
+                    errors={field.state.meta.errors}
+                  />
+                )}
+              </form.Field>
+            ) : null
+          }
+        </form.Subscribe>
         <form.Field name="reason">
           {(field) => (
             <Field data-invalid={!field.state.meta.isValid}>

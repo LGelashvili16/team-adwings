@@ -74,14 +74,16 @@ Unrelated failure found while verifying, fixed on 2026-12-15: `attendance.integr
 
 ### D. Forgotten after-hours session counts 0 until HR decides
 
-- [ ] When the server closes an after-hours session at 10:00, its time counts 0 in attendance day totals and in payroll (hourly pay, fixed overtime, rest-day bonus, evening premium) until HR decides. Check the current hourly behavior first: needs-check days are held, but confirm the amount does not reach any total.
-- [ ] HR can undo the zero: in the unblock form, keeping the automatic end confirms the recorded hours, and an earlier end confirms the real hours. Both are audited.
-- [ ] Unblock form: optional real arrival time that morning, saved as a session pending review, so the blocked morning is not lost. It must not overlap other sessions and cannot be in the future.
-- [ ] The day keeps the scheduled-hours session the employee actually recorded; only the forgotten session is zero.
-- [ ] Employee clock-block alert text: the forgotten session was not counted, only the scheduled hours actually worked count, and HR will check it.
-- [ ] Employee payroll day card shows the same explanation.
-- [ ] HR unblock sheet shows that the session counts 0 until HR saves a real end.
-- [ ] Tests for hourly and fixed salaries: forgotten session pays 0 before the unblock and the corrected time after it.
+- [x] When the server closes an after-hours session at 10:00, its time counts 0 until HR decides. Checked first: before this change an hourly needs-check day still added the whole forgotten night to the month total (only its review status was held). Now one SQL check, `awaitingClockUnblockSql` in `attendance-counted-time.server.ts` (an unlifted clock block for the session), drives the employee day and week totals, the HR directory worked time, the HR employee page totals, timesheets and payroll. Payroll shortens the session to its start in `createMonthContext`, so hourly pay, fixed overtime, the rest-day bonus, the evening premium and GPS overlap see no time, and flags the day `forgotten_session_uncounted`. Done 2026-12-15.
+- [x] HR can undo the zero: lifting the block makes the session count with the end HR kept (recorded hours) or corrected (real hours), audited as before (`attendance.corrected`, `attendance.clock_unblocked`). The changed payroll fingerprint returns earlier payroll decisions on that day to review.
+- [x] Unblock form: **დღევანდელი მოსვლის აღრიცხვა** switch with an arrival time. The server creates an open session from it in the same transaction, with the schedule and automatic clock-out of a normal clock-in (`scheduledSessionValues`, now shared with clock-in), request id = block id, audited as `attendance.created` with the unblock reason. Refused before the forgotten session's final end, in the future, more than `maxOpenHours` ago, or overlapping any session; a refusal rolls back the whole unblock.
+- [x] The day keeps the scheduled-hours session the employee actually recorded; only the forgotten session is zero (the check is per session).
+- [x] Employee clock-block alert and block notification: the forgotten session was not counted, only the scheduled hours actually worked count, and HR will check it. The recent-attendance row and the employee's day sessions sheet show **დავიწყებული სესია არ ჩაითვალა**.
+- [x] Employee payroll day card shows the same explanation (`forgotten_session_uncounted` reason, replacing the generic automatic-close reason on that day).
+- [x] HR unblock sheet shows a warning that the session counts 0 until saved; HR's session list shows **არ ითვლება HR-ის გადაწყვეტილებამდე**; the HR block notification says so too.
+- [x] Tests: `forgotten-session.rules.test.ts` (hourly pays only the shift while blocked, corrected and kept ends after the unblock, fixed overtime absent while blocked and 3 hours after a 23:00 end); `attendance.integration.test.ts` (day total excludes the session until the unblock, arrival refusals, arrival session with its evening cutoff and normal clock-out, overlap refusal rolls back); `clock-unblock-form.test.tsx`; the blocked clock card in `attendance-overview.test.tsx`; unblock schema cases in `attendance.review-rules.test.ts`. Guide topic "შესვლა დაბლოკილია", `docs/attendance-review.md` and `docs/payroll.md` updated.
+
+Browser check of task C on 2026-12-15 (admin account, test lock inserted by hand and removed afterwards): the clock card showed the disabled start button and "სამუშაოს ხელახლა დაწყება შესაძლებელია 21:49-დან", and the warning cleared by itself at 21:49 without a reload. Not seen in the browser: the finish warning and lock creation (admin accounts are exempt) and the employee's lift notification.
 
 ### H. Office location (before task E)
 

@@ -1709,6 +1709,62 @@ describe('persisted attendance dashboard', () => {
       screen.getByText('სამუშაოს ხელახლა დაწყება შესაძლებელია 03:10-დან'),
     ).toBeVisible()
   })
+  it('tells a blocked employee that the forgotten session was not counted', async () => {
+    const initial = overview()
+    calls.read.mockResolvedValue({
+      ok: true,
+      value: {
+        ...initial,
+        serverNow: '2026-11-05T07:00:00.000Z',
+        clockBlock: {
+          id: sessionId,
+          blockedAt: '2026-11-05T06:00:00.000Z',
+          session: {
+            id: sessionId,
+            workDate: '2026-11-04',
+            timezone: 'Asia/Tbilisi',
+            startedAt: '2026-11-04T16:00:00.000Z',
+            endedAt: '2026-11-05T06:00:00.000Z',
+            revision: 1,
+          },
+        },
+        recent: [
+          {
+            date: '2026-11-04',
+            timezone: 'Asia/Tbilisi',
+            firstIn: '2026-11-04T06:00:00.000Z',
+            lastOut: '2026-11-05T06:00:00.000Z',
+            // Only the scheduled shift counts while the block is active.
+            seconds: 9 * 3600,
+            lateSeconds: 0,
+            earlySeconds: 0,
+            earlyStartSeconds: 0,
+            outsideSeconds: 0,
+            approvedOutsideSeconds: 0,
+            pendingReviews: 1,
+            rejectedReviews: 0,
+            requiresReview: true,
+            corrected: false,
+            incomplete: false,
+            uncounted: true,
+          },
+        ],
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    expect(
+      await screen.findByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByText(/ეს სესია ნამუშევარ დროში არ ჩაითვალა/),
+    ).toBeVisible()
+    expect(screen.getByText('დავიწყებული სესია არ ჩაითვალა')).toBeVisible()
+    expect(screen.queryByText('დროულად')).not.toBeInTheDocument()
+  })
   it('warns before a night finish that would lock clock-in, only inside the window', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const confirmation = (secondsUntilWindow: number) => (

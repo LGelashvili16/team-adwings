@@ -22,6 +22,7 @@ import {
   payrollAttendanceDecision,
   user,
 } from '#/db/schema'
+import { awaitingClockUnblockSql } from '#/features/attendance/server/attendance-counted-time.server'
 import type { PayrollTransaction } from './payroll-settings.repository.server'
 import type { AttendanceSessionInput } from '../attendance-payroll/evaluation.types'
 
@@ -53,6 +54,7 @@ export async function readMonthAttendanceSessionsBatch(
           expectedEndAt: attendanceSession.expectedEndAt,
           lateStartGraceMinutes: attendanceSession.lateStartGraceMinutes,
           earlyStartGraceMinutes: attendanceSession.earlyStartGraceMinutes,
+          awaitingClockUnblock: awaitingClockUnblockSql,
         })
         .from(attendanceSession)
         .where(

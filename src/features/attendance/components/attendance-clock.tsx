@@ -362,8 +362,9 @@ export function AttendanceClock({
                 clockBlock.session.endedAt,
                 clockBlock.session.timezone,
               )}
-              -ზე დაასრულა. HR გადაამოწმებს ნამუშევარ საათებს და განბლოკავს
-              შესვლას.
+              -ზე დაასრულა. ეს სესია ნამუშევარ დროში არ ჩაითვალა: ითვლება მხოლოდ
+              რეალურად ნამუშევარი განრიგის საათები. HR გადაამოწმებს ნამუშევარ
+              საათებს და განბლოკავს შესვლას.
             </AlertDescription>
           </Alert>
         ) : null}

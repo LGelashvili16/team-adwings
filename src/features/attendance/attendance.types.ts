@@ -57,6 +57,8 @@ export type AttendanceDay = {
   requiresReview: boolean
   corrected: boolean
   incomplete: boolean
+  /** A forgotten after-hours session of this day counts 0 hours (left out of `seconds`) until HR unblocks clock-in. */
+  uncounted?: boolean
   gpsVisits?: EmployeeGpsZoneVisit[]
 }
 
@@ -73,6 +75,8 @@ export type ReviewSession = WorkingSession & {
   autoClosedAt: string | null
   /** Instant the server ended the session at its evening cutoff; no review needed. */
   scheduleClosedAt: string | null
+  /** Forgotten after-hours session whose clock-in block is still active: it counts 0 hours until HR unblocks. */
+  uncounted?: boolean
   canReview: boolean
   canCorrect: boolean
 }

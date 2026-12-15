@@ -30,6 +30,11 @@ export type AttendanceSessionInput = {
   /** Set when the server ended the session at its evening cutoff; the real departure is unknown. */
   scheduleClosedAt?: Date | null
   reviewState: string
+  /**
+   * Forgotten after-hours session the server closed at the morning clock-out, whose clock-in block
+   * HR has not lifted yet. It counts 0 hours in every payroll amount until HR unblocks.
+   */
+  awaitingClockUnblock?: boolean
   /** Attendance facts behind the "needs check" rule; absent in older fixtures, which then never match. */
   attendanceCheck?: {
     cutoffKind: string | null

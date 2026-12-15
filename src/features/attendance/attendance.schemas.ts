@@ -152,19 +152,39 @@ export const attendanceNightLockLiftSchema = z.object({
       'მიზეზი უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს ან დატოვეთ ცარიელი.',
     ),
 })
-/** HR unblocks clock-in after checking the real end of the session that caused the block. */
-export const attendanceClockUnblockSchema = z.object({
-  blockId: identifier,
-  sessionId: identifier,
-  revision,
-  end: localTime,
-  // Optional for HR: an empty string stores a default note, so the audit row always explains itself.
-  reason: z
-    .string({ error: 'მიზეზი არასწორია.' })
-    .trim()
-    .max(500, 'მიზეზი არ უნდა აღემატებოდეს 500 სიმბოლოს.')
-    .refine(
-      (value) => value.length === 0 || value.length >= 5,
-      'მიზეზი უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს ან დატოვეთ ცარიელი.',
-    ),
-})
+/**
+ * HR unblocks clock-in after checking the real end of the session that caused the block. HR may
+ * also record when the employee really arrived that morning, so the blocked morning is not lost.
+ */
+export const attendanceClockUnblockSchema = z
+  .object({
+    blockId: identifier,
+    sessionId: identifier,
+    revision,
+    end: localTime,
+    includeArrival: z.boolean({ error: 'მიუთითეთ მოსვლის დროის არჩევანი.' }),
+    arrivedAt: z.union([localTime, z.literal('')]),
+    // Optional for HR: an empty string stores a default note, so the audit row always explains itself.
+    reason: z
+      .string({ error: 'მიზეზი არასწორია.' })
+      .trim()
+      .max(500, 'მიზეზი არ უნდა აღემატებოდეს 500 სიმბოლოს.')
+      .refine(
+        (value) => value.length === 0 || value.length >= 5,
+        'მიზეზი უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს ან დატოვეთ ცარიელი.',
+      ),
+  })
+  .refine((value) => !value.includeArrival || value.arrivedAt !== '', {
+    path: ['arrivedAt'],
+    message: 'მიუთითეთ მოსვლის დრო.',
+  })
+  .refine(
+    (value) =>
+      !value.includeArrival ||
+      value.arrivedAt === '' ||
+      value.arrivedAt >= value.end,
+    {
+      path: ['arrivedAt'],
+      message: 'მოსვლა უნდა იყოს დავიწყებული სესიის დასრულების შემდეგ.',
+    },
+  )

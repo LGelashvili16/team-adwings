@@ -16,22 +16,31 @@ import {
   formatAttendanceLocalInput,
   formatAttendanceTime,
 } from '../attendance.rules'
-import { AttendanceWorkflowError } from './attendance.service.server'
+import { getEmployeeWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import {
+  AttendanceWorkflowError,
+  scheduledSessionValues,
+} from './attendance.service.server'
+import {
+  insertSession,
   liftClockBlock,
   liftNightLock,
   lockActiveClockBlock,
   lockActiveNightLock,
   transactAttendance,
 } from './attendance.repository.server'
+import type { AttendanceTransaction } from './attendance.repository.server'
+import { sessionSettingSnapshot } from './attendance-session-settings.server'
 import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
 import * as reviewRepository from './attendance-review.repository.server'
 
 /**
  * HR unblocks an employee's clock-in after checking the real end of the after-hours session the
- * server closed at the morning clock-out. In one transaction it corrects that session's end (the
- * session stays pending so the ordinary review still decides outside-schedule pay), lifts the
- * block, audits both changes and tells the employee.
+ * server closed at the morning clock-out. Until then that session counts 0 hours; lifting the block
+ * makes it count again with the end HR kept or corrected. In one transaction it corrects that
+ * session's end (the session stays pending so the ordinary review still decides outside-schedule
+ * pay), lifts the block, optionally records the employee's real arrival that morning as an open
+ * session, audits the changes and tells the employee.
  *
  * Only company-wide correctors (HR, administrators and owners with attendance.correct.all) may
  * unblock, and never for themselves: unblocking is a correction of someone else's hours.
@@ -145,6 +154,23 @@ export async function unblockClockIn(actor: Actor | null, input: unknown) {
       throw new AttendanceWorkflowError(
         'შესვლა უკვე განბლოკილია. განაახლეთ გვერდი.',
       )
+    const recipientId = await reviewRepository.notificationSubject(
+      tx,
+      record.employeeId,
+    )
+    const arrival = data.includeArrival
+      ? await recordMorningArrival(tx, {
+          actorId: current.id,
+          employeeId: record.employeeId,
+          subjectUserId: recipientId ?? null,
+          blockId: block.id,
+          arrivedAt: data.arrivedAt,
+          timezone: record.timezone,
+          after: end,
+          now: liftedAt,
+          reason,
+        })
+      : null
     // Audited against the session so the unblock appears in that record's history.
     await reviewRepository.recordAttendanceAudit(
       tx,
@@ -157,11 +183,13 @@ export async function unblockClockIn(actor: Actor | null, input: unknown) {
         blockId: block.id,
         liftedAt: liftedAt.toISOString(),
         endedAt: end.toISOString(),
+        ...(arrival
+          ? {
+              arrivalSessionId: arrival.id,
+              arrivedAt: arrival.startedAt.toISOString(),
+            }
+          : {}),
       },
-    )
-    const recipientId = await reviewRepository.notificationSubject(
-      tx,
-      record.employeeId,
     )
     if (recipientId)
       await deliverNotifications(tx, {
@@ -169,15 +197,96 @@ export async function unblockClockIn(actor: Actor | null, input: unknown) {
         recipientIds: [recipientId],
         actorId: current.id,
         title: 'სამუშაოს დაწყება განბლოკილია',
-        body: `სამუშაო დღე: ${formatGeorgianDate(record.workDate)}. HR-მა გადაამოწმა ნამუშევარი საათები, გასვლის დრო: ${formatAttendanceDateTime(end.toISOString(), record.timezone)}. შეგიძლიათ ხელახლა დაიწყოთ მუშაობა.`,
+        body: arrival
+          ? `სამუშაო დღე: ${formatGeorgianDate(record.workDate)}. HR-მა გადაამოწმა ნამუშევარი საათები, გასვლის დრო: ${formatAttendanceDateTime(end.toISOString(), record.timezone)}. დღევანდელი მოსვლა ${formatAttendanceDateTime(arrival.startedAt.toISOString(), record.timezone)}-დან აღირიცხა და სამუშაო მიმდინარეა.`
+          : `სამუშაო დღე: ${formatGeorgianDate(record.workDate)}. HR-მა გადაამოწმა ნამუშევარი საათები, გასვლის დრო: ${formatAttendanceDateTime(end.toISOString(), record.timezone)}. შეგიძლიათ ხელახლა დაიწყოთ მუშაობა.`,
         destination: { kind: 'attendance_clock', workDate: record.workDate },
       })
     await signalRealtime(tx, {
       topic: 'attendance',
       subjectId: record.employeeId,
     })
-    return { id: block.id, revision }
+    return { id: block.id, revision, arrivalSessionId: arrival?.id ?? null }
   })
+}
+
+/**
+ * Records the morning the block cost the employee: an open session from the arrival time HR
+ * confirmed, as if the employee had clocked in then. It gets the day's schedule and automatic
+ * clock-out like a normal clock-in, is audited as HR-created (so it shows as "ხელით აღრიცხული"
+ * and is reviewable) and uses the block's id as its request id, so it can exist only once.
+ */
+async function recordMorningArrival(
+  tx: AttendanceTransaction,
+  input: {
+    actorId: string
+    employeeId: string
+    subjectUserId: string | null
+    blockId: string
+    arrivedAt: string
+    timezone: string
+    /** End of the forgotten session after HR's check; the arrival cannot be earlier. */
+    after: Date
+    now: Date
+    reason: string
+  },
+) {
+  const arrival = await reviewRepository.localAttendanceInstant(
+    tx,
+    input.arrivedAt,
+    input.timezone,
+  )
+  if (!arrival || arrival < input.after || arrival > input.now)
+    throw new AttendanceWorkflowError(
+      'მოსვლის დრო უნდა იყოს დავიწყებული სესიის დასრულებასა და ახლანდელ დროს შორის.',
+    )
+  const snapshot = await sessionSettingSnapshot(tx)
+  if (
+    input.now.getTime() - arrival.getTime() >
+    snapshot.maxOpenHours * 3_600_000
+  )
+    throw new AttendanceWorkflowError(
+      `მოსვლის დრო ${snapshot.maxOpenHours} საათზე ადრე ვერ იქნება. უფრო ადრინდელი სამუშაო ხელით აღრიცხეთ.`,
+    )
+  // The new session stays open until the employee clocks out, so it must not touch any session
+  // that ends after the arrival, including the corrected forgotten one.
+  if (
+    await reviewRepository.sessionOverlappingOpenInterval(
+      tx,
+      input.employeeId,
+      arrival,
+    )
+  )
+    throw new AttendanceWorkflowError('დროის შუალედი სხვა ჩანაწერს ემთხვევა.')
+  if (!input.subjectUserId) throw new AuthorizationError()
+  const workday = await getEmployeeWorkday(arrival, input.employeeId, tx)
+  const created = await insertSession(tx, {
+    employeeId: input.employeeId,
+    requestId: input.blockId,
+    ...(await scheduledSessionValues(
+      tx,
+      input.subjectUserId,
+      workday,
+      arrival,
+    )),
+    startedAt: arrival,
+    originalStartedAt: arrival,
+    ...snapshot,
+  })
+  if (!created)
+    throw new AttendanceWorkflowError(
+      'მოსვლის დრო ვერ შეინახა. სცადეთ ხელახლა.',
+    )
+  await reviewRepository.recordAttendanceAudit(
+    tx,
+    input.actorId,
+    created.id,
+    'attendance.created',
+    input.reason,
+    {},
+    { startedAt: arrival.toISOString(), endedAt: null },
+  )
+  return { id: created.id, startedAt: arrival }
 }
 
 /**

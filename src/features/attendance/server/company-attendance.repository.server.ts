@@ -31,6 +31,10 @@ import type {
   companyAttendanceUserSchema,
 } from '../company-attendance.schemas'
 import type { AttendanceTransaction } from './attendance.repository.server'
+import {
+  awaitingClockUnblockSql,
+  countedSessionSecondsSql,
+} from './attendance-counted-time.server'
 
 export const COMPANY_ATTENDANCE_PAGE_SIZE = DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE
 
@@ -203,7 +207,7 @@ export async function companyAttendanceUsers(
       dayWorkedSeconds: summary.canReadAttendance
         ? sql<
             number | null
-          >`(select sum(greatest(0, floor(extract(epoch from (coalesce(${attendanceSession.endedAt}, ${summary.now}::timestamptz) - ${attendanceSession.startedAt})))))::double precision from ${attendanceSession} where ${dayScopeSql})`
+          >`(select sum(floor(${countedSessionSecondsSql(summary.now)}))::double precision from ${attendanceSession} where ${dayScopeSql})`
         : sql<number | null>`null`,
       daySessionCount: summary.canReadAttendance
         ? sql<number>`(select count(*)::int from ${attendanceSession} where ${dayScopeSql})`
@@ -289,6 +293,7 @@ export async function companyAttendanceUser(
       autoClosedAt: attendanceSession.autoClosedAt,
       scheduleClosedAt: attendanceSession.scheduleClosedAt,
       cutoffKind: attendanceSession.cutoffKind,
+      uncounted: awaitingClockUnblockSql,
       isFirstOfDay: sql<boolean>`row_number() over (partition by ${attendanceSession.workDate} order by ${attendanceSession.startedAt}, ${attendanceSession.id}) = 1`,
       isLastOfDay: sql<boolean>`row_number() over (partition by ${attendanceSession.workDate} order by ${attendanceSession.startedAt} desc, ${attendanceSession.id} desc) = 1`,
     })

@@ -41,7 +41,8 @@ export function ClockBlockAlert({
           {formatAttendanceDateTime(session.startedAt, session.timezone)}-ზე
           დაწყებულ სესიაზე გასვლა არ დაფიქსირდა და სისტემამ ის{' '}
           {formatAttendanceDateTime(session.endedAt, session.timezone)}-ზე
-          დაასრულა. გადაამოწმეთ ნამუშევარი საათები და განბლოკეთ შესვლა.
+          დაასრულა. განბლოკვამდე ეს სესია 0 საათად ითვლება. გადაამოწმეთ
+          ნამუშევარი საათები და განბლოკეთ შესვლა.
         </p>
         {canUnblock ? (
           <Sheet

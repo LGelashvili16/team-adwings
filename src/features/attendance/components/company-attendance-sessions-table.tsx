@@ -24,6 +24,7 @@ import {
   autoClosedSessionBadge,
   needsCheckSessionLabel,
   scheduleClosedSessionLabel,
+  uncountedSessionLabel,
 } from '../attendance.presentation'
 import type { CompanyAttendanceSession } from '../company-attendance.types'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
@@ -150,6 +151,9 @@ const columns = helper.columns([
                 )
               })()
             : null}
+          {item.uncounted ? (
+            <Badge variant="red">{uncountedSessionLabel}</Badge>
+          ) : null}
           {item.scheduleClosedAt ? (
             <Badge variant="secondary">{scheduleClosedSessionLabel}</Badge>
           ) : null}

@@ -16,6 +16,10 @@ import {
   DEFAULT_LATE_START_GRACE_MINUTES,
   startDeviationBeyondGrace,
 } from '../attendance.rules'
+import {
+  awaitingClockUnblockSql,
+  countedSessionSecondsSql,
+} from './attendance-counted-time.server'
 
 export type AttendanceTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -207,6 +211,7 @@ export async function employeeDaySessions(
       autoClosedAt: attendanceSession.autoClosedAt,
       scheduleClosedAt: attendanceSession.scheduleClosedAt,
       reviewState: attendanceSession.reviewState,
+      uncounted: awaitingClockUnblockSql,
       // Qualify the correlated ID explicitly: single-table Drizzle projections otherwise unqualify column references.
       corrected: sql<boolean>`exists (select 1 from ${attendanceAudit} where ${attendanceAudit.targetId} = attendance_session.id::text and ${attendanceAudit.action} = 'attendance.corrected')`,
     })
@@ -423,6 +428,8 @@ export async function attendanceDays(
   const beyondEarlyStartGrace = sql`floor(extract(epoch from (${attendanceSession.expectedStartAt} - ${attendanceSession.startedAt}))) > ${attendanceSession.earlyStartGraceMinutes} * 60`
   const beforeSchedule = sql`case when ${beyondEarlyStartGrace} then greatest(0, extract(epoch from (least(${actualEnd}, ${attendanceSession.expectedStartAt}) - ${attendanceSession.startedAt}))) else 0 end`
   const afterSchedule = sql`greatest(0, extract(epoch from (${actualEnd} - greatest(${attendanceSession.startedAt}, ${attendanceSession.expectedEndAt}))))`
+  // A forgotten after-hours session counts 0 until HR unblocks clock-in (task D).
+  const counted = sql`not ${awaitingClockUnblockSql}`
   const rows = await tx
     .select({
       date: attendanceSession.workDate,
@@ -433,10 +440,10 @@ export async function attendanceDays(
       lastOut: sql<Date>`max(${attendanceSession.endedAt})`.mapWith(
         (value: string | null) => (value === null ? null : new Date(value)),
       ),
-      seconds:
-        sql<number>`sum(greatest(0, extract(epoch from (coalesce(${attendanceSession.endedAt}, ${now}::timestamptz) - ${attendanceSession.startedAt}))))`.mapWith(
-          Number,
-        ),
+      seconds: sql<number>`sum(${countedSessionSecondsSql(now)})`.mapWith(
+        Number,
+      ),
+      uncounted: sql<boolean>`bool_or(${awaitingClockUnblockSql})`,
       lateSeconds:
         sql<number>`greatest(0, extract(epoch from (min(${attendanceSession.startedAt}) filter (where ${scheduled}) - min(${attendanceSession.expectedStartAt}) filter (where ${scheduled}))))`.mapWith(
           Number,
@@ -451,7 +458,9 @@ export async function attendanceDays(
           Number,
         ),
       outsideSeconds:
-        sql<number>`sum(${beforeSchedule} + ${afterSchedule})`.mapWith(Number),
+        sql<number>`coalesce(sum(${beforeSchedule} + ${afterSchedule}) filter (where ${counted}), 0)`.mapWith(
+          Number,
+        ),
       // Arrival grace comes from the day's first scheduled session, the one whose start is labelled; null on days without a schedule.
       lateStartGraceMinutes: sql<
         number | null

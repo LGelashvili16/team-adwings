@@ -10,6 +10,8 @@ export type AttendancePayrollFlag =
   | 'missing_scheduled_attendance'
   | 'short_rest_day_session'
   | 'incomplete_attendance'
+  /** A forgotten after-hours session counts 0 hours until HR unblocks clock-in and confirms or corrects its end. */
+  | 'forgotten_session_uncounted'
   | 'divisor_needs_review'
   | 'excess_daytime_hours'
   | 'schedule_unknown'

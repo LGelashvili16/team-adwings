@@ -72,6 +72,63 @@ export async function getAssistedClockState(actor: Actor, userId: string) {
 
 export class AttendanceWorkflowError extends Error {}
 
+/**
+ * Schedule columns and automatic clock-out of a session that starts at `startedAt` on `workday`:
+ * the expected interval (empty on a day without scheduled hours, so every second stays outside
+ * the schedule and subject to review), shortened by an approved early leave, and the evening or
+ * after-hours cutoff. Shared by clock-in and the arrival HR records when unblocking clock-in.
+ */
+export async function scheduledSessionValues(
+  tx: repository.AttendanceTransaction,
+  subjectUserId: string,
+  workday: Awaited<ReturnType<typeof getEmployeeWorkday>>,
+  startedAt: Date,
+) {
+  const nonWorkingDay = workday.kind === 'day_off'
+  if (
+    workday.kind === 'unconfigured' ||
+    !workday.effectiveFrom ||
+    (!nonWorkingDay && (!workday.startsAt || !workday.endsAt))
+  )
+    throw new AttendanceWorkflowError(
+      'დღეს სამუშაო განრიგი არ არის განსაზღვრული.',
+    )
+  const scheduledStart =
+    nonWorkingDay || !workday.startsAt ? null : new Date(workday.startsAt)
+  let scheduledEnd =
+    nonWorkingDay || !workday.endsAt ? null : new Date(workday.endsAt)
+  // An approved early leave inside the shift becomes this day's scheduled end.
+  const earlyLeaveTime =
+    scheduledStart && scheduledEnd
+      ? await readApprovedEarlyLeaveTime(tx, subjectUserId, workday.date)
+      : null
+  if (earlyLeaveTime && scheduledStart && scheduledEnd) {
+    const leaveAt = zonedWallTimeInstant(
+      workday.date,
+      earlyLeaveTime,
+      workday.timezone,
+    )
+    if (scheduledStart < leaveAt && leaveAt < scheduledEnd)
+      scheduledEnd = leaveAt
+  }
+  const cutoff = automaticCheckoutCutoff({
+    startedAt,
+    timezone: workday.timezone,
+    scheduledStart,
+    scheduledEnd,
+    ...(await automaticCheckoutTimes(tx)),
+  })
+  return {
+    workDate: workday.date,
+    timezone: workday.timezone,
+    scheduleEffectiveFrom: workday.effectiveFrom,
+    expectedStartAt: scheduledStart ?? startedAt,
+    expectedEndAt: scheduledEnd ?? startedAt,
+    scheduleCutoffAt: cutoff.at,
+    cutoffKind: cutoff.kind,
+  }
+}
+
 /** Serializable projection of an active block and the session that caused it. */
 export function clockBlockView(
   block: NonNullable<Awaited<ReturnType<typeof repository.activeClockBlock>>>,
@@ -378,43 +435,12 @@ export async function checkIn(
       throw new AttendanceWorkflowError(
         'დღეს სამუშაო განრიგი არ არის განსაზღვრული.',
       )
-    const scheduledStart = nonWorkingDay ? null : new Date(workday.startsAt!)
-    let scheduledEnd = nonWorkingDay ? null : new Date(workday.endsAt!)
-    // An approved early leave inside the shift becomes this day's scheduled end.
-    const earlyLeaveTime =
-      scheduledStart && scheduledEnd
-        ? await readApprovedEarlyLeaveTime(tx, subjectUserId, workday.date)
-        : null
-    if (earlyLeaveTime && scheduledStart && scheduledEnd) {
-      const leaveAt = zonedWallTimeInstant(
-        workday.date,
-        earlyLeaveTime,
-        workday.timezone,
-      )
-      if (scheduledStart < leaveAt && leaveAt < scheduledEnd)
-        scheduledEnd = leaveAt
-    }
-    const cutoff = automaticCheckoutCutoff({
-      startedAt: now,
-      timezone: workday.timezone,
-      scheduledStart,
-      scheduledEnd,
-      ...(await automaticCheckoutTimes(tx)),
-    })
     const created = await repository.insertSession(tx, {
       employeeId,
       requestId: result.data.requestId,
-      workDate: workday.date,
-      timezone: workday.timezone,
-      scheduleEffectiveFrom: workday.effectiveFrom,
-      // An empty expected interval retains the absence of scheduled hours.
-      // Every actual second is outside schedule and remains subject to review.
-      expectedStartAt: scheduledStart ?? now,
-      expectedEndAt: scheduledEnd ?? now,
+      ...(await scheduledSessionValues(tx, subjectUserId, workday, now)),
       startedAt: now,
       originalStartedAt: now,
-      scheduleCutoffAt: cutoff.at,
-      cutoffKind: cutoff.kind,
       ...(await sessionSettingSnapshot(tx)),
     })
     if (!created)

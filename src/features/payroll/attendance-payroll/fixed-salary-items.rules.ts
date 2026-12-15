@@ -10,7 +10,11 @@ import { buildFixedEveningPremiumItems } from './fixed-evening-premium.rules'
 import { keepAsSuggestion } from './held-fixed-items.rules'
 import { splitIntervalByLocalBands } from './hourly-bands.rules'
 import { closedSessionSeconds } from './intervals.rules'
-import { isIncompleteSession, sessionFingerprint } from './month-context.rules'
+import {
+  isIncompleteSession,
+  isUncountedForgottenSession,
+  sessionFingerprint,
+} from './month-context.rules'
 import {
   calculateFixedRestDayBonusMinor,
   calculateHourlySegmentMinor,
@@ -319,7 +323,9 @@ function scheduledDayItem(
         0,
       ),
       calculatedAmountMinor: 0,
-      flags: ['incomplete_attendance'],
+      flags: daySessions.some(isUncountedForgottenSession)
+        ? ['incomplete_attendance', 'forgotten_session_uncounted']
+        : ['incomplete_attendance'],
       stage: 'salary',
       formula: { sessionIds: daySessions.map((s) => s.id) },
     },
@@ -352,6 +358,8 @@ function restDayBonusItem(
   const flags: AttendancePayrollFlag[] = []
   const hasIncomplete = sessions.some(isIncompleteSession)
   if (hasIncomplete) flags.push('incomplete_attendance')
+  if (sessions.some(isUncountedForgottenSession))
+    flags.push('forgotten_session_uncounted')
 
   const closedSeconds = hourBasis
     ? (onDate?.seconds ?? 0)

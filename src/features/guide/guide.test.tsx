@@ -82,10 +82,10 @@ describe('operating guide', () => {
     actor.roles = ['hr_manager']
     render(<GuideTopicArticle topic={topic('clock-block')} />)
     expect(
-      screen.getByRole('heading', { level: 2, name: 'დაბლოკილი შესვლა' }),
+      screen.getByRole('heading', { level: 2, name: 'შესვლა დაბლოკილია' }),
     ).toBeVisible()
     const unblock = screen.getByRole('region', { name: 'როგორ განვბლოკოთ' })
-    expect(within(unblock).getAllByRole('listitem')).toHaveLength(4)
+    expect(within(unblock).getAllByRole('listitem')).toHaveLength(5)
     expect(within(unblock).getByText('რეალური მაგალითი')).toBeVisible()
     expect(
       screen.getByRole('link', { name: /დაბლოკილების ნახვა/ }),

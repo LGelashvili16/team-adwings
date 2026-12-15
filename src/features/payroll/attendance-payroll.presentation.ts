@@ -19,6 +19,8 @@ export const attendancePayrollFlagLabels: Record<
   short_rest_day_session: 'დასვენების დღეს 4 საათზე ნაკლები ნამუშევარია',
   incomplete_attendance:
     'სესია ღიაა ან გასვლა არ დაფიქსირდა და სისტემამ ავტომატურად დაასრულა',
+  forgotten_session_uncounted:
+    'დავიწყებული სესია 0 საათად ითვლება, სანამ HR შესვლას არ განბლოკავს და საათებს არ გადაამოწმებს',
   divisor_needs_review: 'არასრული თვე, შეცვლილი ტარიფი ან უცნობი განრიგი',
   excess_daytime_hours: 'დღის საათები აღემატება განრიგი + 2 სთ ზღვარს',
   schedule_unknown: 'ამ თარიღზე სამუშაო განრიგი უცნობია',

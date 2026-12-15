@@ -11,6 +11,8 @@ export const employeeReviewReasonLabels: Record<AttendancePayrollFlag, string> =
     short_rest_day_session: 'დასვენების დღეს 4 საათზე ნაკლები იმუშავეთ.',
     incomplete_attendance:
       'გასვლა არ დაფიქსირდა და სესია სისტემამ ავტომატურად დაასრულა, ან სესია ჯერ ღიაა.',
+    forgotten_session_uncounted:
+      'სამუშაო საათების შემდეგ დაწყებულ სესიაზე გასვლა არ დააფიქსირეთ, ამიტომ ის არ ჩაითვალა. ითვლება მხოლოდ რეალურად ნამუშევარი განრიგის საათები. HR გადაამოწმებს.',
     divisor_needs_review: 'თვის ხელფასის გაანგარიშება დაზუსტებას საჭიროებს.',
     excess_daytime_hours:
       'დღის საათები განრიგს და დასაშვებ დამატებით დროს აღემატება.',

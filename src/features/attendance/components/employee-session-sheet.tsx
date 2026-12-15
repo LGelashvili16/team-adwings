@@ -32,6 +32,7 @@ import {
 } from '../attendance.rules'
 import {
   autoClosedSessionBadge,
+  forgottenSessionDayLabel,
   scheduleClosedSessionLabel,
   formatAttendanceDate,
 } from '../attendance.presentation'
@@ -188,6 +189,11 @@ export function EmployeeSessionSheet({
                               )
                             })()
                           : null}
+                        {session.uncounted ? (
+                          <Badge variant="red">
+                            {forgottenSessionDayLabel}
+                          </Badge>
+                        ) : null}
                         {session.corrected ? (
                           <Badge variant="secondary">შესწორებულია</Badge>
                         ) : null}
