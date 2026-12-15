@@ -97,6 +97,18 @@ export function ReviewItemFormulaNotes({
         </FormulaNote>
       ) : null}
 
+      {item.itemKind === 'fixed_evening_premium' &&
+      formula.monthlySalaryMinor !== undefined &&
+      formula.scheduledMonthSeconds !== undefined &&
+      formula.hourlyRateMinor !== undefined ? (
+        <FormulaNote>
+          საათობრივი განაკვეთი: {money(formula.monthlySalaryMinor)} ÷{' '}
+          {duration(formula.scheduledMonthSeconds)} ={' '}
+          {money(formula.hourlyRateMinor)} / სთ · ხელფასი ძირითად საათს უკვე
+          ფარავს, ამიტომ ითვლება მხოლოდ დანამატი
+        </FormulaNote>
+      ) : null}
+
       {item.itemKind === 'gps_job_earning' &&
       formula.hourlyRateMinor !== undefined ? (
         <FormulaNote>

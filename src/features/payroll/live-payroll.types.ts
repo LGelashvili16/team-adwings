@@ -23,8 +23,6 @@ export type LivePayrollRow = AttendancePayrollReviewRow & {
   employment: LivePayrollEmployment
   /** Salary earned in the period in tetri: the fixed base share, hourly pay or both. Null while it cannot be calculated. */
   salaryMinor: number | null
-  /** Automatic fixed-salary rest-day bonuses counted in the period, in tetri. */
-  attendanceBonusMinor: number
   adjustments: LivePayrollAdjustments
   /** Salary plus all bonuses and premiums minus fines. Null while the salary is unknown. */
   totalMinor: number | null
@@ -68,9 +66,14 @@ export type MyLivePayroll = {
   employment: LivePayrollEmployment | 'not_employed'
   autoRestDayBonusEnabled: boolean
   salaryMinor: number | null
-  attendanceBonusMinor: number
   adjustments: LivePayrollAdjustments
+  /** Salary plus manual bonuses and premiums minus fines; automatic fixed-salary extras stay with HR. */
   totalMinor: number | null
+  /**
+   * Hours worked beyond the schedule on fixed-salary days in the period (overtime past the shift
+   * and work on days off), or null without fixed-salary days. Never shown as money.
+   */
+  extraWorkedSeconds: number | null
   /** Paid working time counted for hourly pay in the period, in seconds. */
   hourlyPayableSeconds: number
   /** All recorded working time in the period, in seconds. */

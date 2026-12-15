@@ -1,6 +1,7 @@
 import { format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import type { AttendanceOverview } from './attendance.types'
+import type { PremiumBandName } from '#/features/payroll/attendance-payroll/hourly-bands.rules'
 import {
   DAILY_ATTENDANCE_TARGET_SECONDS,
   DAILY_OVERTIME_NOTICE_SECONDS,
@@ -87,6 +88,15 @@ export const clockBlockedLabel = 'დაბლოკილი'
 
 /** Employee whose crew tracker is inside a job's GPS zone right now, whether clocked in or not. */
 export const gpsZonePresenceLabel = 'GPS ზონაში'
+
+/**
+ * Open session inside the evening or night pay band (from 21:00 and 00:00 by default). This is a
+ * pay premium, not overtime: overtime is time past the shift, whatever the hour.
+ */
+export const premiumBandLabels = {
+  evening: 'საღამოს დანამატი',
+  night: 'ღამის დანამატი',
+} as const satisfies Record<PremiumBandName, string>
 
 export function formatAttendanceDate(date: string, compact = false) {
   // Format a calendar date without depending on the host's Georgian ICU data.

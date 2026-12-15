@@ -4,7 +4,7 @@ import { employeeReviewReasonLabels } from '../../my-live-payroll.presentation'
 
 /**
  * On the employee's own day card: why the day is still being checked, with a pointer to HR.
- * Fixed-salary bonuses and overtime waiting for HR never reach this view, so they never appear.
+ * Automatic fixed-salary extras never reach this view, so they never appear.
  */
 export function MyPayrollDayNotice({
   day,

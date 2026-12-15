@@ -1668,6 +1668,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       expect(first.items[0].dayWorkedSeconds).toBeNull()
       expect(first.items[0].daySessionCount).toBe(0)
       expect(first.items[0].gpsZone).toBeNull()
+      expect(first.items[0].premium).toBeNull()
       expect(Object.keys(first.items[0]).sort()).toEqual([
         'attendanceStatus',
         'autoClosed',
@@ -1681,6 +1682,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         'jobTitle',
         'name',
         'needsCheck',
+        'premium',
         'remoteWorkday',
         'salaryKind',
         'state',
@@ -2618,6 +2620,59 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       [employeeId],
     )
     expect(await flagged()).toEqual(['attendance-b'])
+  })
+  it('shows the evening premium from 21:00 to hourly employees and in the directory', async () => {
+    const otherEmployeeId = (
+      await sql().query("select id from employee where user_id='attendance-b'")
+    ).rows[0].id as string
+    const salary = (employee: string, kind: 'hourly' | 'monthly') =>
+      sql().query(
+        `INSERT INTO employee_salary_term (employee_id, version, effective_from, kind, amount_basis, amount_minor, currency, actor_id, reason)
+         VALUES ($1, 1, '2026-01-01', $2, 'net', 2000, 'GEL', 'attendance-a', 'ტესტის ხელფასი')`,
+        [employee, kind],
+      )
+    await salary(employeeId, 'hourly')
+    await salary(otherEmployeeId, 'monthly')
+    // Payroll and the premium read the retained schedule history, which the fixture leaves empty.
+    const weekdays = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+      weekday,
+      hours: weekday <= 5 ? { start: '10:00', end: '19:00' } : null,
+    }))
+    await sql().query(
+      `INSERT INTO employee_schedule_version (employee_id, version, effective_from, days, source, actor_id)
+       SELECT id, 1, '2026-01-01', $1::jsonb, 'provisioned', 'attendance-a' FROM employee WHERE id IN ($2, $3)`,
+      [JSON.stringify(weekdays), employeeId, otherEmployeeId],
+    )
+    const premiums = async (viewer: Actor) =>
+      Object.fromEntries(
+        (await companyAttendance.listCompanyAttendanceUsers(viewer, {})).items
+          .filter((item) => item.userId.startsWith('attendance-'))
+          .map((item) => [item.userId, item.premium]),
+      )
+
+    // 20:30 Tbilisi on a 10:00-19:00 Wednesday: working, but before the evening band.
+    time('2026-11-04T16:30:00Z')
+    await service.checkIn(actor, request())
+    await service.checkIn(other, request())
+    expect(await premiums(administrator)).toMatchObject({
+      'attendance-a': null,
+      'attendance-b': null,
+    })
+
+    // 21:30: the hourly employee earns the evening premium and the fixed salary its held proposal.
+    time('2026-11-04T17:30:00Z')
+    const evening = { band: 'evening', percent: 110 }
+    expect(await premiums(administrator)).toMatchObject({
+      'attendance-a': evening,
+      'attendance-b': evening,
+    })
+    // Only company-wide readers see it: an assigned reviewer gets the row without the premium.
+    await assign()
+    expect(await premiums(manager)).toEqual({ 'attendance-a': null })
+    // The employee's own clock card carries no premium facts.
+    expect(await service.getAttendanceOverview(actor)).not.toHaveProperty(
+      'premiumTime',
+    )
   })
   it('denies direct self-review even if an invalid self-assignment exists in storage', async () => {
     const record = await service.checkIn(manager, request())

@@ -173,7 +173,6 @@ describe('fixed month base', () => {
       reviewStatus: 'needs_review',
     })
     expect(overtime?.flags).toContain('overtime_needs_approval')
-    expect(over.autoBonusMinor).toBe(0)
     // A configured 150% premium prices the same 1.5 hours at 2 500 tetri.
     const premium = evaluate({
       salaryTerms: [fixed(230000, '2026-01-01')],

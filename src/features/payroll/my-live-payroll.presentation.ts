@@ -23,6 +23,7 @@ export const employeeReviewReasonLabels: Record<AttendancePayrollFlag, string> =
     attendance_needs_check:
       'ნამუშევარი დრო განრიგის გარეთაა ან სესია ავტომატურად დასრულდა.',
     overtime_needs_approval: 'დამატებითი ანაზღაურება განხილვაშია.',
+    auto_approval_retired: 'დამატებითი ანაზღაურება განხილვაშია.',
     salary_starts_mid_month: 'ხელფასის დაწყების თარიღი მოწმდება.',
   }
 

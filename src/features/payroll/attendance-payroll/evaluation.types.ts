@@ -92,7 +92,6 @@ export type EvaluateMonthResult = {
   fixedProrationSegments: FixedProrationSegment[]
   /** Fixed-salary base for the month and its 1-15 share; null without fixed terms or when it needs review. */
   fixedBase: FixedMonthBase | null
-  autoBonusMinor: number
   hourlyCalculatedMinor: number
   hourlyPayableSeconds: number
   firstHalfHourlyMinor: number

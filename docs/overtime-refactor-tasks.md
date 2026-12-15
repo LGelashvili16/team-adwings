@@ -23,7 +23,7 @@ Behavior reference: [attendance review](attendance-review.md), [automatic checko
 
 ## Decisions recorded on 2026-12-15 (second round)
 
-8. D1 accepted: 21:00 is a fixed company time on working days, editable in the attendance rules.
+8. D1 accepted: 21:00 is a fixed company time on working days. It is edited as the evening band start of the payroll rate rules, which hourly pay already uses (see task B).
 9. Overtime does not start at 21:00. Fixed-salary overtime keeps today's rule (more than 15 minutes past the shift, held for approval). From 21:00 a fixed salary also gets a +10% premium proposal, using the evening and night percentages of the rate rules. It is held for HR, and the employee never sees it while it waits. HR may void it and write one manual bonus at month end instead.
 10. The 19:13 bug is fixed first (task A).
 11. D3 accepted: only an after-hours session can create the 3-hour lock. The lock blocks every clock-in for 3 hours, ends by itself, and HR can lift it earlier.
@@ -32,6 +32,9 @@ Behavior reference: [attendance review](attendance-review.md), [automatic checko
 14. D4 accepted: a stop longer than 10 minutes ends a trip.
 15. D6 accepted: an office location is added to the jobs map with its own pin color and zone, editable from that page (task H). GPS uses it to end an after-hours session when the job vehicle leaves the office.
 16. Q1 accepted: the badge on an open session reads "საღამოს დანამატი" from 21:00 and "ღამის დანამატი" from 00:00. The word "ზეგანაკვეთური" stays only for real overtime: the fixed-salary item for time past the shift and the approved outside-schedule badge in attendance review.
+17. The fixed-salary night premium leaves out early arrivals: a session that starts between 05:00 and the daytime start (10:00) earns premium time only from 10:00. Night work that began before 05:00 still counts.
+18. A fixed-salary employee's own payroll page shows only the fixed salary, manual bonuses, premiums and fines, and the hours worked beyond the schedule. Automatic extras (rest-day bonus, overtime, evening and night premium) are never shown as money, percentage or formula, also after approval. HR may later move all fixed-salary extras to manual bonuses and premiums.
+19. Automatic fixed-salary extras are suggestions only and count in no total. HR pays extra work by converting a suggestion into an ordinary manual bonus or premium line, or declines it, so HR, the export and the employee always show the same total.
 
 ## Tasks
 
@@ -45,11 +48,17 @@ Unrelated failure found while verifying, fixed on 2026-12-15: `attendance.integr
 
 ### B. 21:00 badge and fixed-salary evening premium
 
-- [ ] 21:00 start time in the attendance rules tab, default 21:00, working days only, with Georgian Zod validation, copied to each session at check-in like the other times.
-- [ ] Clock card: a badge while a session is open and the current time is at or after 21:00: "საღამოს დანამატი", and "ღამის დანამატი" from 00:00 (decision 16). Derive it from `serverNow` plus elapsed time so SSR and hydration agree. No rename of the button.
-- [ ] Show the same badge on the employee's session list and the company attendance table.
-- [ ] Fixed salary: a held premium proposal for time after 21:00, priced at the hourly equivalent times (evening percentage - 100%) and (night percentage - 100%) from 00:00. Hidden from the employee while it waits; approved amounts join the bonus. Fixed overtime is unchanged.
-- [ ] Unit tests for the premium (before 21:00, across 21:00, across 00:00, rest day) and a component test for the badge.
+- [x] 21:00 and 00:00 come from the clock-in bands of the payroll rate rules (`/manage/payroll/rates`), not from a new attendance setting. Hourly pay already used them, so one dated setting now drives hourly pay, the fixed premium and the badge, and they cannot drift apart (replaces the attendance-rules setting of decision 8). Done 2026-12-15.
+- [x] Premium badge for HR only (changed 2026-12-15 at the owner's request): the employee clock card shows no premium badge. `/manage/attendance` shows "საღამოს დანამატი +10%" from 21:00 and "ღამის დანამატი +30%" from 00:00 on working employees (`readWorkingPremiums`): hourly on every day except a day off, fixed only on a scheduled working day, matching how each is paid. Only HR, administrators and owners (`attendance.read.all`) receive it; team supervisors do not.
+- [x] Employee session list badge: not built, because employees do not see the premium badge.
+- [x] Fixed salary: `fixed_evening_premium` item per local date (`fixed-evening-premium.rules.ts`), priced at the hourly equivalent times (evening percentage - 100%) and (night percentage - 100%), held with `overtime_needs_approval`, hidden from the employee while it waits (`isFixedExtraItemKind`), and paid with the attendance bonus once approved. Fixed overtime is unchanged. Migration `0104_fixed_evening_premium.sql` allows decisions on the new kind.
+- [x] Tests: `fixed-evening-premium.rules.test.ts` (before 21:00, across 21:00, across 00:00, rest day, approval, employee view, moved bands, no premium, hourly salary), and an attendance database test for the directory badge, its HR-only access and its absence from the employee overview. Guide topic "ხელფასი" and `docs/payroll.md` updated.
+
+### B2. Fixed-salary follow-ups (decisions 17 and 18)
+
+- [x] Early arrival: `premiumStartMs` in `fixed-evening-premium.rules.ts` starts premium time at 10:00 for a session that starts between 05:00 and 10:00. Test: 08:30 arrival earns nothing, a 02:00 after-hours start earns 8 night hours. Done 2026-12-15.
+- [x] Employee payroll page and dashboard card: `ownPayrollView` (replaces `withoutHeldFixedBonuses`) removes automatic fixed extras from items, days, breakdown and review markers; the total is salary plus manual lines; "განრიგზე მეტი" hours on the salary tile and fixed day cards; no day-part rows or rates on fixed days. Tests in `live-payroll.rules.test.ts`, `my-live-payroll.test.tsx` and the dashboard widget test.
+- [x] HR and employee totals match (decision 19): automatic fixed extras count in no total; HR pays one with **ბონუსად დამატება**, which writes a manual bonus or premium line and a `converted` decision in one transaction (migration 0105). Earlier approvals return to review with `auto_approval_retired`. `autoBonusMinor` and `attendanceBonusMinor` removed. Tests: rule tests, `live-payroll.rules.test.ts`, and the payroll integration test (conversion, double-conversion refusal, matching totals). Done 2026-12-15.
 
 ### C. 3-hour lock after a night clock-out
 

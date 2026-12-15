@@ -33,7 +33,9 @@ export const attendancePayrollFlagLabels: Record<
   salary_starts_mid_month:
     'ხელფასის შეთანხმება თვის შუიდან იწყება: გადაამოწმეთ დაწყების თარიღი',
   overtime_needs_approval:
-    'ფიქსირებული ხელფასის დამატებითი ანაზღაურება ჩაითვლება მხოლოდ დადასტურების შემდეგ',
+    'ავტომატური თანხა ხელფასში არ ითვლება: ასანაზღაურებლად დაამატეთ ბონუსად ან პრემიად',
+  auto_approval_retired:
+    'ადრე დადასტურდა, მაგრამ ავტომატური თანხა აღარ ითვლება: დაამატეთ ბონუსად ან უარყავით',
 }
 
 export const attendancePayrollStatusPresentation: Record<
@@ -57,6 +59,7 @@ export const attendancePayrollKindLabels: Record<
 > = {
   fixed_rest_day_bonus: 'დასვენების დღის ბონუსი',
   fixed_overtime: 'ზეგანაკვეთური სამუშაო',
+  fixed_evening_premium: 'საღამოს და ღამის დანამატი',
   salary_start_check: 'ხელფასის დაწყების თარიღი',
   missing_scheduled_day: 'დასწრების გადამოწმება',
   hourly_earning: 'საათობრივი დარიცხვა',
@@ -71,6 +74,7 @@ export const attendancePayrollActionLabels: Record<
   overridden: 'კორექტირება',
   voided: 'გაუქმება',
   resolved: 'გადაწყვეტილად მონიშვნა',
+  converted: 'ბონუსად დამატება',
 }
 
 export type HourlyBandDetail = {

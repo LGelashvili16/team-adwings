@@ -134,7 +134,6 @@ describe('attendance-payroll pure calculation rules', () => {
       ...baseInput,
       restDayPolicyTimeline: [],
     })
-    expect(disabled.autoBonusMinor).toBe(0)
     expect(
       disabled.items.filter((i) => i.itemKind === 'fixed_rest_day_bonus'),
     ).toHaveLength(0)
@@ -159,7 +158,9 @@ describe('attendance-payroll pure calculation rules', () => {
     expect(bonuses[0].effectiveAmountMinor).toBe(0)
     expect(bonuses[0].reviewStatus).toBe('needs_review')
     expect(bonuses[0].note).toBe('დასვენების დღეს მუშაობის ბონუსი (2026-11-21)')
-    expect(enabled.autoBonusMinor).toBe(0)
+    expect(enabled.breakdown.totalEarnedMinor).toBe(
+      disabled.breakdown.totalEarnedMinor,
+    )
   })
 
   it('applies Option 1A for short fixed rest-day shift (<4h): full 130% bonus + needs_review warning', () => {
@@ -666,8 +667,13 @@ describe('attendance-payroll pure calculation rules', () => {
         ],
       ]),
     })
-    expect(overridden.autoBonusMinor).toBe(9000)
-    expect(overridden.adjustmentsNeedsReviewCount).toBe(0)
+    // An override saved before conversions existed no longer pays; HR re-adds it as a manual line.
+    const overriddenBonus = overridden.items.find(
+      (item) => item.itemKey === bonus.itemKey,
+    )
+    expect(overriddenBonus?.effectiveAmountMinor).toBe(0)
+    expect(overriddenBonus?.flags).toContain('auto_approval_retired')
+    expect(overridden.adjustmentsNeedsReviewCount).toBe(1)
 
     // Session later edited to 16:00 -> sourceHash changes -> flagged stale_override!
     const stale = evaluateAttendancePayrollMonth({

@@ -21,6 +21,8 @@ export type AttendancePayrollFlag =
   | 'stale_override'
   | 'attendance_needs_check'
   | 'overtime_needs_approval'
+  /** A fixed-salary extra approved before 2026-12-15, when automatic amounts still counted; HR re-adds it as a manual line or declines it. */
+  | 'auto_approval_retired'
   | 'salary_starts_mid_month'
 
 export type AttendancePayrollReviewStatus =
@@ -216,9 +218,8 @@ export type AttendancePayrollDailySummary = {
   gpsWaitingCount: number
   gpsVisits?: EmployeeGpsZoneVisit[]
   totalWorkedSeconds: number
-  /** Attendance-driven earnings on this date (hourly, approved GPS and the fixed rest-day bonus). */
+  /** Attendance-driven earnings on this date: hourly pay and approved GPS. */
   earnedMinor: number
-  autoBonusMinor: number
   hourlyEarnedMinor: number
   needsReviewCount: number
   /** Distinct reasons of this date's items still waiting for a reviewer; facts, never notes. */
@@ -226,6 +227,11 @@ export type AttendancePayrollDailySummary = {
   itemCount: number
   hasMissingAttendance: boolean
   hasGps: boolean
+  /**
+   * Set only on a fixed-salary employee's own page: hours worked beyond the schedule on this day,
+   * that is overtime past the shift or any work on a day off. Hours only, never an amount.
+   */
+  extraWorkedSeconds?: number
 }
 
 export type EmployeeAttendancePayrollEvaluation = {
@@ -252,8 +258,6 @@ export type EmployeeAttendancePayrollEvaluation = {
   fixedProrationSegments: FixedProrationSegment[]
   /** Fixed-salary base and its 1-15 share; null without fixed terms or when the base needs review. */
   fixedBase: FixedMonthBase | null
-  /** Sum of non-voided automatic fixed rest-day bonuses in integer tetri. */
-  autoBonusMinor: number
   /** Sum of non-voided calculated clock-in hourly earnings in integer tetri; GPS is excluded. */
   hourlyCalculatedMinor: number
   /** Total non-voided payable clock-in hourly seconds; GPS is excluded. */
@@ -287,7 +291,6 @@ export type AttendancePayrollReviewRow = {
   proratedFixedMinor: number
   autoRestDayBonusEnabled: boolean
   restDayClockInAllowed: boolean
-  autoBonusMinor: number
   hourlyCalculatedMinor: number
   hourlyPayableSeconds: number
   breakdown: AttendancePayrollBreakdown

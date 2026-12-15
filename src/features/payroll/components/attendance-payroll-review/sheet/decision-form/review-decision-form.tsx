@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -22,8 +23,8 @@ import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payrol
 import {
   attendancePayrollActionSchema,
   attendancePayrollDecisionFormSchema,
+  conversionLineKindSchema,
 } from '#/features/payroll/attendance-payroll.schemas'
-import { attendancePayrollActionLabels } from '#/features/payroll/attendance-payroll.presentation'
 import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
 import { salaryAmountInput } from '#/features/payroll/salary.schemas'
 import {
@@ -40,28 +41,30 @@ import type {
 } from '../hooks/use-attendance-payroll-decision'
 import { DecimalInputField } from '#/features/payroll/components/shared/decimal-input-field'
 import { OverrideRecalculation } from './override-recalculation'
+import {
+  allowedDecisionActions,
+  conversionLineNote,
+  decisionActionLabel,
+} from './decision-actions'
 
-/** Missing scheduled days and salary start checks carry no money, so they can only be resolved. */
-function allowedDecisionActions(
-  item: AttendancePayrollItem,
-): PayrollAttendanceDecisionAction[] {
-  return item.itemKind === 'missing_scheduled_day' ||
-    item.itemKind === 'salary_start_check'
-    ? ['resolved']
-    : ['approved', 'overridden', 'voided']
-}
+const lineKindLabels = { bonus: 'ბონუსი', premium: 'პრემია' } as const
 
 function initialDecisionValues(
   item: AttendancePayrollItem,
   action: PayrollAttendanceDecisionAction,
 ): DecisionFormValues {
-  const amountMinor = item.effectiveAmountMinor
+  // A conversion starts from the suggested amount; other actions from what the item counts now.
+  const amountMinor =
+    action === 'converted'
+      ? item.calculatedAmountMinor
+      : item.effectiveAmountMinor
   const seconds = decisionPrefillSeconds(item)
   return {
     action,
     overrideAmount: amountMinor !== null ? salaryAmountInput(amountMinor) : '',
     overrideHours: seconds !== null ? formatPayrollDuration(seconds) : '',
-    note: item.note,
+    note: action === 'converted' ? conversionLineNote(item) : item.note,
+    lineKind: 'bonus',
     reason: '',
   }
 }
@@ -78,7 +81,6 @@ export function ReviewDecisionForm({
   onPendingChange: (pending: boolean) => void
 }) {
   const allowedActions = allowedDecisionActions(item)
-  const actionLabels = attendancePayrollActionLabels
   const isGpsItem = item.itemKind === 'gps_job_earning'
   const fieldId = (name: string) => `decision-${name}-${item.itemKey}`
   const { saveDecision, error, isSaving } = useAttendancePayrollDecision({
@@ -124,13 +126,15 @@ export function ReviewDecisionForm({
                   }}
                 >
                   <SelectTrigger id={fieldId('action')} className="w-full">
-                    <SelectValue>{actionLabels[field.state.value]}</SelectValue>
+                    <SelectValue>
+                      {decisionActionLabel(item, field.state.value)}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
                       {allowedActions.map((action) => (
                         <SelectItem key={action} value={action}>
-                          {actionLabels[action]}
+                          {decisionActionLabel(item, action)}
                         </SelectItem>
                       ))}
                     </SelectGroup>
@@ -149,7 +153,85 @@ export function ReviewDecisionForm({
 
           <form.Subscribe selector={(state) => state.values.action}>
             {(action) =>
-              action === 'overridden' ? (
+              action === 'converted' ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <form.Field name="lineKind">
+                    {(field) => (
+                      <Field>
+                        <FieldLabel htmlFor={fieldId('line-kind')}>
+                          ჩანაწერის ტიპი <span aria-hidden="true">*</span>
+                        </FieldLabel>
+                        <Select
+                          value={field.state.value}
+                          onValueChange={(next) => {
+                            const parsed =
+                              conversionLineKindSchema.safeParse(next)
+                            if (parsed.success) field.handleChange(parsed.data)
+                          }}
+                        >
+                          <SelectTrigger
+                            id={fieldId('line-kind')}
+                            className="w-full"
+                          >
+                            <SelectValue>
+                              {lineKindLabels[field.state.value]}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="bonus">ბონუსი</SelectItem>
+                              <SelectItem value="premium">პრემია</SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                    )}
+                  </form.Field>
+                  <form.Field name="overrideAmount">
+                    {(field) => (
+                      <DecimalInputField
+                        id={fieldId('line-amount')}
+                        label="თანხა ლარში"
+                        required
+                        value={field.state.value}
+                        isValid={field.state.meta.isValid}
+                        errors={field.state.meta.errors}
+                        onChange={field.handleChange}
+                        onBlur={field.handleBlur}
+                      />
+                    )}
+                  </form.Field>
+                  <form.Field name="note">
+                    {(field) => (
+                      <Field
+                        className="sm:col-span-2"
+                        data-invalid={!field.state.meta.isValid}
+                      >
+                        <FieldLabel htmlFor={fieldId('line-note')}>
+                          შენიშვნა
+                        </FieldLabel>
+                        <Textarea
+                          id={fieldId('line-note')}
+                          className="min-h-14"
+                          maxLength={500}
+                          value={field.state.value}
+                          onBlur={field.handleBlur}
+                          onChange={(event) =>
+                            field.handleChange(event.target.value)
+                          }
+                          aria-invalid={!field.state.meta.isValid}
+                        />
+                        <FieldDescription>
+                          ჩანაწერი დაემატება ბონუსების, პრემიებისა და ჯარიმების
+                          სიას ამ დღის თარიღით. თანამშრომელი ხედავს მხოლოდ
+                          ბონუსების ან პრემიების ჯამს.
+                        </FieldDescription>
+                        <FieldError errors={field.state.meta.errors} />
+                      </Field>
+                    )}
+                  </form.Field>
+                </div>
+              ) : action === 'overridden' ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <form.Field name="overrideAmount">
                     {(field) => (

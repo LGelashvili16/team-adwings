@@ -30,7 +30,6 @@ const day = {
   gpsWaitingCount: 0,
   totalWorkedSeconds: 4 * 3600,
   earnedMinor: 10400,
-  autoBonusMinor: 0,
   hourlyEarnedMinor: 10400,
   needsReviewCount: 0,
   itemCount: 1,
@@ -49,7 +48,7 @@ const view: MyLivePayrollView = {
   employment: 'confirmed',
   autoRestDayBonusEnabled: false,
   salaryMinor: 54400,
-  attendanceBonusMinor: 0,
+  extraWorkedSeconds: null,
   adjustments: {
     bonusMinor: 5000,
     premiumMinor: 0,
@@ -160,6 +159,38 @@ it('shows day-part bands only for hourly pay', async () => {
       name: 'სამუშაო დრო დღის მონაკვეთების მიხედვით',
     }),
   ).not.toBeInTheDocument()
+})
+
+it('shows a fixed salary with extra hours but no automatic amounts or rates', async () => {
+  const fixedDay = {
+    ...day,
+    salaryKind: 'monthly' as const,
+    restDayAmountMinor: 0,
+    earnedMinor: 0,
+    hourlyEarnedMinor: 0,
+    extraWorkedSeconds: 4 * 3600,
+  }
+  getMyLivePayroll.mockResolvedValue({
+    ok: true,
+    value: {
+      ...view,
+      salaryKind: 'monthly',
+      salaryMinor: 200000,
+      totalMinor: 203500,
+      extraWorkedSeconds: 5.5 * 3600,
+      days: [fixedDay],
+    },
+  })
+  renderSection()
+  expect(await screen.findByText('განრიგზე მეტი: 05:30:00')).toBeInTheDocument()
+  // The bonus tile holds only the manual bonus; no automatic line is listed under it.
+  expect(screen.getByText('50,00 ₾')).toBeInTheDocument()
+  expect(screen.queryByText(/ზეგანაკვეთური/)).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: /სამუშაო დღეები/ }))
+  expect(await screen.findByText('განრიგზე მეტი: 04:00:00')).toBeInTheDocument()
+  expect(screen.queryByText(/\+30%/)).not.toBeInTheDocument()
+  expect(screen.getByText('ფიქს. ტარიფი')).toBeInTheDocument()
 })
 
 it('explains a reduced fixed salary after approved unpaid leave', async () => {

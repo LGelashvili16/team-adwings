@@ -4,10 +4,6 @@ import type { DailyLedger } from './daily-ledger.rules'
 
 /** Running month totals; amounts are integer tetri and durations whole seconds. */
 export type MonthTotals = {
-  /** Approved fixed-salary rest-day bonuses and overtime together. */
-  autoBonusMinor: number
-  /** The overtime share of autoBonusMinor; it is not rest-day pay. */
-  fixedOvertimeMinor: number
   hourlyCalculatedMinor: number
   hourlyPayableSeconds: number
   salaryNeedsReviewCount: number
@@ -40,8 +36,6 @@ export function accumulateItems(
   ledger: DailyLedger,
 ): ItemTotals {
   const totals: MonthTotals = {
-    autoBonusMinor: 0,
-    fixedOvertimeMinor: 0,
     hourlyCalculatedMinor: 0,
     hourlyPayableSeconds: 0,
     salaryNeedsReviewCount: 0,
@@ -88,24 +82,8 @@ export function accumulateItems(
     }
     if (item.reviewStatus === 'voided') continue
 
-    if (item.itemKind === 'fixed_rest_day_bonus') {
-      const bonus = item.effectiveAmountMinor ?? 0
-      totals.autoBonusMinor += bonus
-      if (dayEntry) {
-        dayEntry.autoBonusMinor += bonus
-        dayEntry.restDayAmountMinor += bonus
-        dayEntry.earnedMinor += bonus
-      }
-    } else if (item.itemKind === 'fixed_overtime') {
-      // Approved fixed-salary overtime is paid with the attendance bonuses.
-      const bonus = item.effectiveAmountMinor ?? 0
-      totals.autoBonusMinor += bonus
-      totals.fixedOvertimeMinor += bonus
-      if (dayEntry) {
-        dayEntry.autoBonusMinor += bonus
-        dayEntry.earnedMinor += bonus
-      }
-    } else if (item.itemKind === 'hourly_earning') {
+    // Automatic fixed-salary extras are suggestions and add nothing here: HR pays them as manual lines.
+    if (item.itemKind === 'hourly_earning') {
       addHourlyItem(item, totals, ledger)
     }
   }

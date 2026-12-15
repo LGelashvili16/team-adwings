@@ -35,6 +35,7 @@ describe('payroll durations', () => {
       action: 'overridden' as const,
       overrideAmount: '260.52',
       note: '',
+      lineKind: 'bonus' as const,
       reason: '',
     }
     expect(

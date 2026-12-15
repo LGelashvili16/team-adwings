@@ -729,6 +729,20 @@
       "when": 1797099386651,
       "tag": "0103_salary_start_check",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1797341182112,
+      "tag": "0104_fixed_evening_premium",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797345097842,
+      "tag": "0105_fixed_extra_conversion",
+      "breakpoints": true
     }
   ]
 }

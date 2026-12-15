@@ -73,18 +73,10 @@ export function buildMonthBreakdown(
       fixedBaseMinor !== null
         ? fixedBaseMinor + totals.hourlyStandardMinor
         : null
-    totalEarnedMinor =
-      (fixedBaseMinor ?? 0) +
-      totals.hourlyCalculatedMinor +
-      totals.autoBonusMinor
+    totalEarnedMinor = (fixedBaseMinor ?? 0) + totals.hourlyCalculatedMinor
   } else if (fixedOnly) {
     standardAmountMinor = fixedBaseMinor
-    totalEarnedMinor =
-      fixedBaseMinor !== null
-        ? fixedBaseMinor + totals.autoBonusMinor
-        : totals.autoBonusMinor > 0
-          ? totals.autoBonusMinor
-          : null
+    totalEarnedMinor = fixedBaseMinor
   } else if (hourlyOnly) {
     standardAmountMinor = totals.hourlyStandardMinor
     totalEarnedMinor = totals.hourlyCalculatedMinor
@@ -101,11 +93,8 @@ export function buildMonthBreakdown(
     nightSeconds: totals.nightSeconds,
     nightAmountMinor: totals.nightAmountMinor,
     restDaySeconds: totals.restDaySeconds,
-    // Overtime is part of the attendance bonus but not rest-day pay.
-    restDayAmountMinor:
-      totals.autoBonusMinor -
-      totals.fixedOvertimeMinor +
-      totals.hourlyRestDayMinor,
+    // Only hourly rest-day pay: a fixed salary's rest-day bonus is a manual line since 2026-12-15.
+    restDayAmountMinor: totals.hourlyRestDayMinor,
     gpsSeconds: totals.gpsSeconds,
     gpsAmountMinor: totals.gpsAmountMinor,
     pendingGpsSeconds: totals.pendingGpsSeconds,
