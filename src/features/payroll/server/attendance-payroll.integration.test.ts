@@ -505,10 +505,8 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         hourlyPayableSeconds: 11 * 3600,
         totalMinor: 22000 + 5000 - 1500,
       })
-      expect(month.lines.map((line) => line.date)).toEqual([
-        '2026-11-05',
-        '2026-11-20',
-      ])
+      // Individual lines stay with HR; the employee gets only the totals.
+      expect(month).not.toHaveProperty('lines')
       // Only the employee's own day appears; the colleague's session on the 11th does not.
       expect(month.days.map((day) => day.date)).toEqual(['2026-11-10'])
       expect(month.days[0]).not.toHaveProperty('gpsVisits')
@@ -517,7 +515,6 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         period: 'second',
       })
       expect(secondHalf.salaryMinor).toBe(0)
-      expect(secondHalf.lines).toHaveLength(1)
       expect(secondHalf.adjustments.fineMinor).toBe(1500)
 
       await expect(

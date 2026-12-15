@@ -46,7 +46,7 @@ it.each([
       ...search,
       sort,
       q: 'თბილისი',
-      kind: 'measurement' as const,
+      kind: ['measurement' as const],
     }
     render(<JobsList items={[item]} search={current} />)
     const header = screen.getByRole('columnheader', { name: 'ჩაბარების ვადა' })

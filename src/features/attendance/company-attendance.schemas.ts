@@ -20,6 +20,7 @@ export const companyAttendanceStatusFilterSchema = z.enum(
     'auto-closed',
     'needs-check',
     'blocked',
+    'in-gps-zone',
   ],
   { error: 'დასწრების სტატუსი არასწორია.' },
 )

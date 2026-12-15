@@ -29,7 +29,11 @@ function contrastRatio(a: string, b: string) {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-function ensureDarkContrast(foreground: string, background: string, min: number) {
+function ensureDarkContrast(
+  foreground: string,
+  background: string,
+  min: number,
+) {
   if (contrastRatio(foreground, background) >= min) return foreground
   let lo = 0
   let hi = 0.6
@@ -228,7 +232,7 @@ export const accentControlStyles = `
 ${accentRoot} ::selection{background:var(--accent);color:var(--accent-foreground);}
 ${accentRoot} [data-slot='pagination'] [aria-current='page']{background:var(--accent);color:var(--accent-foreground);border-color:var(--primary);}
 ${accentRoot} [data-slot='table-row'][data-state='selected']{background:var(--accent);}
-${accentRoot} [data-slot='select-item'][data-selected],${accentRoot} [data-slot='dropdown-menu-checkbox-item'][data-checked],${accentRoot} [data-slot='dropdown-menu-radio-item'][data-checked]{background:var(--accent);color:var(--accent-foreground);}
+${accentRoot} [data-slot='select-item'][data-selected]:not([data-indicator='checkbox']),${accentRoot} [data-slot='dropdown-menu-checkbox-item'][data-checked],${accentRoot} [data-slot='dropdown-menu-radio-item'][data-checked]{background:var(--accent);color:var(--accent-foreground);}
 ${accentRoot} [data-range-middle='true']{background:var(--accent);color:var(--accent-foreground);}
 ${accentRoot} [data-selected-single='true'],${accentRoot} [data-range-start='true'],${accentRoot} [data-range-end='true']{background:var(--primary);color:var(--primary-foreground);}
 `

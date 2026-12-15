@@ -46,7 +46,7 @@ export function GpsRulesPanel({ form, baseline }: RulePanelProps) {
         <PayRuleRow
           id="rate-gps-row-allowance"
           title="დამატებითი დრო"
-          window="ერთხელ სამუშაოზე დღეში, ზონიდან გასვლისას"
+          window="ერთხელ ზონაში ყოფნაზე, ზონიდან გასვლისას"
           value={
             <RateNumberField
               form={form}
@@ -119,10 +119,11 @@ export function ReviewLimitsPanel({ form, baseline }: RulePanelProps) {
         selector={(state) => ({
           daytime: state.values.rules.daytimeAllowanceMinutes,
           short: state.values.rules.shortRestDayMinutes,
+          longVisit: state.values.rules.gpsLongVisitMinutes,
         })}
       >
-        {({ daytime, short }) => (
-          <div className="grid gap-4 p-5 @lg:grid-cols-2">
+        {({ daytime, short, longVisit }) => (
+          <div className="grid gap-4 p-5 @lg:grid-cols-2 @4xl:grid-cols-3">
             <RateNumberField
               form={form}
               name="daytimeAllowanceMinutes"
@@ -140,6 +141,16 @@ export function ReviewLimitsPanel({ form, baseline }: RulePanelProps) {
               description={
                 Number.isFinite(short)
                   ? `${formatMinutes(short)}-ზე მოკლე დასვენების დღის ცვლა გადასამოწმებლად მოინიშნება.`
+                  : undefined
+              }
+            />
+            <RateNumberField
+              form={form}
+              name="gpsLongVisitMinutes"
+              baseline={baseline.gpsLongVisitMinutes}
+              description={
+                Number.isFinite(longVisit)
+                  ? `${formatMinutes(longVisit)}-ზე გრძელი GPS ვიზიტი, მაგალითად ობიექტზე დარჩენილი ტრეკერით, გადასამოწმებლად მოინიშნება.`
                   : undefined
               }
             />

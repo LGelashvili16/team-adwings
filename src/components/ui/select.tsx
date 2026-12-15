@@ -116,27 +116,50 @@ function SelectLabel({
 function SelectItem({
   className,
   children,
+  indicator = 'check',
   ...props
-}: SelectPrimitive.Item.Props) {
+}: SelectPrimitive.Item.Props & {
+  /** `checkbox` draws a leading checkbox for lists where several items stay selected. */
+  indicator?: 'check' | 'checkbox'
+}) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
+      data-indicator={indicator}
       className={cn(
-        "relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "group/select-item relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        indicator === 'checkbox' && 'gap-2 pr-3',
         className,
       )}
       {...props}
     >
+      {indicator === 'checkbox' ? (
+        // A visual checkbox only: the option itself carries the selected state,
+        // so a nested interactive checkbox would duplicate it for assistive technology.
+        <span
+          aria-hidden="true"
+          className="pointer-events-none flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input transition-colors dark:bg-input/30 group-data-[selected]/select-item:border-primary group-data-[selected]/select-item:bg-primary group-data-[selected]/select-item:text-primary-foreground dark:group-data-[selected]/select-item:bg-primary"
+        >
+          <SelectPrimitive.ItemIndicator
+            render={<span className="flex items-center justify-center" />}
+          >
+            {/* Keeps contrast on the highlighted row, whose focus style recolors every descendant. */}
+            <IconCheck className="pointer-events-none size-3.5! text-primary-foreground! *:text-primary-foreground!" />
+          </SelectPrimitive.ItemIndicator>
+        </span>
+      ) : null}
       <SelectPrimitive.ItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
         {children}
       </SelectPrimitive.ItemText>
-      <SelectPrimitive.ItemIndicator
-        render={
-          <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
-        }
-      >
-        <IconCheck className="pointer-events-none" />
-      </SelectPrimitive.ItemIndicator>
+      {indicator === 'check' ? (
+        <SelectPrimitive.ItemIndicator
+          render={
+            <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
+          }
+        >
+          <IconCheck className="pointer-events-none" />
+        </SelectPrimitive.ItemIndicator>
+      ) : null}
     </SelectPrimitive.Item>
   )
 }

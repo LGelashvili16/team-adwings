@@ -16,6 +16,7 @@ import {
   isPercentField,
   rateFieldLabels,
   rateFieldMaxMinutes,
+  rateFieldMinMinutes,
 } from '../payroll-rates.presentation'
 import type { PayrollRatesForm } from '../hooks/use-payroll-rates-form'
 import type { RateNumberField as RateField } from '../payroll-rates.presentation'
@@ -71,7 +72,7 @@ export function RateNumberField({
                 type="number"
                 inputMode="numeric"
                 required
-                min={percent ? 100 : 0}
+                min={percent ? 100 : rateFieldMinMinutes(name)}
                 max={percent ? 300 : rateFieldMaxMinutes(name)}
                 step={percent ? 1 : 5}
                 className="tabular-nums"

@@ -17,7 +17,8 @@ import {
   CardFooter,
 } from '#/components/ui/card'
 import { formatJobDay } from '../jobs.dates'
-import { hasJobCoordinates } from '../jobs.rules'
+import { hasJobCoordinates, isActiveJobStatusFilter } from '../jobs.rules'
+import { jobKindSchema } from '../jobs.schemas'
 import { JobStatusBadge } from './job-status-badge'
 import { JobKindBadge } from './job-kind-badge'
 import { JobOverdueBadge } from './job-overdue-badge'
@@ -37,8 +38,8 @@ export function JobsEmpty({
 }) {
   const filtered = Boolean(
     search.q ||
-    search.kind !== 'all' ||
-    search.status !== 'all' ||
+    search.kind.length !== jobKindSchema.options.length ||
+    !isActiveJobStatusFilter(search.status) ||
     search.scope !== 'all' ||
     search.deadlineState !== 'all',
   )

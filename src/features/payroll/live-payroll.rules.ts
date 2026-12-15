@@ -135,25 +135,6 @@ export function livePayrollNeedsAttention({
   )
 }
 
-/** The employee's own manual lines for a period, ordered by date with undated legacy lines last. */
-export function linesInPeriod(
-  lines: readonly MonthlyAdjustment[],
-  month: string,
-  period: AttendancePayrollPeriod,
-): MonthlyAdjustment[] {
-  return lines
-    .filter(
-      (line) =>
-        line.kind !== 'compensation' &&
-        (line.date
-          ? isDateInPeriod(line.date, month, period)
-          : period === 'all'),
-    )
-    .sort((left, right) =>
-      (left.date ?? '9999').localeCompare(right.date ?? '9999'),
-    )
-}
-
 /** A month is final only once it has ended, nothing waits for review and the salary is known. */
 export function isLivePayrollFinal({
   inProgress,

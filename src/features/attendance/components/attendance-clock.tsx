@@ -39,6 +39,7 @@ import {
 import { cn } from '#/lib/utils'
 import { AttendanceClockPattern } from './attendance-clock-pattern'
 import { WorkCurrent } from './work-current'
+import { AttendanceGpsZonePanel } from './attendance-gps-zone-panel'
 import { workDuringLeaveTitles } from '#/features/leave/leave.presentation'
 
 const digitFormat = { minimumIntegerDigits: 2, maximumFractionDigits: 0 }
@@ -265,6 +266,7 @@ export function AttendanceClock({
             </Badge>
           ) : null}
         </div>
+        {workLog ? null : <AttendanceGpsZonePanel overview={overview} />}
         <div
           className={cn(
             'flex flex-wrap gap-group-gap text-xs text-muted-foreground md:text-sm',

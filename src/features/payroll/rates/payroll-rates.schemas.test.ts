@@ -68,6 +68,22 @@ describe('payroll rate schemas', () => {
     ).toBe(false)
   })
 
+  it('keeps the GPS long visit limit between 1 hour and 48 hours', () => {
+    const limit = (gpsLongVisitMinutes: number) =>
+      payrollRateRulesSchema.safeParse({
+        ...DEFAULT_PAYROLL_RATE_RULES,
+        gpsLongVisitMinutes,
+      })
+    expect(limit(60).success).toBe(true)
+    expect(limit(2880).success).toBe(true)
+    expect(limit(59).error?.issues[0]?.message).toBe(
+      'ზღვარი 60 წუთზე ნაკლები ვერ იქნება.',
+    )
+    expect(limit(2881).error?.issues[0]?.message).toBe(
+      'მნიშვნელობა 2880 წუთს ვერ გადააჭარბებს.',
+    )
+  })
+
   it('accepts an empty reason but rejects a short one and an invalid start month', () => {
     const base = {
       effectiveMonth: '2027-01',

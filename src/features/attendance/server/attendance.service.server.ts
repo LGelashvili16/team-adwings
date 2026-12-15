@@ -37,7 +37,11 @@ import type { clockProofSchema } from '#/features/attendance-security/attendance
 import type { ClockSecurityContext } from '#/features/attendance-security/server/attendance-security-context.server'
 import type { z } from 'zod'
 import { currentActor } from '#/features/attendance-security/server/attendance-security.repository.server'
-import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
+import {
+  readEmployeeGpsZoneVisits,
+  readEmployeesInGpsZone,
+} from '#/features/gps/server/gps-geofence-presence.service.server'
+import { readSalaryKindOnDate } from '#/features/payroll/server/salary-kind.server'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 
@@ -146,6 +150,10 @@ export async function getAttendanceOverview(
       now,
       startOfWorkWeek(workday.date),
     )
+    const gpsZone = (await readEmployeesInGpsZone(tx, [employeeId])).get(
+      employeeId,
+    )
+    const salaryKind = await readSalaryKindOnDate(tx, employeeId, workday.date)
     return {
       serverNow: now.toISOString(),
       workday,
@@ -168,6 +176,10 @@ export async function getAttendanceOverview(
         : null,
       today: recent.find((day) => day.date === workday.date) ?? null,
       recent,
+      salaryKind,
+      gpsZone: gpsZone
+        ? { jobTitle: gpsZone.jobTitle, enteredAt: gpsZone.enteredAt }
+        : null,
       week: {
         seconds: weekDays.reduce((sum, day) => sum + day.seconds, 0),
         days: weekDays.length,

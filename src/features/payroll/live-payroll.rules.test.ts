@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   isLivePayrollFinal,
-  linesInPeriod,
   adjustmentsInPeriod,
   isDateInPeriod,
   livePayrollAmounts,
@@ -137,41 +136,6 @@ describe('livePayrollNeedsAttention', () => {
   })
 })
 
-describe('linesInPeriod', () => {
-  const periodLines: MonthlyAdjustment[] = [
-    {
-      kind: 'fine',
-      date: '2026-11-20',
-      amountMinor: 500,
-      reason: 'დაგვიანება',
-    },
-    { kind: 'bonus', amountMinor: 1000, reason: 'ძველი' },
-    { kind: 'bonus', date: '2026-11-03', amountMinor: 2000, reason: '' },
-    { kind: 'compensation', date: '2026-11-04', amountMinor: 9000, reason: '' },
-  ]
-
-  it('orders the month by date, puts undated lines last and leaves out compensation', () => {
-    expect(
-      linesInPeriod(periodLines, '2026-11', 'all').map(
-        (line) => line.amountMinor,
-      ),
-    ).toEqual([2000, 500, 1000])
-  })
-
-  it('keeps only dated lines of the chosen half', () => {
-    expect(
-      linesInPeriod(periodLines, '2026-11', 'first').map(
-        (line) => line.amountMinor,
-      ),
-    ).toEqual([2000])
-    expect(
-      linesInPeriod(periodLines, '2026-11', 'second').map(
-        (line) => line.amountMinor,
-      ),
-    ).toEqual([500])
-  })
-})
-
 describe('isLivePayrollFinal', () => {
   const settled = {
     inProgress: false,
@@ -208,9 +172,7 @@ describe('withoutHeldFixedBonuses', () => {
         item('missing_scheduled_day', 'needs_review', [
           'incomplete_attendance',
         ]),
-        item('salary_start_check', 'needs_review', [
-          'salary_starts_mid_month',
-        ]),
+        item('salary_start_check', 'needs_review', ['salary_starts_mid_month']),
       ],
       [
         {

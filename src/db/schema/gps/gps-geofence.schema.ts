@@ -56,7 +56,7 @@ export const gpsJobVisit = pgTable(
     entryFixId: uuid('entry_fix_id')
       .notNull()
       .references(() => gpsPosition.id, { onDelete: 'restrict' }),
-    /** First qualifying outside GPS fix that ended this visit; null while still on site. */
+    /** First qualifying outside GPS fix that ended this visit; null while still on site, and null when the visit was closed because its tracker fell silent. */
     exitFixId: uuid('exit_fix_id').references(() => gpsPosition.id, {
       onDelete: 'restrict',
     }),
@@ -64,11 +64,11 @@ export const gpsJobVisit = pgTable(
     confirmedEntryAt: timestamp('confirmed_entry_at', {
       withTimezone: true,
     }).notNull(),
-    /** UTC instant of the first qualifying outside fix; null while the visit is still open. */
+    /** UTC instant of the first qualifying outside fix, or the last time the crew was known on site when a silent tracker's visit was closed; null while the visit is still open. */
     confirmedExitAt: timestamp('confirmed_exit_at', { withTimezone: true }),
     /** Exact elapsed seconds spent on site between confirmed entry and confirmed exit; zero while open. */
     onSiteSeconds: integer('on_site_seconds').notNull().default(0),
-    /** Lifecycle state: open while on site, completed after confirmed exit, or uncertain when overlapping jobs/anomalies require review. */
+    /** Lifecycle state: open while on site (also after the job is completed or rejected, until the crew leaves), completed after confirmed exit, or uncertain when a silent tracker or another anomaly requires review. Overlapping job zones are not uncertain: payroll pays shared crew time once. */
     status: text('status').$type<GpsVisitStatus>().notNull(),
     /** Optional Georgian diagnostic or conflict summary when review is needed. */
     note: text('note').notNull().default(''),

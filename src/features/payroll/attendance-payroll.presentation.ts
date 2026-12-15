@@ -23,6 +23,10 @@ export const attendancePayrollFlagLabels: Record<
   excess_daytime_hours: 'დღის საათები აღემატება განრიგი + 2 სთ ზღვარს',
   schedule_unknown: 'ამ თარიღზე სამუშაო განრიგი უცნობია',
   gps_uncertain_visit: 'GPS ვიზიტი დაუსრულებელია ან დაუზუსტებელია',
+  gps_long_visit:
+    'GPS ვიზიტი ზღვარზე გრძელია - შეამოწმეთ, ხომ არ დარჩა ტრეკერი ობიექტზე',
+  gps_overlapping_visit:
+    'GPS ვიზიტი სხვა GPS ვიზიტს ემთხვევა: საერთო დრო მხოლოდ ერთხელ ანაზღაურდება',
   stale_override: 'წყარო შეიცვალა - საჭიროა ხელახალი გადამოწმება',
   attendance_needs_check:
     'დასწრება გადასამოწმებელია: განრიგის გარეთ ნამუშევარი ან ავტომატური დასრულება',
@@ -128,7 +132,7 @@ export function hourlyBandDetails(
     },
     gps_allowance: {
       title: 'დამატებითი დრო',
-      window: `+${formatMinutes(rates.gps.allowanceMinutes)}, ერთხელ სამუშაოზე დღეში`,
+      window: `+${formatMinutes(rates.gps.allowanceMinutes)}, ერთხელ ზონაში ყოფნაზე`,
       rateLabel: 'გასვლის მონაკვეთით',
       badgeVariant: 'purple',
     },

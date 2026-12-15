@@ -123,3 +123,8 @@ export const gpsSaveSchema = z.union(
   ],
   { error: 'მოწყობილობის მონაცემები არასწორია.' },
 )
+
+/** Content-free personal wake-up sent when the actor's crew tracker enters or leaves a job zone. */
+export const gpsPresenceRealtimeSchema = z
+  .object({ recipientId: z.string().min(1).max(256) })
+  .strict()

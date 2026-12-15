@@ -6,6 +6,14 @@ import { jobSearchSchema } from '../jobs.schemas'
 
 vi.mock('#/hooks/use-mobile', () => ({ useIsMobile: () => false }))
 
+/** Text a person sees and hears, without the hidden labels that fix the pill width. */
+function shownText(element: HTMLElement) {
+  const copy = element.cloneNode(true) as HTMLElement
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]'))
+    hidden.remove()
+  return copy.textContent.trim()
+}
+
 describe('job URL filters', () => {
   it.each([
     ['დღეს და მომავალი ვადები', 'upcoming'],
@@ -110,18 +118,62 @@ describe('job URL filters', () => {
     await new Promise((resolve) => setTimeout(resolve, 350))
     expect(onChange).not.toHaveBeenCalled()
   })
+  it('shows open work by default and adds completed jobs with a checkbox', async () => {
+    const onChange = vi.fn()
+    const search = jobSearchSchema.parse({ page: 2 })
+    render(<JobsFilters search={search} onChange={onChange} />)
+    const status = screen.getByRole('combobox', { name: 'სამუშაოს სტატუსი' })
+    expect(shownText(status)).toBe('აქტიური სამუშაოები')
+    await userEvent.click(status)
+    expect(
+      await screen.findByRole('option', { name: 'დაგეგმილი' }),
+    ).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('option', { name: 'შესრულებული' })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    )
+    await userEvent.click(screen.getByRole('option', { name: 'შესრულებული' }))
+    expect(onChange).toHaveBeenCalledWith(
+      {
+        ...search,
+        page: 1,
+        status: ['pending', 'en_route', 'on_site', 'completed'],
+      },
+      false,
+    )
+  })
+  it('selects every status at once and keeps the last status chosen', async () => {
+    const onChange = vi.fn()
+    const search = jobSearchSchema.parse({ status: ['completed'] })
+    render(<JobsFilters search={search} onChange={onChange} />)
+    const status = screen.getByRole('combobox', { name: 'სამუშაოს სტატუსი' })
+    expect(shownText(status)).toBe('შესრულებული')
+    await userEvent.click(status)
+    expect(
+      await screen.findByRole('option', { name: 'შესრულებული' }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(screen.getByRole('option', { name: 'ყველა სტატუსი' }))
+    expect(onChange).toHaveBeenCalledWith(
+      {
+        ...search,
+        status: ['pending', 'en_route', 'on_site', 'completed', 'rejected'],
+      },
+      false,
+    )
+  })
   it('applies category changes immediately and rejects overlong search', async () => {
     const onChange = vi.fn()
     const search = jobSearchSchema.parse({ page: 4 })
     render(<JobsFilters search={search} onChange={onChange} />)
-    await userEvent.click(
-      screen.getByRole('combobox', { name: 'სამუშაოს ტიპი' }),
-    )
+    const kind = screen.getByRole('combobox', { name: 'სამუშაოს ტიპი' })
+    expect(shownText(kind)).toBe('ყველა ტიპი')
+    await userEvent.click(kind)
     await userEvent.click(await screen.findByRole('option', { name: 'აზომვა' }))
     expect(onChange).toHaveBeenCalledWith(
-      { ...search, page: 1, kind: 'measurement' },
+      { ...search, page: 1, kind: ['installation', 'other'] },
       false,
     )
+    await userEvent.keyboard('{Escape}')
     onChange.mockClear()
     await userEvent.clear(
       screen.getByRole('textbox', { name: 'სამუშაოს ძიება' }),

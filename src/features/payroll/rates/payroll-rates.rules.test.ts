@@ -181,6 +181,7 @@ describe('rateRulesEqual', () => {
         fixedRestDayBonusPercent: 130,
         fixedRestDayBasis: 'day',
         fixedOvertimePercent: 100,
+        gpsLongVisitMinutes: 720,
         daytimeAllowanceMinutes: 120,
       }),
     ) as RateRules
@@ -310,5 +311,34 @@ describe('fixed overtime percent', () => {
       normalizeStoredRateRules({ ...stored, fixedOvertimePercent: 150 })
         .fixedOvertimePercent,
     ).toBe(150)
+  })
+})
+
+describe('GPS long visit review limit', () => {
+  it('reads versions saved before it existed as 12 hours', () => {
+    const { gpsLongVisitMinutes: _omitted, ...stored } =
+      DEFAULT_PAYROLL_RATE_RULES
+    expect(normalizeStoredRateRules(stored).gpsLongVisitMinutes).toBe(720)
+    expect(
+      normalizeStoredRateRules({ ...stored, gpsLongVisitMinutes: 600 })
+        .gpsLongVisitMinutes,
+    ).toBe(600)
+  })
+  it('is a review limit that counts as a change and shows only to managers', () => {
+    const edited: RateRules = {
+      ...DEFAULT_PAYROLL_RATE_RULES,
+      gpsLongVisitMinutes: 600,
+    }
+    expect(rateRulesEqual(edited, DEFAULT_PAYROLL_RATE_RULES)).toBe(false)
+    expect(changedRuleCount('review', DEFAULT_PAYROLL_RATE_RULES, edited)).toBe(
+      1,
+    )
+    expect(rateSectionOfField('rules.gpsLongVisitMinutes')).toBe('review')
+    expect(rateDifferences(DEFAULT_PAYROLL_RATE_RULES, edited)).toEqual([
+      { label: 'GPS გრძელი ვიზიტის ზღვარი', before: '12 სთ', after: '10 სთ' },
+    ])
+    expect(
+      rateDifferences(DEFAULT_PAYROLL_RATE_RULES, edited, 'hourly'),
+    ).toEqual([])
   })
 })

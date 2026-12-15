@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -19,6 +19,7 @@ import { jobTransitionSchema } from '../jobs.schemas'
 import { jobStatuses } from '../jobs.presentation'
 import { jobsKeys } from '../jobs.queries'
 import { allowedJobTransitions } from '../jobs.rules'
+import { JobsStatusFilterContext } from '../jobs-status-filter-context'
 import { JobConflictReview } from './job-conflict-review'
 import type { Actor } from '#/lib/authorization/actor'
 import type { JobDetail, JobStatus } from '../jobs.types'
@@ -35,6 +36,7 @@ export function JobTransitionDialog({
   onClose: () => void
 }) {
   const client = useQueryClient()
+  const statusFilter = useContext(JobsStatusFilterContext)
   const actorId = actor.id
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
@@ -67,7 +69,17 @@ export function JobTransitionDialog({
           void client.invalidateQueries({ queryKey: jobsKeys.all(actorId) })
           return
         }
-        toast.success('სამუშაოს სტატუსი განახლებულია.')
+        // On the jobs page a status the filter leaves out removes the job from
+        // the map and list, so say so and offer to bring that status back.
+        if (statusFilter && !statusFilter.statuses.includes(status))
+          toast.success('სამუშაოს სტატუსი განახლებულია.', {
+            description: 'მიმდინარე ფილტრით ეს სამუშაო აღარ ჩანს.',
+            action: {
+              label: 'ჩვენება',
+              onClick: () => statusFilter.show(status),
+            },
+          })
+        else toast.success('სამუშაოს სტატუსი განახლებულია.')
         void client.invalidateQueries({ queryKey: jobsKeys.all(actorId) })
         onClose()
       } catch {

@@ -35,14 +35,17 @@ import { useIsMobile } from '#/hooks/use-mobile'
 import { useUrlFilterForm } from '#/hooks/use-url-filter-form'
 import { cn } from '#/lib/utils'
 import {
+  activeJobStatuses,
   jobFilterSchema,
   jobKindSchema,
   jobStatusSchema,
 } from '../jobs.schemas'
 import { jobKinds, jobStatuses } from '../jobs.presentation'
 import { jobsMonthRange } from '../jobs.dates'
+import { isActiveJobStatusFilter } from '../jobs.rules'
 import { JobsDateRange } from './jobs-date-range'
-import type { JobSearch } from '../jobs.types'
+import { JobsChoiceFilter } from './jobs-choice-filter'
+import type { JobKind, JobSearch, JobStatus } from '../jobs.types'
 import type { z } from 'zod'
 
 type Filters = z.infer<typeof jobFilterSchema>
@@ -58,29 +61,40 @@ const signature = (search: JobSearch) =>
     search.from,
     search.to,
   ])
+const statusOptions = jobStatusSchema.options.map((value) => ({
+  value,
+  label: jobStatuses[value].label,
+}))
+const kindOptions = jobKindSchema.options.map((value) => ({
+  value,
+  label: jobKinds[value].label,
+}))
+/** `2 ...` up to one less than every option; a full selection has its own text. */
+const countSummaries = (total: number, noun: string) =>
+  Array.from({ length: total - 2 }, (_, index) => `${index + 2} ${noun}`)
+const statusSummaries = [
+  'ყველა სტატუსი',
+  'აქტიური სამუშაოები',
+  ...statusOptions.map((option) => option.label),
+  ...countSummaries(statusOptions.length, 'სტატუსი'),
+]
+const kindSummaries = [
+  'ყველა ტიპი',
+  ...kindOptions.map((option) => option.label),
+  ...countSummaries(kindOptions.length, 'ტიპი'),
+]
+function statusSummary(statuses: ReadonlyArray<JobStatus>) {
+  if (statuses.length === statusOptions.length) return 'ყველა სტატუსი'
+  if (isActiveJobStatusFilter(statuses)) return 'აქტიური სამუშაოები'
+  if (statuses.length === 1) return jobStatuses[statuses[0]].label
+  return `${statuses.length} სტატუსი`
+}
+function kindSummary(kinds: ReadonlyArray<JobKind>) {
+  if (kinds.length === kindOptions.length) return 'ყველა ტიპი'
+  if (kinds.length === 1) return jobKinds[kinds[0]].label
+  return `${kinds.length} ტიპი`
+}
 const filterFields = [
-  {
-    name: 'status',
-    label: 'სამუშაოს სტატუსი',
-    options: [
-      { value: 'all', label: 'ყველა სტატუსი' },
-      ...jobStatusSchema.options.map((value) => ({
-        value,
-        label: jobStatuses[value].label,
-      })),
-    ],
-  },
-  {
-    name: 'kind',
-    label: 'სამუშაოს ტიპი',
-    options: [
-      { value: 'all', label: 'ყველა ტიპი' },
-      ...jobKindSchema.options.map((value) => ({
-        value,
-        label: jobKinds[value].label,
-      })),
-    ],
-  },
   {
     name: 'scope',
     label: 'სამუშაოები',
@@ -114,8 +128,8 @@ function countActiveFilters(search: JobSearch) {
   )
     count++
   if (search.q.trim()) count++
-  if (search.status !== 'all') count++
-  if (search.kind !== 'all') count++
+  if (!isActiveJobStatusFilter(search.status)) count++
+  if (search.kind.length !== kindOptions.length) count++
   if (search.scope !== 'all') count++
   if (search.deadlineState !== 'all' || search.sort !== 'newest') count++
   return count
@@ -226,6 +240,50 @@ export function JobsFilters({
           />
         </Field>
       ) : null}
+      <form.Field name="status">
+        {(field) => (
+          <Field className={cn(isMobile ? 'w-full' : 'w-auto')}>
+            <FieldLabel className="sr-only" htmlFor="jobs-filter-status">
+              სამუშაოს სტატუსი
+            </FieldLabel>
+            <JobsChoiceFilter
+              id="jobs-filter-status"
+              allLabel="ყველა სტატუსი"
+              summary={statusSummary(field.state.value)}
+              summaries={statusSummaries}
+              options={statusOptions}
+              value={field.state.value}
+              onChange={(status) => {
+                field.handleChange(status)
+                commit({ ...form.state.values, status }, false)
+              }}
+            />
+            <FieldError errors={field.state.meta.errors} />
+          </Field>
+        )}
+      </form.Field>
+      <form.Field name="kind">
+        {(field) => (
+          <Field className={cn(isMobile ? 'w-full' : 'w-auto')}>
+            <FieldLabel className="sr-only" htmlFor="jobs-filter-kind">
+              სამუშაოს ტიპი
+            </FieldLabel>
+            <JobsChoiceFilter
+              id="jobs-filter-kind"
+              allLabel="ყველა ტიპი"
+              summary={kindSummary(field.state.value)}
+              summaries={kindSummaries}
+              options={kindOptions}
+              value={field.state.value}
+              onChange={(kind) => {
+                field.handleChange(kind)
+                commit({ ...form.state.values, kind }, false)
+              }}
+            />
+            <FieldError errors={field.state.meta.errors} />
+          </Field>
+        )}
+      </form.Field>
       {filterFields.map(({ name, label, options }) => (
         <form.Field key={name} name={name}>
           {(field) => (
@@ -291,8 +349,8 @@ export function JobsFilters({
           const defaults: Filters = {
             ...jobsMonthRange(),
             q: '',
-            status: 'all',
-            kind: 'all',
+            status: [...activeJobStatuses],
+            kind: [...jobKindSchema.options],
             scope: 'all',
             deadlineState: 'all',
             sort: 'newest',

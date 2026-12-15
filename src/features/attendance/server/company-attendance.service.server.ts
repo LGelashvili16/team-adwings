@@ -18,7 +18,20 @@ import {
   getCompanyWorkday,
   readRemoteWorkdayEmployeeIds,
 } from '#/features/scheduling/server/scheduling.service.server'
-import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
+import {
+  readEmployeeGpsZoneVisits,
+  readEmployeesInGpsZone,
+} from '#/features/gps/server/gps-geofence-presence.service.server'
+import type { EmployeeGpsZonePresence } from '#/features/gps/server/gps-geofence-presence.service.server'
+
+/** Minimal directory projection of a live GPS zone presence. */
+function gpsZoneView(
+  employeeId: string | null,
+  zones: ReadonlyMap<string, EmployeeGpsZonePresence>,
+) {
+  const zone = employeeId ? zones.get(employeeId) : undefined
+  return zone ? { jobTitle: zone.jobTitle, enteredAt: zone.enteredAt } : null
+}
 
 export async function listCompanyAttendanceUsers(
   actor: Actor | null,
@@ -46,17 +59,23 @@ export async function listCompanyAttendanceUsers(
           canReadAttendance: access.canReadAttendance,
         },
       )
+      const activeEmployeeIds = result.items.flatMap((item) =>
+        item.employeeId && item.employmentStatus !== 'inactive'
+          ? [item.employeeId]
+          : [],
+      )
       const remoteEmployees = access.canReadAttendance
         ? await readRemoteWorkdayEmployeeIds(
             selectedWorkday,
-            result.items.flatMap((item) =>
-              item.employeeId && item.employmentStatus !== 'inactive'
-                ? [item.employeeId]
-                : [],
-            ),
+            activeEmployeeIds,
             tx,
           )
         : new Set<string>()
+      // GPS zone presence is a live, current fact, so it is shown only for today.
+      const gpsZones =
+        access.canReadAttendance && isToday
+          ? await readEmployeesInGpsZone(tx, activeEmployeeIds)
+          : new Map<string, EmployeeGpsZonePresence>()
       return {
         ...result,
         date: selectedDate,
@@ -100,6 +119,7 @@ export async function listCompanyAttendanceUsers(
               remoteWorkday: Boolean(
                 employeeId && remoteEmployees.has(employeeId),
               ),
+              gpsZone: gpsZoneView(employeeId, gpsZones),
               dayCheckIn:
                 showDayAttendance && dayCheckIn
                   ? new Date(dayCheckIn).toISOString()

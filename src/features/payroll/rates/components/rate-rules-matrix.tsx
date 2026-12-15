@@ -61,7 +61,7 @@ export function RateRulesMatrix({ rules }: { rules: RateRules }) {
     },
     {
       label: 'GPS დამატებითი დრო',
-      window: 'ერთხელ სამუშაოზე დღეში',
+      window: 'ერთხელ ზონაში ყოფნაზე',
       value: `+${formatMinutes(rules.gps.allowanceMinutes)}`,
     },
     {
@@ -73,6 +73,11 @@ export function RateRulesMatrix({ rules }: { rules: RateRules }) {
       label: 'მოკლე ცვლის ზღვარი',
       window: 'გადამოწმების ზღვარი',
       value: formatMinutes(rules.shortRestDayMinutes),
+    },
+    {
+      label: 'GPS გრძელი ვიზიტის ზღვარი',
+      window: 'გადამოწმების ზღვარი',
+      value: formatMinutes(rules.gpsLongVisitMinutes),
     },
   ]
   return (

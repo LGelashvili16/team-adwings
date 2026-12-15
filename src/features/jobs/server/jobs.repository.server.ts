@@ -10,6 +10,7 @@ import {
   gte,
   gt,
   ilike,
+  inArray,
   isNotNull,
   lt,
   notInArray,
@@ -35,6 +36,8 @@ import {
 } from './job-assignments.repository.server'
 import {
   defaultJobGeofenceDiameter,
+  jobKindSchema,
+  jobStatusSchema,
   jobsMapLimit,
   jobsPageSize,
 } from '../jobs.schemas'
@@ -231,8 +234,13 @@ export async function listJobs(
           ilike(job.locationLabelEn, term),
         )
       : undefined,
-    search.status !== 'all' ? eq(job.status, search.status) : undefined,
-    search.kind !== 'all' ? eq(job.kind, search.kind) : undefined,
+    // A full selection is no filter, so it adds no condition to the query plan.
+    search.status.length < jobStatusSchema.options.length
+      ? inArray(job.status, search.status)
+      : undefined,
+    search.kind.length < jobKindSchema.options.length
+      ? inArray(job.kind, search.kind)
+      : undefined,
     search.scope === 'mine' ? assignedToActor : undefined,
     search.scope === 'related'
       ? or(eq(job.createdBy, actorId), assignedToActor)

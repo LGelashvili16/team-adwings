@@ -18,6 +18,8 @@ import {
   attendanceSession,
   employee,
   employeeSalaryTerm,
+  gpsJobVisit,
+  gpsJobVisitCrew,
   user,
 } from '#/db/schema'
 import { effectiveEmploymentStatus } from '#/features/employees/server/employment-status.server'
@@ -95,6 +97,9 @@ export async function companyAttendanceUsers(
       then greatest(0, floor(extract(epoch from least(${s.endedAt}, ${s.expectedStartAt}) - ${s.startedAt}))) else 0 end
     + greatest(0, floor(extract(epoch from ${s.endedAt} - greatest(${s.startedAt}, ${s.expectedEndAt})))))`
   const needsCheckSql = sql<boolean>`exists (select 1 from ${s} where ${s.employeeId} = ${employee.id} and ${s.workDate} = ${summary.date}::date and ${s.endedAt} is not null and ${s.reviewState} = 'pending' and (${s.cutoffKind} = 'after_hours' or ${s.scheduleClosedAt} is not null or ${s.expectedStartAt} = ${s.expectedEndAt} or ${outsideSecondsSql} > ${OUTSIDE_SCHEDULE_CHECK_MINUTES * 60}))`
+  // Today means a counted, still-open GPS job visit (crew is inside a zone now); a past day means
+  // a counted visit on that work date. Independent of clock-in, like the directory badge.
+  const inGpsZoneSql = sql<boolean>`exists (select 1 from ${gpsJobVisitCrew} join ${gpsJobVisit} on ${gpsJobVisit.id} = ${gpsJobVisitCrew.visitId} where ${gpsJobVisitCrew.employeeId} = ${employee.id} and ${gpsJobVisitCrew.outcome} = 'recorded' and ${summary.isToday ? sql`${gpsJobVisit.confirmedExitAt} is null` : sql`${gpsJobVisit.workDate} = ${summary.date}::date`})`
   const attendanceFilter =
     !input.attendance || input.attendance === 'all'
       ? undefined
@@ -110,12 +115,14 @@ export async function companyAttendanceUsers(
                 ? hasAutoClosedSql
                 : input.attendance === 'blocked'
                   ? clockBlockedSql
-                  : input.attendance === 'needs-check'
-                    ? needsCheckSql
-                    : and(
-                        sql`not (${hasOpenSessionSql})`,
-                        sql`not (${hasDaySessionSql})`,
-                      )
+                  : input.attendance === 'in-gps-zone'
+                    ? inGpsZoneSql
+                    : input.attendance === 'needs-check'
+                      ? needsCheckSql
+                      : and(
+                          sql`not (${hasOpenSessionSql})`,
+                          sql`not (${hasDaySessionSql})`,
+                        )
   const where = and(
     reviewerId ? assignedEmployee(reviewerId) : undefined,
     input.q ? or(ilike(name, pattern), ilike(username, pattern)) : undefined,

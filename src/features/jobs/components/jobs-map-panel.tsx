@@ -56,6 +56,7 @@ export function JobsMapPanel({
   onCreate,
   onShowJobs,
   onQueryChange,
+  onShowCompletedChange,
   showEmpty,
 }: {
   actor: Actor
@@ -73,6 +74,8 @@ export function JobsMapPanel({
   onCreate: (position: JobMapPosition) => void
   onShowJobs: (q: string) => void
   onQueryChange: (q: string) => void
+  /** Adds or removes completed jobs from the URL status filter. */
+  onShowCompletedChange: (show: boolean) => void
   showEmpty: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -80,7 +83,9 @@ export function JobsMapPanel({
   const [showBuildings, setShowBuildings] = useState(false)
   const [showGeofences, setShowGeofences] = useState(true)
   const [showGps, setShowGps] = useState(true)
-  const [showCompleted, setShowCompleted] = useState(true)
+  // The map tool mirrors the status filter, so the server already leaves
+  // completed jobs out while it is off.
+  const showCompleted = search.status.includes('completed')
   // The server also requires these permissions; this only decides whether to offer the layer.
   const canViewGps =
     hasPermission(actor, 'manage.access') && hasPermission(actor, 'gps.read')
@@ -117,7 +122,7 @@ export function JobsMapPanel({
             <JobsMap
               actor={actor}
               showCompleted={showCompleted}
-              onCompletedChange={setShowCompleted}
+              onCompletedChange={onShowCompletedChange}
               controlExtras={
                 canViewGps ? (
                   <Button
@@ -149,7 +154,13 @@ export function JobsMapPanel({
               geofenceDiameter={geofenceDiameter}
               initialPin={initialPin.current}
               selected={
-                selected && hasJobCoordinates(selected) ? selected : undefined
+                // A job whose new status the filter excludes leaves the map,
+                // even while its details stay open in the side panel.
+                selected &&
+                hasJobCoordinates(selected) &&
+                search.status.includes(selected.status)
+                  ? selected
+                  : undefined
               }
               location={search.pin ? undefined : (location ?? undefined)}
               onSelect={selectJob}

@@ -1,11 +1,32 @@
 import { hasPermission } from '#/lib/authorization/permissions'
 import type { Actor } from '#/lib/authorization/actor'
+import { activeJobStatuses, jobStatusSchema } from './jobs.schemas'
 import type { JobStatus } from './jobs.types'
 
 export function hasJobCoordinates<
   T extends { longitude: number | null; latitude: number | null },
 >(job: T): job is T & { longitude: number; latitude: number } {
   return job.longitude !== null && job.latitude !== null
+}
+
+/** Whether a status filter is exactly the default selection of open work. */
+export const isActiveJobStatusFilter = (statuses: ReadonlyArray<JobStatus>) =>
+  statuses.length === activeJobStatuses.length &&
+  activeJobStatuses.every((status) => statuses.includes(status))
+
+/**
+ * Adds or removes one status from a filter, in the enum's order. Removing the
+ * only status falls back to open work, because an empty filter shows nothing.
+ */
+export function withJobStatusFilter(
+  statuses: ReadonlyArray<JobStatus>,
+  status: JobStatus,
+  included: boolean,
+): Array<JobStatus> {
+  const next = jobStatusSchema.options.filter((option) =>
+    option === status ? included : statuses.includes(option),
+  )
+  return next.length ? next : [...activeJobStatuses]
 }
 
 export class JobWorkflowError extends Error {}

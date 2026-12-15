@@ -22,7 +22,6 @@ const calls = vi.hoisted(() => ({
 vi.mock('../payroll-rates.functions', () => ({
   getPayrollRates: calls.getPayrollRates,
   getPayrollRatesHistory: calls.getPayrollRatesHistory,
-  getOwnPayrollRates: vi.fn(),
   updatePayrollRates: calls.updatePayrollRates,
   withdrawPayrollRates: calls.withdrawPayrollRates,
 }))

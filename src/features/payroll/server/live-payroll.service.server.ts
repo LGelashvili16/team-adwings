@@ -17,7 +17,6 @@ import type { LivePayrollRequest } from '../live-payroll.schemas'
 import {
   adjustmentsInPeriod,
   isLivePayrollFinal,
-  linesInPeriod,
   livePayrollAmounts,
   livePayrollNeedsAttention,
   withoutHeldFixedBonuses,
@@ -340,7 +339,6 @@ export async function readMyLivePayroll(
         },
         needsReviewCount: sliced.needsReviewCount,
         unpaidLeaveDays: evaluation.fixedBase?.unpaidLeaveDays ?? 0,
-        lines: linesInPeriod(allLines, month, data.period),
         days: sliced.days
           .filter(
             (day) =>

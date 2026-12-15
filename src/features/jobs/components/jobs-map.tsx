@@ -223,6 +223,7 @@ function MapFocus({
           priority={jobMarkerPriority(
             jobIndicators(pin, now),
             selected?.id === pin.id,
+            pin.status,
           )}
         >
           <JobMapMarker
