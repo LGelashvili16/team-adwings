@@ -194,6 +194,7 @@ beforeEach(() => {
     value: {
       browserApprovalRequired: false,
       passkeyRequired: false,
+      clockNetworkAllowed: true,
       currentDevice: null,
     },
   })
@@ -251,6 +252,58 @@ describe('persisted attendance dashboard', () => {
     expect(
       screen.queryByText(/18-საათიანი ჯამური ზღვარი/),
     ).not.toBeInTheDocument()
+  })
+  it.each([
+    ['სამუშაოს დაწყება', false],
+    ['სამუშაოს დასრულება', true],
+  ])(
+    'disables %s with a workplace network warning off the office network',
+    async (label, clockedIn) => {
+      calls.read.mockResolvedValue({
+        ok: true,
+        value: clockedIn ? working() : overview(),
+      })
+      calls.deviceStatus.mockResolvedValue({
+        ok: true,
+        value: {
+          browserApprovalRequired: false,
+          passkeyRequired: false,
+          clockNetworkAllowed: false,
+          currentDevice: null,
+        },
+      })
+      const user = userEvent.setup()
+      render(
+        <ModalProvider>
+          <AttendanceOverview actorId="employee" />
+        </ModalProvider>,
+      )
+      expect(
+        await screen.findByText(
+          /შესაძლებელია მხოლოდ სამსახურის ინტერნეტთან დაკავშირებისას/,
+        ),
+      ).toBeInTheDocument()
+      expect(screen.getByText('საჭიროა სამსახურის ქსელი')).toBeInTheDocument()
+      const button = screen.getByRole('button', { name: label })
+      expect(button).toBeDisabled()
+      await user.click(button)
+      expect(calls.verify).not.toHaveBeenCalled()
+      expect(calls.start).not.toHaveBeenCalled()
+      expect(calls.finish).not.toHaveBeenCalled()
+    },
+  )
+  it('keeps the clock button enabled without a warning on the office network', async () => {
+    calls.read.mockResolvedValue({ ok: true, value: overview() })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    await waitFor(() => expect(calls.deviceStatus).toHaveBeenCalled())
+    expect(
+      await screen.findByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).toBeEnabled()
+    expect(screen.queryByText('საჭიროა სამსახურის ქსელი')).toBeNull()
   })
   it.each([false, true])(
     'waits for explicit activation on a newly identified browser with Passkey=%s',

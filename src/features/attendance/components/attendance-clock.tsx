@@ -7,6 +7,7 @@ import {
   IconCirclePlay,
   IconClock,
   IconLock,
+  IconWifiOff,
 } from '@tabler/icons-react'
 import { workLocationLabel } from '#/features/scheduling/scheduling.content'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
@@ -66,6 +67,8 @@ export function AttendanceClock({
         (deviceStatus.currentDevice?.state !== 'approved' ||
           !deviceStatus.currentDevice.hasPasskey))),
   )
+  // The server decides with the same rule the punch enforces; the client never checks IPs.
+  const networkBlocked = deviceStatus?.clockNetworkAllowed === false
   const { openModal } = useModal()
   const submitting = useRef(false)
   const sampleReceivedAt = useRef<number | null>(null)
@@ -150,6 +153,16 @@ export function AttendanceClock({
             </AlertDescription>
           </Alert>
         ) : null}
+        {networkBlocked ? (
+          <Alert variant="warning" className="lg:col-span-full">
+            <IconWifiOff aria-hidden="true" />
+            <AlertTitle>საჭიროა სამსახურის ქსელი</AlertTitle>
+            <AlertDescription>
+              სამუშაოს დაწყება და დასრულება შესაძლებელია მხოლოდ სამსახურის
+              ინტერნეტთან დაკავშირებისას. დაუკავშირდით სამსახურის ქსელს.
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {action.errorMessage ? (
           <Alert
             variant="warning"
@@ -199,6 +212,7 @@ export function AttendanceClock({
               clockBlock !== null ||
               restDayBlocked ||
               setupRequired ||
+              networkBlocked ||
               (!open && overview.workday.kind === 'unconfigured')
             }
             aria-busy={action.pending}
