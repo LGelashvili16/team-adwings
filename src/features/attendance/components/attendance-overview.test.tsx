@@ -123,6 +123,7 @@ function overview(): Overview {
     restDayClockInAllowed: true,
     clockBlock: null,
     clockBlockExempt: false,
+    nightLock: null,
     workday: {
       date: '2026-11-04',
       timezone: 'Asia/Tbilisi',
@@ -1681,6 +1682,60 @@ describe('persisted attendance dashboard', () => {
       screen.queryByText('გასვლა აღირიცხება ადრე დასრულებად.'),
     ).not.toBeInTheDocument()
     expect(calls.finish).not.toHaveBeenCalled()
+  })
+  it('disables clock-in during a night clock-out lock and names when it ends', async () => {
+    calls.read.mockResolvedValue({
+      ok: true,
+      value: {
+        ...overview(),
+        serverNow: '2026-11-04T22:00:00.000Z',
+        nightLock: {
+          id: sessionId,
+          sessionId,
+          clockedOutAt: '2026-11-04T20:10:00.000Z',
+          endsAt: '2026-11-04T23:10:00.000Z',
+        },
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    expect(
+      await screen.findByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByText('სამუშაოს ხელახლა დაწყება შესაძლებელია 03:10-დან'),
+    ).toBeVisible()
+  })
+  it('warns before a night finish that would lock clock-in, only inside the window', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const confirmation = (secondsUntilWindow: number) => (
+      <ModalProvider>
+        <FinishWorkConfirmation
+          oldSession={false}
+          workedSeconds={3600}
+          clockStartedAt={0}
+          remainingSeconds={0}
+          nightLock={{
+            serverNow: '2026-11-04T19:59:00.000Z',
+            secondsUntilWindow,
+            timezone: 'Asia/Tbilisi',
+          }}
+          finish={calls.finish}
+          submitting={{ current: false }}
+        />
+      </ModalProvider>
+    )
+    const lockText = /სამუშაოს ხელახლა დაწყებას 3 საათის განმავლობაში/
+    const { unmount } = render(confirmation(60))
+    // 23:59: finishing now locks nothing.
+    expect(screen.queryByText(lockText)).not.toBeInTheDocument()
+    // The modal stays open past midnight: the warning appears with the live end time.
+    act(() => vi.advanceTimersByTime(61_000))
+    expect(screen.getByText(lockText)).toHaveTextContent('03:00-მდე')
+    unmount()
   })
   it('keeps the timer mounted and resynchronizes without double-counting when a new server sample arrives', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })

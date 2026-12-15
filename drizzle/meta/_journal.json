@@ -743,6 +743,13 @@
       "when": 1797345097842,
       "tag": "0105_fixed_extra_conversion",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797346837526,
+      "tag": "0106_attendance_night_lock",
+      "breakpoints": true
     }
   ]
 }

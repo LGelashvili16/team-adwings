@@ -18,6 +18,8 @@ export type WorkingSession = {
   scheduleCutoffAt?: string | null
   /** 'evening' expected close or 'after_hours' session that needs review; null with no cutoff. */
   cutoffKind?: string | null
+  /** Own open session only: instant from which finishing it starts the three-hour night lock; null when it never does. */
+  nightLockFrom?: string | null
 }
 /** An active clock-in block and the after-hours session the server closed at the morning clock-out. */
 export type ClockBlock = {
@@ -31,6 +33,13 @@ export type ClockBlock = {
     endedAt: string
     revision: number
   }
+}
+/** A night clock-out lock still in force: clock-in stays disabled until `endsAt` or an HR lift. */
+export type NightLock = {
+  id: string
+  sessionId: string
+  clockedOutAt: string
+  endsAt: string
 }
 export type AttendanceDay = {
   date: string
@@ -87,8 +96,10 @@ export type AttendanceOverview = {
   lastSessionId: string | null
   /** Active clock-in block; the clock button stays disabled until HR unblocks. */
   clockBlock: ClockBlock | null
-  /** HR, admin and owner: a forgotten after-hours clock-out is reviewed but never blocks them. */
+  /** HR, admin and owner: a forgotten after-hours clock-out is reviewed but never blocks them, and a night clock-out never locks them. */
   clockBlockExempt: boolean
+  /** Night clock-out lock in force; the clock button stays disabled until it ends or HR lifts it. */
+  nightLock: NightLock | null
   today: AttendanceDay | null
   recent: Array<AttendanceDay>
   /** Salary agreement in effect on the work date; null when none is configured. */

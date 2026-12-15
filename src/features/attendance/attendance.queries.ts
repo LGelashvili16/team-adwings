@@ -14,7 +14,11 @@ export const attendanceOptions = (actorId: string) =>
     staleTime: 15_000,
     // Keep polling through transient network failures so a tab that was in the
     // background recovers by itself; stop only for permanent or business failures.
-    refetchInterval: (query) => (keepsRefreshing(query.state) ? 60_000 : false),
+    // A night clock-out lock ends by itself, so refetch right after it ends to enable the button.
+    refetchInterval: (query) =>
+      keepsRefreshing(query.state)
+        ? untilNightLockEnds(query.state.data)
+        : false,
     refetchOnWindowFocus: (query) => keepsRefreshing(query.state),
     retry: retryTransientRequest,
   })
@@ -25,4 +29,17 @@ function keepsRefreshing(state: {
 }) {
   if (state.data?.ok === false) return false
   return !state.error || isTransientRequestError(state.error)
+}
+
+function untilNightLockEnds(
+  data:
+    | { ok: boolean; value?: { nightLock: { endsAt: string } | null } }
+    | undefined,
+) {
+  const endsAt = data?.ok ? data.value?.nightLock?.endsAt : undefined
+  if (!endsAt) return 60_000
+  return Math.min(
+    60_000,
+    Math.max(1_000, Date.parse(endsAt) - Date.now() + 1_000),
+  )
 }

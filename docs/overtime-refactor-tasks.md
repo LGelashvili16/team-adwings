@@ -62,15 +62,15 @@ Unrelated failure found while verifying, fixed on 2026-12-15: `attendance.integr
 
 ### C. 3-hour lock after a night clock-out
 
-- [ ] Store a timed clock-in lock when an employee ends an after-hours session between 00:00 and 10:00 (company time). The lock blocks every clock-in and ends by itself 3 hours after the clock-out.
-- [ ] Scheduled night shifts and ordinary shift sessions never create the lock, even when they end inside the window.
-- [ ] Clock-in checks the lock on the server inside the clock-in transaction, with a Georgian error naming the time it ends.
-- [ ] Clock card: disabled button and an alert with the end time while the lock is active.
-- [ ] Finish confirmation: yellow alert, shown only when finishing now would create the lock: "თუ ახლა დაასრულებთ, სამუშაოს ხელახლა დაწყებას 3 საათის განმავლობაში ვერ შეძლებთ (HH:MM-მდე)."
-- [ ] Morning loophole: a previous day's after-hours session ended by the employee in the window creates the same lock and stays pending review. No self-typed end time.
-- [ ] HR, administrators and owners are exempt, as with the 10:00 block.
-- [ ] HR can lift the lock early from the employee's attendance page, audited.
-- [ ] Integration tests: 23:50 clock-out no lock; 00:10 clock-out lock until 03:10; first start after 00:00 allowed; clock-in at 02:00 rejected; scheduled night shift no lock; exempt roles; HR early lift; concurrent clock-in during lock creation.
+- [x] Store a timed clock-in lock when an employee ends an after-hours session between 00:00 and 10:00 (company time). `attendance_night_lock` (migration 0106) holds `clocked_out_at` and `ends_at` three hours later; `nightLockWindowStart` opens the window at local midnight of the morning the session would close. Done 2026-12-15.
+- [x] Scheduled night shifts and ordinary shift sessions never create the lock: only `cutoff_kind = 'after_hours'` qualifies. Database test with a shift scheduled from 01:00.
+- [x] Clock-in checks the lock on the server after the employee row lock, with "შესაძლებელია HH:MM-დან" (assisted: a hint to lift it first).
+- [x] Clock card: disabled button and a warning with the end time; the attendance query refetches one second after the end.
+- [x] Finish confirmation: the yellow alert appears only inside the window, with the live end time, from `openSession.nightLockFrom`. The after-hours notice also mentions the lock.
+- [x] Morning loophole: covered by the same window; the session stays pending review as every after-hours session does. No self-typed end time exists.
+- [x] HR, administrators and owners are exempt (checked from the stored account at clock-out). A clock-out by HR for the employee creates no lock either.
+- [x] HR can lift the lock early from the employee's attendance page (**შეზღუდვის მოხსნა**), audited as `attendance.night_lock_lifted`, with a notification to the employee.
+- [x] Tests: `attendance.integration.test.ts` (23:50 no lock, a new start at 23:55, 00:10 lock until 03:10, concurrent clock-in refused, self and assisted clock-in at 02:00 refused, HR lift with permission checks and audit, a second lock ending by itself at 05:30, exempt, assisted and scheduled night shift without lock); rule tests in `attendance.rules.test.ts`; clock card and confirmation tests in `attendance-overview.test.tsx`. Guide section "ღამით დასრულების შემდეგ 3-საათიანი შეზღუდვა" and `docs/attendance-review.md` updated.
 
 ### D. Forgotten after-hours session counts 0 until HR decides
 

@@ -11,6 +11,8 @@ import {
   startOfWorkWeek,
   attendanceWeek,
   sessionAwaitsReview,
+  nightLockEndsAt,
+  nightLockWindowStart,
 } from './attendance.rules'
 
 describe('attendance time display and calendar rules', () => {
@@ -327,5 +329,38 @@ describe('sessionAwaitsReview', () => {
     const open = { ...base, endedAt: null }
     expect(sessionAwaitsReview(open, '2026-11-03T21:59:59Z')).toBe(false)
     expect(sessionAwaitsReview(open, '2026-11-03T22:00:00Z')).toBe(true)
+  })
+})
+
+describe('night clock-out lock', () => {
+  const tz = 'Asia/Tbilisi'
+  const afterHours = {
+    cutoffKind: 'after_hours',
+    // A 19:30 start closes at 10:00 the next morning.
+    scheduleCutoffAt: new Date('2026-11-05T06:00:00Z'),
+    timezone: tz,
+  }
+  it('locks only an after-hours session ended after local midnight, for three hours', () => {
+    expect(nightLockWindowStart(afterHours)).toEqual(
+      new Date('2026-11-04T20:00:00Z'),
+    )
+    expect(
+      nightLockEndsAt(afterHours, new Date('2026-11-04T19:50:00Z')),
+    ).toBeNull()
+    expect(
+      nightLockEndsAt(afterHours, new Date('2026-11-04T20:10:00Z')),
+    ).toEqual(new Date('2026-11-04T23:10:00Z'))
+    // The morning loophole: the same session ended at 09:30 locks until 12:30.
+    expect(
+      nightLockEndsAt(afterHours, new Date('2026-11-05T05:30:00Z')),
+    ).toEqual(new Date('2026-11-05T08:30:00Z'))
+  })
+  it('never locks an ordinary or unclosed session', () => {
+    expect(
+      nightLockWindowStart({ ...afterHours, cutoffKind: 'evening' }),
+    ).toBeNull()
+    expect(
+      nightLockWindowStart({ ...afterHours, scheduleCutoffAt: null }),
+    ).toBeNull()
   })
 })

@@ -153,7 +153,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     time('2026-11-04T06:05:00Z')
     await sql().query(
-      'DELETE FROM attendance_punch; DELETE FROM attendance_challenge; DELETE FROM attendance_security_audit; DELETE FROM attendance_device; DELETE FROM attendance_employee_network; DELETE FROM attendance_security_policy; DELETE FROM day_off_allowance_audit; DELETE FROM day_off_balance; DELETE FROM leave_audit; DELETE FROM leave_request; DELETE FROM employee_work_location; DELETE FROM employee_work_schedule; DELETE FROM attendance_audit; DELETE FROM attendance_reviewer; DELETE FROM attendance_setting; DELETE FROM attendance_clock_block; DELETE FROM attendance_session; DELETE FROM company_schedule_audit; DELETE FROM company_schedule_day; DELETE FROM company_schedule;',
+      'DELETE FROM attendance_punch; DELETE FROM attendance_challenge; DELETE FROM attendance_security_audit; DELETE FROM attendance_device; DELETE FROM attendance_employee_network; DELETE FROM attendance_security_policy; DELETE FROM day_off_allowance_audit; DELETE FROM day_off_balance; DELETE FROM leave_audit; DELETE FROM leave_request; DELETE FROM employee_work_location; DELETE FROM employee_work_schedule; DELETE FROM attendance_audit; DELETE FROM attendance_reviewer; DELETE FROM attendance_setting; DELETE FROM attendance_clock_block; DELETE FROM attendance_night_lock; DELETE FROM attendance_session; DELETE FROM company_schedule_audit; DELETE FROM company_schedule_day; DELETE FROM company_schedule;',
     )
     await sql().query(
       `INSERT INTO attendance_security_policy (id, passkey_required) VALUES (1,false); INSERT INTO attendance_device (user_id, token_hash, name, state) SELECT id,id,'ტესტის ბრაუზერი','approved' FROM "user"; UPDATE "user" SET access_state = 'active'; UPDATE employee SET status = 'active';`,
@@ -565,6 +565,12 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     expect(
       results.filter((result) => result.status === 'fulfilled'),
     ).toHaveLength(1)
+    // The second waits for the first and is refused by the workflow, never as a deadlock victim.
+    expect(
+      results.flatMap((result) =>
+        result.status === 'rejected' ? [String(result.reason)] : [],
+      ),
+    ).toEqual([expect.stringContaining('დასწრების მდგომარეობა შეიცვალა')])
     await expect(
       sql().query(
         `INSERT INTO attendance_session (employee_id, request_id, work_date, timezone, schedule_effective_from, expected_start_at, expected_end_at, started_at) SELECT employee_id, $1, work_date, timezone, schedule_effective_from, expected_start_at, expected_end_at, started_at FROM attendance_session LIMIT 1`,
@@ -2580,6 +2586,163 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     await expect(
       service.checkIn(actor, request(late.id)),
     ).resolves.toMatchObject({})
+  })
+  it('locks clock-in for three hours after an after-hours session ends at night', async () => {
+    const lockRows = async () =>
+      (
+        await sql().query(
+          'select session_id,ends_at,lifted_by_id from attendance_night_lock order by created_at',
+        )
+      ).rows
+    const assisted = (last: string | null) => {
+      const data = request(last)
+      return service.checkIn(administrator, data, undefined, {
+        intent: {
+          kind: 'in',
+          data,
+          targetUserId: actor.id,
+          reason: 'თანამშრომლის ნაცვლად დაწყება',
+        },
+      })
+    }
+    // 19:30 Tbilisi after the 19:00 end: an after-hours session. Ending it at 23:50, before
+    // midnight, starts no lock, so a new after-hours session may start right away.
+    time('2026-11-04T15:30:00Z')
+    const evening = await service.checkIn(actor, request())
+    time('2026-11-04T19:50:00Z')
+    expect(
+      await service.checkOut(actor, {
+        sessionId: evening.id,
+        confirmEarly: false,
+      }),
+    ).toMatchObject({ nightLockEndsAt: null })
+    time('2026-11-04T19:55:00Z')
+    const night = await service.checkIn(actor, request(evening.id))
+    // The card knows that finishing after local midnight will lock.
+    expect(
+      (await service.getAttendanceOverview(actor)).openSession?.nightLockFrom,
+    ).toBe('2026-11-04T20:00:00.000Z')
+    // 00:10 clock-out: locked until 03:10. A clock-in sent at the same moment waits for the
+    // clock-out and is refused; the clock-out itself always succeeds.
+    time('2026-11-04T20:10:00Z')
+    const [out, raced] = await Promise.allSettled([
+      service.checkOut(actor, { sessionId: night.id, confirmEarly: false }),
+      service.checkIn(actor, request(night.id)),
+    ])
+    expect(out.status === 'rejected' ? String(out.reason) : 'ok').toBe('ok')
+    expect(out).toMatchObject({
+      status: 'fulfilled',
+      value: { id: night.id, nightLockEndsAt: '2026-11-04T23:10:00.000Z' },
+    })
+    expect(raced.status).toBe('rejected')
+    expect(await lockRows()).toEqual([
+      {
+        session_id: night.id,
+        ends_at: new Date('2026-11-04T23:10:00Z'),
+        lifted_by_id: null,
+      },
+    ])
+    // 02:00: self and HR-assisted clock-in are both refused, naming 03:10.
+    time('2026-11-04T22:00:00Z')
+    const overview = await service.getAttendanceOverview(actor)
+    expect(overview.nightLock).toMatchObject({
+      sessionId: night.id,
+      endsAt: '2026-11-04T23:10:00.000Z',
+    })
+    await expect(service.checkIn(actor, request(night.id))).rejects.toThrow(
+      'შესაძლებელია 03:10-დან',
+    )
+    await expect(assisted(night.id)).rejects.toThrow('მოხსენით შეზღუდვა')
+    // HR lifts it early; only company-wide correctors may, and only once.
+    const { liftNightClockLock } =
+      await import('./attendance-clock-block.service.server')
+    const lift = {
+      lockId: overview.nightLock!.id,
+      sessionId: night.id,
+      reason: '',
+    }
+    for (const denied of [null, actor, other])
+      await expect(liftNightClockLock(denied, lift)).rejects.toThrow()
+    expect(await liftNightClockLock(administrator, lift)).toEqual({
+      id: lift.lockId,
+    })
+    await expect(liftNightClockLock(administrator, lift)).rejects.toThrow()
+    expect(
+      (
+        await sql().query(
+          "select reason from attendance_audit where target_id=$1 and action='attendance.night_lock_lifted'",
+          [night.id],
+        )
+      ).rows,
+    ).toEqual([{ reason: 'ღამის შეზღუდვა ვადამდე მოიხსნა' }])
+    expect((await service.getAttendanceOverview(actor)).nightLock).toBeNull()
+    // 02:05: work starts again. Ending it at 02:30 locks until 05:30, which then ends by itself.
+    time('2026-11-04T22:05:00Z')
+    const callout = await service.checkIn(actor, request(night.id))
+    time('2026-11-04T22:30:00Z')
+    await service.checkOut(actor, { sessionId: callout.id, confirmEarly: true })
+    time('2026-11-05T01:29:00Z')
+    await expect(service.checkIn(actor, request(callout.id))).rejects.toThrow(
+      'შესაძლებელია 05:30-დან',
+    )
+    time('2026-11-05T01:30:00Z')
+    const after = await service.checkIn(actor, request(callout.id))
+    expect(after.id).toBeTruthy()
+  })
+  it('never locks HR-assisted, exempt or scheduled night clock-outs', async () => {
+    const lockCount = async () =>
+      Number(
+        (await sql().query('select count(*) from attendance_night_lock'))
+          .rows[0].count,
+      )
+    // An administrator's own after-hours session ended at 00:10 locks nothing.
+    time('2026-11-04T15:30:00Z')
+    const own = await service.checkIn(administrator, request())
+    time('2026-11-04T20:10:00Z')
+    await service.checkOut(administrator, {
+      sessionId: own.id,
+      confirmEarly: false,
+    })
+    // HR ending the employee's after-hours session at 00:10 is HR's decision: no lock.
+    time('2026-11-04T15:40:00Z')
+    const late = await service.checkIn(actor, request())
+    time('2026-11-04T20:10:00Z')
+    const out = { sessionId: late.id, confirmEarly: false }
+    await service.checkOut(administrator, out, undefined, {
+      intent: {
+        kind: 'out',
+        data: out,
+        targetUserId: actor.id,
+        reason: 'თანამშრომლის ნაცვლად დასრულება',
+      },
+    })
+    // A shift scheduled from 01:00 is an ordinary session even when it ends at night.
+    await sql().query(
+      'INSERT INTO employee_work_schedule (employee_id, days, assigned_by) VALUES ($1, $2::jsonb, $3)',
+      [
+        employeeId,
+        JSON.stringify(
+          Array.from({ length: 7 }, (_, index) => ({
+            weekday: index + 1,
+            hours: { start: '01:00', end: '09:00' },
+          })),
+        ),
+        'review-admin',
+      ],
+    )
+    time('2026-11-05T21:00:00Z')
+    const shift = await service.checkIn(actor, request(late.id))
+    expect(
+      (
+        await sql().query(
+          'select cutoff_kind from attendance_session where id=$1',
+          [shift.id],
+        )
+      ).rows[0],
+    ).toEqual({ cutoff_kind: 'evening' })
+    time('2026-11-05T22:00:00Z')
+    await service.checkOut(actor, { sessionId: shift.id, confirmEarly: true })
+    expect(await lockCount()).toBe(0)
   })
   it('lists needs-check sessions by the same rule as the session badge', async () => {
     const otherEmployeeId = (

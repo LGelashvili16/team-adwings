@@ -19,6 +19,9 @@ import {
 } from '../attendance.schemas'
 import {
   automaticCheckoutCutoff,
+  formatAttendanceTime,
+  nightLockEndsAt,
+  nightLockWindowStart,
   startOfWorkWeek,
   zonedWallTimeInstant,
 } from '../attendance.rules'
@@ -28,7 +31,11 @@ import {
   sessionSettingSnapshot,
 } from './attendance-session-settings.server'
 import type { Actor } from '#/lib/authorization/actor'
-import type { AttendanceOverview, ClockBlock } from '../attendance.types'
+import type {
+  AttendanceOverview,
+  ClockBlock,
+  NightLock,
+} from '../attendance.types'
 import {
   authorizeClockAction,
   recordPunch,
@@ -82,6 +89,17 @@ export function clockBlockView(
     },
   }
 }
+/** Serializable projection of a night clock-out lock still in force. */
+export function nightLockView(
+  lock: NonNullable<Awaited<ReturnType<typeof repository.activeNightLock>>>,
+): NightLock {
+  return {
+    id: lock.id,
+    sessionId: lock.sessionId,
+    clockedOutAt: lock.clockedOutAt.toISOString(),
+    endsAt: lock.endsAt.toISOString(),
+  }
+}
 async function activeEmployee(
   tx: repository.AttendanceTransaction,
   actor: Actor | null,
@@ -124,6 +142,11 @@ export async function getAttendanceOverview(
     const open = await repository.openSession(tx, employeeId)
     const last = await repository.latestSession(tx, employeeId)
     const block = await repository.activeClockBlock(tx, employeeId)
+    const nightLock = await repository.activeNightLock(tx, employeeId, now)
+    // Display only, like clockBlockExempt: the clock-out decides from the stored account.
+    const lockExempt = hasPermission(actor, 'attendance.correct.all')
+    const nightLockFrom =
+      open && !lockExempt ? nightLockWindowStart(open) : null
     const recentRaw = await repository.attendanceDays(tx, employeeId, now)
     const recentDates = recentRaw.map((day) => day.date).sort()
     const gpsByDate = new Map<string, EmployeeGpsZoneVisit[]>()
@@ -163,10 +186,12 @@ export async function getAttendanceOverview(
       lastSessionId: last?.id ?? null,
       clockBlock: block ? clockBlockView(block) : null,
       // Display only: the scheduled close decides authoritatively from the stored account.
-      clockBlockExempt: hasPermission(actor, 'attendance.correct.all'),
+      clockBlockExempt: lockExempt,
+      nightLock: nightLock ? nightLockView(nightLock) : null,
       openSession: open
         ? {
             ...open,
+            nightLockFrom: nightLockFrom?.toISOString() ?? null,
             startedAt: open.startedAt.toISOString(),
             endedAt: open.endedAt?.toISOString() ?? null,
             expectedEndAt: open.expectedEndAt.toISOString(),
@@ -243,6 +268,11 @@ export async function checkIn(
 ) {
   if (!actor) throw new AuthorizationError()
   return repository.transactAttendance(async (tx) => {
+    // Own punches lock the employee row first, so concurrent punches queue instead of deadlocking.
+    // An assisted punch locks the subject's row only after authorization, as before: it never
+    // share-locks that row, so it cannot deadlock this way.
+    if (!proof?.intent.targetUserId)
+      await repository.lockOwnEmployeeForPunch(tx, actor.id)
     const result = checkInSchema.safeParse(input)
     if (!result.success)
       throw new AttendanceWorkflowError(
@@ -297,6 +327,20 @@ export async function checkIn(
         'დროის აღრიცხვა დროებით მიუწვდომელია. სცადეთ ხელახლა.',
       )
     const workday = await getEmployeeWorkday(now, employeeId, tx)
+    // A night clock-out locks every new clock-in for three hours, HR-assisted ones included. The
+    // employee row lock taken above orders this check against the clock-out that creates it.
+    const nightLock = await repository.activeNightLock(tx, employeeId, now)
+    if (nightLock) {
+      const until = formatAttendanceTime(
+        nightLock.endsAt.toISOString(),
+        workday.timezone,
+      )
+      throw new AttendanceWorkflowError(
+        security.intent.targetUserId
+          ? `თანამშრომელმა სამუშაო ღამით დაასრულა, ამიტომ ხელახლა დაწყება ${until}-მდე შეზღუდულია. საჭიროების შემთხვევაში ჯერ მოხსენით შეზღუდვა მის დასწრების გვერდზე.`
+          : `სამუშაო ღამით დაასრულეთ, ამიტომ ხელახლა დაწყება შესაძლებელია ${until}-დან.`,
+      )
+    }
     const nonWorkingDay = workday.kind === 'day_off'
     // Self-service clock-in on a configured rest day respects the employee's effective switch.
     // Assisted HR/admin punches and closing already-open sessions remain allowed.
@@ -407,6 +451,11 @@ export async function checkOut(
 ) {
   if (!actor) throw new AuthorizationError()
   return repository.transactAttendance(async (tx) => {
+    // Own punches lock the employee row first, so concurrent punches queue instead of deadlocking.
+    // An assisted punch locks the subject's row only after authorization, as before: it never
+    // share-locks that row, so it cannot deadlock this way.
+    if (!proof?.intent.targetUserId)
+      await repository.lockOwnEmployeeForPunch(tx, actor.id)
     const result = checkOutSchema.safeParse(input)
     if (!result.success)
       throw new AttendanceWorkflowError('გასვლის მოთხოვნა არასწორია.')
@@ -451,6 +500,25 @@ export async function checkOut(
       throw new AttendanceWorkflowError(
         'გასვლა ვერ დაფიქსირდა. განაახლეთ გვერდი.',
       )
+    // Ending one's own after-hours session at night locks clock-in for three hours. A clock-out by
+    // HR is HR's decision, and HR, administrators and owners are exempt, as with the 10:00 block:
+    // nobody could lift their own lock.
+    const lockEndsAt = security.intent.targetUserId
+      ? null
+      : nightLockEndsAt(open, now)
+    let nightLockEndsAtIso: string | null = null
+    if (
+      lockEndsAt &&
+      !hasPermission(await currentActor(tx, actor), 'attendance.correct.all')
+    ) {
+      await repository.insertNightLock(tx, {
+        employeeId,
+        sessionId: open.id,
+        clockedOutAt: now,
+        endsAt: lockEndsAt,
+      })
+      nightLockEndsAtIso = lockEndsAt.toISOString()
+    }
     await recordPunch(
       tx,
       {
@@ -470,6 +538,6 @@ export async function checkOut(
       security.networkExemption,
     )
     await signalRealtime(tx, { topic: 'attendance', subjectId: employeeId })
-    return { id: open.id }
+    return { id: open.id, nightLockEndsAt: nightLockEndsAtIso }
   })
 }

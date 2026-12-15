@@ -6,7 +6,13 @@ import { Button } from '#/components/ui/button'
 import { Spinner } from '#/components/ui/spinner'
 import { useModal } from '#/hooks/use-modal'
 import { formatGeorgianDate } from '#/lib/date-format'
-import { formatAttendanceDuration, formatWorkedTime } from '../attendance.rules'
+import {
+  NIGHT_CLOCK_OUT_LOCK_HOURS,
+  formatAttendanceDuration,
+  formatAttendanceTime,
+  formatWorkedTime,
+} from '../attendance.rules'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { workDurationStatus } from '../attendance.presentation'
 import { useElapsedSeconds } from '../hooks/use-elapsed-seconds'
 
@@ -17,6 +23,7 @@ export function FinishWorkConfirmation({
   workedSeconds,
   clockStartedAt,
   remainingSeconds,
+  nightLock = null,
   finish,
   submitting,
 }: {
@@ -26,6 +33,16 @@ export function FinishWorkConfirmation({
   workedSeconds: number
   clockStartedAt: number
   remainingSeconds: number
+  /**
+   * Own after-hours session that locks clock-in when finished at night: the server time of the
+   * overview sample, the seconds from it until the lock window opens (0 inside it) and the
+   * session's timezone. The server decides authoritatively at clock-out.
+   */
+  nightLock?: {
+    serverNow: string
+    secondsUntilWindow: number
+    timezone: string
+  } | null
   finish: () => Promise<boolean>
   submitting: RefObject<boolean>
 }) {
@@ -36,6 +53,13 @@ export function FinishWorkConfirmation({
   const remaining = Math.max(0, remainingSeconds - elapsed)
   const durationStatus = workDurationStatus(totalSeconds)
   const early = remaining > 0
+  const lockEndsAt =
+    nightLock && nightLock.secondsUntilWindow - elapsed <= 0
+      ? new Date(
+          Date.parse(nightLock.serverNow) +
+            (elapsed + NIGHT_CLOCK_OUT_LOCK_HOURS * 3600) * 1000,
+        ).toISOString()
+      : null
 
   async function confirm() {
     if (submitting.current) return
@@ -120,6 +144,15 @@ export function FinishWorkConfirmation({
           )}
         </div>
       </div>
+      {lockEndsAt && nightLock ? (
+        <Alert variant="warning">
+          <AlertDescription>
+            თუ ახლა დაასრულებთ, სამუშაოს ხელახლა დაწყებას 3 საათის განმავლობაში
+            ვერ შეძლებთ ({formatAttendanceTime(lockEndsAt, nightLock.timezone)}
+            -მდე).
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <div className="flex flex-col-reverse gap-control-gap border-t pt-4 sm:flex-row sm:justify-end">
         <Button
           variant="outline"

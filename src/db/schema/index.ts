@@ -24,6 +24,7 @@ export * from './complaints/complaint-read.schema'
 export * from './attendance/attendance-digest.schema'
 export * from './attendance/attendance-security.schema'
 export * from './attendance/attendance-clock-block.schema'
+export * from './attendance/attendance-night-lock.schema'
 
 export * from './teams/team.schema'
 export * from './gps/gps.schema'

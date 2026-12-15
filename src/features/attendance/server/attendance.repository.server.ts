@@ -1,10 +1,11 @@
 import '@tanstack/react-start/server-only'
 import { effectiveEmploymentStatus } from '#/features/employees/server/employment-status.server'
-import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, gte, isNull, sql } from 'drizzle-orm'
 import { db } from '#/db'
 import {
   attendanceAudit,
   attendanceClockBlock,
+  attendanceNightLock,
   attendanceSession,
   employee,
   user,
@@ -97,6 +98,92 @@ export async function liftClockBlock(
     .returning({ id: attendanceClockBlock.id })
 }
 
+/** The employee's night clock-out lock still in force at `now`, or null. */
+export async function activeNightLock(
+  tx: AttendanceTransaction,
+  employeeId: string,
+  now: Date,
+) {
+  return (
+    (
+      await tx
+        .select({
+          id: attendanceNightLock.id,
+          sessionId: attendanceNightLock.sessionId,
+          clockedOutAt: attendanceNightLock.clockedOutAt,
+          endsAt: attendanceNightLock.endsAt,
+        })
+        .from(attendanceNightLock)
+        .where(
+          and(
+            eq(attendanceNightLock.employeeId, employeeId),
+            isNull(attendanceNightLock.liftedAt),
+            gt(attendanceNightLock.endsAt, now),
+          ),
+        )
+        .orderBy(desc(attendanceNightLock.endsAt))
+        .limit(1)
+    ).at(0) ?? null
+  )
+}
+
+/** Records the lock a night clock-out starts; the session's unique index makes it once per session. */
+export async function insertNightLock(
+  tx: AttendanceTransaction,
+  values: {
+    employeeId: string
+    sessionId: string
+    clockedOutAt: Date
+    endsAt: Date
+  },
+) {
+  return tx
+    .insert(attendanceNightLock)
+    .values(values)
+    .onConflictDoNothing()
+    .returning({ id: attendanceNightLock.id })
+}
+
+/** Locks a lock row that is still in force, so two HR users cannot lift it twice. */
+export async function lockActiveNightLock(
+  tx: AttendanceTransaction,
+  lockId: string,
+  now: Date,
+) {
+  return (
+    (
+      await tx
+        .select()
+        .from(attendanceNightLock)
+        .where(
+          and(
+            eq(attendanceNightLock.id, lockId),
+            isNull(attendanceNightLock.liftedAt),
+            gt(attendanceNightLock.endsAt, now),
+          ),
+        )
+        .for('update')
+    ).at(0) ?? null
+  )
+}
+
+export async function liftNightLock(
+  tx: AttendanceTransaction,
+  lockId: string,
+  lift: { liftedAt: Date; liftedById: string; liftReason: string },
+) {
+  return tx
+    .update(attendanceNightLock)
+    .set(lift)
+    .where(
+      and(
+        eq(attendanceNightLock.id, lockId),
+        isNull(attendanceNightLock.liftedAt),
+      ),
+    )
+    .returning({ id: attendanceNightLock.id })
+}
+
 export async function employeeDaySessions(
   tx: AttendanceTransaction,
   employeeId: string,
@@ -180,6 +267,25 @@ export async function employeeCorrections(
       })),
     hasMore: rows.length > 20,
   }
+}
+
+/**
+ * Takes the exclusive lock on the employee row of the account that is punching for itself, before
+ * any other lock of the punch. The clock authorization first share-locks this row and then locks
+ * the browser's device row; without this, two punches of the same employee (a clock-in and a
+ * clock-out sent together, or two clock-ins) both held the share lock, and each one's later
+ * upgrade to the exclusive lock waited for the other until PostgreSQL aborted one as a deadlock.
+ * Taking it first makes the second punch simply wait for the first.
+ */
+export async function lockOwnEmployeeForPunch(
+  tx: AttendanceTransaction,
+  userId: string,
+) {
+  await tx
+    .select({ id: employee.id })
+    .from(employee)
+    .where(eq(employee.userId, userId))
+    .for('update')
 }
 
 export async function employeeForActor(

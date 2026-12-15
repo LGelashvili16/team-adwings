@@ -6,6 +6,7 @@ import {
   IconCirclePause,
   IconCirclePlay,
   IconClock,
+  IconClockPause,
   IconLock,
   IconWifiOff,
 } from '@tabler/icons-react'
@@ -78,6 +79,7 @@ export function AttendanceClock({
   const open = overview.openSession
   // The server rejects clock-in too; the disabled button and notice explain why up front.
   const clockBlock = open ? null : overview.clockBlock
+  const nightLock = open ? null : overview.nightLock
   const restDayBlocked =
     !open &&
     overview.workday.kind === 'day_off' &&
@@ -210,6 +212,7 @@ export function AttendanceClock({
             disabled={
               action.pending ||
               clockBlock !== null ||
+              nightLock !== null ||
               restDayBlocked ||
               setupRequired ||
               networkBlocked ||
@@ -249,6 +252,18 @@ export function AttendanceClock({
                       overview.serverNow,
                       open.expectedEndAt,
                     )}
+                    nightLock={
+                      open.nightLockFrom
+                        ? {
+                            serverNow: overview.serverNow,
+                            secondsUntilWindow: elapsedSeconds(
+                              overview.serverNow,
+                              open.nightLockFrom,
+                            ),
+                            timezone: open.timezone,
+                          }
+                        : null
+                    }
                     finish={() => action.finish(true)}
                     submitting={submitting}
                   />,
@@ -352,6 +367,31 @@ export function AttendanceClock({
             </AlertDescription>
           </Alert>
         ) : null}
+        {nightLock ? (
+          <Alert
+            className={cn(workLog && 'order-4 lg:col-span-3')}
+            variant="warning"
+          >
+            <IconClockPause aria-hidden="true" />
+            <AlertTitle>
+              სამუშაოს ხელახლა დაწყება შესაძლებელია{' '}
+              {formatAttendanceTime(
+                nightLock.endsAt,
+                overview.workday.timezone,
+              )}
+              -დან
+            </AlertTitle>
+            <AlertDescription>
+              სამუშაო საათების შემდეგ დაწყებული სესია ღამით,{' '}
+              {formatAttendanceTime(
+                nightLock.clockedOutAt,
+                overview.workday.timezone,
+              )}
+              -ზე დაასრულეთ, ამიტომ ხელახლა დაწყება 3 საათით შეიზღუდა.
+              საჭიროების შემთხვევაში მიმართეთ HR-ს.
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {open?.cutoffKind === 'after_hours' && open.scheduleCutoffAt ? (
           <Alert
             className={cn(workLog && 'order-4 lg:col-span-3')}
@@ -365,6 +405,9 @@ export function AttendanceClock({
               {overview.clockBlockExempt
                 ? ' და საათებს სხვა განმხილველი გადაამოწმებს.'
                 : ' და სამუშაოს დაწყება დაიბლოკება.'}
+              {open.nightLockFrom
+                ? ' თუ 00:00-ის შემდეგ დაასრულებთ, ხელახლა დაწყება 3 საათით შეიზღუდება.'
+                : ''}
             </AlertDescription>
           </Alert>
         ) : null}

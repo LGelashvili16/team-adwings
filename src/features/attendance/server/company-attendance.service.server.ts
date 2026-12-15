@@ -4,9 +4,10 @@ import { hasPermission } from '#/lib/authorization/permissions'
 import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
 import {
   activeClockBlock,
+  activeNightLock,
   transactAttendance,
 } from './attendance.repository.server'
-import { clockBlockView } from './attendance.service.server'
+import { clockBlockView, nightLockView } from './attendance.service.server'
 import { readWorkingPremiums } from './attendance-premium-time.server'
 import {
   companyAttendanceListSchema,
@@ -221,6 +222,10 @@ export async function readCompanyAttendanceUser(
         result.subject.employeeId && access.canReadAttendance
           ? await activeClockBlock(tx, result.subject.employeeId)
           : null
+      const nightLock =
+        result.subject.employeeId && access.canReadAttendance
+          ? await activeNightLock(tx, result.subject.employeeId, now)
+          : null
       const canUnblock =
         result.subject.userId !== access.actor.id &&
         access.company &&
@@ -246,6 +251,7 @@ export async function readCompanyAttendanceUser(
         canReadAttendance: access.canReadAttendance,
         canReadTimesheets: access.canReadTimesheets,
         clockBlock: block ? clockBlockView(block) : null,
+        nightLock: nightLock ? nightLockView(nightLock) : null,
         canUnblock,
         gpsVisits,
         sessions: result.sessions.map((session) => ({

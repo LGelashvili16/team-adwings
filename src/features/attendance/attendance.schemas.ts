@@ -138,6 +138,20 @@ export const attendanceAutoCheckoutSchema = z.object({
     .max(240, 'დამატებითი დრო უნდა იყოს 0-დან 240 წუთამდე.'),
   revision,
 })
+/** HR lifts a night clock-out lock before it ends by itself. */
+export const attendanceNightLockLiftSchema = z.object({
+  lockId: identifier,
+  sessionId: identifier,
+  // Optional for HR: an empty string stores a default note, so the audit row always explains itself.
+  reason: z
+    .string({ error: 'მიზეზი არასწორია.' })
+    .trim()
+    .max(500, 'მიზეზი არ უნდა აღემატებოდეს 500 სიმბოლოს.')
+    .refine(
+      (value) => value.length === 0 || value.length >= 5,
+      'მიზეზი უნდა შეიცავდეს მინიმუმ 5 სიმბოლოს ან დატოვეთ ცარიელი.',
+    ),
+})
 /** HR unblocks clock-in after checking the real end of the session that caused the block. */
 export const attendanceClockUnblockSchema = z.object({
   blockId: identifier,

@@ -348,3 +348,38 @@ export function formatAttendanceLocalInput(instant: string, timezone: string) {
 export function formatAttendanceDateTime(instant: string, timezone: string) {
   return formatGeorgianDateTime(instant, timezone)
 }
+
+/** Hours an employee cannot start work after ending an after-hours session at night. */
+export const NIGHT_CLOCK_OUT_LOCK_HOURS = 3
+
+/**
+ * Instant from which ending this session starts the night clock-out lock (decided on 2026-12-15),
+ * or null when the session can never create it. Only an after-hours session counts: scheduled
+ * night shifts and ordinary shift sessions are never after-hours. Its window runs from local
+ * midnight of the morning it would close automatically until that morning clock-out. So before
+ * midnight an employee may end and start after-hours sessions freely, a session ended after
+ * midnight locks, and a previous evening's session ended in the morning locks too.
+ */
+export function nightLockWindowStart(session: {
+  cutoffKind: string | null
+  scheduleCutoffAt: Date | null
+  timezone: string
+}) {
+  if (session.cutoffKind !== 'after_hours' || !session.scheduleCutoffAt)
+    return null
+  const closingDate = formatAttendanceLocalInput(
+    session.scheduleCutoffAt.toISOString(),
+    session.timezone,
+  ).slice(0, 10)
+  return zonedWallTimeInstant(closingDate, '00:00', session.timezone)
+}
+
+/** End of the lock a clock-out at `clockOutAt` starts, or null when it starts none. */
+export function nightLockEndsAt(
+  session: Parameters<typeof nightLockWindowStart>[0],
+  clockOutAt: Date,
+) {
+  const windowStart = nightLockWindowStart(session)
+  if (!windowStart || clockOutAt < windowStart) return null
+  return new Date(clockOutAt.getTime() + NIGHT_CLOCK_OUT_LOCK_HOURS * 3_600_000)
+}
