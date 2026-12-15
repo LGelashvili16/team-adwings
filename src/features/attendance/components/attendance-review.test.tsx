@@ -71,6 +71,8 @@ function mount(canReview = true, canCorrect = canReview) {
             canCorrect,
             date: session().workDate,
             manuallyRecorded: false,
+            uncounted: false,
+            gpsDeparture: null,
             cutoffKind: 'evening',
             serverNow: '2026-11-04T16:00:00.000Z',
           },

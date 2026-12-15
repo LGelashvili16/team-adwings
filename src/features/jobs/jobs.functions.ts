@@ -17,8 +17,13 @@ import {
   jobAssignmentSearchSchema,
   jobAssignmentTeamSchema,
   jobGeofenceSettingsSchema,
+  companyOfficeSchema,
 } from './jobs.schemas'
-import { JobConflictError, JobWorkflowError } from './jobs.rules'
+import {
+  JobConflictError,
+  JobWorkflowError,
+  officeManagementPermissions,
+} from './jobs.rules'
 import { locationSearchSchema } from './job-locations.schemas'
 import {
   searchJobLocations,
@@ -37,6 +42,8 @@ import {
   getJobAssignmentTeam,
   getCompanyJobGeofenceSettings,
   saveCompanyJobGeofenceSettings,
+  getCompanyOffice,
+  saveCompanyOfficeLocation,
 } from './server/jobs.service.server'
 
 async function safely<T>(action: () => Promise<T>) {
@@ -77,6 +84,16 @@ export const updateJobGeofenceSettings = createServerFn({ method: 'POST' })
   .validator(jobGeofenceSettingsSchema)
   .handler(({ context, data }) =>
     safely(() => saveCompanyJobGeofenceSettings(context.actor, data)),
+  )
+export const readCompanyOffice = createServerFn({ method: 'GET' })
+  .middleware([authenticatedMiddleware])
+  .handler(({ context }) => safely(() => getCompanyOffice(context.actor)))
+
+export const updateCompanyOffice = createServerFn({ method: 'POST' })
+  .middleware([permissionsMiddleware(...officeManagementPermissions)])
+  .validator(companyOfficeSchema)
+  .handler(({ context, data }) =>
+    safely(() => saveCompanyOfficeLocation(context.actor, data)),
   )
 export const readJobAssignmentCandidates = createServerFn({ method: 'GET' })
   .middleware([authenticatedMiddleware])

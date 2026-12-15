@@ -152,6 +152,7 @@ beforeEach(() => {
           needsCheck: false,
           remoteWorkday: false,
           gpsZone: null,
+          premium: null,
           dayCheckIn: '2026-11-17T06:30:00.000Z',
           dayCheckOut: null,
           dayWorkedSeconds: 3600,
@@ -689,6 +690,7 @@ it.each([
             needsCheck: false,
             remoteWorkday: false,
             gpsZone: null,
+            premium: null,
             dayCheckIn: null,
             dayCheckOut: null,
             dayWorkedSeconds: null,
@@ -831,6 +833,7 @@ it('sorts clocked-in and clocked-out employees from the toolbar and table header
           needsCheck: false,
           remoteWorkday: false,
           gpsZone: null,
+          premium: null,
           dayCheckIn: null,
           dayCheckOut: null,
           dayWorkedSeconds: null,
@@ -873,6 +876,7 @@ it.each([true, false])(
             needsCheck: false,
             remoteWorkday,
             gpsZone: null,
+            premium: null,
             dayCheckIn: null,
             dayCheckOut: null,
             dayWorkedSeconds: null,
@@ -912,6 +916,7 @@ it('shows live GPS zone presence with its job and entry time for an employee who
             jobTitle: 'ვაკის ობიექტი',
             enteredAt: '2026-11-17T05:15:00.000Z',
           },
+          premium: null,
           dayCheckIn: null,
           dayCheckOut: null,
           dayWorkedSeconds: null,
@@ -931,6 +936,7 @@ it('shows live GPS zone presence with its job and entry time for an employee who
           needsCheck: false,
           remoteWorkday: false,
           gpsZone: null,
+          premium: null,
           dayCheckIn: null,
           dayCheckOut: null,
           dayWorkedSeconds: null,
@@ -1162,6 +1168,7 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
           needsCheck: false,
           remoteWorkday: true,
           gpsZone: null,
+          premium: null,
           dayCheckIn: '2026-11-14T06:24:00.000Z',
           dayCheckOut: '2026-11-14T15:10:00.000Z',
           dayWorkedSeconds: 28800,
@@ -1181,6 +1188,7 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
           needsCheck: false,
           remoteWorkday: false,
           gpsZone: null,
+          premium: null,
           dayCheckIn: '2026-11-14T18:00:00.000Z',
           dayCheckOut: '2026-11-15T02:00:00.000Z',
           dayWorkedSeconds: 28800,
@@ -1241,4 +1249,67 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
     params: { userId: 'worker' },
     search: { date: '2026-11-14' },
   })
+})
+
+it('shows HR the evening or night premium with its percentage on working employees', () => {
+  const row = {
+    state: 'active',
+    jobTitle: null,
+    attendanceStatus: 'working',
+    autoClosed: false,
+    autoClosedPending: false,
+    clockBlocked: false,
+    needsCheck: false,
+    remoteWorkday: false,
+    gpsZone: null,
+    dayCheckIn: null,
+    dayCheckOut: null,
+    dayWorkedSeconds: null,
+    daySessionCount: 1,
+  } as const
+  render(
+    <CompanyAttendanceUsersTable
+      items={[
+        {
+          ...row,
+          userId: 'evening-worker',
+          name: 'ნიკა',
+          username: 'nika',
+          salaryKind: 'hourly',
+          premium: { band: 'evening', percent: 110 },
+        },
+        {
+          ...row,
+          userId: 'night-worker',
+          name: 'ელენე',
+          username: 'elene',
+          salaryKind: 'monthly',
+          premium: { band: 'night', percent: 130 },
+        },
+        {
+          ...row,
+          userId: 'day-worker',
+          name: 'ანა',
+          username: 'ana',
+          salaryKind: 'monthly',
+          premium: null,
+        },
+      ]}
+      timezone="Asia/Tbilisi"
+      search={{ page: 1, sort: 'name-asc' }}
+    />,
+  )
+  const rows = screen.getAllByRole('row').slice(1)
+  const byName = (name: string) => {
+    const found = rows.find((candidate) => within(candidate).queryByText(name))
+    if (!found) throw new Error(`missing row ${name}`)
+    return found
+  }
+  expect(
+    within(byName('ნიკა')).getByText('საღამოს დანამატი +10%'),
+  ).toBeInTheDocument()
+  expect(
+    within(byName('ელენე')).getByText('ღამის დანამატი +30%'),
+  ).toBeInTheDocument()
+  expect(within(byName('ანა')).queryByText(/დანამატი/)).not.toBeInTheDocument()
 })

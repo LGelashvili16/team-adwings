@@ -44,11 +44,11 @@ export const attendanceSetting = pgTable(
     eveningCheckoutTime: time('evening_checkout_time')
       .notNull()
       .default('19:00'),
-    /** Company-local wall time (HH:MM) of the morning automatic clock-out, default 10:00. An after-hours session (started at or after the evening cutoff, or between 00:00 and 05:00) closes at this time, needs review and blocks further clock-ins until HR unblocks. */
+    /** Company-local wall time (HH:MM) of the morning automatic clock-out, default 10:00. An after-hours session (started at or after the scheduled end, at or after the evening time on a day without scheduled hours, or between 00:00 and 05:00) closes at this time, needs review and blocks further clock-ins until HR unblocks. */
     morningCheckoutTime: time('morning_checkout_time')
       .notNull()
       .default('10:00'),
-    /** Whole minutes after the scheduled end at which a forgotten clock-out closes on a scheduled day, default 15, 0 to 240. Gives time to clock out without paying a forgotten hour. Applies to sessions started after it is saved. */
+    /** Whole minutes after the scheduled end at which a forgotten clock-out closes on a scheduled day, default 15, 0 to 240. Gives time to clock out without paying a forgotten hour. Only covers a session already running at the scheduled end; a clock-in after the end is after hours. Applies to sessions started after it is saved. */
     checkoutAllowanceMinutes: integer('checkout_allowance_minutes')
       .notNull()
       .default(15),

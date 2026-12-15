@@ -58,7 +58,6 @@ const employee: LivePayrollRow = {
   proratedFixedMinor: 150000,
   autoRestDayBonusEnabled: false,
   restDayClockInAllowed: true,
-  autoBonusMinor: 0,
   hourlyCalculatedMinor: 0,
   hourlyPayableSeconds: 0,
   breakdown,
@@ -66,7 +65,6 @@ const employee: LivePayrollRow = {
   totalItems: 0,
   employment: 'confirmed',
   salaryMinor: 150000,
-  attendanceBonusMinor: 0,
   adjustments: {
     bonusMinor: 10000,
     premiumMinor: 12000,

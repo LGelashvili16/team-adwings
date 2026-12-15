@@ -97,30 +97,47 @@ function requireContext(
   if (!context || context.userId !== actor.id || !context.sessionHash)
     throw new AuthorizationError()
 }
-async function enforceClockNetwork(
+type ClockNetworkExemption =
+  | { role: 'owner' | 'admin'; policyRevision: number }
+  | { workDate: string; policyRevision: number }
+type ClockNetworkDecision =
+  | { allowed: true; exemption: ClockNetworkExemption | null }
+  | { allowed: false; message: string }
+/**
+ * The single network rule for clock actions. Punches enforce it and the device
+ * status read reports it, so the clock button can never disagree with the server.
+ */
+async function evaluateClockNetwork(
   tx: AttendanceTransaction,
   policy: typeof defaultSecurityPolicy,
   actor: Actor,
   ip: string | null,
   selfClockAt?: Date,
-) {
+  { lock }: { lock: boolean } = { lock: true },
+): Promise<ClockNetworkDecision> {
   if (
     policy.blockedIps.length &&
     (!ip || policy.blockedIps.some((value) => normalizeIp(value) === ip))
   )
-    fail('ამ ქსელიდან წვდომა აკრძალულია.')
-  if (!policy.ipRestrictionEnabled) return null
+    return { allowed: false, message: 'ამ ქსელიდან წვდომა აკრძალულია.' }
+  if (!policy.ipRestrictionEnabled) return { allowed: true, exemption: null }
   // Callers supply the locked, persisted authorization returned by currentActor.
   const exemptRole = actor.roles.includes('owner')
     ? 'owner'
     : actor.roles.includes('admin')
       ? 'admin'
       : null
-  if (exemptRole) return { role: exemptRole, policyRevision: policy.revision }
+  if (exemptRole)
+    return {
+      allowed: true,
+      exemption: { role: exemptRole, policyRevision: policy.revision },
+    }
   const actorId = actor.id
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`attendance-network:${actorId}`}, 0))`,
-  )
+  // Writes serialize with saveEmployeeNetwork; a status read only reports the current rule.
+  if (lock)
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`attendance-network:${actorId}`}, 0))`,
+    )
   const individual = (
     await tx
       .select()
@@ -128,12 +145,37 @@ async function enforceClockNetwork(
       .where(eq(attendanceEmployeeNetwork.userId, actorId))
   ).at(0)
   const allowed = individual?.allowedIps ?? policy.allowedIps
-  if (ip && allowed.some((value) => normalizeIp(value) === ip)) return null
+  if (ip && allowed.some((value) => normalizeIp(value) === ip))
+    return { allowed: true, exemption: null }
   if (!individual && ip && selfClockAt) {
     const workDate = await remoteClockWorkDate(selfClockAt, actorId, tx)
-    if (workDate) return { workDate, policyRevision: policy.revision }
+    if (workDate)
+      return {
+        allowed: true,
+        exemption: { workDate, policyRevision: policy.revision },
+      }
   }
-  fail('ამ ქსელიდან დასწრების აღრიცხვა აკრძალულია. დაუკავშირდით HR-ს.')
+  return {
+    allowed: false,
+    message: 'ამ ქსელიდან დასწრების აღრიცხვა აკრძალულია. დაუკავშირდით HR-ს.',
+  }
+}
+async function enforceClockNetwork(
+  tx: AttendanceTransaction,
+  policy: typeof defaultSecurityPolicy,
+  actor: Actor,
+  ip: string | null,
+  selfClockAt?: Date,
+) {
+  const decision = await evaluateClockNetwork(
+    tx,
+    policy,
+    actor,
+    ip,
+    selfClockAt,
+  )
+  if (!decision.allowed) fail(decision.message)
+  return decision.exemption
 }
 async function browser(
   tx: AttendanceTransaction,
@@ -753,9 +795,19 @@ async function currentDeviceStatus(
 ) {
   const policy = await readPolicy(tx)
   const current = await browser(tx, actor, context)
+  // Same rule, IP and exemptions as a self clock-in; the punch still enforces it on its own.
+  const network = await evaluateClockNetwork(
+    tx,
+    policy,
+    actor,
+    context.ip,
+    new Date(),
+    { lock: false },
+  )
   return {
     browserApprovalRequired: policy.browserApprovalRequired,
     passkeyRequired: policy.passkeyRequired,
+    clockNetworkAllowed: network.allowed,
     currentDevice: current
       ? {
           id: current.id,
@@ -772,8 +824,8 @@ export async function deviceStatus(
 ) {
   requireContext(actor, context)
   return db.transaction(async (tx) => {
-    await currentActor(tx, actor)
-    return currentDeviceStatus(tx, actor, context)
+    const current = await currentActor(tx, actor)
+    return currentDeviceStatus(tx, current, context)
   })
 }
 export async function ownDevices(
@@ -783,8 +835,8 @@ export async function ownDevices(
 ) {
   const data = securityListSchema.parse(input)
   return db.transaction(async (tx) => {
-    await currentActor(tx, actor)
-    const status = await currentDeviceStatus(tx, actor, context)
+    const current = await currentActor(tx, actor)
+    const status = await currentDeviceStatus(tx, current, context)
     return {
       ...(await listDevices(tx, data, actor.id)),
       ...status,

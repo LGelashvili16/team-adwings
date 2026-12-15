@@ -20,6 +20,7 @@ import {
   employee,
   user,
 } from '#/db/schema'
+import { countedSessionSecondsSql } from '#/features/attendance/server/attendance-counted-time.server'
 import type { z } from 'zod'
 import type { timesheetRequestSchema } from '../timesheets.schemas'
 
@@ -75,9 +76,10 @@ export async function readPeriod(
     gte(attendanceSession.workDate, start),
     lt(attendanceSession.workDate, end),
   )
-  // Month membership follows the retained work date, including time worked after midnight.
+  // Month membership follows the retained work date, including time worked after midnight. A
+  // forgotten after-hours session counts 0 until HR unblocks clock-in.
   const seconds =
-    sql<number>`coalesce(sum(greatest(0, floor(extract(epoch from (coalesce(${attendanceSession.endedAt}, ${now}::timestamptz) - ${attendanceSession.startedAt}))))), 0)`.mapWith(
+    sql<number>`coalesce(sum(floor(${countedSessionSecondsSql(now)})), 0)`.mapWith(
       Number,
     )
   const pending =

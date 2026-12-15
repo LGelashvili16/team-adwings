@@ -40,7 +40,7 @@ const attendanceStatuses = [
   { value: 'not-recorded', label: 'არ დაფიქსირებულა' },
   { value: 'auto-closed', label: 'ავტომატური გასვლა' },
   { value: 'needs-check', label: 'გადასამოწმებელი' },
-  { value: 'blocked', label: 'დაბლოკილი შესვლა' },
+  { value: 'blocked', label: 'შესვლა დაბლოკილია' },
   { value: 'in-gps-zone', label: 'GPS ზონაში' },
 ] as const
 

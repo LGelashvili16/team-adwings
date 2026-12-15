@@ -290,6 +290,8 @@ describe('session review warning', () => {
       sessionId: '0195f7c2-6f3a-7b1e-9c2d-3e4f5a6b7c8e',
       revision: 1,
       end: '2026-11-05T23:30',
+      includeArrival: false,
+      arrivedAt: '',
       reason: 'გასვლა დაავიწყდა',
     }
     expect(attendanceClockUnblockSchema.safeParse(unblock).success).toBe(true)
@@ -297,6 +299,19 @@ describe('session review warning', () => {
       attendanceClockUnblockSchema.safeParse({ ...unblock, reason: ' აბგ ' })
         .success,
     ).toBe(false)
+    // The arrival that morning is optional, required once switched on, and not before the end.
+    const arrival = { ...unblock, includeArrival: true }
+    expect(
+      attendanceClockUnblockSchema.safeParse({
+        ...arrival,
+        arrivedAt: '2026-11-06T09:50',
+      }).success,
+    ).toBe(true)
+    for (const arrivedAt of ['', '2026-11-05T23:00', '09:50'])
+      expect(
+        attendanceClockUnblockSchema.safeParse({ ...arrival, arrivedAt })
+          .success,
+      ).toBe(false)
     expect(attendanceListSchema.safeParse({ page: -1 }).success).toBe(false)
   })
 })

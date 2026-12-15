@@ -19,6 +19,7 @@ import {
   IconLogin2,
   IconLogout2,
   IconMapPin,
+  IconMoonStars,
   IconStack2,
 } from '@tabler/icons-react'
 import { cn } from 'cn'
@@ -39,8 +40,10 @@ import {
   clockBlockedLabel,
   formatAttendanceDate,
   gpsZonePresenceLabel,
+  premiumBandLabels,
   needsCheckSessionLabel,
 } from '../attendance.presentation'
+import { premiumLabel } from '#/features/payroll/rates/payroll-rates.rules'
 import {
   formatAttendanceLocalInput,
   formatWorkedTime,
@@ -365,6 +368,16 @@ export function CompanyAttendanceUsersTable({
                     <Badge variant="sky">
                       <IconMapPin data-icon="inline-start" aria-hidden="true" />
                       {gpsZonePresenceLabel}
+                    </Badge>
+                  ) : null}
+                  {row.original.premium ? (
+                    <Badge variant="purple">
+                      <IconMoonStars
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />
+                      {premiumBandLabels[row.original.premium.band]}{' '}
+                      {premiumLabel(row.original.premium.percent)}
                     </Badge>
                   ) : null}
                   {autoClosed ? (

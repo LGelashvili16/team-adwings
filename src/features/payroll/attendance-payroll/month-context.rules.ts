@@ -107,14 +107,33 @@ export function createMonthContext(input: EvaluateMonthInput): MonthContext {
         )
         .map((day) => day.date),
     ),
-    validSessions: input.sessions.filter(
-      (session) => session.reviewState !== 'rejected',
-    ),
+    validSessions: input.sessions
+      .filter((session) => session.reviewState !== 'rejected')
+      .map(countForgottenSessionAsZero),
     resolvedDailyTerms,
     hasFixed,
     hasHourly,
     hasMixedSalaryKinds: input.employmentConfirmed && hasFixed && hasHourly,
   }
+}
+
+/**
+ * A forgotten after-hours session counts 0 hours until HR unblocks clock-in (decisions 4 and 12
+ * of the overtime task list). Shortening it to its start instant makes every calculation step
+ * (hourly bands, fixed overtime, rest-day bonus, evening premium, GPS overlap) see no worked time,
+ * while the session still exists for the incomplete and needs-check flags. When HR unblocks, the
+ * real end returns and the changed fingerprint sends any earlier decision back to review.
+ */
+function countForgottenSessionAsZero(
+  session: AttendanceSessionInput,
+): AttendanceSessionInput {
+  if (!session.awaitingClockUnblock || session.endedAt === null) return session
+  return { ...session, endedAt: session.startedAt }
+}
+
+/** The session is a forgotten after-hours session that counts 0 hours until HR unblocks. */
+export function isUncountedForgottenSession(session: AttendanceSessionInput) {
+  return session.awaitingClockUnblock === true
 }
 
 /**

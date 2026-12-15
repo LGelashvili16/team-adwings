@@ -19,6 +19,8 @@ export const attendancePayrollFlagLabels: Record<
   short_rest_day_session: 'დასვენების დღეს 4 საათზე ნაკლები ნამუშევარია',
   incomplete_attendance:
     'სესია ღიაა ან გასვლა არ დაფიქსირდა და სისტემამ ავტომატურად დაასრულა',
+  forgotten_session_uncounted:
+    'დავიწყებული სესია 0 საათად ითვლება, სანამ HR შესვლას არ განბლოკავს და საათებს არ გადაამოწმებს',
   divisor_needs_review: 'არასრული თვე, შეცვლილი ტარიფი ან უცნობი განრიგი',
   excess_daytime_hours: 'დღის საათები აღემატება განრიგი + 2 სთ ზღვარს',
   schedule_unknown: 'ამ თარიღზე სამუშაო განრიგი უცნობია',
@@ -33,7 +35,9 @@ export const attendancePayrollFlagLabels: Record<
   salary_starts_mid_month:
     'ხელფასის შეთანხმება თვის შუიდან იწყება: გადაამოწმეთ დაწყების თარიღი',
   overtime_needs_approval:
-    'ფიქსირებული ხელფასის დამატებითი ანაზღაურება ჩაითვლება მხოლოდ დადასტურების შემდეგ',
+    'ავტომატური თანხა ხელფასში არ ითვლება: ასანაზღაურებლად დაამატეთ ბონუსად ან პრემიად',
+  auto_approval_retired:
+    'ადრე დადასტურდა, მაგრამ ავტომატური თანხა აღარ ითვლება: დაამატეთ ბონუსად ან უარყავით',
 }
 
 export const attendancePayrollStatusPresentation: Record<
@@ -57,6 +61,7 @@ export const attendancePayrollKindLabels: Record<
 > = {
   fixed_rest_day_bonus: 'დასვენების დღის ბონუსი',
   fixed_overtime: 'ზეგანაკვეთური სამუშაო',
+  fixed_evening_premium: 'საღამოს და ღამის დანამატი',
   salary_start_check: 'ხელფასის დაწყების თარიღი',
   missing_scheduled_day: 'დასწრების გადამოწმება',
   hourly_earning: 'საათობრივი დარიცხვა',
@@ -71,6 +76,7 @@ export const attendancePayrollActionLabels: Record<
   overridden: 'კორექტირება',
   voided: 'გაუქმება',
   resolved: 'გადაწყვეტილად მონიშვნა',
+  converted: 'ბონუსად დამატება',
 }
 
 export type HourlyBandDetail = {

@@ -64,6 +64,31 @@ export const jobLocationSchema = z
     message: georgiaLocationError,
   })
 
+/** Zone diameter offered for a newly placed office, in meters. */
+export const defaultOfficeDiameter = 200
+/** The company office: a point in Georgia and its zone diameter, saved by administrators and owners. */
+export const companyOfficeSchema = z
+  .object({
+    longitude: jobLocationSchema.shape.longitude,
+    latitude: jobLocationSchema.shape.latitude,
+    diameter: jobGeofenceDiameterSchema,
+  })
+  .refine(isLocationInGeorgia, {
+    path: ['latitude'],
+    message: georgiaLocationError,
+  })
+/** Office dialog: the point comes from the map, the diameter is typed. */
+export const companyOfficeFormSchema = z
+  .object({
+    longitude: jobLocationSchema.shape.longitude,
+    latitude: jobLocationSchema.shape.latitude,
+    diameter: jobGeofenceFormSchema.shape.diameter,
+  })
+  .refine(isLocationInGeorgia, {
+    path: ['latitude'],
+    message: georgiaLocationError,
+  })
+
 const jobEmployeeIdsSchema = z
   .array(
     z

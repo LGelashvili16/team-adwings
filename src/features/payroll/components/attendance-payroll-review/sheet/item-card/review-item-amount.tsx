@@ -7,7 +7,8 @@ import type { ReviewItemDisplay } from './review-item.presentation'
 
 /**
  * Right-hand amount column: payable amount, the replaced calculation when overridden, and time.
- * A GPS amount is muted and marked as outside the total until a reviewer approves it.
+ * A GPS amount is muted and marked as outside the total until a reviewer approves it. An automatic
+ * fixed-salary extra is a muted suggestion until HR adds it as a bonus or premium line.
  */
 export function ReviewItemAmount({
   item,
@@ -25,7 +26,8 @@ export function ReviewItemAmount({
           className={cn(
             'text-card-title font-semibold',
             display.isVoided && 'text-muted-foreground line-through',
-            (display.isHeldForApproval || isReference) &&
+            ((display.isSuggestion && display.convertedAmountMinor === null) ||
+              isReference) &&
               'text-muted-foreground',
           )}
         >
@@ -40,11 +42,13 @@ export function ReviewItemAmount({
       {display.seconds !== null && display.seconds > 0 ? (
         <p className="text-caption">{formatWorkedTime(display.seconds)}</p>
       ) : null}
-      {isReference || display.isHeldForApproval ? (
+      {isReference || display.isSuggestion ? (
         <p className="text-caption max-w-36">
           {isReference
             ? 'დადასტურებამდე ჯამში არ შედის'
-            : 'დადასტურებამდე ჯამში არ შედის'}
+            : display.convertedAmountMinor !== null
+              ? 'ბონუსად დამატებულია'
+              : 'შემოთავაზება, ჯამში არ შედის'}
         </p>
       ) : null}
     </>

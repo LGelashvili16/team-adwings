@@ -5,6 +5,7 @@ import {
   IconExclamationMark,
   IconCheck,
   IconMap2,
+  IconBuilding,
 } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
@@ -17,7 +18,7 @@ import {
 } from '#/components/ui/card'
 import { GpsMapLegendSections } from '#/features/gps/components/gps-map-legend'
 import { jobKinds } from '../jobs.presentation'
-import { jobGeofenceColor } from '../jobs.geofence'
+import { companyOfficeColor, jobGeofenceColor } from '../jobs.geofence'
 import { jobStatusSchema } from '../jobs.schemas'
 import { JobStatusBadge } from './job-status-badge'
 import type { ResolvedLocation } from '../job-locations.types'
@@ -157,6 +158,19 @@ export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
                 }}
               />
               გეოზონა
+            </span>
+            <span className={legendChipClass}>
+              <span
+                aria-hidden="true"
+                className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 text-white"
+                style={{
+                  borderColor: companyOfficeColor,
+                  backgroundColor: companyOfficeColor,
+                }}
+              >
+                <IconBuilding className="size-icon-xs" />
+              </span>
+              ოფისი და მისი ზონა
             </span>
             <span className={legendChipClass}>
               <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-badge-crimson text-badge-crimson-foreground">

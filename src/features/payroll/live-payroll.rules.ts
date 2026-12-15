@@ -1,7 +1,9 @@
+import { isFixedExtraItemKind } from './attendance-payroll/held-fixed-items.rules'
 import type { MonthlyAdjustment } from './monthly.schemas'
 import type {
   AttendancePayrollBreakdown,
-  AttendancePayrollFlag,
+  AttendancePayrollDailySummary,
+  AttendancePayrollItem,
   AttendancePayrollPeriod,
 } from './attendance-payroll.types'
 import type {
@@ -81,31 +83,28 @@ export function undatedAdjustmentIssue(
 }
 
 /**
- * Splits the attendance total into salary and automatic bonus and adds the manual lines.
- * A fixed base that cannot be calculated leaves the salary and total unknown rather than
- * showing a partial figure as if it were complete.
+ * The attendance salary plus the manual lines. Automatic fixed-salary extras are not part of
+ * either since 2026-12-15, so HR, the export and the employee all see the same total. A fixed
+ * base that cannot be calculated leaves the salary and total unknown rather than showing a
+ * partial figure as if it were complete.
  */
 export function livePayrollAmounts({
   breakdown,
-  autoBonusMinor,
   adjustments,
 }: {
   breakdown: AttendancePayrollBreakdown
-  autoBonusMinor: number
   adjustments: LivePayrollAdjustments
 }) {
   const salaryMinor =
     breakdown.fixedBaseNeedsConfirmation || breakdown.totalEarnedMinor === null
       ? null
-      : breakdown.totalEarnedMinor - autoBonusMinor
+      : breakdown.totalEarnedMinor
   return {
     salaryMinor,
-    attendanceBonusMinor: autoBonusMinor,
     totalMinor:
       salaryMinor === null
         ? null
         : salaryMinor +
-          autoBonusMinor +
           adjustments.bonusMinor +
           adjustments.premiumMinor -
           adjustments.fineMinor,
@@ -159,47 +158,70 @@ export function isLivePayrollFinal({
 }
 
 /**
- * The employee's own view never shows a fixed-salary rest-day bonus or overtime item that HR has
- * not approved yet, nor HR's salary start-date check: neither the item, nor its review count, nor
- * its reasons. These items contribute nothing to the amounts while hidden, so only the review
- * markers are recomputed from what is left.
+ * The employee's own month, decided on 2026-12-15. Automatic fixed-salary extras (rest-day bonus,
+ * overtime, evening and night premium) are HR's suggestions and count in no total: the employee
+ * sees the fixed salary, the manual bonus, premium and fine lines (including extras HR converted
+ * into lines), and the extra hours they worked, never a suggestion's amount, percentage or
+ * formula. HR's salary start-date check stays internal too.
+ *
+ * Takes the period exactly as HR sees it and removes these items and their review markers. Hourly
+ * days are kept as they are: hourly pay is the salary itself.
  */
-export function withoutHeldFixedBonuses<
-  TItem extends {
-    itemKind: string
-    reviewStatus: string
-    date: string
-    flags: AttendancePayrollFlag[]
-  },
-  TDay extends {
-    date: string
-    needsReviewCount: number
-    reviewFlags?: AttendancePayrollFlag[]
-  },
->(items: readonly TItem[], days: readonly TDay[]) {
+export function ownPayrollView({
+  items,
+  days,
+  salaryKind,
+}: {
+  items: readonly AttendancePayrollItem[]
+  days: readonly AttendancePayrollDailySummary[]
+  salaryKind: 'monthly' | 'hourly' | null
+}) {
   const visible = items.filter(
     (item) =>
       item.itemKind !== 'salary_start_check' &&
-      !(
-        item.reviewStatus === 'needs_review' &&
-        (item.itemKind === 'fixed_rest_day_bonus' ||
-          item.itemKind === 'fixed_overtime')
-      ),
+      !isFixedExtraItemKind(item.itemKind),
   )
   const waiting = visible.filter(
     (item) =>
       item.reviewStatus === 'needs_review' &&
       item.itemKind !== 'gps_job_earning',
   )
+  // Overtime hours as HR sees them: past the shift by more than the tolerance, or as HR corrected
+  // them. Declining the pay does not undo the work, so a declined item still shows its hours.
+  const overtimeByDate = new Map<string, number>()
+  for (const item of items) {
+    if (item.itemKind !== 'fixed_overtime') continue
+    const seconds =
+      item.reviewStatus === 'voided'
+        ? (item.calculatedSeconds ?? 0)
+        : (item.effectiveSeconds ?? 0)
+    overtimeByDate.set(
+      item.date,
+      (overtimeByDate.get(item.date) ?? 0) + seconds,
+    )
+  }
+
+  let extraWorkedSeconds: number | null = null
+  const ownDays = days.map((day) => {
+    const onDay = waiting.filter((item) => item.date === day.date)
+    const review = {
+      needsReviewCount: onDay.length,
+      reviewFlags: [...new Set(onDay.flatMap((item) => item.flags))],
+    }
+    if ((day.salaryKind ?? salaryKind) !== 'monthly')
+      return { ...day, ...review }
+    const extra =
+      day.scheduleKind === 'day_off'
+        ? day.totalWorkedSeconds
+        : (overtimeByDate.get(day.date) ?? 0)
+    extraWorkedSeconds = (extraWorkedSeconds ?? 0) + extra
+    return { ...day, ...review, extraWorkedSeconds: extra }
+  })
+
   return {
     items: visible,
-    days: days.map((day) => {
-      const onDay = waiting.filter((item) => item.date === day.date)
-      return {
-        ...day,
-        needsReviewCount: onDay.length,
-        reviewFlags: [...new Set(onDay.flatMap((item) => item.flags))],
-      }
-    }),
+    days: ownDays,
+    needsReviewCount: waiting.length,
+    extraWorkedSeconds,
   }
 }

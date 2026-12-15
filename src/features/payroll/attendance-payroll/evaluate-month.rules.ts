@@ -70,7 +70,6 @@ export function evaluateAttendancePayrollMonth(
     scheduledWorkingDays: ctx.scheduledWorkingDays,
     hasMixedSalaryKinds: ctx.hasMixedSalaryKinds,
     ...proration,
-    autoBonusMinor: totals.autoBonusMinor,
     hourlyCalculatedMinor: totals.hourlyCalculatedMinor,
     hourlyPayableSeconds: totals.hourlyPayableSeconds,
     firstHalfHourlyMinor:

@@ -72,7 +72,9 @@ export function applyDecision(
     note: decision.note || item.note,
     effectiveSeconds: item.calculatedSeconds,
     effectiveAmountMinor: item.calculatedAmountMinor,
-    reviewStatus: decision.action,
+    // A conversion paid the item through a manual line, so the item itself is only reviewed.
+    reviewStatus:
+      decision.action === 'converted' ? 'resolved' : decision.action,
     decision,
   }
 }

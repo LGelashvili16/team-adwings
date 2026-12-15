@@ -30,6 +30,7 @@ import {
   attendanceHistorySchema,
   attendanceAutoCheckoutSchema,
   attendanceClockUnblockSchema,
+  attendanceNightLockLiftSchema,
   attendanceReviewSchema,
   attendanceStartGraceSchema,
 } from './attendance.schemas'
@@ -41,7 +42,10 @@ import {
   saveAttendanceAutoCheckout,
   saveAttendanceStartGrace,
 } from './server/attendance-review.service.server'
-import { unblockClockIn } from './server/attendance-clock-block.service.server'
+import {
+  liftNightClockLock,
+  unblockClockIn,
+} from './server/attendance-clock-block.service.server'
 import {
   companyAttendanceListSchema,
   companyAttendanceUserSchema,
@@ -159,6 +163,12 @@ export const unblockAttendanceClock = createServerFn({ method: 'POST' })
   .validator(attendanceClockUnblockSchema)
   .handler(({ context, data }) =>
     safely(() => unblockClockIn(context.actor, data)),
+  )
+export const liftAttendanceNightLock = createServerFn({ method: 'POST' })
+  .middleware([authenticatedMiddleware])
+  .validator(attendanceNightLockLiftSchema)
+  .handler(({ context, data }) =>
+    safely(() => liftNightClockLock(context.actor, data)),
   )
 export const updateAttendanceStartGrace = createServerFn({ method: 'POST' })
   .middleware([authenticatedMiddleware])

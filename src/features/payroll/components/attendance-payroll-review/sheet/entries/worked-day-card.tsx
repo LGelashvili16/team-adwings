@@ -47,7 +47,11 @@ export function WorkedDayCard({
   headerActions?: ReactNode
 }) {
   const isRestDay = day.scheduleKind === 'day_off'
-  const rows = buildDailyBreakdownRows(day, salaryKind, rates, false)
+  // On their own page a fixed-salary employee sees hours only: no rates or automatic amounts.
+  const hoursOnly = personal && salaryKind === 'monthly'
+  const rows = hoursOnly
+    ? []
+    : buildDailyBreakdownRows(day, salaryKind, rates, false)
   // A fixed salary already covers the day, so an empty amount reads as "fixed rate" rather than missing pay.
   const emptyAmountLabel = salaryKind === 'monthly' ? 'ფიქს. ტარიფი' : '-'
   const bonusDisabled =
@@ -104,7 +108,10 @@ export function WorkedDayCard({
         {day.scheduledSeconds > 0 ? (
           <span>განრიგი: {formatWorkedTime(day.scheduledSeconds)}</span>
         ) : null}
-        {bonusDisabled ? (
+        {hoursOnly && day.extraWorkedSeconds ? (
+          <span>განრიგზე მეტი: {formatWorkedTime(day.extraWorkedSeconds)}</span>
+        ) : null}
+        {bonusDisabled && !hoursOnly ? (
           <span>
             {personal
               ? 'დასვენების დღის ავტომატური ბონუსი თქვენთვის გამორთულია'

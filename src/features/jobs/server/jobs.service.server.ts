@@ -16,12 +16,14 @@ import {
   jobAssignmentSearchSchema,
   jobAssignmentTeamSchema,
   jobGeofenceSettingsSchema,
+  companyOfficeSchema,
 } from '../jobs.schemas'
 import {
   hasJobCoordinates,
   JobConflictError,
   JobWorkflowError,
   canAssignJobs,
+  officeManagementPermissions,
 } from '../jobs.rules'
 import {
   assertJobManager,
@@ -35,7 +37,12 @@ import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { parseRoles } from '#/lib/authorization/permissions'
 import { canJoinProductionTeam } from '#/features/teams/teams.rules'
 import type { Actor } from '#/lib/authorization/actor'
-import type { JobDetail, JobsWorkspace, JobAssignments } from '../jobs.types'
+import type {
+  CompanyOffice,
+  JobDetail,
+  JobsWorkspace,
+  JobAssignments,
+} from '../jobs.types'
 import { formatJobDay } from '../jobs.dates'
 
 function validateInput<T>(
@@ -261,6 +268,53 @@ export async function saveCompanyJobGeofenceSettings(
     )
     if (changed) await signalRealtime(tx, { topic: 'jobs' })
     return setting
+  })
+}
+/** Serializable office projection for the jobs map. */
+function officeView(
+  office: NonNullable<Awaited<ReturnType<typeof repository.readCompanyOffice>>>,
+): CompanyOffice {
+  return { ...office, updatedAt: office.updatedAt.toISOString() }
+}
+
+/** The company office for everyone who can open the jobs map; null until it is set. */
+export async function getCompanyOffice(
+  actor: Actor | null,
+): Promise<CompanyOffice | null> {
+  return repository.transactJobs(
+    async (tx) => {
+      await requireJobActor(tx, actor)
+      const office = await repository.readCompanyOffice(tx)
+      return office ? officeView(office) : null
+    },
+    { accessMode: 'read only' },
+  )
+}
+
+/**
+ * Sets or moves the company office. Only administrators and owners may change it (decided on
+ * 2026-12-15): it is a company setting (`company.configure`), and its zone decides when a job
+ * vehicle has left the office, which later ends after-hours sessions.
+ */
+export async function saveCompanyOfficeLocation(
+  actor: Actor | null,
+  input: unknown,
+): Promise<CompanyOffice> {
+  const data = validateInput(companyOfficeSchema, input)
+  return repository.transactJobs(async (tx) => {
+    const current = await requireJobActor(tx, actor, true)
+    assertPermissions(current, officeManagementPermissions)
+    const { office, changed } = await repository.saveCompanyOffice(
+      tx,
+      current.id,
+      {
+        latitude: data.latitude,
+        longitude: data.longitude,
+        diameter: data.diameter,
+      },
+    )
+    if (changed) await signalRealtime(tx, { topic: 'jobs' })
+    return officeView(office)
   })
 }
 export async function getUnreadCompanyJobs(actor: Actor | null) {

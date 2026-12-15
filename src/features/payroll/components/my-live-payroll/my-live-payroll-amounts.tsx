@@ -49,10 +49,11 @@ function AmountTile({
   )
 }
 
-/** Salary with its hours, bonuses split into manual and automatic, premiums, fines and the total. */
+/**
+ * Salary with its hours, then the manual bonus, premium and fine totals. Automatic fixed-salary
+ * extras never appear as money here; their hours show as extra worked time under the salary.
+ */
 export function MyLivePayrollAmounts({ view }: { view: MyLivePayroll }) {
-  const manualBonus = view.adjustments.bonusMinor
-  const bonusTotal = manualBonus + view.attendanceBonusMinor
   const fines = view.adjustments.fineMinor
 
   return (
@@ -81,18 +82,17 @@ export function MyLivePayrollAmounts({ view }: { view: MyLivePayroll }) {
             </span>
           ) : null}
           <span>ნამუშევარი დრო: {formatWorkedTime(view.workedSeconds)}</span>
-        </AmountTile>
-        <AmountTile icon={IconGift} label="ბონუსები" value={money(bonusTotal)}>
-          {view.attendanceBonusMinor > 0 ? (
-            <>
-              <span>
-                დასვენების დღე და ზეგანაკვეთური:{' '}
-                {money(view.attendanceBonusMinor)}
-              </span>
-              <span>დამატებული ბონუსი: {money(manualBonus)}</span>
-            </>
+          {view.extraWorkedSeconds ? (
+            <span>
+              განრიგზე მეტი: {formatWorkedTime(view.extraWorkedSeconds)}
+            </span>
           ) : null}
         </AmountTile>
+        <AmountTile
+          icon={IconGift}
+          label="ბონუსები"
+          value={money(view.adjustments.bonusMinor)}
+        />
         <AmountTile
           icon={IconStar}
           label="პრემიები"

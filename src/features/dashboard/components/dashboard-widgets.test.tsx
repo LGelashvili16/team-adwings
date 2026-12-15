@@ -175,7 +175,7 @@ const liveMonth = (overrides: Partial<MyLivePayroll> = {}): MyLivePayroll => ({
   employment: 'confirmed',
   autoRestDayBonusEnabled: false,
   salaryMinor: 150000,
-  attendanceBonusMinor: 0,
+  extraWorkedSeconds: null,
   adjustments: {
     bonusMinor: 10000,
     premiumMinor: 12000,
@@ -237,15 +237,14 @@ describe('DashboardSalaryWidget', () => {
     ).toHaveAttribute('href', '/payroll')
   })
 
-  it('marks a reviewed past month as final and counts the rest-day bonus as a bonus', async () => {
+  it('marks a reviewed past month as final and shows the manual bonus', async () => {
     mocks.livePayroll.mockResolvedValue({
       ok: true,
       value: liveMonth({
         inProgress: false,
         final: true,
-        attendanceBonusMinor: 5000,
         adjustments: {
-          bonusMinor: 0,
+          bonusMinor: 5000,
           premiumMinor: 0,
           fineMinor: 0,
           undatedCount: 0,

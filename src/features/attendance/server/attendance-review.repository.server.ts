@@ -191,6 +191,29 @@ export function hasOverlappingSession(
     .limit(1)
 }
 
+/**
+ * True when any of the employee's sessions is still open or ends after `start`: an open session
+ * starting at `start` would overlap it. Sessions cannot start in the future, so this covers the
+ * whole open interval.
+ */
+export async function sessionOverlappingOpenInterval(
+  tx: AttendanceTransaction,
+  employeeId: string,
+  start: Date,
+) {
+  const rows = await tx
+    .select({ id: attendanceSession.id })
+    .from(attendanceSession)
+    .where(
+      and(
+        eq(attendanceSession.employeeId, employeeId),
+        sql`coalesce(${attendanceSession.endedAt}, 'infinity'::timestamptz) > ${start}`,
+      ),
+    )
+    .limit(1)
+  return rows.length > 0
+}
+
 export async function notificationSubject(
   tx: AttendanceTransaction,
   employeeId: string,

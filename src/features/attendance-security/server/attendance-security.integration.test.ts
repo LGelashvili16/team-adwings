@@ -1228,6 +1228,7 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
       expect(await security.deviceStatus(worker, context())).toEqual({
         browserApprovalRequired: true,
         passkeyRequired: true,
+        clockNetworkAllowed: true,
         currentDevice: { ...device, state: 'approved', hasPasskey: false },
       })
       expect(
@@ -1238,6 +1239,7 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
       ).toEqual({
         browserApprovalRequired: true,
         passkeyRequired: true,
+        clockNetworkAllowed: true,
         currentDevice: null,
       })
       expect(
@@ -1364,6 +1366,67 @@ describe.runIf(process.env.RUN_ATTENDANCE_SECURITY_DB_TESTS === '1')(
           context(),
         ),
       ).rejects.toThrow()
+    })
+    it('reports the clock network flag exactly as the punch check decides it', async () => {
+      /** Reads the status flag, then asks the real punch preparation for its verdict. */
+      const decide = async (actor: Actor, ip: string | null) => {
+        const request = { ...context(actor), ip }
+        const status = await security.deviceStatus(actor, request)
+        const punch = await security
+          .prepareClock(actor, { kind: 'in', data: clockInput() }, request)
+          .then(
+            () => true,
+            (error: unknown) => {
+              expect(String(error)).toContain('ამ ქსელიდან')
+              return false
+            },
+          )
+        expect(status.clockNetworkAllowed).toBe(punch)
+        return punch
+      }
+      const office = '203.0.113.10'
+      const home = '192.0.2.10'
+      // No allowlist configured: every network may clock.
+      expect(await decide(worker, home)).toBe(true)
+      await sql().query(
+        `update attendance_security_policy set ip_restriction_enabled=true,allowed_ips=$1::jsonb`,
+        [JSON.stringify([office])],
+      )
+      expect(await decide(worker, office)).toBe(true)
+      expect(await decide(worker, home)).toBe(false)
+      expect(await decide(worker, null)).toBe(false)
+      expect(await decide(hr, home)).toBe(false)
+      // Only the persisted role exempts; the supplied actor still says employee.
+      expect(
+        await decide({ ...administrator, roles: ['employee'] }, home),
+      ).toBe(true)
+      await sql().query(`update "user" set roles='owner' where id='hr'`)
+      expect(await decide(hr, home)).toBe(true)
+      // An individual list replaces the company list for that employee.
+      await sql().query(
+        `insert into attendance_employee_network(user_id,allowed_ips) values ('worker',$1::jsonb)`,
+        [JSON.stringify([home])],
+      )
+      expect(await decide(worker, home)).toBe(true)
+      expect(await decide(worker, office)).toBe(false)
+      await sql().query(`delete from attendance_employee_network`)
+      // A remote working date allows a personal clock from home.
+      vi.useFakeTimers({ toFake: ['Date'] })
+      try {
+        vi.setSystemTime(new Date('2026-11-22T21:00:00Z')) // Monday in the company timezone.
+        await sql().query(
+          `insert into employee_work_location (employee_id,weekday,remote) select id,1,true from employee where user_id='worker'`,
+        )
+        expect(await decide(worker, home)).toBe(true)
+      } finally {
+        vi.useRealTimers()
+      }
+      // A blocked address loses even with the allowlist switched off.
+      await sql().query(
+        `update attendance_security_policy set ip_restriction_enabled=false,blocked_ips=$1::jsonb`,
+        [JSON.stringify([home])],
+      )
+      expect(await decide(worker, home)).toBe(false)
     })
     it('enforces exact company and individual IPs, empty lists, missing addresses and global deny precedence', async () => {
       await sql().query(

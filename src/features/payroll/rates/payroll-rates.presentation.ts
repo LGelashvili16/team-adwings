@@ -82,8 +82,8 @@ export const fixedRestDayBasisLabels: Record<FixedRestDayBasis, string> = {
 
 export const fixedRestDayBasisDescriptions: Record<FixedRestDayBasis, string> =
   {
-    day: 'დღიური განაკვეთი ნებისმიერი ხანგრძლივობის მუშაობაზე, HR-ის დადასტურების შემდეგ.',
-    hour: 'საათობრივი განაკვეთი ყოველ ნამუშევარ საათზე, HR-ის დადასტურების შემდეგ.',
+    day: 'დღიური განაკვეთი ნებისმიერი ხანგრძლივობის მუშაობაზე. HR მას ბონუსად ამატებს.',
+    hour: 'საათობრივი განაკვეთი ყოველ ნამუშევარ საათზე. HR მას ბონუსად ამატებს.',
   }
 
 /** What the fixed rest-day bonus percentage is applied to, for rule summaries. */

@@ -72,17 +72,20 @@ export function EmployeeAttendanceSummary({
       needsReview: sessions.some((session) =>
         sessionAwaitsReview(session, result.serverNow),
       ),
+      // A forgotten after-hours session counts 0 until HR unblocks clock-in.
       seconds: sessions.reduce(
         (sum, session) =>
-          sum +
-          sessionMetrics(
-            session.startedAt,
-            session.endedAt,
-            session.expectedStartAt,
-            session.expectedEndAt,
-            result.serverNow,
-            session,
-          ).seconds,
+          session.uncounted
+            ? sum
+            : sum +
+              sessionMetrics(
+                session.startedAt,
+                session.endedAt,
+                session.expectedStartAt,
+                session.expectedEndAt,
+                result.serverNow,
+                session,
+              ).seconds,
         0,
       ),
       late: first
