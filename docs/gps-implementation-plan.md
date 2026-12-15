@@ -271,8 +271,11 @@ types. Do not introduce separate competing task or measurement modules.
       office state, or whose state belongs to an older office revision, starts
       inside or outside from its next fix (`initialOfficePresence`).
 - [x] GPS retention keeps crossing fixes and the office resume points.
-- [ ] Crossings change nothing yet; task E will use a job tracker's office exit to
-      end a crew member's after-hours session.
+- [x] A job tracker's office exit ends its crew members' open after-hours
+      sessions (task E, `processGpsJobDepartures`, migration
+      `0108_attendance_gps_departure.sql`); see `docs/attendance-review.md`,
+      "GPS departure ends an after-hours session". GPS visits still never create
+      or change sessions.
 
 ### Geofence verification
 

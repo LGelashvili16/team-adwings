@@ -33,6 +33,7 @@ import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { AttendanceDeviationBadges } from './attendance-deviation-badges'
 import { AttendanceRecordButton } from './attendance-record-sheet'
 import { GpsPayrollReviewLink } from './gps-payroll-review-link'
+import { GpsDepartureNote } from './gps-departure-note'
 import { useMemo } from 'react'
 
 type SessionRowInput = CompanyAttendanceSession & {
@@ -78,9 +79,11 @@ const columns = helper.columns([
           <span className="text-xs text-muted-foreground">
             აღრიცხა:{' '}
             {row.original.endedBy ??
-              (row.original.autoClosedAt || row.original.scheduleClosedAt
-                ? 'სისტემა'
-                : 'ისტორიული ჩანაწერი')}
+              (row.original.gpsDeparture?.outcome === 'closed'
+                ? 'სისტემა (GPS)'
+                : row.original.autoClosedAt || row.original.scheduleClosedAt
+                  ? 'სისტემა'
+                  : 'ისტორიული ჩანაწერი')}
           </span>
         ) : null}
       </div>
@@ -153,6 +156,13 @@ const columns = helper.columns([
             : null}
           {item.uncounted ? (
             <Badge variant="red">{uncountedSessionLabel}</Badge>
+          ) : null}
+          {item.gpsDeparture ? (
+            <GpsDepartureNote
+              departure={item.gpsDeparture}
+              timezone={item.timezone}
+              showReview={item.canReview || item.canCorrect}
+            />
           ) : null}
           {item.scheduleClosedAt ? (
             <Badge variant="secondary">{scheduleClosedSessionLabel}</Badge>

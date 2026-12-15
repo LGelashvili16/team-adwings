@@ -39,6 +39,7 @@ import {
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { matchGpsVisitsForSession } from '#/features/gps/gps-visit.types'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
+import { GpsDepartureNote } from './gps-departure-note'
 
 export function EmployeeSessionSheet({
   actorId,
@@ -255,9 +256,12 @@ export function EmployeeSessionSheet({
                           field === 'startedAt'
                             ? (session.startedBy ?? 'ისტორიული ჩანაწერი')
                             : (session.endedBy ??
-                              (session.autoClosedAt || session.scheduleClosedAt
-                                ? 'სისტემა'
-                                : 'ისტორიული ჩანაწერი'))
+                              (session.gpsDeparture?.outcome === 'closed'
+                                ? 'სისტემა (GPS)'
+                                : session.autoClosedAt ||
+                                    session.scheduleClosedAt
+                                  ? 'სისტემა'
+                                  : 'ისტორიული ჩანაწერი'))
                         return (
                           <div
                             key={field}
@@ -318,6 +322,15 @@ export function EmployeeSessionSheet({
                         )
                       })}
                     </dl>
+                    {session.gpsDeparture?.outcome === 'closed' ? (
+                      <div className="mt-3">
+                        <GpsDepartureNote
+                          departure={session.gpsDeparture}
+                          timezone={session.timezone}
+                          showReview={false}
+                        />
+                      </div>
+                    ) : null}
                   </CardContent>
                 </Card>
               )

@@ -35,6 +35,8 @@ Behavior reference: [attendance review](attendance-review.md), [automatic checko
 17. The fixed-salary night premium leaves out early arrivals: a session that starts between 05:00 and the daytime start (10:00) earns premium time only from 10:00. Night work that began before 05:00 still counts.
 18. A fixed-salary employee's own payroll page shows only the fixed salary, manual bonuses, premiums and fines, and the hours worked beyond the schedule. Automatic extras (rest-day bonus, overtime, evening and night premium) are never shown as money, percentage or formula, also after approval. HR may later move all fixed-salary extras to manual bonuses and premiums.
 19. Automatic fixed-salary extras are suggestions only and count in no total. HR pays extra work by converting a suggestion into an ordinary manual bonus or premium line, or declines it, so HR, the export and the employee always show the same total.
+20. Q2 accepted: in the GPS fallback, walk back over stops shorter than 60 minutes to the first departure after the session started. When no clear trip start is found, the session is only flagged for review, never closed.
+21. Q3 accepted: HR, administrators and owners with `payroll.gps.review` correct the crew of a recorded GPS visit with a reason and an audit entry (task I).
 
 ## Tasks
 
@@ -93,14 +95,14 @@ Browser check of task C on 2026-12-15 (admin account, test lock inserted by hand
 
 ### E. GPS job departure ends the after-hours session
 
-- [ ] Main trigger: the employee has an open after-hours session, is in the crew of an active job, and that job's tracker leaves the office zone (confirmed exit). The session ends at the office exit time.
-- [ ] Fallback when the vehicle did not start from the office: on the job's confirmed zone entry, end the session at the start of the trip that ended there, found from the tracker's positions (speed at or above `gpsMovingSpeedKmh`, stops up to 10 minutes stay inside the trip). A long drive therefore never counts as clock-in time, however far the job is.
-- [ ] Longer stops on the way (proposal Q2): walk back over stops shorter than 60 minutes to the first departure after the session started, never earlier than the session start. A 60 minute or longer park ends the walk. The review card lists each stop with its time and length so HR can give back a stop that was work.
-- [ ] If the trip started before the session did, the employee was not in that vehicle at departure: do not close, mark the session for review.
-- [ ] The closed session is provisional and pending review; no clock-in block and no 3-hour lock, because the system closed it.
-- [ ] Notify the employee: the session ended at HH:MM when the job vehicle left, and GPS counts the job.
-- [ ] Travel stays unpaid apart from the GPS allowance (decision 7).
-- [ ] Tests: short trip, long trip with traffic stops, trip before the session, crew member not on that job, tracker silent during the trip.
+- [x] Main trigger: the employee has an open after-hours session, is in the crew (`job_employee`) of an active job, and that job's tracker leaves the office zone (a `gps_office_crossing` exit after the session started). The session ends at the office exit time. `processGpsJobDepartures` runs in the GPS presence task after the job and office zones. Done 2026-12-15.
+- [x] Fallback when the vehicle did not leave through the office zone: on the first recorded job zone visit with the employee in its crew after the session started, end the session at the start of the trip that ended there (`findJobTripStart`, reusing the GPS history's trip and stop split at `gpsMovingSpeedKmh`, with stops under 10 minutes inside the trip). It waits one run while the tracker's office exit is still being confirmed, so the office exit wins.
+- [x] Longer stops on the way (decision 20): walk back over stops shorter than 60 minutes to earlier trips that started after the session; a 60 minute or longer park ends the walk, and a trip that started before the session ends it at the departure after the stop (the pickup case). The stops walked over are stored and listed for HR on the session.
+- [x] If the trip that reached the job started before the session did, or no clear departure is recorded (no standstill right before it, for example the tracker was silent), the session stays open and is flagged for review (decision 20 adjustment).
+- [x] The closed session is provisional and pending review; no clock-in block and no 3-hour lock, because the system closed it. Each session is handled once: `attendance_gps_departure` (migration 0108) keeps the trigger, outcome, departure, flag reason, crossing or visit and stops.
+- [x] Notify the employee: the session ended at HH:MM when the job vehicle left the office (or set off for the job), and GPS counts the time on site. HR's session list and the employee's day sessions show **GPS-ით დასრულდა** with the departure; HR also sees the stops and **GPS: გასვლა გადასამოწმებელია** with the reason for a flagged session. The session's "recorded by" reads **სისტემა (GPS)**.
+- [x] Travel stays unpaid apart from the GPS allowance (decision 7): the session ends at departure and only the job zone visit pays.
+- [x] Tests: `attendance-gps-departure.rules.test.ts` (short trip, long trip with traffic pauses, 20 minute shop stop walked over and listed, park over an hour, pickup after a drive that began before the session, trip before the session, tracker silent during the trip, departure without a standstill); `gps-geofence-presence.integration.test.ts` (office exit closes the crew member's session once, not one started after the exit or of someone outside the crew, no block, no lock, one notification; fallback closes at the trip start and flags a trip that began before the session, once); `gps-departure-note.test.tsx`. Guide topic "GPS" section "სამუშაოზე გამგზავრება სესიას ასრულებს".
 
 ### F. Documentation and guide
 
@@ -117,12 +119,12 @@ Browser check of task C on 2026-12-15 (admin account, test lock inserted by hand
 
 - [x] D1 to D6 decided on 2026-12-15 (decisions 8 to 15 above).
 - [x] **Q1. Badge wording from 21:00.** Accepted on 2026-12-15 as decision 16.
-- [ ] **Q2. Stops longer than 10 minutes in the GPS fallback.** A 20 minute stop at a store would split the trip, so the session would end at the store departure and the drive plus the stop would count as clock-in time. Proposal: in the fallback only, walk back over stops shorter than 60 minutes to the first departure after the session started (task E). The main trigger, the office exit, is not affected by stops. Travel and stops stay unpaid (decision 7) unless HR gives a stop back in review.
-- [ ] **Q3. Wrong crew on a job (task I).** GPS saves the crew when the vehicle enters the job zone (`gps_job_visit_crew`), so changing the job assignment later does not move time that was already recorded. Proposal: HR replaces a person on a recorded GPS visit, with a reason and an audit entry. The new person gets the same entry, exit and on-site seconds, because the times belong to the vehicle, not the person.
+- [x] **Q2. Stops longer than 10 minutes in the GPS fallback.** Accepted on 2026-12-15 as decision 20: in the fallback only, walk back over stops shorter than 60 minutes to the first departure after the session started (task E). The main trigger, the office exit, is not affected by stops. Travel and stops stay unpaid (decision 7) unless HR gives a stop back in review. Adjustment: when the walk-back finds no clear trip start, the session is not closed, only flagged for review.
+- [x] **Q3. Wrong crew on a job (task I).** Accepted on 2026-12-15 as decision 21: HR, administrators and owners who review GPS pay (`payroll.gps.review`) replace, add or remove a person on a recorded GPS visit, with a required reason and an audit entry. The new person gets the same entry, exit and on-site seconds, because the times belong to the vehicle, not the person.
 
 ### I. Correct the crew of a recorded GPS visit (proposal Q3)
 
-- [ ] HR with the attendance correction permission replaces or removes a crew member of a GPS visit, or adds a missing one, with a required reason. Audited with actor, visit, old and new employee.
+- [ ] HR, administrators and owners with `payroll.gps.review` replace or remove a crew member of a GPS visit, or adds a missing one, with a required reason. Audited with actor, visit, old and new employee.
 - [ ] The new person gets the visit's entry, exit and on-site seconds. The removed person's row is kept as history and stops counting, so nothing is deleted.
 - [ ] Payroll recomputes from the corrected crew: the once-per-person overlap rule applies to the new person, and an approval already given to the removed person's GPS time is voided. A finalized payroll month refuses the change.
 - [ ] A visit still open: changing the job assignment also updates the open visit's crew from that moment, so the right person starts counting at once.

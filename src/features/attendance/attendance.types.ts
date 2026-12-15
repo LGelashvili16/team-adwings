@@ -34,6 +34,20 @@ export type ClockBlock = {
     revision: number
   }
 }
+/**
+ * GPS evidence about an after-hours session (task E): `closed` when the server ended it as the
+ * job's vehicle left (at the office exit or the trip start), `flagged` when the positions could not
+ * show it and HR decides. `departedAt` is null when flagged; `stops` lists 10 to 60 minute stops.
+ */
+export type GpsDepartureInfo = {
+  trigger: 'office_exit' | 'job_arrival'
+  outcome: 'closed' | 'flagged'
+  departedAt: string | null
+  flagReason: 'trip_before_session' | 'no_clear_trip' | null
+  stops: Array<{ startAt: string; endAt: string }>
+  /** The tracker fell silent right after leaving the office, so the exit is dated at its first outside fix. */
+  silentExit: boolean
+}
 /** A night clock-out lock still in force: clock-in stays disabled until `endsAt` or an HR lift. */
 export type NightLock = {
   id: string

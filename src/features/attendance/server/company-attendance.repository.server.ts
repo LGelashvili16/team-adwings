@@ -34,6 +34,7 @@ import type { AttendanceTransaction } from './attendance.repository.server'
 import {
   awaitingClockUnblockSql,
   countedSessionSecondsSql,
+  gpsDepartureSql,
 } from './attendance-counted-time.server'
 
 export const COMPANY_ATTENDANCE_PAGE_SIZE = DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE
@@ -294,6 +295,7 @@ export async function companyAttendanceUser(
       scheduleClosedAt: attendanceSession.scheduleClosedAt,
       cutoffKind: attendanceSession.cutoffKind,
       uncounted: awaitingClockUnblockSql,
+      gpsDeparture: gpsDepartureSql,
       isFirstOfDay: sql<boolean>`row_number() over (partition by ${attendanceSession.workDate} order by ${attendanceSession.startedAt}, ${attendanceSession.id}) = 1`,
       isLastOfDay: sql<boolean>`row_number() over (partition by ${attendanceSession.workDate} order by ${attendanceSession.startedAt} desc, ${attendanceSession.id} desc) = 1`,
     })

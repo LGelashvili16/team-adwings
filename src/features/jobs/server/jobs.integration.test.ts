@@ -39,11 +39,12 @@ const originalUrl = process.env.DATABASE_URL
 const databaseName = `team_adwings_jobs_test_${randomBytes(8).toString('hex')}`
 // PostgreSQL refuses to TRUNCATE a table unless every table referencing it is
 // truncated in the same statement. GPS geofence presence and visits (0077)
-// reference job, and visit crews reference visits. This suite never writes
+// reference job, and visit crews reference visits. GPS departures of
+// after-hours sessions (0108) reference job and visits. This suite never writes
 // them, but they must be listed. Kept explicit rather than CASCADE so a new
 // table referencing jobs fails loudly instead of being cleared silently.
 const jobTablesTruncate =
-  'TRUNCATE gps_job_visit_crew, gps_job_visit, gps_job_presence, job_employee, job_read, job_event, job'
+  'TRUNCATE attendance_gps_departure, gps_job_visit_crew, gps_job_visit, gps_job_presence, job_employee, job_read, job_event, job'
 let admin: pg.Client | undefined
 let connection: pg.Client | undefined
 let database: typeof Database | undefined

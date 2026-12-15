@@ -8,7 +8,7 @@ import {
   gpsOfficePresence,
   gpsPosition,
 } from '#/db/schema'
-import { evaluatePresenceFix } from '../gps-geofence.rules'
+import { evaluatePresenceFix, isGpsTrackerSilent } from '../gps-geofence.rules'
 import type { PresenceSnapshot } from '../gps-geofence.rules'
 import { initialOfficePresence, officeCrossings } from '../gps-office.rules'
 
@@ -17,6 +17,13 @@ export type ProcessGpsOfficePresenceResult = {
   fixesEvaluated: number
   exitsRecorded: number
   entriesRecorded: number
+}
+
+/** The later of two instants; null when neither is known. */
+function latestOf(a: Date | null, b: Date | null) {
+  if (!a) return b
+  if (!b) return a
+  return a > b ? a : b
 }
 
 /** First run or a tracker without office state: look back this far for fixes. */
@@ -56,6 +63,7 @@ export async function processGpsOfficePresence(options?: {
       .limit(1)
   ).at(0)
   if (!office) return summary
+  const officeVersion = office.version
   const zone = {
     latitude: office.latitude,
     longitude: office.longitude,
@@ -63,7 +71,7 @@ export async function processGpsOfficePresence(options?: {
   }
 
   const devices = await db
-    .select({ id: gpsDevice.id })
+    .select({ id: gpsDevice.id, lastContactAt: gpsDevice.lastContactAt })
     .from(gpsDevice)
     .where(
       and(
@@ -72,7 +80,7 @@ export async function processGpsOfficePresence(options?: {
       ),
     )
 
-  for (const { id: deviceId } of devices) {
+  for (const { id: deviceId, lastContactAt } of devices) {
     await db.transaction(async (tx) => {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext('gps-office-presence'), hashtext(${deviceId}))`,
@@ -119,7 +127,35 @@ export async function processGpsOfficePresence(options?: {
           asc(gpsPosition.id),
         )
         .limit(FIXES_PER_RUN)
-      if (fixes.length === 0) return
+
+      async function storeCrossing(crossing: {
+        kind: 'exit' | 'entry'
+        at: Date
+        fixId: string
+        silent?: boolean
+      }) {
+        const stored = await tx
+          .insert(gpsOfficeCrossing)
+          .values({
+            deviceId,
+            kind: crossing.kind,
+            crossedAt: crossing.at,
+            fixId: crossing.fixId,
+            officeVersion,
+            silent: crossing.silent ?? false,
+          })
+          .onConflictDoNothing({
+            target: [
+              gpsOfficeCrossing.deviceId,
+              gpsOfficeCrossing.kind,
+              gpsOfficeCrossing.fixId,
+            ],
+          })
+          .returning({ id: gpsOfficeCrossing.id })
+        if (stored.length === 0) return
+        if (crossing.kind === 'exit') summary.exitsRecorded++
+        else summary.entriesRecorded++
+      }
 
       let lastFixId = previous?.lastFixId ?? null
       for (const fix of fixes) {
@@ -131,30 +167,39 @@ export async function processGpsOfficePresence(options?: {
         }
         const step = evaluatePresenceFix(state, fix, zone)
         state = step.next
-        for (const crossing of officeCrossings(step.action)) {
-          const stored = await tx
-            .insert(gpsOfficeCrossing)
-            .values({
-              deviceId,
-              kind: crossing.kind,
-              crossedAt: crossing.at,
-              fixId: crossing.fixId,
-              officeVersion: office.version,
-            })
-            .onConflictDoNothing({
-              target: [
-                gpsOfficeCrossing.deviceId,
-                gpsOfficeCrossing.kind,
-                gpsOfficeCrossing.fixId,
-              ],
-            })
-            .returning({ id: gpsOfficeCrossing.id })
-          if (stored.length === 0) continue
-          if (crossing.kind === 'exit') summary.exitsRecorded++
-          else summary.entriesRecorded++
-        }
+        for (const crossing of officeCrossings(step.action))
+          await storeCrossing(crossing)
       }
       if (!state) return
+
+      // A tracker that left and then fell completely silent (a dead battery, switched off) can
+      // never confirm its exit. After the same silence that closes a job zone visit, the exit is
+      // recorded at its first outside fix and marked silent for reviewers.
+      let silentExit = false
+      if (
+        state.state === 'pending_exit' &&
+        state.candidateSince &&
+        state.candidateFixId &&
+        isGpsTrackerSilent(
+          latestOf(lastContactAt, state.lastFixAt),
+          now,
+        )
+      ) {
+        await storeCrossing({
+          kind: 'exit',
+          at: state.candidateSince,
+          fixId: state.candidateFixId,
+          silent: true,
+        })
+        state = {
+          ...state,
+          state: 'outside',
+          candidateSince: null,
+          candidateFixId: null,
+        }
+        silentExit = true
+      }
+      if (fixes.length === 0 && !silentExit) return
       const row = {
         state: state.state,
         officeVersion: office.version,

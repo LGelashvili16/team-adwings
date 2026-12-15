@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
+  boolean,
   check,
   index,
   integer,
@@ -80,6 +81,13 @@ export const gpsOfficeCrossing = pgTable(
       .references(() => gpsPosition.id, { onDelete: 'restrict' }),
     /** Office revision whose zone was crossed. */
     officeVersion: integer('office_version').notNull(),
+    /**
+     * True for an exit the tracker could not confirm because it fell completely silent (no
+     * position or heartbeat for 2 hours) after its first fix outside the zone, for example a dead
+     * battery. The exit is then dated at that first outside fix and reviewers are told; false for an
+     * exit or entry confirmed by the normal dwell rules.
+     */
+    silent: boolean('silent').notNull().default(false),
     /** Database-generated UTC creation instant. */
     createdAt: createdAt(),
   },
@@ -99,7 +107,7 @@ export const gpsOfficeCrossing = pgTable(
     index('gps_office_crossing_fix').on(table.fixId),
     check(
       'gps_office_crossing_valid',
-      sql`${table.kind} in ('exit', 'entry') and ${table.officeVersion} > 0`,
+      sql`${table.kind} in ('exit', 'entry') and ${table.officeVersion} > 0 and (not ${table.silent} or ${table.kind} = 'exit')`,
     ),
   ],
 )

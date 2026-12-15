@@ -14,6 +14,7 @@ import {
 } from 'vitest'
 import type * as GpsPresenceService from './gps-geofence-presence.service.server'
 import type * as GpsOfficePresenceService from './gps-office-presence.service.server'
+import type * as GpsDepartureService from '#/features/attendance/server/attendance-gps-departure.service.server'
 import type * as GpsRetentionService from './gps-retention.service.server'
 import type * as AttendancePayrollService from '#/features/payroll/server/attendance-payroll.service.server'
 import type * as CompanyAttendanceService from '#/features/attendance/server/company-attendance.service.server'
@@ -30,6 +31,7 @@ let connection: pg.Client | undefined
 let applicationDatabase: typeof Database | undefined
 let presenceService: typeof GpsPresenceService
 let officeService: typeof GpsOfficePresenceService
+let departureService: typeof GpsDepartureService
 let retentionService: typeof GpsRetentionService
 let payrollReviewService: typeof AttendancePayrollService
 let companyAttendanceService: typeof CompanyAttendanceService
@@ -119,6 +121,8 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       applicationDatabase = (await import('#/db')).db
       presenceService = await import('./gps-geofence-presence.service.server')
       officeService = await import('./gps-office-presence.service.server')
+      departureService =
+        await import('#/features/attendance/server/attendance-gps-departure.service.server')
       retentionService = await import('./gps-retention.service.server')
       payrollReviewService =
         await import('#/features/payroll/server/attendance-payroll.service.server')
@@ -691,6 +695,226 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
           )
         ).rows[0].kept,
       ).toBe(1)
+    })
+
+    /** An open after-hours session of a crew member, started at `startedIso`. */
+    async function openAfterHours(userId: string, startedIso: string) {
+      return (
+        await sql().query(
+          `insert into attendance_session(employee_id, request_id, work_date, timezone, schedule_effective_from, expected_start_at, expected_end_at, started_at, original_started_at, schedule_cutoff_at, cutoff_kind)
+           select id, gen_random_uuid(), '2026-11-21', 'Asia/Tbilisi', '2026-01-01', $2::timestamptz, $2::timestamptz, $2::timestamptz, $2::timestamptz, '2026-11-22T06:00:00Z', 'after_hours'
+           from employee where user_id = $1 returning id`,
+          [userId, startedIso],
+        )
+      ).rows[0].id as string
+    }
+    const sessionEnd = async (id: string) =>
+      (
+        await sql().query(
+          'select ended_at, original_ended_at, review_state from attendance_session where id = $1',
+          [id],
+        )
+      ).rows[0]
+    async function runTask(nowIso: string) {
+      const now = new Date(nowIso)
+      await presenceService.processGpsGeofencePresence({ now })
+      await officeService.processGpsOfficePresence({ now })
+      return departureService.processGpsJobDepartures({ now })
+    }
+
+    it('ends crew after-hours sessions when the job vehicle leaves the office, once, without a block or lock', async () => {
+      const office = { latitude: 41.73, longitude: 44.8 }
+      await sql().query(
+        `insert into company_office(version, latitude, longitude, diameter, actor_id) values (1, $1, $2, 200, 'gps-admin')`,
+        [office.latitude, office.longitude],
+      )
+      // Parked at the office, then gone from 15:40 UTC (19:40 Tbilisi).
+      await insertFix(
+        deviceId,
+        '2026-11-21T15:00:00Z',
+        office.latitude,
+        office.longitude,
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T15:30:00Z',
+        office.latitude,
+        office.longitude,
+      )
+      await insertFix(deviceId, '2026-11-21T15:40:00Z', 41.74, 44.81)
+      await insertFix(deviceId, '2026-11-21T15:46:00Z', 41.75, 44.82)
+      const crew = await openAfterHours('gps-hourly-a', '2026-11-21T15:20:00Z')
+      // Clocked in after the vehicle had left: not in it.
+      const later = await openAfterHours('gps-hourly-b', '2026-11-21T15:45:00Z')
+      // Not in the job's crew.
+      const outsider = await openAfterHours('gps-hr', '2026-11-21T15:00:00Z')
+
+      expect(await runTask('2026-11-21T16:00:00Z')).toEqual({
+        closedAtOfficeExit: 1,
+        closedAtTripStart: 0,
+        flagged: 0,
+      })
+      // The GPS end is the original end, so the session does not read as corrected.
+      expect(await sessionEnd(crew)).toEqual({
+        ended_at: new Date('2026-11-21T15:40:00Z'),
+        original_ended_at: new Date('2026-11-21T15:40:00Z'),
+        review_state: 'pending',
+      })
+      expect((await sessionEnd(later)).ended_at).toBeNull()
+      expect((await sessionEnd(outsider)).ended_at).toBeNull()
+      expect(
+        (
+          await sql().query(
+            'select trigger, outcome, stops from attendance_gps_departure',
+          )
+        ).rows,
+      ).toEqual([{ trigger: 'office_exit', outcome: 'closed', stops: [] }])
+      // The system ended it: no clock-in block and no night lock.
+      for (const table of ['attendance_clock_block', 'attendance_night_lock'])
+        expect(
+          (await sql().query(`select count(*)::int as n from ${table}`)).rows[0]
+            .n,
+        ).toBe(0)
+      expect(
+        (
+          await sql().query(
+            `select count(*)::int as n from notification where event_key = $1`,
+            [`gps-departure:${crew}`],
+          )
+        ).rows[0].n,
+      ).toBe(1)
+      // A retry changes nothing.
+      expect(await runTask('2026-11-21T16:01:00Z')).toEqual({
+        closedAtOfficeExit: 0,
+        closedAtTripStart: 0,
+        flagged: 0,
+      })
+    })
+
+    it('dates the exit of a tracker that died right after leaving the office once it has been silent for 2 hours', async () => {
+      const office = { latitude: 41.73, longitude: 44.8 }
+      await sql().query(
+        `insert into company_office(version, latitude, longitude, diameter, actor_id) values (1, $1, $2, 200, 'gps-admin')`,
+        [office.latitude, office.longitude],
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T15:00:00Z',
+        office.latitude,
+        office.longitude,
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T15:30:00Z',
+        office.latitude,
+        office.longitude,
+      )
+      // One fix outside the zone at 15:40, then the battery dies: no fix and no heartbeat.
+      await insertFix(deviceId, '2026-11-21T15:40:00Z', 41.74, 44.81)
+      await sql().query(
+        `update gps_device set last_contact_at = '2026-11-21T15:41:00Z' where id = $1`,
+        [deviceId],
+      )
+      const crew = await openAfterHours('gps-hourly-a', '2026-11-21T15:20:00Z')
+
+      // 20 minutes of silence is not enough to tell a dead tracker from a short gap.
+      expect((await runTask('2026-11-21T16:00:00Z')).closedAtOfficeExit).toBe(0)
+      expect((await sessionEnd(crew)).ended_at).toBeNull()
+
+      expect((await runTask('2026-11-21T17:45:00Z')).closedAtOfficeExit).toBe(1)
+      expect((await sessionEnd(crew)).ended_at).toEqual(
+        new Date('2026-11-21T15:40:00Z'),
+      )
+      expect(
+        (
+          await sql().query(
+            `select kind, silent, to_char(crossed_at at time zone 'UTC', 'HH24:MI') as at from gps_office_crossing`,
+          )
+        ).rows,
+      ).toEqual([{ kind: 'exit', silent: true, at: '15:40' }])
+      expect(
+        (await sql().query('select state from gps_office_presence')).rows,
+      ).toEqual([{ state: 'outside' }])
+    })
+
+    it('without an office exit, ends the session at the trip start or flags a trip that began before it', async () => {
+      // Parked at a yard far from the job, drives from 15:30 to 16:00 UTC, then stays on site.
+      const yard = { latitude: 41.69, longitude: 44.79 }
+      for (let minute = 0; minute <= 90; minute += 10)
+        await insertFix(
+          deviceId,
+          new Date(
+            Date.parse('2026-11-21T14:00:00Z') + minute * 60_000,
+          ).toISOString(),
+          yard.latitude,
+          yard.longitude,
+        )
+      const start = Date.parse('2026-11-21T15:30:00Z')
+      for (let step = 1; step < 60; step++) {
+        const ratio = step / 60
+        await sql().query(
+          `insert into gps_position(device_id, fingerprint, fix_at, received_at, valid, latitude, longitude, speed_kmh, course)
+           values ($1, $2, $3::timestamptz, $3::timestamptz, true, $4, $5, 40, 0)`,
+          [
+            deviceId,
+            randomBytes(16).toString('hex'),
+            new Date(start + step * 30_000).toISOString(),
+            yard.latitude + (JOB_LAT - yard.latitude) * ratio,
+            yard.longitude + (JOB_LNG - yard.longitude) * ratio,
+          ],
+        )
+      }
+      for (let minute = 0; minute <= 10; minute += 2)
+        await insertFix(
+          deviceId,
+          new Date(
+            Date.parse('2026-11-21T16:00:00Z') + minute * 60_000,
+          ).toISOString(),
+          INSIDE_LAT,
+          INSIDE_LNG,
+        )
+      const before = await openAfterHours(
+        'gps-hourly-a',
+        '2026-11-21T15:00:00Z',
+      )
+      // Clocked in while the vehicle was already driving: not in it at departure.
+      const during = await openAfterHours(
+        'gps-hourly-b',
+        '2026-11-21T15:45:00Z',
+      )
+
+      expect(await runTask('2026-11-21T16:20:00Z')).toEqual({
+        closedAtOfficeExit: 0,
+        closedAtTripStart: 1,
+        flagged: 1,
+      })
+      expect((await sessionEnd(before)).ended_at).toEqual(
+        new Date('2026-11-21T15:30:00Z'),
+      )
+      expect((await sessionEnd(during)).ended_at).toBeNull()
+      expect(
+        (
+          await sql().query(
+            `select u.id as user_id, d.trigger, d.outcome, d.flag_reason
+             from attendance_gps_departure d join employee e on e.id = d.employee_id join "user" u on u.id = e.user_id order by u.id`,
+          )
+        ).rows,
+      ).toEqual([
+        {
+          user_id: 'gps-hourly-a',
+          trigger: 'job_arrival',
+          outcome: 'closed',
+          flag_reason: null,
+        },
+        {
+          user_id: 'gps-hourly-b',
+          trigger: 'job_arrival',
+          outcome: 'flagged',
+          flag_reason: 'trip_before_session',
+        },
+      ])
+      // Flagged once, not again on the next run.
+      expect((await runTask('2026-11-21T16:21:00Z')).flagged).toBe(0)
     })
 
     it('keeps GPS apart until a GPS reviewer approves it, then pays each second once', async () => {
