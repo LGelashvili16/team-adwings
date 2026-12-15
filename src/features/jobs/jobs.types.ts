@@ -18,6 +18,14 @@ export type JobMapPosition = {
   address?: string
 }
 export type JobSearch = z.infer<typeof jobSearchSchema>
+/** The current company office revision: its point, zone diameter in meters and save time. */
+export type CompanyOffice = {
+  version: number
+  latitude: number
+  longitude: number
+  diameter: number
+  updatedAt: string
+}
 export type JobSummary = {
   id: string
   title: string

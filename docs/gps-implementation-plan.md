@@ -252,6 +252,28 @@ types. Do not introduce separate competing task or measurement modules.
       existing job kind colors and execution status; do not communicate presence by
       color alone or overwrite existing job workflow badges.
 
+### Office zone (task H of the overtime task list, 2026-12-15)
+
+- [x] One company office: `company_office` (migration `0107_company_office.sql`)
+      appends a revision with latitude, longitude, zone diameter (1 to 32767 m),
+      author and time, like `job_geofence_setting`. No row means no office.
+      Only administrators and owners (`manage.access` and `company.configure`) set or move it from
+      the jobs map context menu (**ოფისის მონიშვნა** / **ოფისის აქ გადატანა**)
+      or change the diameter from the office pin; every jobs map reader sees the
+      teal pin and zone, and the geofence switch hides the zone with the job zones.
+- [x] `processGpsOfficePresence` runs in the GPS presence task after the job
+      zones and evaluates every enabled tracker with the job zone state machine:
+      3 minutes inside to confirm an entry, 5 minutes outside to confirm an exit,
+      sleep never manufactures an exit. `gps_office_presence` keeps one dwell
+      state per tracker and `gps_office_crossing` stores each confirmed `exit` or
+      `entry` once per fix, dated at the first fix of the transition.
+- [x] Initial observations and office moves are not crossings: a tracker without
+      office state, or whose state belongs to an older office revision, starts
+      inside or outside from its next fix (`initialOfficePresence`).
+- [x] GPS retention keeps crossing fixes and the office resume points.
+- [ ] Crossings change nothing yet; task E will use a job tracker's office exit to
+      end a crew member's after-hours session.
+
 ### Geofence verification
 
 Current coverage: rule tests for Haversine distance, drive-bys under 3 minutes,

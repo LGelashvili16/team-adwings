@@ -1,7 +1,26 @@
-import { hasPermission } from '#/lib/authorization/permissions'
+import {
+  hasEveryPermission,
+  hasPermission,
+} from '#/lib/authorization/permissions'
+import type { Permission } from '#/lib/authorization/permissions'
 import type { Actor } from '#/lib/authorization/actor'
 import { activeJobStatuses, jobStatusSchema } from './jobs.schemas'
 import type { JobStatus } from './jobs.types'
+
+/**
+ * Who may set or move the company office: administrators and owners only. Company settings is a
+ * permission no other role holds, and management access keeps an individual grant from opening
+ * it to an account outside management.
+ */
+export const officeManagementPermissions = [
+  'manage.access',
+  'company.configure',
+] as const satisfies ReadonlyArray<Permission>
+
+/** Display only; the server checks the same permissions again when saving. */
+export function canManageCompanyOffice(actor: Actor) {
+  return hasEveryPermission(actor, officeManagementPermissions)
+}
 
 export function hasJobCoordinates<
   T extends { longitude: number | null; latitude: number | null },

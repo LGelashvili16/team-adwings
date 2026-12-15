@@ -4,6 +4,7 @@ import {
   readJob,
   readJobs,
   readJobGeofenceSettings,
+  readCompanyOffice,
   readUnreadJobs,
   suggestJobAddress,
   readJobAssignmentCandidates,
@@ -22,6 +23,18 @@ export const jobGeofenceSettingsQueryOptions = (actorId: string) =>
       return result.value
     },
     staleTime: 15_000,
+    retry: false,
+  })
+/** The company office pin and zone on the jobs map; null until an administrator sets it. */
+export const companyOfficeQueryOptions = (actorId: string) =>
+  queryOptions({
+    queryKey: [...jobsKeys.all(actorId), 'office'],
+    queryFn: async () => {
+      const result = await readCompanyOffice()
+      if (!result.ok) throw new Error(result.message)
+      return result.value
+    },
+    staleTime: 60_000,
     retry: false,
   })
 export const jobAssignmentCandidatesQueryOptions = (

@@ -14,8 +14,9 @@ export function listGpsDeviceIds() {
  * (device_id, fix_at) history index instead of scanning the whole table.
  *
  * Points that are still referenced are kept, whatever their age:
- * - entry and exit fixes of job visits, which the visits reference as permanent evidence;
- * - the fixes the geofence presence state machine last evaluated, which it resumes from;
+ * - entry and exit fixes of job visits and office crossings, which they reference as permanent
+ *   evidence;
+ * - the fixes the job and office presence state machines last evaluated, which they resume from;
  * - the tracker's latest valid fix and latest battery reading, so the map, the device list and the
  *   low battery widget still show the last known status of a tracker that has been off for months.
  *
@@ -51,6 +52,11 @@ export function deleteGpsPositionBatch(
           and not exists (
             select 1 from gps_job_presence s
             where s.candidate_fix_id = p.id or s.last_fix_id = p.id
+          )
+          and not exists (select 1 from gps_office_crossing c where c.fix_id = p.id)
+          and not exists (
+            select 1 from gps_office_presence o
+            where o.candidate_fix_id = p.id or o.last_fix_id = p.id
           )
         limit ${limit}
         for update of p skip locked

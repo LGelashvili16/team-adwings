@@ -1209,7 +1209,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     )
   }, 30_000)
   beforeEach(async () => {
-    await sql().query('TRUNCATE job_geofence_setting')
+    await sql().query('TRUNCATE job_geofence_setting, company_office')
     await sql().query(jobTablesTruncate)
     await sql().query(
       'TRUNCATE notification, notification_policy, notification_policy_audit',
@@ -1704,6 +1704,69 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       {
         version: setting.version,
         diameter: setting.diameter,
+        actor_id: platformAdmin.id,
+      },
+    ])
+  })
+  it('lets only administrators and owners set and move the office, which every map reader sees', async () => {
+    // No office until a manager sets it.
+    expect(await service.getCompanyOffice(worker)).toBeNull()
+    await expect(service.getCompanyOffice(null)).rejects.toThrow()
+    const office = { latitude: 41.7151, longitude: 44.8271, diameter: 150 }
+    // Only administrators and owners: a supervisor and HR manage GPS but may not set the office.
+    for (const denied of [
+      worker,
+      ordinaryEmployee,
+      manager,
+      actor('jobs-hr', ['hr_manager']),
+    ])
+      await expect(
+        service.saveCompanyOfficeLocation(denied, office),
+      ).rejects.toThrow('წვდომა')
+    // Outside Georgia or an invalid diameter is refused.
+    for (const invalid of [
+      { ...office, latitude: 48.85, longitude: 2.35 },
+      { ...office, diameter: 0 },
+    ])
+      await expect(
+        service.saveCompanyOfficeLocation(platformAdmin, invalid),
+      ).rejects.toThrow('მოთხოვნა არასწორია')
+    // Two identical concurrent saves record one revision.
+    const saved = await Promise.all([
+      service.saveCompanyOfficeLocation(platformAdmin, office),
+      service.saveCompanyOfficeLocation(platformAdmin, office),
+    ])
+    expect(saved.map(({ version }) => version)).toEqual([1, 1])
+    expect(await service.getCompanyOffice(worker)).toMatchObject({
+      ...office,
+      version: 1,
+    })
+    // Moving it appends a revision; the history keeps who saved each one.
+    await service.saveCompanyOfficeLocation(platformAdmin, {
+      ...office,
+      latitude: 41.72,
+    })
+    expect(await service.getCompanyOffice(ordinaryEmployee)).toMatchObject({
+      version: 2,
+      latitude: 41.72,
+    })
+    expect(
+      (
+        await sql().query(
+          'SELECT version, latitude, diameter, actor_id FROM company_office ORDER BY version',
+        )
+      ).rows,
+    ).toEqual([
+      {
+        version: 1,
+        latitude: 41.7151,
+        diameter: 150,
+        actor_id: platformAdmin.id,
+      },
+      {
+        version: 2,
+        latitude: 41.72,
+        diameter: 150,
         actor_id: platformAdmin.id,
       },
     ])

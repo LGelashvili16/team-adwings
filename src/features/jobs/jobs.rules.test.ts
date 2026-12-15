@@ -4,11 +4,34 @@ import {
   canManageJobs,
   canEditJob,
   canAssignJobs,
+  canManageCompanyOffice,
   isActiveJobStatusFilter,
   withJobStatusFilter,
 } from './jobs.rules'
 import { hasPermission } from '#/lib/authorization/permissions'
 import type { Actor } from '#/lib/authorization/actor'
+
+describe('company office editing', () => {
+  const person = (roles: Actor['roles']): Actor => ({
+    id: 'office-test',
+    name: 'ტესტი',
+    email: null,
+    emailVerified: false,
+    roles,
+  })
+  it('is offered only to administrators and owners', () => {
+    expect(canManageCompanyOffice(person(['admin']))).toBe(true)
+    expect(canManageCompanyOffice(person(['owner']))).toBe(true)
+    // Supervisors and HR manage GPS devices and zones, but not the office.
+    for (const roles of [
+      ['supervisor'],
+      ['hr_manager'],
+      ['accountant'],
+      ['employee'],
+    ] as const)
+      expect(canManageCompanyOffice(person([...roles]))).toBe(false)
+  })
+})
 
 describe('job status filter', () => {
   it('recognizes the default open-work selection in any order', () => {

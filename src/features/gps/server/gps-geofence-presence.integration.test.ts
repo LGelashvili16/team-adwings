@@ -13,6 +13,7 @@ import {
   vi,
 } from 'vitest'
 import type * as GpsPresenceService from './gps-geofence-presence.service.server'
+import type * as GpsOfficePresenceService from './gps-office-presence.service.server'
 import type * as GpsRetentionService from './gps-retention.service.server'
 import type * as AttendancePayrollService from '#/features/payroll/server/attendance-payroll.service.server'
 import type * as CompanyAttendanceService from '#/features/attendance/server/company-attendance.service.server'
@@ -28,6 +29,7 @@ let admin: pg.Client | undefined
 let connection: pg.Client | undefined
 let applicationDatabase: typeof Database | undefined
 let presenceService: typeof GpsPresenceService
+let officeService: typeof GpsOfficePresenceService
 let retentionService: typeof GpsRetentionService
 let payrollReviewService: typeof AttendancePayrollService
 let companyAttendanceService: typeof CompanyAttendanceService
@@ -116,6 +118,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       vi.resetModules()
       applicationDatabase = (await import('#/db')).db
       presenceService = await import('./gps-geofence-presence.service.server')
+      officeService = await import('./gps-office-presence.service.server')
       retentionService = await import('./gps-retention.service.server')
       payrollReviewService =
         await import('#/features/payroll/server/attendance-payroll.service.server')
@@ -142,7 +145,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-11-21T14:00:00+04:00'))
       await sql().query(
-        'truncate gps_job_visit_crew, gps_job_presence, gps_job_visit, gps_position, job_employee, job_event, job, gps_device, job_geofence_setting, attendance_audit, attendance_session, employee_salary_term, employee_employment_period, employee_schedule_version, company_schedule_day, company_schedule, employee, "user" cascade',
+        'truncate gps_office_crossing, gps_office_presence, company_office, gps_job_visit_crew, gps_job_presence, gps_job_visit, gps_position, job_employee, job_event, job, gps_device, job_geofence_setting, attendance_audit, attendance_session, employee_salary_term, employee_employment_period, employee_schedule_version, company_schedule_day, company_schedule, employee, "user" cascade',
       )
       await sql().query(
         `insert into "user"(id, name, email, email_verified, roles, access_state) values
@@ -570,6 +573,124 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
           })
         ).deletedCount,
       ).toBe(0)
+    })
+
+    it('records office exits and entries with the job zone dwell rules, once, and keeps their evidence', async () => {
+      const crossings = async () =>
+        (
+          await sql().query(
+            `select kind, to_char(crossed_at at time zone 'UTC', 'HH24:MI') as at, office_version
+             from gps_office_crossing order by crossed_at`,
+          )
+        ).rows
+      // Parked at the office at 06:00 UTC (10:00 Tbilisi), already inside: a starting point, not an entry.
+      await insertFix(deviceId, '2026-11-21T06:00:00Z', INSIDE_LAT, INSIDE_LNG)
+      // Leaves at 06:30; 3 minutes outside is not yet an exit, 6 minutes is, dated 06:30.
+      await insertFix(
+        deviceId,
+        '2026-11-21T06:30:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T06:33:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T06:36:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      // Back at 08:00; an entry is confirmed once it stays 3 minutes, dated 08:00.
+      await insertFix(deviceId, '2026-11-21T08:00:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(deviceId, '2026-11-21T08:04:00Z', INSIDE_LAT, INSIDE_LNG)
+
+      // Without an office nothing is evaluated.
+      expect(
+        await officeService.processGpsOfficePresence({
+          now: new Date('2026-11-21T09:00:00Z'),
+        }),
+      ).toMatchObject({ devicesProcessed: 0, exitsRecorded: 0 })
+
+      await sql().query(
+        `insert into company_office(version, latitude, longitude, diameter, actor_id) values (1, $1, $2, 200, 'gps-admin')`,
+        [JOB_LAT, JOB_LNG],
+      )
+      expect(
+        await officeService.processGpsOfficePresence({
+          now: new Date('2026-11-21T09:00:00Z'),
+        }),
+      ).toMatchObject({
+        devicesProcessed: 1,
+        fixesEvaluated: 6,
+        exitsRecorded: 1,
+        entriesRecorded: 1,
+      })
+      expect(await crossings()).toEqual([
+        { kind: 'exit', at: '06:30', office_version: 1 },
+        { kind: 'entry', at: '08:00', office_version: 1 },
+      ])
+      // A retry evaluates nothing new and stores nothing twice.
+      expect(
+        await officeService.processGpsOfficePresence({
+          now: new Date('2026-11-21T09:01:00Z'),
+        }),
+      ).toMatchObject({ fixesEvaluated: 0, exitsRecorded: 0 })
+
+      // Moving the office starts over from the next fix: the tracker standing at the new office
+      // records no entry for the move itself.
+      await sql().query(
+        `insert into company_office(version, latitude, longitude, diameter, actor_id) values (2, $1, $2, 200, 'gps-admin')`,
+        [OUTSIDE_LAT, OUTSIDE_LNG],
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T08:30:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      await insertFix(
+        deviceId,
+        '2026-11-21T08:40:00Z',
+        OUTSIDE_LAT,
+        OUTSIDE_LNG,
+      )
+      expect(
+        await officeService.processGpsOfficePresence({
+          now: new Date('2026-11-21T09:00:00Z'),
+        }),
+      ).toMatchObject({ exitsRecorded: 0, entriesRecorded: 0 })
+      expect(
+        (
+          await sql().query(
+            'select state, office_version from gps_office_presence',
+          )
+        ).rows,
+      ).toEqual([{ state: 'inside', office_version: 2 }])
+
+      // Six months later the crossing fixes and the resume point survive retention.
+      const purged = await retentionService.purgeExpiredGpsPositions({
+        now: new Date('2027-06-01T10:00:00Z'),
+      })
+      expect(purged.deletedCount).toBeGreaterThan(0)
+      expect(
+        (
+          await sql().query(
+            `select to_char(p.fix_at at time zone 'UTC', 'HH24:MI') as at from gps_position p
+             where exists (select 1 from gps_office_crossing c where c.fix_id = p.id) order by p.fix_at`,
+          )
+        ).rows,
+      ).toEqual([{ at: '06:30' }, { at: '08:00' }])
+      expect(
+        (
+          await sql().query(
+            `select count(*)::int as kept from gps_position p join gps_office_presence o on o.last_fix_id = p.id`,
+          )
+        ).rows[0].kept,
+      ).toBe(1)
     })
 
     it('keeps GPS apart until a GPS reviewer approves it, then pays each second once', async () => {

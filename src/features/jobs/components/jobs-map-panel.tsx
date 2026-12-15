@@ -1,5 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import { ClientOnly } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 
 import { Skeleton } from '#/components/ui/skeleton'
 import { Button } from '#/components/ui/button'
@@ -14,7 +15,11 @@ import {
 import { cn } from '#/lib/utils'
 import { hasPermission } from '#/lib/authorization/permissions'
 import { GpsMapToggleLayer } from '#/features/gps/components/gps-map-toggle-layer'
-import { hasJobCoordinates } from '../jobs.rules'
+import { canManageCompanyOffice, hasJobCoordinates } from '../jobs.rules'
+import { companyOfficeQueryOptions } from '../jobs.queries'
+import { defaultOfficeDiameter } from '../jobs.schemas'
+import { CompanyOfficeDialog } from './company-office-dialog'
+import type { CompanyOfficeDraft } from './company-office-dialog'
 import { useJobMapSearch } from '../hooks/use-job-map-search'
 import { JobsMapOverlays, JobsMapLegend } from './jobs-map-overlays'
 import { JobMapSearch } from './job-map-search'
@@ -83,6 +88,23 @@ export function JobsMapPanel({
   const [showBuildings, setShowBuildings] = useState(false)
   const [showGeofences, setShowGeofences] = useState(true)
   const [showGps, setShowGps] = useState(true)
+  const office = useQuery(companyOfficeQueryOptions(actor.id)).data ?? null
+  // Administrators and owners only; the server checks the same permissions again.
+  const canManageOffice = canManageCompanyOffice(actor)
+  // The draft outlives the dialog's open state, so the form stays mounted while it closes.
+  const [officeDraft, setOfficeDraft] = useState<CompanyOfficeDraft | null>(
+    null,
+  )
+  const [officeOpen, setOfficeOpen] = useState(false)
+  function pickOffice(position: JobMapPosition) {
+    setOfficeDraft({
+      latitude: position.latitude,
+      longitude: position.longitude,
+      diameter: office?.diameter ?? defaultOfficeDiameter,
+      moving: office !== null,
+    })
+    setOfficeOpen(true)
+  }
   // The map tool mirrors the status filter, so the server already leaves
   // completed jobs out while it is off.
   const showCompleted = search.status.includes('completed')
@@ -170,6 +192,8 @@ export function JobsMapPanel({
               camera={camera}
               focused={focused}
               canCreate={canCreate}
+              office={office}
+              onOfficePick={canManageOffice ? pickOffice : undefined}
               expanded={expanded}
               onExpand={toggleExpanded}
             >
@@ -263,6 +287,14 @@ export function JobsMapPanel({
         ) : null}
       </Dialog>
       {!expanded ? editor : null}
+      {canManageOffice ? (
+        <CompanyOfficeDialog
+          actorId={actor.id}
+          draft={officeDraft}
+          open={officeOpen}
+          onOpenChange={setOfficeOpen}
+        />
+      ) : null}
     </>
   )
 }

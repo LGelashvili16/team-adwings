@@ -87,9 +87,9 @@ Browser check of task C on 2026-12-15 (admin account, test lock inserted by hand
 
 ### H. Office location (before task E)
 
-- [ ] One company office location: a point and a zone diameter, stored with its author and time like the job geofence setting.
-- [ ] Jobs map: the office has its own pin color and zone circle, and managers with the GPS settings permission set or move it from the map. Georgian labels, legend entry, and the existing show/hide geofence switch also covers it.
-- [ ] GPS presence task: track office exits and entries for every enabled tracker with the same dwell rules (5 minutes outside to confirm an exit).
+- [x] One company office location: `company_office` (migration 0107) appends a revision with the point, the zone diameter, its author and time, like the job geofence setting. Only administrators and owners may save it (`manage.access` and `company.configure`, decided on 2026-12-15; supervisors and HR, who manage GPS, may not); every jobs map reader can read it. Done 2026-12-15.
+- [x] Jobs map: teal office pin with a building icon and a teal zone circle. Administrators and owners set or move it from the map context menu (right click or long press: **ოფისის მონიშვნა** / **ოფისის აქ გადატანა**) and change the diameter from the pin, in a dialog with the picked point and the diameter field. Legend entry **ოფისი და მისი ზონა**; the geofence switch hides the office zone too.
+- [x] GPS presence task: `processGpsOfficePresence` records confirmed office exits and entries (`gps_office_crossing`) for every enabled tracker with the job zone dwell rules (3 minutes inside, 5 minutes outside, sleep never exits). The first fix of a tracker, or the first after the office moves, only sets the starting state. GPS retention keeps the crossing fixes. Tests: `gps-office.rules.test.ts`, the office case in `gps-geofence-presence.integration.test.ts` (exit and entry times, retry, office move, retention), the office service case in `jobs.integration.test.ts` (permissions, Georgia check, concurrent saves, revisions) and the office pin case in `jobs-map.test.tsx`. Guide topic "GPS" section "ოფისი რუკაზე" and `docs/gps-implementation-plan.md` updated.
 
 ### E. GPS job departure ends the after-hours session
 

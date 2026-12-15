@@ -750,6 +750,13 @@
       "when": 1797346837526,
       "tag": "0106_attendance_night_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797358339607,
+      "tag": "0107_company_office",
+      "breakpoints": true
     }
   ]
 }
