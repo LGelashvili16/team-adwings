@@ -14,7 +14,7 @@ Behavior reference: [attendance review](attendance-review.md), [automatic checko
 ## Decisions recorded on 2026-12-15
 
 1. The clock button keeps its current names ("სამუშაოს დაწყება" and "სამუშაოს დასრულება"). Overtime does not rename it.
-2. Overtime starts at 21:00. From 21:00 an open session shows an "ზეგანაკვეთური" badge.
+2. ~~Overtime starts at 21:00. From 21:00 an open session shows an "ზეგანაკვეთური" badge.~~ Replaced by decisions 9 and 16: overtime is not tied to 21:00, and the badge uses the premium wording.
 3. An employee who ends an after-hours session between 00:00 and 10:00 cannot clock in again for 3 hours. Before 00:00 they may end and start after-hours sessions as often as they want. The first start after 00:00 is allowed. The finish confirmation shows a yellow alert about the lock before they confirm.
 4. A forgotten after-hours session is closed at 10:00 and counts 0 hours until HR decides. The employee is paid only the scheduled hours they actually worked. HR confirms, and the employee sees a message explaining this.
 5. The 10:00 block stays: clock-in is blocked until HR unblocks it, also on a working day. The employee must contact HR.
@@ -31,6 +31,7 @@ Behavior reference: [attendance review](attendance-review.md), [automatic checko
 13. D5 accepted: the unblock form also lets HR record when the employee really arrived that morning.
 14. D4 accepted: a stop longer than 10 minutes ends a trip.
 15. D6 accepted: an office location is added to the jobs map with its own pin color and zone, editable from that page (task H). GPS uses it to end an after-hours session when the job vehicle leaves the office.
+16. Q1 accepted: the badge on an open session reads "საღამოს დანამატი" from 21:00 and "ღამის დანამატი" from 00:00. The word "ზეგანაკვეთური" stays only for real overtime: the fixed-salary item for time past the shift and the approved outside-schedule badge in attendance review.
 
 ## Tasks
 
@@ -40,12 +41,12 @@ Behavior reference: [attendance review](attendance-review.md), [automatic checko
 - [x] Unit tests: 18:13 start after an 18:00 end is after-hours with the 10:00 cutoff; a start at the end itself is after-hours; 17:59 and an early 08:00 start keep the 18:15 cutoff; night shifts unchanged; a day without a schedule keeps the 19:00 boundary. Verified by `attendance.rules.test.ts` (all pass).
 - [x] Integration test: a 19:30 clock-in inside a 60-minute allowance is stored as after-hours with the next morning cutoff. Verified by the attendance database suite. The 15-minute warning needs no separate test: it fires only within 15 minutes of the stored cutoff, which is now the next morning.
 
-Known unrelated failure found while verifying: `attendance.integration.test.ts` "lists all attendance accounts..." expects the directory row keys without `gpsZone`, which commit fa7b055 added.
+Unrelated failure found while verifying, fixed on 2026-12-15: `attendance.integration.test.ts` "lists all attendance accounts..." expected the directory row keys without `gpsZone`, which commit fa7b055 added. The test now expects the key and a `null` value for an employee outside every GPS zone.
 
 ### B. 21:00 badge and fixed-salary evening premium
 
 - [ ] 21:00 start time in the attendance rules tab, default 21:00, working days only, with Georgian Zod validation, copied to each session at check-in like the other times.
-- [ ] Clock card: a badge while a session is open and the current time is at or after 21:00. Derive it from `serverNow` plus elapsed time so SSR and hydration agree. No rename of the button. Badge wording to confirm before building (see Q1).
+- [ ] Clock card: a badge while a session is open and the current time is at or after 21:00: "საღამოს დანამატი", and "ღამის დანამატი" from 00:00 (decision 16). Derive it from `serverNow` plus elapsed time so SSR and hydration agree. No rename of the button.
 - [ ] Show the same badge on the employee's session list and the company attendance table.
 - [ ] Fixed salary: a held premium proposal for time after 21:00, priced at the hourly equivalent times (evening percentage - 100%) and (night percentage - 100%) from 00:00. Hidden from the employee while it waits; approved amounts join the bonus. Fixed overtime is unchanged.
 - [ ] Unit tests for the premium (before 21:00, across 21:00, across 00:00, rest day) and a component test for the badge.
@@ -83,6 +84,7 @@ Known unrelated failure found while verifying: `attendance.integration.test.ts` 
 
 - [ ] Main trigger: the employee has an open after-hours session, is in the crew of an active job, and that job's tracker leaves the office zone (confirmed exit). The session ends at the office exit time.
 - [ ] Fallback when the vehicle did not start from the office: on the job's confirmed zone entry, end the session at the start of the trip that ended there, found from the tracker's positions (speed at or above `gpsMovingSpeedKmh`, stops up to 10 minutes stay inside the trip). A long drive therefore never counts as clock-in time, however far the job is.
+- [ ] Longer stops on the way (proposal Q2): walk back over stops shorter than 60 minutes to the first departure after the session started, never earlier than the session start. A 60 minute or longer park ends the walk. The review card lists each stop with its time and length so HR can give back a stop that was work.
 - [ ] If the trip started before the session did, the employee was not in that vehicle at departure: do not close, mark the session for review.
 - [ ] The closed session is provisional and pending review; no clock-in block and no 3-hour lock, because the system closed it.
 - [ ] Notify the employee: the session ended at HH:MM when the job vehicle left, and GPS counts the job.
@@ -103,4 +105,15 @@ Known unrelated failure found while verifying: `attendance.integration.test.ts` 
 ## Waiting for a decision
 
 - [x] D1 to D6 decided on 2026-12-15 (decisions 8 to 15 above).
-- [ ] **Q1. Badge wording from 21:00.** Overtime does not start at 21:00, so "ზეგანაკვეთური" would mislead. Proposal: "საღამოს დანამატი" (+10%), switching to "ღამის დანამატი" from 00:00.
+- [x] **Q1. Badge wording from 21:00.** Accepted on 2026-12-15 as decision 16.
+- [ ] **Q2. Stops longer than 10 minutes in the GPS fallback.** A 20 minute stop at a store would split the trip, so the session would end at the store departure and the drive plus the stop would count as clock-in time. Proposal: in the fallback only, walk back over stops shorter than 60 minutes to the first departure after the session started (task E). The main trigger, the office exit, is not affected by stops. Travel and stops stay unpaid (decision 7) unless HR gives a stop back in review.
+- [ ] **Q3. Wrong crew on a job (task I).** GPS saves the crew when the vehicle enters the job zone (`gps_job_visit_crew`), so changing the job assignment later does not move time that was already recorded. Proposal: HR replaces a person on a recorded GPS visit, with a reason and an audit entry. The new person gets the same entry, exit and on-site seconds, because the times belong to the vehicle, not the person.
+
+### I. Correct the crew of a recorded GPS visit (proposal Q3)
+
+- [ ] HR with the attendance correction permission replaces or removes a crew member of a GPS visit, or adds a missing one, with a required reason. Audited with actor, visit, old and new employee.
+- [ ] The new person gets the visit's entry, exit and on-site seconds. The removed person's row is kept as history and stops counting, so nothing is deleted.
+- [ ] Payroll recomputes from the corrected crew: the once-per-person overlap rule applies to the new person, and an approval already given to the removed person's GPS time is voided. A finalized payroll month refuses the change.
+- [ ] A visit still open: changing the job assignment also updates the open visit's crew from that moment, so the right person starts counting at once.
+- [ ] If task E closed the removed person's after-hours session because of this visit, flag that session for review again; the new person's session is not closed after the fact.
+- [ ] Tests: replace, add, remove, overlap with another visit of the new person, finalized month refused, permission and scope checks.

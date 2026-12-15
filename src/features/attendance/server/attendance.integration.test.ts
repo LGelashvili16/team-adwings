@@ -1667,6 +1667,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       expect(first.items[0].dayCheckOut).toBeNull()
       expect(first.items[0].dayWorkedSeconds).toBeNull()
       expect(first.items[0].daySessionCount).toBe(0)
+      expect(first.items[0].gpsZone).toBeNull()
       expect(Object.keys(first.items[0]).sort()).toEqual([
         'attendanceStatus',
         'autoClosed',
@@ -1676,6 +1677,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         'dayCheckOut',
         'daySessionCount',
         'dayWorkedSeconds',
+        'gpsZone',
         'jobTitle',
         'name',
         'needsCheck',
