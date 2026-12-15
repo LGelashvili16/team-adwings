@@ -1,0 +1,106 @@
+# Overtime, night clock-out and GPS job departure: task list
+
+Working checklist for the overtime refactor requested on 2026-12-15. Mark an item `[x]` only after it is implemented and verified, and note how. Items under **Waiting for a decision** are not started until the product owner chooses.
+
+Behavior reference: [attendance review](attendance-review.md), [automatic checkout tasks](attendance-auto-checkout-tasks.md), [payroll](payroll.md), [notifications](notifications.md), operating guide at `/manage/guide`.
+
+## Terms used below
+
+- **Scheduled end**: the end of the employee's shift that day, or an approved early leave time.
+- **After-hours session**: a session that starts after the scheduled end (19:00 on a day without a schedule) or between 00:00 and 05:00 outside a scheduled shift. It closes at the morning clock-out time (10:00) if the employee forgets, and always goes to review. Today it is `cutoff_kind = 'after_hours'`.
+- **Evening premium time**: time after 21:00. Hourly salaries already earn +10% from 21:00 (the evening band of `/manage/payroll/rates`, 110% by default) and +30% from 00:00 (night band). Overtime itself is not tied to 21:00.
+- **Night clock-out window**: 00:00 to 10:00 company time.
+
+## Decisions recorded on 2026-12-15
+
+1. The clock button keeps its current names ("სამუშაოს დაწყება" and "სამუშაოს დასრულება"). Overtime does not rename it.
+2. Overtime starts at 21:00. From 21:00 an open session shows an "ზეგანაკვეთური" badge.
+3. An employee who ends an after-hours session between 00:00 and 10:00 cannot clock in again for 3 hours. Before 00:00 they may end and start after-hours sessions as often as they want. The first start after 00:00 is allowed. The finish confirmation shows a yellow alert about the lock before they confirm.
+4. A forgotten after-hours session is closed at 10:00 and counts 0 hours until HR decides. The employee is paid only the scheduled hours they actually worked. HR confirms, and the employee sees a message explaining this.
+5. The 10:00 block stays: clock-in is blocked until HR unblocks it, also on a working day. The employee must contact HR.
+6. Morning loophole: an employee who ends the previous night's session themselves in the morning gets the same 3-hour lock (decision 3) and the session goes to HR review. The employee does not type their own end time.
+7. Travel to a job is not paid in full. Only the existing GPS allowance (20 minutes per stay) covers it.
+
+## Decisions recorded on 2026-12-15 (second round)
+
+8. D1 accepted: 21:00 is a fixed company time on working days, editable in the attendance rules.
+9. Overtime does not start at 21:00. Fixed-salary overtime keeps today's rule (more than 15 minutes past the shift, held for approval). From 21:00 a fixed salary also gets a +10% premium proposal, using the evening and night percentages of the rate rules. It is held for HR, and the employee never sees it while it waits. HR may void it and write one manual bonus at month end instead.
+10. The 19:13 bug is fixed first (task A).
+11. D3 accepted: only an after-hours session can create the 3-hour lock. The lock blocks every clock-in for 3 hours, ends by itself, and HR can lift it earlier.
+12. A forgotten session counts 0. HR can still confirm the recorded hours (keep the automatic end) or set the real end, so HR can always undo the zero.
+13. D5 accepted: the unblock form also lets HR record when the employee really arrived that morning.
+14. D4 accepted: a stop longer than 10 minutes ends a trip.
+15. D6 accepted: an office location is added to the jobs map with its own pin color and zone, editable from that page (task H). GPS uses it to end an after-hours session when the job vehicle leaves the office.
+
+## Tasks
+
+### A. Fix the 19:10 / 19:13 case (needed by every other step)
+
+- [x] A session that starts at or after the scheduled end is an after-hours session. Before the fix a clock-in at 19:13 got the 19:15 evening cutoff and was closed after 2 minutes, with the 15-minute warning sent immediately. `automaticCheckoutCutoff` now uses the scheduled end, not the scheduled end plus the allowance, to separate evening from after-hours. The allowance still applies to a session that started before the shift ended. Done 2026-12-15; schema comments, guide topic "ავტომატური გასვლა" and `docs/attendance-review.md` updated.
+- [x] Unit tests: 18:13 start after an 18:00 end is after-hours with the 10:00 cutoff; a start at the end itself is after-hours; 17:59 and an early 08:00 start keep the 18:15 cutoff; night shifts unchanged; a day without a schedule keeps the 19:00 boundary. Verified by `attendance.rules.test.ts` (all pass).
+- [x] Integration test: a 19:30 clock-in inside a 60-minute allowance is stored as after-hours with the next morning cutoff. Verified by the attendance database suite. The 15-minute warning needs no separate test: it fires only within 15 minutes of the stored cutoff, which is now the next morning.
+
+Known unrelated failure found while verifying: `attendance.integration.test.ts` "lists all attendance accounts..." expects the directory row keys without `gpsZone`, which commit fa7b055 added.
+
+### B. 21:00 badge and fixed-salary evening premium
+
+- [ ] 21:00 start time in the attendance rules tab, default 21:00, working days only, with Georgian Zod validation, copied to each session at check-in like the other times.
+- [ ] Clock card: a badge while a session is open and the current time is at or after 21:00. Derive it from `serverNow` plus elapsed time so SSR and hydration agree. No rename of the button. Badge wording to confirm before building (see Q1).
+- [ ] Show the same badge on the employee's session list and the company attendance table.
+- [ ] Fixed salary: a held premium proposal for time after 21:00, priced at the hourly equivalent times (evening percentage - 100%) and (night percentage - 100%) from 00:00. Hidden from the employee while it waits; approved amounts join the bonus. Fixed overtime is unchanged.
+- [ ] Unit tests for the premium (before 21:00, across 21:00, across 00:00, rest day) and a component test for the badge.
+
+### C. 3-hour lock after a night clock-out
+
+- [ ] Store a timed clock-in lock when an employee ends an after-hours session between 00:00 and 10:00 (company time). The lock blocks every clock-in and ends by itself 3 hours after the clock-out.
+- [ ] Scheduled night shifts and ordinary shift sessions never create the lock, even when they end inside the window.
+- [ ] Clock-in checks the lock on the server inside the clock-in transaction, with a Georgian error naming the time it ends.
+- [ ] Clock card: disabled button and an alert with the end time while the lock is active.
+- [ ] Finish confirmation: yellow alert, shown only when finishing now would create the lock: "თუ ახლა დაასრულებთ, სამუშაოს ხელახლა დაწყებას 3 საათის განმავლობაში ვერ შეძლებთ (HH:MM-მდე)."
+- [ ] Morning loophole: a previous day's after-hours session ended by the employee in the window creates the same lock and stays pending review. No self-typed end time.
+- [ ] HR, administrators and owners are exempt, as with the 10:00 block.
+- [ ] HR can lift the lock early from the employee's attendance page, audited.
+- [ ] Integration tests: 23:50 clock-out no lock; 00:10 clock-out lock until 03:10; first start after 00:00 allowed; clock-in at 02:00 rejected; scheduled night shift no lock; exempt roles; HR early lift; concurrent clock-in during lock creation.
+
+### D. Forgotten after-hours session counts 0 until HR decides
+
+- [ ] When the server closes an after-hours session at 10:00, its time counts 0 in attendance day totals and in payroll (hourly pay, fixed overtime, rest-day bonus, evening premium) until HR decides. Check the current hourly behavior first: needs-check days are held, but confirm the amount does not reach any total.
+- [ ] HR can undo the zero: in the unblock form, keeping the automatic end confirms the recorded hours, and an earlier end confirms the real hours. Both are audited.
+- [ ] Unblock form: optional real arrival time that morning, saved as a session pending review, so the blocked morning is not lost. It must not overlap other sessions and cannot be in the future.
+- [ ] The day keeps the scheduled-hours session the employee actually recorded; only the forgotten session is zero.
+- [ ] Employee clock-block alert text: the forgotten session was not counted, only the scheduled hours actually worked count, and HR will check it.
+- [ ] Employee payroll day card shows the same explanation.
+- [ ] HR unblock sheet shows that the session counts 0 until HR saves a real end.
+- [ ] Tests for hourly and fixed salaries: forgotten session pays 0 before the unblock and the corrected time after it.
+
+### H. Office location (before task E)
+
+- [ ] One company office location: a point and a zone diameter, stored with its author and time like the job geofence setting.
+- [ ] Jobs map: the office has its own pin color and zone circle, and managers with the GPS settings permission set or move it from the map. Georgian labels, legend entry, and the existing show/hide geofence switch also covers it.
+- [ ] GPS presence task: track office exits and entries for every enabled tracker with the same dwell rules (5 minutes outside to confirm an exit).
+
+### E. GPS job departure ends the after-hours session
+
+- [ ] Main trigger: the employee has an open after-hours session, is in the crew of an active job, and that job's tracker leaves the office zone (confirmed exit). The session ends at the office exit time.
+- [ ] Fallback when the vehicle did not start from the office: on the job's confirmed zone entry, end the session at the start of the trip that ended there, found from the tracker's positions (speed at or above `gpsMovingSpeedKmh`, stops up to 10 minutes stay inside the trip). A long drive therefore never counts as clock-in time, however far the job is.
+- [ ] If the trip started before the session did, the employee was not in that vehicle at departure: do not close, mark the session for review.
+- [ ] The closed session is provisional and pending review; no clock-in block and no 3-hour lock, because the system closed it.
+- [ ] Notify the employee: the session ended at HH:MM when the job vehicle left, and GPS counts the job.
+- [ ] Travel stays unpaid apart from the GPS allowance (decision 7).
+- [ ] Tests: short trip, long trip with traffic stops, trip before the session, crew member not on that job, tracker silent during the trip.
+
+### F. Documentation and guide
+
+- [ ] `/manage/guide`: attendance and payroll topics explain the overtime badge, the 3-hour lock, the forgotten-session rule and the GPS departure close, each with a real example. Keep `guide.test.tsx` passing.
+- [ ] Update `docs/attendance-review.md`, `docs/payroll.md` and `docs/notifications.md`.
+- [ ] Mark the superseded statements in `docs/attendance-auto-checkout-tasks.md`.
+
+### G. Verification
+
+- [ ] `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, and the attendance, reminder, payroll and GPS database suites.
+- [ ] Browser check of the clock card (badge, lock alert, finish confirmation, block alert), the HR unblock and early-lift flows, and the employee payroll day card.
+
+## Waiting for a decision
+
+- [x] D1 to D6 decided on 2026-12-15 (decisions 8 to 15 above).
+- [ ] **Q1. Badge wording from 21:00.** Overtime does not start at 21:00, so "ზეგანაკვეთური" would mislead. Proposal: "საღამოს დანამატი" (+10%), switching to "ღამის დანამატი" from 00:00.

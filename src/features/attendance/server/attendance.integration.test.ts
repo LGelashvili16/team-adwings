@@ -2441,8 +2441,9 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       checkoutAllowanceMinutes: 60,
       revision: 0,
     })
-    // 20:15 Tbilisi is after the 20:00 cutoff (19:00 plus 60 minutes): closes at 09:00 next morning.
-    time('2026-11-04T16:15:00Z')
+    // 19:30 Tbilisi is inside the 60-minute allowance but after the 19:00 end. A clock-in after
+    // the shift is after hours, so it closes at 09:00 next morning, not at 20:00.
+    time('2026-11-04T15:30:00Z')
     const second = await service.checkIn(actor, request(first.id))
     expect(await cutoffOf(second.id)).toEqual({
       schedule_cutoff_at: new Date('2026-11-05T05:00:00Z'),

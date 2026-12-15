@@ -117,10 +117,14 @@ function nextCalendarDate(date: string) {
  * - On a scheduled day the evening cutoff is the scheduled end (the employee's own schedule, or an
  *   approved early leave time) plus the allowance, so a forgotten clock-out pays at most the
  *   allowance and a late shift is never cut off mid-shift. On a day without scheduled hours it is
- *   the evening clock-out time. A session that starts before it closes there, with no block.
- * - A session that starts at or after the evening cutoff, or between 00:00 and 05:00, is an
- *   after-hours session. It closes at the next morning clock-out time (the same morning for an
- *   early-morning start), always needs review, and blocks clock-in if the server has to close it.
+ *   the evening clock-out time. A session that starts before the shift ends (or, without a
+ *   schedule, before the evening time) closes there, with no block.
+ * - A session that starts at or after the scheduled end (without a schedule, at or after the
+ *   evening time), or between 00:00 and 05:00, is an after-hours session. It closes at the next
+ *   morning clock-out time (the same morning for an early-morning start), always needs review, and
+ *   blocks clock-in if the server has to close it. The allowance only covers a session that was
+ *   already running when the shift ended: a clock-in at 19:13 after a 19:00 end would otherwise
+ *   get the 19:15 cutoff and be closed two minutes later.
  * - A session that starts inside the day's scheduled hours is never after-hours, so a shift
  *   scheduled to start between 00:00 and 05:00 is an ordinary working session.
  */
@@ -163,7 +167,8 @@ export function automaticCheckoutCutoff({
       at: zonedWallTimeInstant(localDate, morningTime, timezone),
       kind: 'after_hours',
     }
-  if (startedAt < evening) return { at: evening, kind: 'evening' }
+  const afterHoursFrom = scheduledStart && scheduledEnd ? scheduledEnd : evening
+  if (startedAt < afterHoursFrom) return { at: evening, kind: 'evening' }
   return {
     at: zonedWallTimeInstant(
       nextCalendarDate(localDate),
