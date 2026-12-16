@@ -106,14 +106,14 @@ Browser check of task C on 2026-12-15 (admin account, test lock inserted by hand
 
 ### F. Documentation and guide
 
-- [ ] `/manage/guide`: attendance and payroll topics explain the overtime badge, the 3-hour lock, the forgotten-session rule and the GPS departure close, each with a real example. Keep `guide.test.tsx` passing.
-- [ ] Update `docs/attendance-review.md`, `docs/payroll.md` and `docs/notifications.md`.
-- [ ] Mark the superseded statements in `docs/attendance-auto-checkout-tasks.md`.
+- [x] `/manage/guide`: attendance and payroll topics explain the overtime badge, the 3-hour lock, the forgotten-session rule and the GPS departure close, each with a real example. Done 2026-12-16: each task added its section with an example ("საღამოს და ღამის დანამატი", "ღამით დასრულების შემდეგ 3-საათიანი შეზღუდვა", "დავიწყებული სესია 0 საათად ითვლება", "სამუშაოზე გამგზავრება სესიას ასრულებს", "GPS ვიზიტის შემსრულებლების შესწორება"); the final pass links them across topics: the night lock in "შესვლა და გასვლა", GPS-closed sessions in "გადამოწმება და შესწორება", and a payroll section "დავიწყებული და GPS-ით დასრულებული სესიები" with an example. `guide.test.tsx` passes.
+- [x] Update `docs/attendance-review.md`, `docs/payroll.md` and `docs/notifications.md`. Review and payroll were updated with each task; the final pass adds crew corrections and GPS-closed sessions to `docs/payroll.md`, and the night lock lift, the GPS departure close and the 0-hour forgotten session to `docs/notifications.md`.
+- [x] Mark the superseded statements in `docs/attendance-auto-checkout-tasks.md`: ten statements marked **Superseded** or **Changed** with the task or decision that replaced them.
 
 ### G. Verification
 
-- [ ] `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, and the attendance, reminder, payroll and GPS database suites.
-- [ ] Browser check of the clock card (badge, lock alert, finish confirmation, block alert), the HR unblock and early-lift flows, and the employee payroll day card.
+- [x] `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, and the attendance, reminder, payroll and GPS database suites. Done 2026-12-16 after task I and the documentation pass: lint, types and `db:check` clean; 1428 unit tests; every `RUN_*_DB_TESTS` suite (19 files, 393 tests, including attendance, security, reminders, payroll, GPS presence and jobs); the GPS registry suite on a disposable database (5 tests); and a production build.
+- [x] Browser check of the clock card (badge, lock alert, finish confirmation, block alert), the HR unblock and early-lift flows, and the employee payroll day card. Done 2026-12-16 on the local data: the lock alert with its end time on the clock card, clearing by itself at the end without a reload (a 90 second test lock); the HR early lift (task C, 2026-12-15); the block notice with the 0-hour note, the unblock sheet with its warning, arrival switch and optional reason, and the unblock (a test block on an existing session, end kept); the GPS crew correction sheet; the employee payroll page with hours only. Not seen live: the premium badge, which appears only from 21:00 on working employees, and the finish warning and lock creation, which need a non-exempt employee finishing at night; component and database tests cover them.
 
 ## Waiting for a decision
 
