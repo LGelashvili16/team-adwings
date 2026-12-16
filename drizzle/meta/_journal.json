@@ -764,6 +764,13 @@
       "when": 1797361204098,
       "tag": "0108_attendance_gps_departure",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797409191094,
+      "tag": "0109_gps_visit_crew_correction",
+      "breakpoints": true
     }
   ]
 }

@@ -135,6 +135,7 @@ export function ReviewItemCard({
           item={item}
           dayGpsVisits={dayGpsVisits}
           timezone={timezone}
+          crewActorId={canReview ? target.actorId : null}
         />
       ) : null}
 

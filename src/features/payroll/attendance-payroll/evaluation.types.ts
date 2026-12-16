@@ -69,6 +69,8 @@ export type GpsJobVisitPayrollInput = {
   status: GpsVisitStatus
   /** Georgian diagnostic from the presence worker, such as overlapping job zones. */
   note?: string | null
+  /** Crew corrections of this person's row on the visit; 0 or absent for the snapshot at entry. */
+  crewRevision?: number
 }
 
 export type EvaluateMonthInput = {

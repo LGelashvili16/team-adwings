@@ -277,6 +277,16 @@ types. Do not introduce separate competing task or measurement modules.
       "GPS departure ends an after-hours session". GPS visits still never create
       or change sessions.
 
+### Crew corrections (task I of the overtime task list, 2026-12-16)
+
+A visit's crew is snapshotted from `job_employee` at confirmed entry. Decision 21 lets users with `manage.access` and `payroll.gps.review` (HR, administrators and owners) correct it on a recorded visit from the GPS item of the payroll review sheet (**შემსრულებლები**): remove a person, add one, or both at once to replace one with the other, with an optional reason of 5 to 500 characters; an empty one stores the default note **GPS ვიზიტის შემსრულებლები შესწორდა** (made optional on 2026-12-16 at the owner's request).
+
+- **Storage.** A removed person keeps the `gps_job_visit_crew` row with outcome `removed`; every reader already counts only `recorded`, so payroll, the attendance pages and the live in-zone status drop them at once. An added person gets a `recorded` row with the visit's on-site seconds, because the times belong to the vehicle; re-adding someone flips their row back. Every save appends a `gps_job_visit_crew_change` row (actor, visit, removed and added employee, source, reason; migration 0109).
+- **Payroll.** Each removal or re-addition raises the row's `revision`. Payroll adds it to the GPS item fingerprint once above 0, so fingerprints of untouched visits keep their value, a removed person's approval stops counting, and it is never reused after a re-addition: the item returns as `stale_override`. The once-per-person overlap rule applies to the added person like any of their visits.
+- **Refusals.** The correction takes the payroll month lock first (`assertPayrollMonthOpenFor`) and refuses a month finalized in the old format or a person already paid at the salary stage for it. Nobody may change their own GPS pay. A person not counted on the visit cannot be removed, and one already counted cannot be added.
+- **Attendance.** `reopenGpsDeparturesAfterCrewRemoval` marks the removed person's departure evidence closed because of this visit: the `job_arrival` close at this visit, or an `office_exit` close of the same job and tracker in the 12 hours before entry. It sets `crew_corrected_at`, returns an approved or rejected session to pending, and audits `attendance.gps_crew_corrected`. HR sees a warning on the session. The added person's session is never closed after the fact.
+- **Open visits.** Saving a job's assigned employees calls `syncOpenVisitCrew`: open visits of the job remove people no longer assigned and add new ones (inactive accounts as `ineligible`, as at entry), logged with source `job_assignment` and the job editor as actor. Completed visits only change through an HR correction.
+
 ### Geofence verification
 
 Current coverage: rule tests for Haversine distance, drive-bys under 3 minutes,

@@ -1,3 +1,4 @@
+import { syncOpenVisitCrew } from '#/features/gps/server/gps-visit-crew.service.server'
 import {
   deliverNotificationBatch,
   deliverNotifications,
@@ -163,6 +164,12 @@ export async function saveCompanyJobAssignments(
     )
       return { id: record.id }
     await assignments.replaceEmployees(tx, record.id, data.employeeIds)
+    // A visit still on site follows the new crew at once (task I of the overtime task list).
+    await syncOpenVisitCrew(tx, {
+      jobId: record.id,
+      userIds: data.employeeIds,
+      actorId: current.id,
+    })
     await repository.updateJob(tx, record.id, {
       teamId: data.teamId,
       gpsDeviceId: data.gpsDeviceId,

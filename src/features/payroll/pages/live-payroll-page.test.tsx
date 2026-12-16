@@ -103,6 +103,10 @@ vi.mock('#/features/attendance/attendance.functions', () => ({
   amendAttendance: vi.fn(),
   decideAttendance: vi.fn(),
 }))
+vi.mock('#/features/gps/gps-visit-crew.functions', () => ({
+  getGpsVisitCrew: vi.fn(),
+  saveGpsVisitCrewCorrection: vi.fn(),
+}))
 vi.mock('../monthly.functions', () => ({
   getMonthlyPayroll: vi.fn(),
   getMonthlyEmployee: calls.getMonthlyEmployee,
@@ -1065,6 +1069,10 @@ describe('LivePayrollPage', () => {
       screen.getByText('დადასტურებამდე ჯამში არ შედის'),
     ).toBeInTheDocument()
     expect(screen.getByText(/მოლოდინში \(1\):/)).toBeInTheDocument()
+    // A GPS reviewer can also correct who was in the vehicle.
+    expect(
+      screen.getByRole('button', { name: 'შემსრულებლები' }),
+    ).toBeInTheDocument()
 
     // A GPS reviewer adjusts the item; the form explains replacement and addition.
     fireEvent.click(screen.getByRole('button', { name: 'გადამოწმება' }))

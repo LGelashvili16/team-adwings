@@ -47,6 +47,8 @@ export type GpsDepartureInfo = {
   stops: Array<{ startAt: string; endAt: string }>
   /** The tracker fell silent right after leaving the office, so the exit is dated at its first outside fix. */
   silentExit: boolean
+  /** HR took the employee off the job visit behind this close, so the session is back in review. */
+  crewCorrected?: boolean
 }
 /** A night clock-out lock still in force: clock-in stays disabled until `endsAt` or an HR lift. */
 export type NightLock = {

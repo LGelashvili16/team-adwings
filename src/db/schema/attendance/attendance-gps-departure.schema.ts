@@ -24,7 +24,7 @@ export type AttendanceGpsDepartureOutcome = 'closed' | 'flagged'
 
 /**
  * GPS evidence that a crew member left for a job during an open after-hours session (task E of the
- * overtime task list). One row per session, written by the GPS presence task, never changed.
+ * overtime task list). One row per session, written by the GPS presence task; only `crewCorrectedAt` is set later, when a crew correction removes the employee.
  * `closed` means the server ended the session when the job's vehicle left: at the office exit, or
  * at the start of the trip to the job zone. The end is provisional and the session stays pending
  * review, with no clock-in block and no night lock. `flagged` means the positions could not show
@@ -73,6 +73,8 @@ export const attendanceGpsDeparture = pgTable(
       .$type<Array<{ startAt: string; endAt: string }>>()
       .notNull()
       .default([]),
+    /** UTC instant HR took this employee off the job visit behind a 'job_arrival' close, or off the visit that followed an 'office_exit' close, so the session went back to review; null otherwise. Set at most once. */
+    crewCorrectedAt: timestamp('crew_corrected_at', { withTimezone: true }),
     /** Database-generated UTC creation instant: when the GPS task handled the session. */
     createdAt: createdAt(),
   },

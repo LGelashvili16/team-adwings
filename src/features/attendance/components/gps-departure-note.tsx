@@ -52,6 +52,12 @@ export function GpsDepartureNote({
           ? `სამუშაოს მანქანა ოფისიდან ${time}-ზე გავიდა.`
           : `სამუშაოს მანქანა ობიექტისკენ ${time}-ზე დაიძრა.`}
       </span>
+      {showReview && departure.crewCorrected ? (
+        <span className="max-w-64 text-xs text-badge-yellow-foreground">
+          GPS ვიზიტის შემსრულებლებიდან თანამშრომელი ამოღებულია, ამიტომ ეს
+          დასრულება შეიძლება არასწორი იყოს. გადაამოწმეთ გასვლის დრო.
+        </span>
+      ) : null}
       {showReview && departure.silentExit ? (
         <span className="max-w-64 text-xs text-badge-yellow-foreground">
           ტრეკერი ოფისიდან გასვლის შემდეგ გაითიშა, ამიტომ გასვლის დრო მისი

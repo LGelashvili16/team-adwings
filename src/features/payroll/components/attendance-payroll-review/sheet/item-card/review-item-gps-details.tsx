@@ -1,20 +1,30 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
+import { GpsVisitCrewSheet } from '#/features/gps/components/gps-visit-crew-sheet'
+import { attendancePayrollKey } from '#/features/payroll/attendance-payroll.queries'
+import { monthlyKey } from '#/features/payroll/monthly.queries'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { isCountedGpsItem } from '#/features/payroll/attendance-payroll/gps-counted.rules'
 import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
 import { formatTimeRange } from './review-item.presentation'
 
-/** Confirmed GPS zone interval of a GPS item, with the clock-in sessions that share its time. */
+/**
+ * Confirmed GPS zone interval of a GPS item, with the clock-in sessions that share its time. A GPS
+ * reviewer (`crewActorId` set) can also correct who was in the vehicle on the visit.
+ */
 export function GpsZoneDetails({
   item,
   dayGpsVisits,
   timezone,
+  crewActorId = null,
 }: {
   item: AttendancePayrollItem
   dayGpsVisits: readonly EmployeeGpsZoneVisit[]
   timezone: string
+  crewActorId?: string | null
 }) {
+  const client = useQueryClient()
   const { formula } = item
   const matchedVisits = formula.visitId
     ? dayGpsVisits.filter((visit) => visit.visitId === formula.visitId)
@@ -46,23 +56,41 @@ export function GpsZoneDetails({
             </span>
           ) : null}
         </div>
-        {matchedVisits.length > 0 ? (
-          <GpsZoneVisitsPopover
-            visits={matchedVisits}
-            manualSession={
-              firstOverlap
-                ? {
-                    startedAt: firstOverlap.startedAt,
-                    endedAt: firstOverlap.endedAt,
-                    timezone,
-                  }
-                : null
-            }
-            compact
-            align="end"
-            label="დეტალების ნახვა"
-          />
-        ) : null}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {crewActorId && formula.visitId ? (
+            <GpsVisitCrewSheet
+              actorId={crewActorId}
+              visitId={formula.visitId}
+              onSaved={async () => {
+                await Promise.all([
+                  client.invalidateQueries({
+                    queryKey: attendancePayrollKey(crewActorId),
+                  }),
+                  client.invalidateQueries({
+                    queryKey: monthlyKey(crewActorId),
+                  }),
+                ])
+              }}
+            />
+          ) : null}
+          {matchedVisits.length > 0 ? (
+            <GpsZoneVisitsPopover
+              visits={matchedVisits}
+              manualSession={
+                firstOverlap
+                  ? {
+                      startedAt: firstOverlap.startedAt,
+                      endedAt: firstOverlap.endedAt,
+                      timezone,
+                    }
+                  : null
+              }
+              compact
+              align="end"
+              label="დეტალების ნახვა"
+            />
+          ) : null}
+        </div>
       </div>
       {sharedGpsSeconds > 0 ? (
         // Overlapping zones pay a person's time once; the earlier visit pays the shared part.

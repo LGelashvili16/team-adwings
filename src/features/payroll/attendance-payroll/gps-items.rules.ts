@@ -121,6 +121,9 @@ export function buildGpsVisitItems(
           confirmedEntryAt: visit.confirmedEntryAt.toISOString(),
           confirmedExitAt: visit.confirmedExitAt?.toISOString() ?? null,
           status: visit.status,
+          // Only a corrected crew row adds its revision, so fingerprints of untouched visits keep
+          // their value and an approval given before a removal is never reused after a re-addition.
+          ...(visit.crewRevision ? { crewRevision: visit.crewRevision } : {}),
           rateMinor,
           // Another visit's approval or rejection can move shared time onto this one.
           sharedSeconds: share.sharedSeconds,

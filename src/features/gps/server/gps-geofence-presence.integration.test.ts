@@ -917,6 +917,349 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       expect((await runTask('2026-11-21T16:21:00Z')).flagged).toBe(0)
     })
 
+    it('lets a GPS reviewer replace, add and remove crew on a recorded visit, with audit and payroll', async () => {
+      const crewService = await import('./gps-visit-crew.service.server')
+      vi.setSystemTime(new Date('2026-11-17T20:00:00+04:00'))
+      // A fourth hourly worker who was really in the vehicle.
+      await sql().query(
+        `insert into "user"(id, name, email, email_verified, roles, access_state) values ('gps-hourly-d', 'გიგა მონტაჟნიკი', 'd@gps.local', true, 'employee', 'active')`,
+      )
+      await sql().query(
+        `insert into employee(user_id, full_name, status, employment_revision) values ('gps-hourly-d', 'გიგა მონტაჟნიკი', 'active', 1)`,
+      )
+      await sql().query(
+        `insert into employee_employment_period(employee_id, start_date, end_date) select id, '2026-01-01', null from employee where user_id = 'gps-hourly-d'`,
+      )
+      await sql().query(
+        `insert into employee_salary_term(employee_id, version, effective_from, kind, amount_minor, amount_basis, currency, actor_id, reason)
+         select id, 1, '2026-01-01', 'hourly', 1800, 'net', 'GEL', 'gps-admin', 'საათობრივი ტარიფი' from employee where user_id = 'gps-hourly-d'`,
+      )
+      await insertSleepModeVisit(deviceId, '2026-11-17')
+      await presenceService.processGpsGeofencePresence({
+        now: new Date('2026-11-17T16:00:00Z'),
+      })
+      const ids = Object.fromEntries(
+        (
+          await sql().query<{ user_id: string; id: string }>(
+            `select user_id, id from employee`,
+          )
+        ).rows.map((row) => [row.user_id, row.id]),
+      )
+      const visitId = (
+        await sql().query<{ id: string }>(`select id from gps_job_visit`)
+      ).rows[0].id
+      const gpsItem = async (userId: string) =>
+        (
+          await payrollReviewService.readEmployeeAttendancePayrollDetail(
+            hrActor,
+            { month: '2026-11', userId },
+          )
+        ).items.find((item) => item.itemKind === 'gps_job_earning')
+      // HR approves Luka's GPS time before anyone notices he stayed behind.
+      const approved = (await gpsItem('gps-hourly-b'))!
+      await payrollReviewService.saveAttendancePayrollDecision(hrActor, {
+        month: '2026-11',
+        userId: 'gps-hourly-b',
+        itemKey: approved.itemKey,
+        itemKind: 'gps_job_earning',
+        expectedVersion: 0,
+        sourceHash: approved.sourceHash,
+        action: 'approved',
+        requestId: randomUUID(),
+      })
+      expect((await gpsItem('gps-hourly-b'))?.reviewStatus).toBe('approved')
+
+      const correct = (
+        actor: Actor | null,
+        change: {
+          removeEmployeeId?: string | null
+          addEmployeeId?: string | null
+        },
+      ) =>
+        crewService.correctGpsVisitCrew(actor, {
+          visitId,
+          removeEmployeeId: change.removeEmployeeId ?? null,
+          addEmployeeId: change.addEmployeeId ?? null,
+          reason: 'ლუკას ნაცვლად გიგა წავიდა',
+        })
+      const worker: Actor = {
+        ...hrActor,
+        id: 'gps-hourly-a',
+        roles: ['employee'],
+      }
+      await expect(
+        correct(null, { removeEmployeeId: ids['gps-hourly-b'] }),
+      ).rejects.toThrow()
+      await expect(
+        correct(worker, { removeEmployeeId: ids['gps-hourly-b'] }),
+      ).rejects.toThrow()
+      // Nobody changes their own GPS pay.
+      await expect(
+        correct(hrActor, { addEmployeeId: ids['gps-hr'] }),
+      ).rejects.toThrow('საკუთარი GPS ანაზღაურების')
+
+      // Replace Luka with Giga: Giga gets the visit's times, Luka's approved time stops counting.
+      await correct(hrActor, {
+        removeEmployeeId: ids['gps-hourly-b'],
+        addEmployeeId: ids['gps-hourly-d'],
+      })
+      expect(
+        (
+          await sql().query(
+            `select u.id as user_id, c.outcome, c.on_site_seconds, c.revision
+             from gps_job_visit_crew c join employee e on e.id = c.employee_id join "user" u on u.id = e.user_id order by u.id`,
+          )
+        ).rows,
+      ).toEqual([
+        {
+          user_id: 'gps-fixed-c',
+          outcome: 'recorded',
+          on_site_seconds: 7200,
+          revision: 0,
+        },
+        {
+          user_id: 'gps-hourly-a',
+          outcome: 'recorded',
+          on_site_seconds: 7200,
+          revision: 0,
+        },
+        {
+          user_id: 'gps-hourly-b',
+          outcome: 'removed',
+          on_site_seconds: 7200,
+          revision: 1,
+        },
+        {
+          user_id: 'gps-hourly-d',
+          outcome: 'recorded',
+          on_site_seconds: 7200,
+          revision: 0,
+        },
+      ])
+      expect(
+        (
+          await sql().query(
+            `select actor_id, source, removed_employee_id, added_employee_id, reason from gps_job_visit_crew_change`,
+          )
+        ).rows,
+      ).toEqual([
+        {
+          actor_id: 'gps-hr',
+          source: 'hr_correction',
+          removed_employee_id: ids['gps-hourly-b'],
+          added_employee_id: ids['gps-hourly-d'],
+          reason: 'ლუკას ნაცვლად გიგა წავიდა',
+        },
+      ])
+      expect(await gpsItem('gps-hourly-b')).toBeUndefined()
+      expect(await gpsItem('gps-hourly-d')).toMatchObject({
+        reviewStatus: 'needs_review',
+        formula: expect.objectContaining({ onSiteSeconds: 7200 }),
+      })
+      await expect(
+        correct(hrActor, { removeEmployeeId: ids['gps-hourly-b'] }),
+      ).rejects.toThrow('ამ ვიზიტზე არ ითვლება')
+      await expect(
+        correct(hrActor, { addEmployeeId: ids['gps-hourly-d'] }),
+      ).rejects.toThrow('უკვე ამ ვიზიტის შემსრულებლებს შორისაა')
+
+      // Adding Luka back never revives the old approval: his time waits for a new decision. The
+      // reason is optional; an empty one stores a default note.
+      await crewService.correctGpsVisitCrew(hrActor, {
+        visitId,
+        removeEmployeeId: null,
+        addEmployeeId: ids['gps-hourly-b'],
+        reason: '',
+      })
+      expect(
+        (
+          await sql().query(
+            `select reason from gps_job_visit_crew_change where added_employee_id = $1`,
+            [ids['gps-hourly-b']],
+          )
+        ).rows,
+      ).toEqual([{ reason: 'GPS ვიზიტის შემსრულებლები შესწორდა' }])
+      expect(await gpsItem('gps-hourly-b')).toMatchObject({
+        reviewStatus: 'needs_review',
+        flags: expect.arrayContaining(['stale_override']),
+      })
+
+      // A month already paid to a person refuses moving GPS pay to or from them.
+      await sql().query(
+        `insert into payroll_payment(employee_id,month,stage,base_minor,bonus_minor,premium_minor,compensation_minor,fine_minor,total_minor,paid_on,actor_id,request_id,command_hash)
+         values ($1,'2026-11-01','salary',100,0,0,0,0,100,'2026-12-05','gps-admin',$2,$3)`,
+        [ids['gps-fixed-c'], randomUUID(), 'c'.repeat(64)],
+      )
+      await expect(
+        correct(hrActor, { removeEmployeeId: ids['gps-fixed-c'] }),
+      ).rejects.toThrow('გაცემულია')
+
+      const view = await crewService.readGpsVisitCrew(hrActor, { visitId })
+      expect(view.crew.map((member) => [member.name, member.outcome])).toEqual([
+        ['გიგა მონტაჟნიკი', 'recorded'],
+        ['დათო მონტაჟნიკი', 'recorded'],
+        ['ლუკა მონტაჟნიკი', 'recorded'],
+        ['ნინო ფიქსირებული', 'recorded'],
+      ])
+      expect(view.history).toHaveLength(2)
+      expect(view.candidates.map((person) => person.name)).not.toContain(
+        'გიგა მონტაჟნიკი',
+      )
+    })
+
+    it('returns a session GPS closed for a removed person to review', async () => {
+      const crewService = await import('./gps-visit-crew.service.server')
+      vi.setSystemTime(new Date('2026-11-17T20:00:00+04:00'))
+      await insertSleepModeVisit(deviceId, '2026-11-17')
+      await presenceService.processGpsGeofencePresence({
+        now: new Date('2026-11-17T16:00:00Z'),
+      })
+      const visit = (
+        await sql().query<{ id: string }>(`select id from gps_job_visit`)
+      ).rows[0]
+      // Dato's after-hours session that the job zone fallback closed at the trip start, already
+      // approved by a reviewer.
+      const sessionId = (
+        await sql().query<{ id: string }>(
+          `insert into attendance_session(
+            employee_id, request_id, work_date, timezone, schedule_effective_from,
+            expected_start_at, expected_end_at, started_at, ended_at, original_started_at, original_ended_at,
+            review_state, cutoff_kind, schedule_cutoff_at
+          )
+          select id, $1, '2026-11-16', 'Asia/Tbilisi', '2026-01-01',
+                 '2026-11-16T06:00:00Z', '2026-11-16T15:00:00Z',
+                 '2026-11-17T05:00:00Z', '2026-11-17T06:30:00Z', '2026-11-17T05:00:00Z', '2026-11-17T06:30:00Z',
+                 'approved', 'after_hours', '2026-11-17T06:00:00Z'
+          from employee where user_id = 'gps-hourly-a' returning id`,
+          [randomUUID()],
+        )
+      ).rows[0].id
+      await sql().query(
+        `insert into attendance_gps_departure(session_id, employee_id, job_id, device_id, trigger, outcome, departed_at, visit_id)
+         select $1, id, $2, $3, 'job_arrival', 'closed', '2026-11-17T06:30:00Z', $4 from employee where user_id = 'gps-hourly-a'`,
+        [sessionId, jobId, deviceId, visit.id],
+      )
+      const dato = (
+        await sql().query<{ id: string }>(
+          `select id from employee where user_id = 'gps-hourly-a'`,
+        )
+      ).rows[0].id
+      await crewService.correctGpsVisitCrew(hrActor, {
+        visitId: visit.id,
+        removeEmployeeId: dato,
+        addEmployeeId: null,
+        reason: 'დათო ოფისში დარჩა',
+      })
+      expect(
+        (
+          await sql().query(
+            `select s.review_state, s.ended_at, d.crew_corrected_at is not null as marked
+             from attendance_session s join attendance_gps_departure d on d.session_id = s.id`,
+          )
+        ).rows,
+      ).toEqual([
+        {
+          review_state: 'pending',
+          ended_at: new Date('2026-11-17T06:30:00Z'),
+          marked: true,
+        },
+      ])
+      expect(
+        (
+          await sql().query(
+            `select action, reason from attendance_audit where target_id = $1`,
+            [sessionId],
+          )
+        ).rows,
+      ).toEqual([
+        {
+          action: 'attendance.gps_crew_corrected',
+          reason: 'დათო ოფისში დარჩა',
+        },
+      ])
+    })
+
+    it('moves an open visit to the job crew right after the job crew changes', async () => {
+      const crewService = await import('./gps-visit-crew.service.server')
+      // The vehicle is still inside the zone: the visit stays open.
+      await insertFix(deviceId, '2026-11-21T07:00:00Z', INSIDE_LAT, INSIDE_LNG)
+      await insertFix(deviceId, '2026-11-21T07:05:00Z', INSIDE_LAT, INSIDE_LNG)
+      await presenceService.processGpsGeofencePresence({
+        now: new Date('2026-11-21T07:10:00Z'),
+      })
+      const ids = Object.fromEntries(
+        (
+          await sql().query<{ user_id: string; id: string }>(
+            `select user_id, id from employee`,
+          )
+        ).rows.map((row) => [row.user_id, row.id]),
+      )
+      const inZone = async () =>
+        [
+          ...(
+            await presenceService.readEmployeesInGpsZone(applicationDatabase!, [
+              ids['gps-hourly-a'],
+              ids['gps-hourly-b'],
+              ids['gps-hr'],
+            ])
+          ).keys(),
+        ].sort()
+      expect(await inZone()).toEqual(
+        [ids['gps-hourly-a'], ids['gps-hourly-b']].sort(),
+      )
+      // The job's crew is now Dato and the HR manager: Luka leaves the open visit at once.
+      await applicationDatabase!.transaction((tx) =>
+        crewService.syncOpenVisitCrew(tx, {
+          jobId,
+          userIds: ['gps-hourly-a', 'gps-hr'],
+          actorId: 'gps-admin',
+        }),
+      )
+      expect(await inZone()).toEqual(
+        [ids['gps-hourly-a'], ids['gps-hr']].sort(),
+      )
+      expect(
+        (
+          await sql().query(
+            `select source, removed_employee_id, added_employee_id from gps_job_visit_crew_change order by removed_employee_id nulls last`,
+          )
+        ).rows,
+      ).toEqual(
+        expect.arrayContaining([
+          {
+            source: 'job_assignment',
+            removed_employee_id: ids['gps-hourly-b'],
+            added_employee_id: null,
+          },
+          {
+            source: 'job_assignment',
+            removed_employee_id: ids['gps-fixed-c'],
+            added_employee_id: null,
+          },
+          {
+            source: 'job_assignment',
+            removed_employee_id: null,
+            added_employee_id: ids['gps-hr'],
+          },
+        ]),
+      )
+      // Saving the same crew again changes nothing.
+      await applicationDatabase!.transaction((tx) =>
+        crewService.syncOpenVisitCrew(tx, {
+          jobId,
+          userIds: ['gps-hourly-a', 'gps-hr'],
+          actorId: 'gps-admin',
+        }),
+      )
+      expect(
+        (
+          await sql().query(
+            `select count(*)::int as total from gps_job_visit_crew_change`,
+          )
+        ).rows[0].total,
+      ).toBe(3)
+    })
+
     it('keeps GPS apart until a GPS reviewer approves it, then pays each second once', async () => {
       vi.setSystemTime(new Date('2026-11-17T20:00:00+04:00'))
 
