@@ -1283,7 +1283,7 @@ it('shows HR the evening or night premium with its percentage on working employe
           userId: 'night-worker',
           name: 'ელენე',
           username: 'elene',
-          salaryKind: 'monthly',
+          salaryKind: 'hourly',
           premium: { band: 'night', percent: 130 },
         },
         {
