@@ -39,3 +39,9 @@ export const ANNOUNCEMENT_TIMEZONE = 'Asia/Tbilisi'
 
 /** Characters of the body sent with an active banner; the full text opens in the reader. */
 export const BANNER_EXCERPT_LENGTH = 280
+
+/**
+ * Banners shown on top of the app at once, most important first. More would push the page
+ * itself out of view on a phone; the rest wait their turn and appear as these are confirmed.
+ */
+export const MAX_VISIBLE_BANNERS = 3

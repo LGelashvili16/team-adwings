@@ -1,64 +1,75 @@
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  IconAppWindow,
-  IconCheck,
-  IconChevronLeft,
-  IconChevronRight,
-} from '@tabler/icons-react'
-import { toast } from 'sonner'
-import { Button } from '#/components/ui/button'
-import { Spinner } from '#/components/ui/spinner'
-import { markAnnouncement } from '../announcements.functions'
-import { activeBannersQuery, announcementKeys } from '../announcements.queries'
+import { useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { MAX_VISIBLE_BANNERS } from '../announcements.banner'
+import { activeBannersQuery } from '../announcements.queries'
 import type { ActiveAnnouncementBanner as BannerItem } from '../announcements.types'
-import { AnnouncementBannerView } from './announcement-banner-view'
+import { ActiveAnnouncementBannerRow } from './active-announcement-banner-row'
 import { AnnouncementReader } from './announcement-reader'
 
-const quietButton =
-  'text-current hover:bg-current/10 hover:text-current focus-visible:ring-current/25'
+type ShownBanner = { item: BannerItem; open: boolean }
 
 /**
- * Top-of-app banner for unread banner announcements. One banner is shown at a time, most
- * severe first; the pager reaches the others. Confirming marks the announcement read on the
- * server, so it stays hidden on every device. დაწვრილებით opens the full text in the reader
- * window over the current page; reading it there hides the banner too. The shell reveals and collapses smoothly
- * (see `.announcement-banner` in styles.css) and keeps the last banner rendered while closing.
+ * Rows to render: the visible banners, plus banners that just left the list, kept closed at
+ * their place until their collapse transition ends.
+ */
+function reconcileShown(
+  previous: Array<ShownBanner>,
+  visible: Array<BannerItem>,
+): Array<ShownBanner> {
+  const visibleIds = new Set(visible.map((item) => item.id))
+  const rows = visible.map((item) => ({ item, open: true }))
+  previous.forEach((entry, index) => {
+    if (visibleIds.has(entry.item.id)) return
+    rows.splice(Math.min(index, rows.length), 0, {
+      item: entry.item,
+      open: false,
+    })
+  })
+  return rows
+}
+function sameRows(left: Array<ShownBanner>, right: Array<ShownBanner>) {
+  return (
+    left.length === right.length &&
+    left.every(
+      (entry, index) =>
+        entry.item === right[index].item && entry.open === right[index].open,
+    )
+  )
+}
+
+/**
+ * Top-of-app stack of unread banner announcements: up to MAX_VISIBLE_BANNERS at once, most
+ * severe first (the server orders them). Further banners wait and move up as the shown ones are
+ * confirmed. დაწვრილებით opens the full text in the reader window over the current page;
+ * reading it there hides that banner too.
  */
 export function ActiveAnnouncementBanner({ actorId }: { actorId: string }) {
   const client = useQueryClient()
   const query = useQuery(activeBannersQuery(actorId))
   const items = query.data ?? []
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const visible = items.slice(0, MAX_VISIBLE_BANNERS)
+  const waiting = items.length - visible.length
+  const sectionRef = useRef<HTMLElement>(null)
   const [reading, setReading] = useState<BannerItem | null>(null)
-  const currentIndex = Math.max(
-    0,
-    items.findIndex((item) => item.id === selectedId),
-  )
-  const current = items.at(currentIndex) ?? null
-  // Retain the last banner during the closing transition; adjusted during render, not in an effect.
-  const [lastShown, setLastShown] = useState<BannerItem | null>(null)
-  if (current && current !== lastShown) setLastShown(current)
-  const mutation = useMutation({
-    mutationFn: async (id: string) => {
-      const result = await markAnnouncement({ data: { id, action: 'read' } })
-      if (!result.ok) throw new Error(result.message)
-    },
-    onSuccess: async (_, id) => {
-      const remaining = items.filter((item) => item.id !== id)
-      client.setQueryData(activeBannersQuery(actorId).queryKey, remaining)
-      // The closing banner becomes inert; keep keyboard focus inside the page.
-      if (remaining.length === 0)
-        document.getElementById('main-content')?.focus()
-      toast.success('განცხადება მონიშნულია წაკითხულად.')
-      await client.invalidateQueries({
-        queryKey: announcementKeys.all(actorId),
-      })
-    },
-    onError: () => toast.error('მონიშვნა ვერ მოხერხდა. სცადეთ ხელახლა.'),
-    retry: false,
-  })
-  const display = current ?? lastShown
+  // Adjusted during render, not in an effect, so closing rows stay mounted for their transition.
+  const [shown, setShown] = useState<Array<ShownBanner>>([])
+  const nextShown = reconcileShown(shown, visible)
+  if (!sameRows(nextShown, shown)) setShown(nextShown)
+
+  function moveFocusFrom(id: string) {
+    const section = sectionRef.current
+    const row = section?.querySelector(`[data-banner-id="${id}"]`)
+    // Rescue focus held by the closing, now inert, row, or already dropped to the body because
+    // its confirm button was disabled while saving; never steal focus the user moved elsewhere.
+    const active = document.activeElement
+    if (active && active !== document.body && !row?.contains(active)) return
+    const next = section?.querySelector<HTMLElement>(
+      `[data-banner-id][data-state="open"]:not([data-banner-id="${id}"]) [data-banner-confirm]`,
+    )
+    if (next) next.focus()
+    else document.getElementById('main-content')?.focus()
+  }
+
   // The reader outlives the banner: reading there can remove the last banner while it is open.
   const reader = reading ? (
     <AnnouncementReader
@@ -68,107 +79,47 @@ export function ActiveAnnouncementBanner({ actorId }: { actorId: string }) {
       actorId={actorId}
       onClose={() => {
         setReading(null)
-        // Focus would return to the banner link, which is inert once the last banner is read.
+        // Focus would return to the banner link, which is inert once that banner is read.
         const banners = client.getQueryData(
           activeBannersQuery(actorId).queryKey,
         )
-        if (!banners?.length) document.getElementById('main-content')?.focus()
+        if (!banners?.some((banner) => banner.id === reading.id)) {
+          document.getElementById('main-content')?.focus()
+        }
       }}
     />
   ) : null
-  if (!display) return reader
-  const open = current !== null
-  const total = items.length
-  function select(offset: number) {
-    const next = items.at(currentIndex + offset)
-    if (next) setSelectedId(next.id)
-  }
+  if (shown.length === 0) return reader
+  const open = shown.some((entry) => entry.open)
   return (
     <>
       <section
-        aria-label="მნიშვნელოვანი განცხადება"
+        ref={sectionRef}
+        aria-label="მნიშვნელოვანი განცხადებები"
         data-state={open ? 'open' : 'closed'}
-        inert={!open}
-        className="announcement-banner shrink-0"
-        onTransitionEnd={(event) => {
-          if (!open && event.target === event.currentTarget) setLastShown(null)
-        }}
+        className="shrink-0"
       >
-        <div className="min-h-0 overflow-hidden">
-          <AnnouncementBannerView
-            id={display.id}
-            title={display.title}
-            excerpt={display.excerpt}
-            banner={display.banner}
-            controls={
-              <>
-                {total > 1 ? (
-                  <div
-                    role="group"
-                    aria-label="ბანერების გადართვა"
-                    className="flex items-center"
-                  >
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className={quietButton}
-                      aria-label="წინა განცხადება"
-                      disabled={currentIndex === 0}
-                      onClick={() => select(-1)}
-                    >
-                      <IconChevronLeft aria-hidden="true" />
-                    </Button>
-                    <span className="min-w-10 text-center text-xs font-medium tabular-nums">
-                      <span className="sr-only">განცხადება </span>
-                      {currentIndex + 1} / {total}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className={quietButton}
-                      aria-label="შემდეგი განცხადება"
-                      disabled={currentIndex >= total - 1}
-                      onClick={() => select(1)}
-                    >
-                      <IconChevronRight aria-hidden="true" />
-                    </Button>
-                  </div>
-                ) : null}
-                <div className="ml-auto flex items-center gap-2">
-                  <Button
-                    variant="link"
-                    size="sm"
-                    aria-haspopup="dialog"
-                    onClick={() => setReading(display)}
-                    className="h-auto px-0 text-xs font-semibold text-current focus-visible:ring-current/25"
-                  >
-                    დაწვრილებით
-                    <IconAppWindow
-                      aria-hidden="true"
-                      className="hidden size-icon-sm @xl:block"
-                    />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    depth="raised"
-                    size="sm"
-                    className="text-foreground"
-                    disabled={mutation.isPending}
-                    aria-busy={mutation.isPending}
-                    onClick={() => mutation.mutate(display.id)}
-                  >
-                    {mutation.isPending ? (
-                      <Spinner data-icon="inline-start" aria-hidden="true" />
-                    ) : (
-                      <IconCheck data-icon="inline-start" aria-hidden="true" />
-                    )}
-                    გასაგებია
-                  </Button>
-                </div>
-              </>
+        {shown.map((entry) => (
+          <ActiveAnnouncementBannerRow
+            key={entry.item.id}
+            actorId={actorId}
+            item={entry.item}
+            open={entry.open}
+            onRead={setReading}
+            onConfirmed={moveFocusFrom}
+            onClosed={(id) =>
+              setShown((rows) =>
+                rows.filter((row) => row.open || row.item.id !== id),
+              )
             }
           />
-        </div>
+        ))}
+        {waiting > 0 ? (
+          <p className="border-b bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground md:px-5">
+            რიგში კიდევ {waiting} ბანერია. ზემოთ მოცემულის დადასტურებისას
+            შემდეგი გამოჩნდება.
+          </p>
+        ) : null}
       </section>
       {reader}
     </>

@@ -309,14 +309,30 @@ describe.runIf(process.env.RUN_ANNOUNCEMENTS_DB_TESTS === '1')(
         service.publishAnnouncement(hr, { ...input(true), banner }),
       ).rejects.toThrow()
 
-      // Critical first; authors never receive their own banner.
+      // Critical first; the author sees their own banner without becoming a delivery recipient.
       const active = await service.getActiveBanners(first)
       expect(active.map((item) => item.id)).toEqual([dated.id, lasting.id])
       expect(active[1]).toMatchObject({
         banner,
         excerpt: 'ახალი სამუშაო ინფორმაცია.',
       })
-      expect(await service.getActiveBanners(hr)).toEqual([])
+      expect(
+        (await service.getActiveBanners(hr)).map((item) => item.id),
+      ).toEqual([dated.id, lasting.id])
+      expect(
+        (await service.announcementRealtimeState(hr)).unreadCount,
+      ).toBe(0)
+      // Confirming hides it for the author only; recipients still see it.
+      await service.acknowledgeAnnouncement(hr, {
+        id: lasting.id,
+        action: 'read',
+      })
+      expect(
+        (await service.getActiveBanners(hr)).map((item) => item.id),
+      ).toEqual([dated.id])
+      expect(
+        (await service.getActiveBanners(first)).map((item) => item.id),
+      ).toEqual([dated.id, lasting.id])
       expect(await pendingModal(first, currentLogin)).toBeNull()
       expect(
         (
@@ -379,7 +395,10 @@ describe.runIf(process.env.RUN_ANNOUNCEMENTS_DB_TESTS === '1')(
       expect(
         (await service.getActiveBanners(second)).map((item) => item.id),
       ).toEqual([lasting.id])
-      expect(await service.getActiveBanners(hr)).toEqual([])
+      // The author confirmed it earlier, so the reminder shows it to them again as well.
+      expect(
+        (await service.getActiveBanners(hr)).map((item) => item.id),
+      ).toEqual([lasting.id])
       const listed = await service.getAnnouncement(first, { id: lasting.id })
       expect(listed.remindable).toBe(true)
       expect(listed.remindedAt).not.toBeNull()

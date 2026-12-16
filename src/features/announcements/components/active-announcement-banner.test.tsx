@@ -104,7 +104,7 @@ describe('active announcement banner', () => {
       )
       await waitFor(() =>
         expect(
-          screen.getByRole('region', { name: 'მნიშვნელოვანი განცხადება' }),
+          screen.getByRole('region', { name: 'მნიშვნელოვანი განცხადებები' }),
         ).toHaveAttribute('data-state', 'closed'),
       )
     } finally {
@@ -116,6 +116,7 @@ describe('active announcement banner', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      api.banners.mockResolvedValue({ ok: true, value: [critical] })
       api.detail.mockResolvedValue({
         ok: true,
         value: {
@@ -151,39 +152,65 @@ describe('active announcement banner', () => {
     }
   })
 
-  it('shows the most important banner first with its status, details button and pager', async () => {
-    const user = userEvent.setup()
-    renderBanner()
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(`კრიტიკული: ${critical.title}`)
+  it('stacks up to three banners, most important first, and counts the waiting ones', async () => {
+    const warning: BannerItem = {
+      ...info,
+      id: '019aac01-0000-7000-8000-000000000003',
+      title: 'ოფისი ხვალ 12:00-დან გაიხსნება',
+      banner: { tone: 'warning', icon: 'calendar', expiresOn: null },
+    }
+    const queued = [3, 4].map((index) => ({
+      ...info,
+      id: `019aac01-0000-7000-8000-00000000000${index + 1}`,
+      title: `რიგში მდგომი ${index}`,
+    }))
+    api.banners.mockResolvedValue({
+      ok: true,
+      value: [critical, warning, info, ...queued],
+    })
+    const { container } = renderBanner()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `კრიტიკული: ${critical.title}`,
+    )
     expect(screen.getByText(critical.excerpt)).toBeVisible()
-    expect(screen.getByRole('button', { name: 'დაწვრილებით' })).toHaveAttribute(
-      'aria-haspopup',
-      'dialog',
+    const rows = container.querySelectorAll('[data-banner-id]')
+    expect([...rows].map((row) => row.getAttribute('data-banner-id'))).toEqual(
+      [critical.id, warning.id, info.id],
     )
-    expect(screen.getByText('1 / 2')).toBeVisible()
+    expect(screen.queryByText(/რიგში მდგომი/)).not.toBeInTheDocument()
+    expect(screen.getByText(/რიგში კიდევ 2 ბანერია/)).toBeVisible()
+    expect(screen.getAllByRole('button', { name: 'გასაგებია' })).toHaveLength(3)
+    for (const details of screen.getAllByRole('button', {
+      name: 'დაწვრილებით',
+    }))
+      expect(details).toHaveAttribute('aria-haspopup', 'dialog')
     expect(
-      screen.getByRole('button', { name: 'წინა განცხადება' }),
-    ).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'შემდეგი განცხადება' }))
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      `ინფორმაცია: ${info.title}`,
-    )
-    expect(screen.getByText('2 / 2')).toBeVisible()
+      screen.queryByRole('button', { name: 'შემდეგი განცხადება' }),
+    ).not.toBeInTheDocument()
   })
 
-  it('marks the banner read on the server and moves to the next one', async () => {
+  it('closes only the confirmed banner and moves focus to the next one', async () => {
     const user = userEvent.setup()
-    renderBanner()
+    const { container } = renderBanner()
     await screen.findByRole('alert')
     api.banners.mockResolvedValue({ ok: true, value: [info] })
-    await user.click(screen.getByRole('button', { name: 'გასაგებია' }))
+    const [confirmCritical, confirmInfo] = screen.getAllByRole('button', {
+      name: 'გასაგებია',
+    })
+    await user.click(confirmCritical)
     expect(api.mark).toHaveBeenCalledWith({
       data: { id: critical.id, action: 'read' },
     })
-    expect(await screen.findByRole('status')).toHaveTextContent(info.title)
+    await waitFor(() =>
+      expect(
+        container.querySelector(`[data-banner-id="${critical.id}"]`),
+      ).toHaveAttribute('data-state', 'closed'),
+    )
+    expect(
+      container.querySelector(`[data-banner-id="${info.id}"]`),
+    ).toHaveAttribute('data-state', 'open')
+    expect(confirmInfo).toHaveFocus()
     expect(api.success).toHaveBeenCalledOnce()
-    expect(screen.queryByText('1 / 2')).not.toBeInTheDocument()
   })
 
   it('keeps the banner and reports a failed confirmation', async () => {
@@ -191,7 +218,7 @@ describe('active announcement banner', () => {
     api.mark.mockResolvedValue({ ok: false, message: 'შეცდომა' })
     renderBanner()
     await screen.findByRole('alert')
-    await user.click(screen.getByRole('button', { name: 'გასაგებია' }))
+    await user.click(screen.getAllByRole('button', { name: 'გასაგებია' })[0])
     await waitFor(() => expect(api.error).toHaveBeenCalledOnce())
     expect(screen.getByRole('alert')).toHaveTextContent(critical.title)
     expect(api.success).not.toHaveBeenCalled()
@@ -207,7 +234,7 @@ describe('active announcement banner', () => {
     await waitFor(() =>
       expect(
         screen.getByRole('region', {
-          name: 'მნიშვნელოვანი განცხადება',
+          name: 'მნიშვნელოვანი განცხადებები',
           hidden: true,
         }),
       ).toHaveAttribute('data-state', 'closed'),
