@@ -19,7 +19,7 @@ Behavior reference: [attendance review](attendance-review.md), [automatic checko
 4. A forgotten after-hours session is closed at 10:00 and counts 0 hours until HR decides. The employee is paid only the scheduled hours they actually worked. HR confirms, and the employee sees a message explaining this.
 5. The 10:00 block stays: clock-in is blocked until HR unblocks it, also on a working day. The employee must contact HR.
 6. Morning loophole: an employee who ends the previous night's session themselves in the morning gets the same 3-hour lock (decision 3) and the session goes to HR review. The employee does not type their own end time.
-7. Travel to a job is not paid in full. Only the existing GPS allowance (20 minutes per stay) covers it.
+7. ~~Travel to a job is not paid in full. Only the existing GPS allowance (20 minutes per stay) covers it.~~ **Superseded on 2026-12-16** by [GPS travel pay](gps-travel-pay-tasks.md): road time between the office and job sites is paid when the month's rules turn it on, and the allowance stays.
 
 ## Decisions recorded on 2026-12-15 (second round)
 
@@ -101,7 +101,7 @@ Browser check of task C on 2026-12-15 (admin account, test lock inserted by hand
 - [x] If the trip that reached the job started before the session did, or no clear departure is recorded (no standstill right before it, for example the tracker was silent), the session stays open and is flagged for review (decision 20 adjustment).
 - [x] The closed session is provisional and pending review; no clock-in block and no 3-hour lock, because the system closed it. Each session is handled once: `attendance_gps_departure` (migration 0108) keeps the trigger, outcome, departure, flag reason, crossing or visit and stops.
 - [x] Notify the employee: the session ended at HH:MM when the job vehicle left the office (or set off for the job), and GPS counts the time on site. HR's session list and the employee's day sessions show **GPS-ით დასრულდა** with the departure; HR also sees the stops and **GPS: გასვლა გადასამოწმებელია** with the reason for a flagged session. The session's "recorded by" reads **სისტემა (GPS)**.
-- [x] Travel stays unpaid apart from the GPS allowance (decision 7): the session ends at departure and only the job zone visit pays.
+- [x] Travel stays unpaid apart from the GPS allowance (decision 7): the session ends at departure and only the job zone visit pays. **Superseded on 2026-12-16:** the session still ends at departure, and the drive from there is paid as GPS travel ([GPS travel pay](gps-travel-pay-tasks.md)).
 - [x] Tests: `attendance-gps-departure.rules.test.ts` (short trip, long trip with traffic pauses, 20 minute shop stop walked over and listed, park over an hour, pickup after a drive that began before the session, trip before the session, tracker silent during the trip, departure without a standstill); `gps-geofence-presence.integration.test.ts` (office exit closes the crew member's session once, not one started after the exit or of someone outside the crew, no block, no lock, one notification; fallback closes at the trip start and flags a trip that began before the session, once); `gps-departure-note.test.tsx`. Guide topic "GPS" section "სამუშაოზე გამგზავრება სესიას ასრულებს".
 
 ### F. Documentation and guide
@@ -119,7 +119,7 @@ Browser check of task C on 2026-12-15 (admin account, test lock inserted by hand
 
 - [x] D1 to D6 decided on 2026-12-15 (decisions 8 to 15 above).
 - [x] **Q1. Badge wording from 21:00.** Accepted on 2026-12-15 as decision 16.
-- [x] **Q2. Stops longer than 10 minutes in the GPS fallback.** Accepted on 2026-12-15 as decision 20: in the fallback only, walk back over stops shorter than 60 minutes to the first departure after the session started (task E). The main trigger, the office exit, is not affected by stops. Travel and stops stay unpaid (decision 7) unless HR gives a stop back in review. Adjustment: when the walk-back finds no clear trip start, the session is not closed, only flagged for review.
+- [x] **Q2. Stops longer than 10 minutes in the GPS fallback.** Accepted on 2026-12-15 as decision 20: in the fallback only, walk back over stops shorter than 60 minutes to the first departure after the session started (task E). The main trigger, the office exit, is not affected by stops. Travel and stops stay unpaid (decision 7, superseded on 2026-12-16 by paid GPS travel) unless HR gives a stop back in review. Adjustment: when the walk-back finds no clear trip start, the session is not closed, only flagged for review.
 - [x] **Q3. Wrong crew on a job (task I).** Accepted on 2026-12-15 as decision 21: HR, administrators and owners who review GPS pay (`payroll.gps.review`) replace, add or remove a person on a recorded GPS visit, with a required reason and an audit entry. The new person gets the same entry, exit and on-site seconds, because the times belong to the vehicle, not the person. On 2026-12-16 the owner made the reason optional; an empty one stores a default note.
 
 ### I. Correct the crew of a recorded GPS visit (proposal Q3)

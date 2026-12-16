@@ -105,15 +105,31 @@ export function buildDailyBreakdownRows(
 
   // Approved GPS time is part of the day; waiting GPS time is shown muted, outside the total.
   const gpsWindow = hourlyBandDetails(rates, 'gps').gps_allowance.window
-  if (day.gpsSeconds > 0 || day.gpsAmountMinor > 0) {
+  // Approved GPS travel is part of the GPS totals; show it as its own row at the flat base rate.
+  const travelSeconds = day.gpsTravelSeconds ?? 0
+  const travelAmountMinor = day.gpsTravelAmountMinor ?? 0
+  const zoneSeconds = day.gpsSeconds - travelSeconds
+  const zoneAmountMinor = day.gpsAmountMinor - travelAmountMinor
+  if (zoneSeconds > 0 || zoneAmountMinor > 0) {
     rows.push({
       key: 'gps',
       title: 'GPS ობიექტი',
       window: gpsWindow,
       rateLabel: 'GPS წესებით',
       badgeVariant: 'purple',
-      seconds: day.gpsSeconds,
-      amountMinor: hasSalary ? day.gpsAmountMinor : null,
+      seconds: zoneSeconds,
+      amountMinor: hasSalary ? zoneAmountMinor : null,
+    })
+  }
+  if (travelSeconds > 0 || travelAmountMinor > 0) {
+    rows.push({
+      key: 'gps-travel',
+      title: 'GPS გზა',
+      window: 'ოფისიდან, სამუშაოებს შორის და უკან',
+      rateLabel: premiumLabel(100),
+      badgeVariant: 'purple',
+      seconds: travelSeconds,
+      amountMinor: hasSalary ? travelAmountMinor : null,
     })
   }
   if (day.pendingGpsSeconds > 0 || day.pendingGpsAmountMinor > 0) {

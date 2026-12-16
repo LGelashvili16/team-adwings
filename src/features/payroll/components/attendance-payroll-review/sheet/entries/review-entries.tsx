@@ -1,3 +1,4 @@
+import { isGpsItemKind } from '#/features/payroll/attendance-payroll/gps-counted.rules'
 import { useState } from 'react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import type {
@@ -118,9 +119,7 @@ export function ReviewEntries({
         )}
         history={detail.history[item.itemKey] ?? []}
         canReview={
-          item.itemKind === 'gps_job_earning'
-            ? detail.canReviewGps
-            : detail.canReview
+          isGpsItemKind(item.itemKind) ? detail.canReviewGps : detail.canReview
         }
         editing={editingItemKey === item.itemKey}
         onToggleEdit={() =>

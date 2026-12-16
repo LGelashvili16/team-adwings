@@ -33,6 +33,7 @@ import {
   reviewItemRateFacts,
 } from './review-item-formula-notes'
 import { GpsZoneDetails, HourlyGpsVisitNote } from './review-item-gps-details'
+import { GpsTravelDetails } from './review-item-travel-details'
 import {
   buildReviewItemBreakdownRows,
   resolveReviewItemDisplay,
@@ -130,7 +131,14 @@ export function ReviewItemCard({
         ) : null}
       </EntryTimePanel>
 
-      {isGpsItem(item) ? (
+      {item.formula.travel ? (
+        <GpsTravelDetails
+          item={item}
+          rates={rates}
+          timezone={timezone}
+          distanceActorId={canReview ? target.actorId : null}
+        />
+      ) : isGpsItem(item) ? (
         <GpsZoneDetails
           item={item}
           dayGpsVisits={dayGpsVisits}

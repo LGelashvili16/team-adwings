@@ -1260,6 +1260,310 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       ).toBe(3)
     })
 
+    it('records travel legs once from office crossings and job visits, and pays each leg to its recorded crew', async () => {
+      const travelService = await import('./gps-travel.service.server')
+      const distanceService =
+        await import('./gps-travel-distance.service.server')
+      const crewService = await import('./gps-visit-crew.service.server')
+      const { DEFAULT_PAYROLL_RATE_RULES } =
+        await import('#/features/payroll/rates/payroll-rates.rules')
+      vi.setSystemTime(new Date('2026-11-18T12:00:00+04:00'))
+      // No routing provider here: legs are planned from the straight line and the speeds.
+      vi.stubEnv('GEOAPIFY_API_KEY', '')
+      const OFFICE_LAT = 41.69
+      const OFFICE_LNG = 44.8
+      await sql().query(
+        `insert into company_office(version, latitude, longitude, diameter, actor_id) values (1, $1, $2, 200, 'gps-admin')`,
+        [OFFICE_LAT, OFFICE_LNG],
+      )
+      // A saved November version keeps travel on (decision 9): 65 km/h in Tbilisi, 100 km/h outside.
+      await sql().query(
+        `insert into payroll_rate_policy(version, effective_month, rules, actor_id, reason)
+         values (1, '2026-11-01', $1::jsonb, 'gps-admin', 'GPS გზის ანაზღაურება')`,
+        [
+          JSON.stringify({
+            ...DEFAULT_PAYROLL_RATE_RULES,
+            gpsTravel: {
+              ...DEFAULT_PAYROLL_RATE_RULES.gpsTravel,
+              enabled: true,
+            },
+          }),
+        ],
+      )
+      const jobB = (
+        await sql().query<{ id: string }>(
+          `insert into job(request_id, title, kind, status, longitude, latitude, created_by, gps_device_id)
+           values ($1, 'სარეკლამო დაფა', 'installation', 'pending', 44.85, 41.75, 'gps-admin', $2) returning id`,
+          [randomUUID(), deviceId],
+        )
+      ).rows[0].id
+      const ids = Object.fromEntries(
+        (
+          await sql().query<{ user_id: string; id: string }>(
+            `select user_id, id from employee`,
+          )
+        ).rows.map((row) => [row.user_id, row.id]),
+      )
+      const fix = async (iso: string, lat: number, lng: number) =>
+        (
+          await sql().query<{ id: string }>(
+            `insert into gps_position(device_id, fingerprint, fix_at, received_at, valid, latitude, longitude, speed_kmh, course)
+             values ($1, $2, $3::timestamptz, $3::timestamptz, true, $4, $5, 0, 0) returning id`,
+            [deviceId, randomBytes(16).toString('hex'), iso, lat, lng],
+          )
+        ).rows[0].id
+      const crossing = async (kind: 'exit' | 'entry', iso: string) => {
+        const fixId = await fix(iso, OFFICE_LAT, OFFICE_LNG)
+        await sql().query(
+          `insert into gps_office_crossing(device_id, kind, crossed_at, fix_id, office_version) values ($1, $2, $3::timestamptz, $4, 1)`,
+          [deviceId, kind, iso, fixId],
+        )
+      }
+      const visit = async (
+        visitJobId: string,
+        entryIso: string,
+        exitIso: string,
+        crew: string[],
+      ) => {
+        const entryFix = await fix(entryIso, JOB_LAT, JOB_LNG)
+        const exitFix = await fix(exitIso, JOB_LAT, JOB_LNG)
+        const seconds =
+          (new Date(exitIso).getTime() - new Date(entryIso).getTime()) / 1000
+        const id = (
+          await sql().query<{ id: string }>(
+            `insert into gps_job_visit(job_id, device_id, work_date, timezone, geofence_version, geofence_diameter,
+               entry_fix_id, exit_fix_id, confirmed_entry_at, confirmed_exit_at, on_site_seconds, status)
+             values ($1, $2, ($4::timestamptz at time zone 'Asia/Tbilisi')::date, 'Asia/Tbilisi', 0, 200,
+               $3, $5, $4::timestamptz, $6::timestamptz, $7, 'completed') returning id`,
+            [
+              visitJobId,
+              deviceId,
+              entryFix,
+              entryIso,
+              exitFix,
+              exitIso,
+              seconds,
+            ],
+          )
+        ).rows[0].id
+        for (const uid of crew)
+          await sql().query(
+            `insert into gps_job_visit_crew(visit_id, employee_id, user_id, outcome, on_site_seconds) values ($1, $2, $3, 'recorded', $4)`,
+            [id, ids[uid], uid, seconds],
+          )
+        return id
+      }
+
+      // Tuesday 17 November, shift 10:00-19:00. Office 19:05 -> A 19:40-20:40 (both crew) ->
+      // B 21:00-22:00 (Dato only) -> office 22:40.
+      await crossing('exit', '2026-11-17T15:05:00Z')
+      const visitA = await visit(
+        jobId,
+        '2026-11-17T15:40:00Z',
+        '2026-11-17T16:40:00Z',
+        ['gps-hourly-a', 'gps-hourly-b'],
+      )
+      await visit(jobB, '2026-11-17T17:00:00Z', '2026-11-17T18:00:00Z', [
+        'gps-hourly-a',
+      ])
+      await crossing('entry', '2026-11-17T18:40:00Z')
+
+      const now = new Date('2026-11-17T19:00:00Z')
+      expect(await travelService.processGpsTravelLegs({ now })).toEqual({
+        devicesProcessed: 1,
+        legsRecorded: 3,
+        routesFilled: 0,
+      })
+      expect(
+        (await travelService.processGpsTravelLegs({ now })).legsRecorded,
+      ).toBe(0)
+      expect(
+        (
+          await sql().query(
+            `select l.origin_kind, l.destination_kind, l.work_date::text as work_date,
+               to_char(l.departed_at at time zone 'UTC', 'HH24:MI') as departed,
+               to_char(l.arrived_at at time zone 'UTC', 'HH24:MI') as arrived,
+               l.office_distance_job_id is not null as office_leg,
+               (select count(*)::int from gps_travel_leg_crew_visit c where c.leg_id = l.id) as crew_visits
+             from gps_travel_leg l order by l.departed_at`,
+          )
+        ).rows,
+      ).toEqual([
+        {
+          origin_kind: 'office_exit',
+          destination_kind: 'visit_entry',
+          work_date: '2026-11-17',
+          departed: '15:05',
+          arrived: '15:40',
+          office_leg: true,
+          crew_visits: 1,
+        },
+        {
+          origin_kind: 'visit_exit',
+          destination_kind: 'visit_entry',
+          work_date: '2026-11-17',
+          departed: '16:40',
+          arrived: '17:00',
+          office_leg: false,
+          crew_visits: 1,
+        },
+        {
+          origin_kind: 'visit_exit',
+          destination_kind: 'office_entry',
+          work_date: '2026-11-17',
+          departed: '18:00',
+          arrived: '18:40',
+          office_leg: true,
+          crew_visits: 1,
+        },
+      ])
+
+      const travelItems = async (userId: string) =>
+        (
+          await payrollReviewService.readEmployeeAttendancePayrollDetail(
+            hrActor,
+            { month: '2026-11', userId },
+          )
+        ).items.filter((item) => item.itemKind === 'gps_travel')
+      // Dato rode all three legs; Luka only the outbound leg to job A.
+      const dato = await travelItems('gps-hourly-a')
+      expect(dato).toHaveLength(3)
+      for (const item of dato) {
+        const travel = item.formula.travel!
+        expect(item.reviewStatus).toBe('needs_review')
+        expect(item.calculatedSeconds).toBe(
+          Math.min(travel.actualSeconds!, travel.plannedSeconds),
+        )
+      }
+      const [lukaOut] = await travelItems('gps-hourly-b')
+      expect(lukaOut.formula.travel).toMatchObject({
+        originKind: 'office_exit',
+        toJobTitle: 'ბანერის მონტაჟი',
+        distanceSource: 'computed',
+      })
+
+      // Approval moves Luka's travel into salary.
+      await payrollReviewService.saveAttendancePayrollDecision(hrActor, {
+        month: '2026-11',
+        userId: 'gps-hourly-b',
+        itemKey: lukaOut.itemKey,
+        itemKind: 'gps_travel',
+        expectedVersion: 0,
+        sourceHash: lukaOut.sourceHash,
+        action: 'approved',
+        requestId: randomUUID(),
+      })
+      const approved =
+        await payrollReviewService.readEmployeeAttendancePayrollDetail(
+          hrActor,
+          { month: '2026-11', userId: 'gps-hourly-b' },
+        )
+      expect(approved.breakdown.gpsTravelSeconds).toBe(
+        lukaOut.calculatedSeconds,
+      )
+      expect(approved.breakdown.gpsAmountMinor).toBe(
+        lukaOut.calculatedAmountMinor,
+      )
+
+      // HR's road distance replaces the computed one for the office legs of job A.
+      const worker: Actor = {
+        ...hrActor,
+        id: 'gps-hourly-a',
+        roles: ['employee'],
+      }
+      await expect(
+        distanceService.saveJobTravelDistance(worker, {
+          jobId,
+          distanceKm: 80,
+        }),
+      ).rejects.toThrow()
+      expect(
+        await distanceService.saveJobTravelDistance(hrActor, {
+          jobId,
+          distanceKm: 80,
+        }),
+      ).toEqual({ effectiveMonth: '2000-01', distanceMeters: 80000 })
+      const [overridden] = await travelItems('gps-hourly-b')
+      expect(overridden.formula.travel).toMatchObject({
+        distanceSource: 'hr_override',
+        overrideMeters: 80000,
+        // Both points are in Tbilisi and no route is known: 80 km at 65 km/h.
+        plannedSeconds: Math.round((80 / 65) * 3600),
+      })
+      // The changed plan reopens the approval.
+      expect(overridden.reviewStatus).toBe('needs_review')
+      expect(overridden.flags).toContain('stale_override')
+
+      // Once October is paid, a new correction applies from November, the first unpaid month.
+      await sql().query(
+        `insert into payroll_payment(employee_id,month,stage,base_minor,bonus_minor,premium_minor,compensation_minor,fine_minor,total_minor,paid_on,actor_id,request_id,command_hash)
+         values ($1,'2026-10-01','salary',100,0,0,0,0,100,'2026-11-05','gps-admin',$2,$3)`,
+        [ids['gps-fixed-c'], randomUUID(), 'd'.repeat(64)],
+      )
+      expect(
+        await distanceService.saveJobTravelDistance(hrActor, {
+          jobId,
+          distanceKm: 80,
+        }),
+      ).toEqual({ effectiveMonth: '2026-11', distanceMeters: 80000 })
+
+      // Removing Luka from visit A takes the outbound leg away from him.
+      await crewService.correctGpsVisitCrew(hrActor, {
+        visitId: visitA,
+        removeEmployeeId: ids['gps-hourly-b'],
+        addEmployeeId: null,
+        reason: 'ლუკა ოფისში დარჩა',
+      })
+      expect(await travelItems('gps-hourly-b')).toEqual([])
+      expect(await travelItems('gps-hourly-a')).toHaveLength(3)
+
+      // Wednesday: the vehicle drops the crew home after job B and never re-enters the office.
+      await visit(jobB, '2026-11-18T14:00:00Z', '2026-11-18T15:00:00Z', [
+        'gps-hourly-a',
+      ])
+      const early = new Date('2026-11-18T20:00:00Z')
+      expect(
+        (await travelService.processGpsTravelLegs({ now: early })).legsRecorded,
+      ).toBe(0)
+      const late = new Date('2026-11-19T07:30:00Z')
+      expect(
+        (await travelService.processGpsTravelLegs({ now: late })).legsRecorded,
+      ).toBe(1)
+      const notReturned = (await travelItems('gps-hourly-a')).find(
+        (item) => item.date === '2026-11-18',
+      )
+      expect(notReturned?.flags).toContain('gps_travel_not_returned')
+      expect(notReturned?.formula.travel?.arrivedAt).toBeNull()
+
+      // With a Geoapify key, legs get the road route; the second job B -> office drive reuses the
+      // first one's route without another request.
+      vi.stubEnv('GEOAPIFY_API_KEY', 'test_key_1234567890')
+      const routing = vi.fn().mockImplementation(
+        () =>
+          new Response(
+            JSON.stringify({
+              features: [{ properties: { distance: 9100, time: 1140 } }],
+            }),
+            { status: 200 },
+          ),
+      )
+      vi.stubGlobal('fetch', routing)
+      expect(
+        (await travelService.processGpsTravelLegs({ now: late })).routesFilled,
+      ).toBe(4)
+      expect(routing).toHaveBeenCalledTimes(3)
+      const routed = (await travelItems('gps-hourly-a')).find(
+        (item) => item.date === '2026-11-18',
+      )
+      expect(routed?.formula.travel).toMatchObject({
+        distanceSource: 'route',
+        plannedMeters: 9100,
+        plannedSeconds: 1140,
+      })
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    })
+
     it('keeps GPS apart until a GPS reviewer approves it, then pays each second once', async () => {
       vi.setSystemTime(new Date('2026-11-17T20:00:00+04:00'))
 

@@ -19,6 +19,9 @@ export const employeeReviewReasonLabels: Record<AttendancePayrollFlag, string> =
     schedule_unknown: 'ამ დღის სამუშაო განრიგი არ არის განსაზღვრული.',
     gps_uncertain_visit: 'GPS ვიზიტი დაზუსტებას საჭიროებს.',
     gps_long_visit: 'GPS ვიზიტი ჩვეულებრივზე გრძელია და მოწმდება.',
+    gps_travel_over_planned: 'GPS გზა მოწმდება.',
+    gps_travel_not_returned: 'GPS გზა მოწმდება.',
+    gps_travel_no_distance: 'GPS გზა მოწმდება.',
     gps_overlapping_visit:
       'GPS ზონები ერთმანეთს ემთხვევა: საერთო დრო ერთხელ ითვლება.',
     stale_override: 'ჩანაწერი შეიცვალა და თავიდან მოწმდება.',

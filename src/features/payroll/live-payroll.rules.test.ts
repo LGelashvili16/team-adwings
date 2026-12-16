@@ -260,6 +260,39 @@ describe('ownPayrollView', () => {
     expect(result.extraWorkedSeconds).toBe(3600 + 1800)
   })
 
+  it('counts GPS travel as hours only: fixed travel joins the extra hours, approved hourly travel is reported', () => {
+    const result = ownPayrollView({
+      items: [
+        item('fixed_gps_travel', 'needs_review', [], '2026-12-02', {
+          calculated: 3240,
+          effective: 3240,
+        }),
+        // A leg HR declined, for example nobody of this crew was in the vehicle, is left out.
+        item('fixed_gps_travel', 'voided', [], '2026-12-04', {
+          calculated: 1800,
+          effective: 0,
+        }),
+        item('gps_travel', 'needs_review', ['gps_travel_over_planned']),
+      ],
+      days: [
+        summary('2026-12-02', {}),
+        summary('2026-12-03', {
+          salaryKind: 'hourly',
+          gpsTravelSeconds: 1500,
+        }),
+        summary('2026-12-04', {}),
+      ],
+      salaryKind: 'monthly',
+    })
+    expect(result.items.map((entry) => entry.itemKind)).toEqual(['gps_travel'])
+    // Waiting GPS travel never holds the employee's day "in review".
+    expect(result.needsReviewCount).toBe(0)
+    expect(result.days[0].extraWorkedSeconds).toBe(3240)
+    expect(result.days[2].extraWorkedSeconds).toBe(0)
+    expect(result.extraWorkedSeconds).toBe(3240)
+    expect(result.travelSeconds).toBe(3240 + 1500)
+  })
+
   it('reports no extra hours without fixed-salary days', () => {
     expect(
       ownPayrollView({

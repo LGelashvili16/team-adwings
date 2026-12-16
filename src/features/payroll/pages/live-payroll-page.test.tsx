@@ -107,6 +107,9 @@ vi.mock('#/features/gps/gps-visit-crew.functions', () => ({
   getGpsVisitCrew: vi.fn(),
   saveGpsVisitCrewCorrection: vi.fn(),
 }))
+vi.mock('#/features/gps/gps-travel.functions', () => ({
+  saveJobTravelDistanceFn: vi.fn(),
+}))
 vi.mock('../monthly.functions', () => ({
   getMonthlyPayroll: vi.fn(),
   getMonthlyEmployee: calls.getMonthlyEmployee,

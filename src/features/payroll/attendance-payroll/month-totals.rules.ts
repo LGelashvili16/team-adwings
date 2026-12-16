@@ -23,6 +23,9 @@ export type MonthTotals = {
   pendingGpsSeconds: number
   pendingGpsAmountMinor: number
   gpsWaitingCount: number
+  /** Approved GPS travel time and amount, already included in the GPS totals above. */
+  gpsTravelSeconds: number
+  gpsTravelAmountMinor: number
 }
 
 export type ItemTotals = {
@@ -53,13 +56,26 @@ export function accumulateItems(
     pendingGpsSeconds: 0,
     pendingGpsAmountMinor: 0,
     gpsWaitingCount: 0,
+    gpsTravelSeconds: 0,
+    gpsTravelAmountMinor: 0,
   }
   const hourlyEarningDates = new Set<string>()
 
   for (const item of items) {
     // GPS items never block the salary stage; only approved ones count toward pay.
-    if (item.itemKind === 'gps_job_earning') {
+    if (item.itemKind === 'gps_job_earning' || item.itemKind === 'gps_travel') {
       addGpsItem(item, totals, ledger)
+      continue
+    }
+    // A fixed-salary travel suggestion adds nothing: HR pays it as a manual line. It is only counted
+    // as waiting GPS, so it never holds up the salary stage either.
+    if (item.itemKind === 'fixed_gps_travel') {
+      const dayEntry = ledger.inMonth(item.date)
+      if (dayEntry) dayEntry.hasGps = true
+      if (item.reviewStatus === 'needs_review') {
+        totals.gpsWaitingCount += 1
+        if (dayEntry) dayEntry.gpsWaitingCount += 1
+      }
       continue
     }
     const dayEntry = ledger.inMonth(item.date)
@@ -162,6 +178,15 @@ function addGpsItem(
       dayEntry.gpsAmountMinor += amountMinor
       dayEntry.hourlyEarnedMinor += amountMinor
       dayEntry.earnedMinor += amountMinor
+    }
+    if (item.itemKind === 'gps_travel') {
+      totals.gpsTravelSeconds += seconds
+      totals.gpsTravelAmountMinor += amountMinor
+      if (dayEntry) {
+        dayEntry.gpsTravelSeconds = (dayEntry.gpsTravelSeconds ?? 0) + seconds
+        dayEntry.gpsTravelAmountMinor =
+          (dayEntry.gpsTravelAmountMinor ?? 0) + amountMinor
+      }
     }
     ledger.addWorked(item.date, seconds)
     return

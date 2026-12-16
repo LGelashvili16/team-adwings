@@ -27,6 +27,12 @@ export const attendancePayrollFlagLabels: Record<
   gps_uncertain_visit: 'GPS ვიზიტი დაუსრულებელია ან დაუზუსტებელია',
   gps_long_visit:
     'GPS ვიზიტი ზღვარზე გრძელია - შეამოწმეთ, ხომ არ დარჩა ტრეკერი ობიექტზე',
+  gps_travel_over_planned:
+    'GPS გზამ დაგეგმილზე ბევრად მეტი დრო წაიღო: ანაზღაურდება დაგეგმილი დრო',
+  gps_travel_not_returned:
+    'მანქანა ოფისში არ დაბრუნებულა: ანაზღაურდება ოფისამდე დაგეგმილი დრო',
+  gps_travel_no_distance:
+    'მანძილი უცნობია: სამუშაოს კოორდინატები ან HR-ის მანძილი არ არის მითითებული',
   gps_overlapping_visit:
     'GPS ვიზიტი სხვა GPS ვიზიტს ემთხვევა: საერთო დრო მხოლოდ ერთხელ ანაზღაურდება',
   stale_override: 'წყარო შეიცვალა - საჭიროა ხელახალი გადამოწმება',
@@ -66,6 +72,8 @@ export const attendancePayrollKindLabels: Record<
   missing_scheduled_day: 'დასწრების გადამოწმება',
   hourly_earning: 'საათობრივი დარიცხვა',
   gps_job_earning: 'GPS სამუშაო',
+  gps_travel: 'GPS გზა',
+  fixed_gps_travel: 'GPS გზა (ფიქსირებული)',
 }
 
 export const attendancePayrollActionLabels: Record<
@@ -140,6 +148,12 @@ export function hourlyBandDetails(
       title: 'დამატებითი დრო',
       window: `+${formatMinutes(rates.gps.allowanceMinutes)}, ერთხელ ზონაში ყოფნაზე`,
       rateLabel: 'გასვლის მონაკვეთით',
+      badgeVariant: 'purple',
+    },
+    gps_travel: {
+      title: 'გზა',
+      window: 'ოფისიდან, სამუშაოებს შორის და უკან',
+      rateLabel: premiumLabel(100),
       badgeVariant: 'purple',
     },
   }

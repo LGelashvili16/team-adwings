@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_PAYROLL_RATE_RULES } from './payroll-rates.rules'
 import {
+  payrollGpsTravelRulesSchema,
   payrollRateBandsSchema,
   payrollRateRulesSchema,
   payrollRatesSearchSchema,
@@ -19,6 +20,32 @@ describe('payroll rate schemas', () => {
         nightStart: '22:00',
       }).success,
     ).toBe(true)
+  })
+
+  it('bounds the GPS travel speed, buffer, road factor and review threshold with Georgian messages', () => {
+    const travel = DEFAULT_PAYROLL_RATE_RULES.gpsTravel
+    expect(
+      payrollGpsTravelRulesSchema.safeParse({ ...travel, enabled: true })
+        .success,
+    ).toBe(true)
+    const slow = payrollGpsTravelRulesSchema.safeParse({
+      ...travel,
+      citySpeedKmh: 10,
+    })
+    expect(slow.error?.issues[0]?.message).toBe(
+      'სიჩქარე 20 კმ/სთ-ზე ნაკლები ვერ იქნება.',
+    )
+    for (const invalid of [
+      { bufferMinutes: 121 },
+      { roadFactorPercent: 90 },
+      { reviewThresholdMinutes: 5 },
+      { highwaySpeedKmh: 100.5 },
+      { highwaySpeedKmh: 151 },
+    ])
+      expect(
+        payrollGpsTravelRulesSchema.safeParse({ ...travel, ...invalid })
+          .success,
+      ).toBe(false)
   })
 
   it('rejects bands out of order, overlapping or off the 15-minute grid', () => {

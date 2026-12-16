@@ -87,6 +87,11 @@ export function MyLivePayrollAmounts({ view }: { view: MyLivePayroll }) {
               განრიგზე მეტი: {formatWorkedTime(view.extraWorkedSeconds)}
             </span>
           ) : null}
+          {view.travelSeconds > 0 ? (
+            <span>
+              მათ შორის GPS გზა: {formatWorkedTime(view.travelSeconds)}
+            </span>
+          ) : null}
         </AmountTile>
         <AmountTile
           icon={IconGift}

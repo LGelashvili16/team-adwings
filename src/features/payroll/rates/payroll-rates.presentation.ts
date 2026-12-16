@@ -21,6 +21,11 @@ export const rateNumberFields = [
   'gps.nightPercent',
   'gps.restDayPercent',
   'gps.allowanceMinutes',
+  'gpsTravel.citySpeedKmh',
+  'gpsTravel.highwaySpeedKmh',
+  'gpsTravel.bufferMinutes',
+  'gpsTravel.roadFactorPercent',
+  'gpsTravel.reviewThresholdMinutes',
   'daytimeAllowanceMinutes',
   'shortRestDayMinutes',
   'gpsLongVisitMinutes',
@@ -37,6 +42,11 @@ export const rateFieldLabels: Record<RateNumberField, string> = {
   'gps.nightPercent': 'GPS ღამის საათები',
   'gps.restDayPercent': 'GPS დასვენების დღე',
   'gps.allowanceMinutes': 'GPS დამატებითი დრო',
+  'gpsTravel.citySpeedKmh': 'GPS გზის სიჩქარე თბილისში',
+  'gpsTravel.highwaySpeedKmh': 'GPS გზის სიჩქარე თბილისის გარეთ',
+  'gpsTravel.bufferMinutes': 'GPS გზის დამატებითი წუთები',
+  'gpsTravel.roadFactorPercent': 'GPS გზის კოეფიციენტი',
+  'gpsTravel.reviewThresholdMinutes': 'GPS გზის გადამოწმების ზღვარი',
   daytimeAllowanceMinutes: 'დამატებითი დღის საათები',
   shortRestDayMinutes: 'მოკლე ცვლის ზღვარი',
   gpsLongVisitMinutes: 'GPS გრძელი ვიზიტის ზღვარი',
@@ -53,20 +63,47 @@ export function rateFieldValue(rules: RateRules, field: RateNumberField) {
       return rules.gps.restDayPercent
     case 'gps.allowanceMinutes':
       return rules.gps.allowanceMinutes
+    case 'gpsTravel.citySpeedKmh':
+      return rules.gpsTravel.citySpeedKmh
+    case 'gpsTravel.highwaySpeedKmh':
+      return rules.gpsTravel.highwaySpeedKmh
+    case 'gpsTravel.bufferMinutes':
+      return rules.gpsTravel.bufferMinutes
+    case 'gpsTravel.roadFactorPercent':
+      return rules.gpsTravel.roadFactorPercent
+    case 'gpsTravel.reviewThresholdMinutes':
+      return rules.gpsTravel.reviewThresholdMinutes
     default:
       return rules[field]
   }
 }
 
-/** Upper bound of a minutes field, matching the Zod schema. */
+/** Upper bound of a minutes or speed field, matching the Zod schema. */
 export function rateFieldMaxMinutes(field: RateNumberField) {
-  if (field === 'gps.allowanceMinutes') return 120
+  if (isSpeedField(field)) return 150
+  if (field === 'gps.allowanceMinutes' || field === 'gpsTravel.bufferMinutes')
+    return 120
+  if (field === 'gpsTravel.reviewThresholdMinutes') return 600
   return field === 'gpsLongVisitMinutes' ? 2880 : 720
 }
 
-/** Lower bound of a minutes field, matching the Zod schema. */
+/** Lower bound of a minutes or speed field, matching the Zod schema. */
 export function rateFieldMinMinutes(field: RateNumberField) {
+  if (isSpeedField(field)) return 20
+  if (field === 'gpsTravel.reviewThresholdMinutes') return 10
   return field === 'gpsLongVisitMinutes' ? 60 : 0
+}
+
+function isSpeedField(field: RateNumberField) {
+  return (
+    field === 'gpsTravel.citySpeedKmh' || field === 'gpsTravel.highwaySpeedKmh'
+  )
+}
+
+/** What a numeric rule measures, for its input suffix and formatting. */
+export function rateFieldUnit(field: RateNumberField) {
+  if (isSpeedField(field)) return 'speed' as const
+  return isPercentField(field) ? ('percent' as const) : ('minutes' as const)
 }
 
 export const bandNames: Record<HourlyBandName, string> = {
@@ -109,7 +146,10 @@ export function formatMinutes(minutes: number) {
  * bonus is shown the same way: 130% of the daily rate reads as the daily rate plus 30%.
  */
 export function formatRateValue(field: RateNumberField, value: number) {
-  return isPercentField(field) ? premiumLabel(value) : formatMinutes(value)
+  const unit = rateFieldUnit(field)
+  if (unit === 'speed') return `${value} კმ/სთ`
+  if (field === 'gpsTravel.roadFactorPercent') return `${value}%`
+  return unit === 'percent' ? premiumLabel(value) : formatMinutes(value)
 }
 
 export type RateDifference = { label: string; before: string; after: string }
@@ -167,6 +207,15 @@ export function rateDifferences(
       })
   }
   if (
+    audience === 'all' &&
+    before.gpsTravel.enabled !== after.gpsTravel.enabled
+  )
+    differences.push({
+      label: 'GPS გზის ანაზღაურება',
+      before: before.gpsTravel.enabled ? 'ჩართულია' : 'გამორთულია',
+      after: after.gpsTravel.enabled ? 'ჩართულია' : 'გამორთულია',
+    })
+  if (
     audience !== 'hourly' &&
     before.fixedRestDayBasis !== after.fixedRestDayBasis
   )
@@ -212,6 +261,12 @@ function sectionValues(section: RateSection, rules: RateRules) {
         rules.gps.nightPercent,
         rules.gps.restDayPercent,
         rules.gps.allowanceMinutes,
+        rules.gpsTravel.enabled,
+        rules.gpsTravel.citySpeedKmh,
+        rules.gpsTravel.highwaySpeedKmh,
+        rules.gpsTravel.bufferMinutes,
+        rules.gpsTravel.roadFactorPercent,
+        rules.gpsTravel.reviewThresholdMinutes,
       ]
     case 'fixed':
       return [
@@ -254,7 +309,8 @@ export const rateSections = [
  * that it holds a validation error. Fields outside the rules (month, reason) have no group.
  */
 export function rateSectionOfField(name: string): RateSection | null {
-  if (name.startsWith('rules.gps.')) return 'gps'
+  if (name.startsWith('rules.gps.') || name.startsWith('rules.gpsTravel.'))
+    return 'gps'
   if (
     name.startsWith('rules.bands') ||
     name === 'rules.eveningPercent' ||

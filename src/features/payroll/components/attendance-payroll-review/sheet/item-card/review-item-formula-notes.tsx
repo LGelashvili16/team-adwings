@@ -109,6 +109,23 @@ export function ReviewItemFormulaNotes({
         </FormulaNote>
       ) : null}
 
+      {item.itemKind === 'gps_travel' &&
+      formula.hourlyRateMinor !== undefined ? (
+        <FormulaNote>
+          ტარიფი: {money(formula.hourlyRateMinor)} / სთ · ძირითადი განაკვეთი,
+          საღამოს და ღამის დანამატის გარეშე · ანაზღაურდება ფაქტობრივი და
+          დაგეგმილი დროიდან უმცირესი
+        </FormulaNote>
+      ) : null}
+
+      {item.itemKind === 'fixed_gps_travel' &&
+      formula.hourlyRateMinor !== undefined ? (
+        <FormulaNote>
+          საათობრივი ეკვივალენტი: {money(formula.hourlyRateMinor)} / სთ ·
+          ხელფასს დაემატება მხოლოდ ბონუსად ან პრემიად დამატების შემდეგ
+        </FormulaNote>
+      ) : null}
+
       {item.itemKind === 'gps_job_earning' &&
       formula.hourlyRateMinor !== undefined ? (
         <FormulaNote>

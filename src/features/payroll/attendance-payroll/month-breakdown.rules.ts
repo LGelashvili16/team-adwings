@@ -100,6 +100,8 @@ export function buildMonthBreakdown(
     pendingGpsSeconds: totals.pendingGpsSeconds,
     pendingGpsAmountMinor: totals.pendingGpsAmountMinor,
     gpsWaitingCount: totals.gpsWaitingCount,
+    gpsTravelSeconds: totals.gpsTravelSeconds,
+    gpsTravelAmountMinor: totals.gpsTravelAmountMinor,
     // Approved GPS time is worked time; the clock-in seconds it replaced were already removed.
     totalWorkedSeconds:
       totals.standardSeconds +
