@@ -1,4 +1,6 @@
 import '@tanstack/react-start/server-only'
+import { hasPermission } from '#/lib/authorization/permissions'
+import type { PermissionSubject } from '#/lib/authorization/permissions'
 import type { GuideTopic } from '../guide.types'
 
 /**
@@ -757,4 +759,306 @@ export const guideTopics: ReadonlyArray<GuideTopic> = [
       },
     ],
   },
+  {
+    id: 'servers',
+    title: 'სერვერები: Photon და OSRM',
+    summary:
+      'მისამართების ძიებისა და მარშრუტების სერვერების გაშვება VPS-ზე ნულიდან და მათი ყოველთვიური განახლება.',
+    // Server commands for the VPS: only administrators and the owner receive this topic.
+    permission: 'admin.access',
+    sections: [
+      {
+        heading: 'რა არის Photon და OSRM',
+        paragraphs: [
+          'Photon ჩვენი მისამართების ძიების სერვერია: სამუშაოების რუკაზე ქუჩის ძიება და რუკაზე დაჭერისას შემოთავაზებული მისამართი მისგან მოდის. OSRM ჩვენი მარშრუტების სერვერია: GPS გზის ანაზღაურებისთვის ის ითვლის გზის სიგრძეს და მგზავრობის დროს ოფისიდან ობიექტამდე და ობიექტებს შორის.',
+          'ორივე VPS-ზე ცალკე Docker პროექტად მუშაობს, მხოლოდ საქართველოს რუკით (OpenStreetMap). მათ ინტერნეტიდან ვერავინ მიმართავს: მათ მხოლოდ ვებ აპლიკაცია უკავშირდება შიდა ქსელით. მათი გაჩერება ან განახლება ვებ აპლიკაციას, მონაცემთა ბაზას და GPS მიმღებს არ აჩერებს.',
+          'თუ Photon არ პასუხობს, ძიება Geoapify-ს იყენებს, თუ მისი გასაღები დაყენებულია. თუ OSRM არ პასუხობს, მარშრუტს Geoapify იძლევა, ისიც თუ არა, ხელფასი სწორი ხაზით და სიჩქარეებით ითვლის. ამიტომ სერვერის მოკლე გაჩერება ხელფასს და სამუშაოებს არ აზიანებს.',
+          'სერვერზე რუკა ასლია და თავისით არ ახლდება: ახალი ქუჩები და გზის ცვლილებები მხოლოდ ხელით განახლების შემდეგ ჩნდება. ამიტომ ორივეს რუკა თვეში ერთხელ ახლდება ქვემოთ მოცემული ბრძანებებით. VPS-ის გადატვირთვის შემდეგ ორივე სერვერი თავისით ირთვება.',
+          'ბრძანებები სამ ადგილას ეშვება. ყოველ ბრძანებასთან წერია, სად:',
+        ],
+        list: {
+          ordered: false,
+          items: [
+            'კომპიუტერი · PowerShell: თქვენს კომპიუტერზე, პროექტის საქაღალდეში (სადაც compose.osrm.yaml არის). აქედან VPS-ზე მხოლოდ ორი პატარა ფაილი იტვირთება.',
+            'VPS · lado: ssh-ით შესვლის შემდეგ. მოთხოვნა ასე გამოიყურება: lado@adwings:~$',
+            'VPS · team-adwings-deploy: sudo -iu team-adwings-deploy ბრძანების შემდეგ, საქაღალდეში /var/www/team-adwings. ყველა Docker ბრძანება აქედან ეშვება.',
+          ],
+        },
+        commands: [
+          {
+            title: 'VPS-ზე შესვლა',
+            place: 'computer',
+            text: 'ssh lado@<vps>',
+            expect:
+              'VPS-ის მოთხოვნა lado@adwings:~$. <vps> შეცვალეთ VPS-ის მისამართით.',
+          },
+          {
+            title: 'გადართვა team-adwings-deploy მომხმარებელზე',
+            place: 'vps-login',
+            text: 'sudo -iu team-adwings-deploy\ncd /var/www/team-adwings',
+            expect:
+              'მოთხოვნა team-adwings-deploy@adwings:/var/www/team-adwings$',
+          },
+        ],
+        example:
+          'OSRM-ის განახლებისას სერვერი რამდენიმე წამით ჩერდება. ამ დროს ჩაწერილი GPS მონაკვეთი მარშრუტს Geoapify-დან იღებს, ხელფასი კი ჩვეულებრივ ითვლება.',
+      },
+      {
+        heading: 'სად ინახება ფაილები',
+        paragraphs: [
+          'სერვერის ფაილები ინახება საქაღალდეში /var/www/team-adwings, მომხმარებლის team-adwings-deploy საკუთრებაში: compose.photon.yaml და photon-import.sh, compose.osrm.yaml და osrm-import.sh. რუკის მონაცემები ინახება Docker-ის მოცულობებში team-adwings-photon-data და team-adwings-osrm-data, აპლიკაციის პარამეტრები კი ფაილში .env.docker.',
+          'საქაღალდე /home/lado მხოლოდ გადასატანი ადგილია: scp ფაილს იქ დებს, ბრძანება sudo install მას /var/www/team-adwings-ში აკოპირებს და შინ დარჩენილ ასლს შლის. თუ შინ ძველი ასლი დარჩა, sudo cmp ჯერ ამოწმებს, რომ ის იდენტურია, და მხოლოდ შემდეგ იშლება.',
+        ],
+        commands: [
+          {
+            title: 'შინ დარჩენილი ასლის შემოწმება',
+            place: 'vps-login',
+            text: 'sudo cmp ~/compose.osrm.yaml /var/www/team-adwings/compose.osrm.yaml && echo same',
+            expect: 'same, თუ ასლი იდენტურია და მისი წაშლა უსაფრთხოა.',
+          },
+        ],
+        example:
+          'GPS მიმღების ატვირთვის შემდეგ compose.gps.yaml შინ დარჩა, რადგან ბოლო rm ბრძანება არ გაეშვა. sudo cmp-მა აჩვენა same, ამიტომ შინ დარჩენილი ასლი უსაფრთხოდ წაიშალა, /var/www/team-adwings-ში არსებული კი არ შეცვლილა.',
+        caution:
+          '.env.docker საიდუმლო პარამეტრებს შეიცავს. მისი უფლებები უნდა იყოს 600, მფლობელი team-adwings-deploy. მისი შიგთავსი ჩატში, ბილეთში ან რეპოზიტორიაში არ დააკოპიროთ.',
+      },
+      {
+        heading: 'Photon: გაშვება ნულიდან',
+        paragraphs: [
+          'ეს ერთხელ კეთდება. ინდექსის აგებას რამდენიმე წუთი და დაახლოებით 1 GB მეხსიერება სჭირდება, ამიტომ ის Next.js აპლიკაციის აწყობისას არ გაუშვათ. ბრძანებები მიმდევრობით გაუშვით.',
+          'ბოლო ნაბიჯის შემდეგ აპლიკაცია ახალ პარამეტრს მხოლოდ გადატვირთვისას კითხულობს: GitHub-ზე გახსენით Actions, აირჩიეთ Team Adwings production deployment, დააჭირეთ Run workflow და აირჩიეთ main.',
+        ],
+        commands: [
+          {
+            title: '1. VPS-ის შემოწმება (მხოლოდ კითხულობს)',
+            place: 'vps-deploy',
+            text: "free -h\ndf -h /var/lib/docker\ndocker network ls --filter name=team-adwings --format '{{.Name}}'\ncurl -sSL -o /dev/null -w '%{http_code}\\n' -I https://github.com/komoot/photon/releases/download/1.3.0/photon-1.3.0.jar\ncurl -sS -o /dev/null -w '%{http_code}\\n' -I https://download1.graphhopper.com/public/europe/georgia/photon-dump-georgia-1.0-latest.jsonl.zst\ndocker ps -a --filter name=photon --format '{{.Names}}'\ndocker volume ls --filter name=photon --format '{{.Name}}'",
+            expect:
+              'available მინიმუმ 1 GB, დისკზე მინიმუმ 1 GB, ქსელი team-adwings_backend, ორივე ჩამოტვირთვაზე 200, ბოლო ორი ბრძანება არაფერს წერს.',
+          },
+          {
+            title: '2. ფაილების ატვირთვა',
+            place: 'computer',
+            text: '$vps = Read-Host \'VPS\'\nscp compose.photon.yaml docker/photon/photon-import.sh "lado@${vps}:/home/lado/"\nssh "lado@$vps"',
+          },
+          {
+            title: '3. ფაილების გადატანა სამუშაო საქაღალდეში',
+            place: 'vps-login',
+            text: 'sudo install -o team-adwings-deploy -g "$(id -gn team-adwings-deploy)" -m 0640 \\\n  /home/lado/compose.photon.yaml /home/lado/photon-import.sh \\\n  /var/www/team-adwings/ &&\n  rm /home/lado/compose.photon.yaml /home/lado/photon-import.sh &&\n  sudo -iu team-adwings-deploy',
+          },
+          {
+            title: '4. მოცულობის შექმნა და ინდექსის აგება',
+            place: 'vps-deploy',
+            text: 'cd /var/www/team-adwings\ndocker volume create team-adwings-photon-data\ndocker run --rm \\\n  -v team-adwings-photon-data:/photon \\\n  -v "$PWD/photon-import.sh:/photon-import.sh:ro" \\\n  eclipse-temurin:21-jre-noble bash /photon-import.sh',
+            expect:
+              'ორი ხაზი OK-ით (ფაილების ანაბეჭდები), ბოლოს კი New index ready in /photon/next/photon_data. თუ წერია FAILED, შეჩერდით.',
+          },
+          {
+            title: '5. ინდექსის ადგილზე გადატანა',
+            place: 'vps-deploy',
+            text: "docker run --rm -v team-adwings-photon-data:/photon eclipse-temurin:21-jre-noble \\\n  bash -c 'mv /photon/next/photon_data /photon/photon_data && ls -la /photon'",
+          },
+          {
+            title: '6. Photon-ის გაშვება',
+            place: 'vps-deploy',
+            text: 'photon=(docker compose -p team-adwings-photon -f compose.photon.yaml)\n"${photon[@]}" config --quiet\n"${photon[@]}" up -d',
+          },
+          {
+            title: '7. შემოწმება (გაშვებიდან 30 წამში)',
+            place: 'vps-deploy',
+            text: 'photon=(docker compose -p team-adwings-photon -f compose.photon.yaml)\n"${photon[@]}" ps\n"${photon[@]}" exec photon curl -fsS http://127.0.0.1:2322/status',
+            expect:
+              'ps წერს healthy (პირველ ორ წუთში შეიძლება starting იყოს), status კი {"status":"Ok", ...}.',
+          },
+          {
+            title: '8. აპლიკაციის მიმართვა Photon-ზე',
+            place: 'vps-deploy',
+            text: "grep -q '^GEOCODING_BASE_URL=' .env.docker ||\n  echo 'GEOCODING_BASE_URL=http://photon:2322' >> .env.docker\ngrep '^GEOCODING' .env.docker",
+            expect:
+              'GEOCODING_BASE_URL=http://photon:2322. შემდეგ გაუშვით Run workflow GitHub-ზე.',
+          },
+        ],
+      },
+      {
+        heading: 'Photon: ყოველთვიური განახლება',
+        paragraphs: [
+          'ახალი ინდექსი ძველის გვერდით იგება და Photon ამ დროს ჩვეულებრივ მუშაობს. გადართვისას ძიება დაახლოებით ერთი წუთით მიუწვდომელია ან Geoapify პასუხობს. სამუშაოების შენახვა არ ჩერდება. Next.js აპლიკაციის აწყობისას ნუ გაუშვებთ.',
+        ],
+        commands: [
+          {
+            title: '1. ახალი ინდექსის აგება',
+            place: 'vps-deploy',
+            text: 'cd /var/www/team-adwings\ndocker run --rm \\\n  -v team-adwings-photon-data:/photon \\\n  -v "$PWD/photon-import.sh:/photon-import.sh:ro" \\\n  eclipse-temurin:21-jre-noble bash /photon-import.sh',
+            expect: 'ბოლოს New index ready in /photon/next/photon_data.',
+          },
+          {
+            title: '2. ახალ ინდექსზე გადართვა (ძველი previous-ად რჩება)',
+            place: 'vps-deploy',
+            text: 'photon=(docker compose -p team-adwings-photon -f compose.photon.yaml)\n"${photon[@]}" stop photon\ndocker run --rm -v team-adwings-photon-data:/photon eclipse-temurin:21-jre-noble \\\n  bash -c \'rm -rf /photon/previous && mv /photon/photon_data /photon/previous &&\n    mv /photon/next/photon_data /photon/photon_data\'\n"${photon[@]}" up -d',
+          },
+          {
+            title: '3. შემოწმება (30 წამში)',
+            place: 'vps-deploy',
+            text: 'photon=(docker compose -p team-adwings-photon -f compose.photon.yaml)\n"${photon[@]}" exec photon curl -fsS http://127.0.0.1:2322/status',
+            expect: 'status-ში ახალი import_date.',
+          },
+          {
+            title: 'თუ ახალი ინდექსი არ მუშაობს: ძველზე დაბრუნება',
+            place: 'vps-deploy',
+            text: 'photon=(docker compose -p team-adwings-photon -f compose.photon.yaml)\n"${photon[@]}" stop photon\ndocker run --rm -v team-adwings-photon-data:/photon eclipse-temurin:21-jre-noble \\\n  bash -c \'rm -rf /photon/photon_data && mv /photon/previous /photon/photon_data\'\n"${photon[@]}" up -d',
+          },
+        ],
+        example:
+          'თვის პირველ კვირას, საღამოს, როცა ახალი ვერსია არ იწყობა, ადმინისტრატორი ინდექსს აგებს და გადართავს. status-ში import_date ახალია, რუკაზე ძიება ახალ ქუჩას პოულობს.',
+      },
+      {
+        heading: 'OSRM: გაშვება ნულიდან',
+        paragraphs: [
+          'ეს ერთხელ კეთდება. მონაცემების მომზადებას დაახლოებით 2 წუთი და 1.2 GB მეხსიერება სჭირდება, ბრძანება მას 1.5 GB-ით ზღუდავს. Next.js აპლიკაციის აწყობისას ნუ გაუშვებთ. მომზადების შემდეგ OSRM დაახლოებით 190 MB მეხსიერებას იყენებს.',
+          'რუკა ჩვეულებრივ Geofabrik-იდან მოდის ანაბეჭდის (MD5) შემოწმებით. თუ პირველი ნაბიჯი Geofabrik-ზე 200-ს არ აჩვენებს, მე-4 ნაბიჯში გამოიყენეთ OpenStreetMap France-ის სარკე.',
+          'ბოლო ნაბიჯის შემდეგ აპლიკაცია ახალ პარამეტრს მხოლოდ გადატვირთვისას კითხულობს: GitHub-ზე Actions, Team Adwings production deployment, Run workflow, main.',
+        ],
+        commands: [
+          {
+            title: '1. VPS-ის შემოწმება (მხოლოდ კითხულობს)',
+            place: 'vps-deploy',
+            text: "free -h\ndf -h /var/lib/docker\ndocker network ls --filter name=team-adwings --format '{{.Name}}'\ncurl -sS -o /dev/null -w '%{http_code}\\n' https://ghcr.io/v2/\ncurl -sSL -o /dev/null -w '%{http_code}\\n' --max-time 20 -I https://download.geofabrik.de/europe/georgia-latest.osm.pbf\ncurl -sS -o /dev/null -w '%{http_code}\\n' --max-time 20 -I https://download.openstreetmap.fr/extracts/asia/georgia-latest.osm.pbf\ndocker ps -a --filter name=osrm --format '{{.Names}}'\ndocker volume ls --filter name=osrm --format '{{.Name}}'",
+            expect:
+              'available მინიმუმ 1.6 GB, დისკზე მინიმუმ 1.5 GB, ქსელი team-adwings_backend, შემდეგ 401, 200, 200, ბოლო ორი ბრძანება არაფერს წერს.',
+          },
+          {
+            title: '2. ფაილების ატვირთვა',
+            place: 'computer',
+            text: '$vps = Read-Host \'VPS\'\nscp compose.osrm.yaml docker/osrm/osrm-import.sh "lado@${vps}:/home/lado/"\nssh "lado@$vps"',
+          },
+          {
+            title: '3. ფაილების გადატანა სამუშაო საქაღალდეში',
+            place: 'vps-login',
+            text: 'sudo install -o team-adwings-deploy -g "$(id -gn team-adwings-deploy)" -m 0640 \\\n  /home/lado/compose.osrm.yaml /home/lado/osrm-import.sh \\\n  /var/www/team-adwings/ &&\n  rm /home/lado/compose.osrm.yaml /home/lado/osrm-import.sh &&\n  sudo -iu team-adwings-deploy',
+          },
+          {
+            title:
+              '4. პროგრამის ჩამოტვირთვა, მოცულობა და მონაცემების მომზადება',
+            place: 'vps-deploy',
+            text: 'cd /var/www/team-adwings\ndocker pull ghcr.io/project-osrm/osrm-backend:v26.11.0-debian\ndocker volume create team-adwings-osrm-data\ndocker run --rm --memory 1500m --memory-swap 1500m \\\n  -v team-adwings-osrm-data:/data \\\n  -v "$PWD/osrm-import.sh:/osrm-import.sh:ro" \\\n  ghcr.io/project-osrm/osrm-backend:v26.11.0-debian bash /osrm-import.sh',
+            expect:
+              'ხაზი OK-ით (ანაბეჭდი), ბევრი [info] ხაზი, ბოლოს New routing data ready in /data/next. Killed ნიშნავს მეხსიერების ნაკლებობას.',
+          },
+          {
+            title: '4ა. იგივე, თუ Geofabrik მიუწვდომელია (სარკიდან)',
+            place: 'vps-deploy',
+            text: 'cd /var/www/team-adwings\ndocker run --rm --memory 1500m --memory-swap 1500m \\\n  -v team-adwings-osrm-data:/data \\\n  -v "$PWD/osrm-import.sh:/osrm-import.sh:ro" \\\n  -e OSRM_PBF_URL=https://download.openstreetmap.fr/extracts/asia/georgia-latest.osm.pbf \\\n  -e OSRM_PBF_CHECKSUM=none \\\n  ghcr.io/project-osrm/osrm-backend:v26.11.0-debian bash /osrm-import.sh',
+            expect:
+              'Checksum check skipped, ბოლოს New routing data ready in /data/next.',
+          },
+          {
+            title: '5. მონაცემების ადგილზე გადატანა',
+            place: 'vps-deploy',
+            text: "docker run --rm -v team-adwings-osrm-data:/data \\\n  ghcr.io/project-osrm/osrm-backend:v26.11.0-debian \\\n  bash -c 'mv /data/next /data/current && cat /data/current/SOURCE'",
+            expect:
+              'source= (საიდან მოვიდა რუკა) და prepared_at= (როდის მომზადდა).',
+          },
+          {
+            title: '6. OSRM-ის გაშვება',
+            place: 'vps-deploy',
+            text: 'osrm=(docker compose -p team-adwings-osrm -f compose.osrm.yaml)\n"${osrm[@]}" config --quiet\n"${osrm[@]}" up -d',
+          },
+          {
+            title: '7. შემოწმება (გაშვებიდან ერთ წუთში)',
+            place: 'vps-deploy',
+            text: "osrm=(docker compose -p team-adwings-osrm -f compose.osrm.yaml)\n\"${osrm[@]}\" ps\nslot=$(sed -n 's/^# slot=//p' .deploy/caddy/Caddyfile)\ndocker exec \"team-adwings-$slot-1\" node -e \\\n  \"fetch('http://osrm:5000/route/v1/driving/44.793074,41.782061;44.79658,41.695777?overview=false&skip_waypoints=true').then(r=>r.json()).then(b=>console.log(b.code,(b.routes[0].distance/1000).toFixed(1)+' km',Math.round(b.routes[0].duration/60)+' min'))\"",
+            expect:
+              'ps წერს healthy, მარშრუტი კი Ok 12.1 km 15 min (თბილისი, ჩრდილოეთიდან ცენტრამდე).',
+          },
+          {
+            title: '8. აპლიკაციის მიმართვა OSRM-ზე',
+            place: 'vps-deploy',
+            text: "grep -q '^ROUTING_OSRM_URL=' .env.docker || echo 'ROUTING_OSRM_URL=http://osrm:5000' >> .env.docker\ngrep '^ROUTING_OSRM_URL' .env.docker\nstat -c '%a %U' .env.docker",
+            expect:
+              'ROUTING_OSRM_URL=http://osrm:5000 და 600 team-adwings-deploy. შემდეგ გაუშვით Run workflow GitHub-ზე.',
+          },
+          {
+            title: '9. გადატვირთვის შემდეგ: აპლიკაცია OSRM-ს იყენებს',
+            place: 'vps-deploy',
+            text: 'slot=$(sed -n \'s/^# slot=//p\' .deploy/caddy/Caddyfile)\ndocker exec "team-adwings-$slot-1" printenv ROUTING_OSRM_URL\ndocker exec team-adwings-db-1 sh -c \'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -p "${PGPORT:-5433}" -c "select route_provider, count(*) from gps_travel_leg group by 1 order by 1"\'',
+            expect:
+              'http://osrm:5000, ახალი GPS მონაკვეთების გასწვრივ კი osrm.',
+          },
+        ],
+        example:
+          '17 დეკემბერს OSRM VPS-ზე გაეშვა. გამოშვების შემდეგ პირველმა GPS მონაკვეთმა მარშრუტი OSRM-იდან მიიღო, ხელფასის ფურცლის GPS გზის ჩანაწერზე კი ჩანს „გზის მარშრუტი: © OpenStreetMap · OSRM“.',
+      },
+      {
+        heading: 'OSRM: ყოველთვიური განახლება',
+        paragraphs: [
+          'ახალი მონაცემები ძველის გვერდით მზადდება და OSRM ამ დროს ჩვეულებრივ მუშაობს. გადართვისას მარშრუტები რამდენიმე წამით მიუწვდომელია და ამ დროს Geoapify პასუხობს. თუ Geofabrik მიუწვდომელია, პირველ ბრძანებას image-ის სახელამდე დაუმატეთ ორი -e ხაზი „გაშვება ნულიდან“ თემის 4ა ნაბიჯიდან.',
+          'OSRM-ის ახალ ვერსიაზე გადასვლისას (compose.osrm.yaml-ში image-ის შეცვლა) მონაცემები ხელახლა უნდა მომზადდეს ახალი ვერსიით, რადგან ერთი ვერსიის მონაცემები მეორეზე შეიძლება არ იმუშაოს.',
+        ],
+        commands: [
+          {
+            title: '1. ახალი მონაცემების მომზადება',
+            place: 'vps-deploy',
+            text: 'cd /var/www/team-adwings\ndocker run --rm --memory 1500m --memory-swap 1500m \\\n  -v team-adwings-osrm-data:/data \\\n  -v "$PWD/osrm-import.sh:/osrm-import.sh:ro" \\\n  ghcr.io/project-osrm/osrm-backend:v26.11.0-debian bash /osrm-import.sh',
+            expect: 'ბოლოს New routing data ready in /data/next.',
+          },
+          {
+            title: '2. ახალ მონაცემებზე გადართვა (ძველი previous-ად რჩება)',
+            place: 'vps-deploy',
+            text: 'osrm=(docker compose -p team-adwings-osrm -f compose.osrm.yaml)\n"${osrm[@]}" stop osrm\ndocker run --rm -v team-adwings-osrm-data:/data ghcr.io/project-osrm/osrm-backend:v26.11.0-debian \\\n  bash -c \'rm -rf /data/previous && mv /data/current /data/previous && mv /data/next /data/current\'\n"${osrm[@]}" up -d',
+          },
+          {
+            title: '3. შემოწმება (ერთ წუთში)',
+            place: 'vps-deploy',
+            text: 'osrm=(docker compose -p team-adwings-osrm -f compose.osrm.yaml)\n"${osrm[@]}" ps',
+            expect:
+              'healthy. სურვილისამებრ გაუშვით მარშრუტის ტესტი „გაშვება ნულიდან“ თემის მე-7 ნაბიჯიდან.',
+          },
+          {
+            title: 'თუ ახალი მონაცემები არ მუშაობს: ძველზე დაბრუნება',
+            place: 'vps-deploy',
+            text: 'osrm=(docker compose -p team-adwings-osrm -f compose.osrm.yaml)\n"${osrm[@]}" stop osrm\ndocker run --rm -v team-adwings-osrm-data:/data ghcr.io/project-osrm/osrm-backend:v26.11.0-debian \\\n  bash -c \'rm -rf /data/current && mv /data/previous /data/current\'\n"${osrm[@]}" up -d',
+          },
+        ],
+        example:
+          'თვის მეორე რიცხვში, ღამით, როცა არც აწყობა მიდის და არც მონაცემთა ბაზის სარეზერვო ასლი (05:00), ადმინისტრატორი ახალ მონაცემებს ამზადებს და გადართავს. ps აჩვენებს healthy, ახალი მონაკვეთები კი ახალ გზებს ითვალისწინებს.',
+      },
+      {
+        heading: 'გადატვირთვა და შეფერხებები',
+        paragraphs: [
+          'VPS-ის გადატვირთვის შემდეგ Docker ორივე სერვერს თავისით რთავს (restart: unless-stopped), რუკის მონაცემები კი მოცულობებში რჩება. გამონაკლისი: თუ სერვერი გადატვირთვამდე ხელით გააჩერეთ (stop), ის გაჩერებული რჩება, სანამ up -d არ გაუშვებთ.',
+          'ხშირი პრობლემები და რა უნდა შემოწმდეს:',
+        ],
+        list: {
+          ordered: false,
+          items: [
+            'კონტეინერი სულ თავიდან ირთვება: ჟურნალი "${photon[@]}" logs --tail 100 ან "${osrm[@]}" logs --tail 50. დაკარგული ფაილი ნიშნავს, რომ ადგილზე გადატანის ნაბიჯი არ გაეშვა.',
+            'OSRM ირთვება და ჟურნალი ცარიელია: compose.osrm.yaml-ში --max-*-size მნიშვნელობა 3-ზე ნაკლებია. დატოვეთ ფაილი ისე, როგორც რეპოზიტორიაშია.',
+            'მომზადება Killed-ით სრულდება: მეხსიერება არ ეყო. დაელოდეთ, სანამ აწყობა არ მიდის, და გაიმეორეთ.',
+            'ანაბეჭდის შემოწმება წერს FAILED: ჩამოტვირთული ფაილი დაზიანებულია ან შეცვლილია. შეჩერდით და გაიმეორეთ მოგვიანებით.',
+            'ვებ აპლიკაცია ვერ პოულობს photon-ს ან osrm-ს: სერვერი სხვა ქსელშია. შეადარეთ docker network ls compose ფაილის networks ნაწილის name-ს.',
+            'ახალი მონაკვეთები მაინც geoapify-ს აჩვენებს: შეამოწმეთ printenv ROUTING_OSRM_URL. იმავე ადგილებს შორის ახალი მგზავრობა ძველი მონაკვეთის მარშრუტს იყენებს.',
+          ],
+        },
+        commands: [
+          {
+            title: 'სერვერების მდგომარეობა',
+            place: 'vps-deploy',
+            text: "systemctl is-enabled docker\ndocker ps --filter name=photon --filter name=osrm --format '{{.Names}}  {{.Status}}'",
+            expect: 'enabled, ორივე კონტეინერთან Up ... (healthy).',
+          },
+        ],
+        example:
+          'VPS განახლებების შემდეგ გადაიტვირთა. ადმინისტრატორმა მდგომარეობის ბრძანება გაუშვა: Docker enabled-ია, Photon და OSRM კი ერთ წუთში healthy გახდნენ, ხელით არაფრის გაშვება არ დასჭირდა.',
+      },
+    ],
+  },
 ]
+
+/** The topics a reader may see: every topic without its own permission, plus those whose permission they hold. */
+export function guideTopicsFor(
+  reader: PermissionSubject,
+): ReadonlyArray<GuideTopic> {
+  return guideTopics.filter(
+    (topic) => !topic.permission || hasPermission(reader, topic.permission),
+  )
+}

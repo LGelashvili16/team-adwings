@@ -17,6 +17,7 @@ export const guideTopicIds = [
   'teams',
   'announcements',
   'complaints',
+  'servers',
 ] as const
 export const guideTopicIdSchema = z.enum(guideTopicIds, {
   error: 'სახელმძღვანელოს თემა არასწორია.',

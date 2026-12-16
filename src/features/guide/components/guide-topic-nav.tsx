@@ -10,6 +10,7 @@ import {
   IconMapPin,
   IconMessageReport,
   IconMoon,
+  IconServer,
   IconShieldLock,
   IconSpeakerphone,
   IconUser,
@@ -36,6 +37,7 @@ export const guideTopicIcons: Record<GuideTopicId, typeof IconClock> = {
   teams: IconUsers,
   announcements: IconSpeakerphone,
   complaints: IconMessageReport,
+  servers: IconServer,
 }
 
 /**

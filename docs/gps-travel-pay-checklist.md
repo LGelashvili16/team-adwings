@@ -2,7 +2,7 @@
 
 Working checklist for paid GPS travel and its follow-ups. Design and decisions 1 to 10 are in [GPS travel pay](gps-travel-pay-tasks.md). Mark an item `[x]` only after it is implemented and verified, and note how.
 
-Status on 2026-12-17: sections 1 to 7 are done and merged into `refactor/payrolls` (commits `b9c430a` and `b1462b5`); section 8 (OSRM) is implemented, verified locally and running on the VPS, with only the code release (guide step 7) left; section 9 (month close) is not started. `[x]` = done and verified, `[ ]` = not done. The local development database has every migration up to 0112.
+Status on 2026-12-17: sections 1 to 7 are done and merged into `refactor/payrolls` (commits `b9c430a` and `b1462b5`); section 8 (OSRM) is done and live in production since the release of 2026-12-17; section 9 (month close) is not started. `[x]` = done and verified, `[ ]` = not done. The local development database has every migration up to 0112.
 
 ## Done on 2026-12-16
 
@@ -70,7 +70,7 @@ Measured on 2026-12-16 with the real Georgia data and image `ghcr.io/project-osr
 - [x] Owner decision (decision 12, 2026-12-17): decision 11 applies to OSRM too, with no city traffic factor and no minimum time. Replay totals: 177 paid minutes with OSRM as is, about 248 with a 150% city factor, 191 with a 10 minute minimum. Revisit after a month of real OSRM routes.
 - [x] Local end to end (2026-12-16): with `ROUTING_OSRM_URL` in `.env` and `pnpm dev`, the GPS task routed a real leg through OSRM (11.7 km, 15 minutes, `route_provider` `osrm`). Replay of the real fixes of 30 November to 15 December on a temporary copy of the dev database (dropped afterwards): 18 office crossings and 13 legs, every route from OSRM. Planned with OSRM 177 paid minutes in total, with the straight-line fallback 131; office -> გალერი 12.2 km and 16 minutes (Geoapify had 13 km and 13 minutes), driven in 51.
 - [x] VPS guide steps 1 to 6 (2026-12-17, reported by the owner): read-only checks passed (2.0 GB memory available, 22 GB disk free, `team-adwings_backend`, registry reachable, Geofabrik reachable through a redirect, mirror reachable), files in `/var/www/team-adwings/`, data prepared, OSRM healthy and answering the web container, `ROUTING_OSRM_URL=http://osrm:5000` in `.env.docker`.
-- [ ] VPS guide step 7: merge to `main`, then check `printenv ROUTING_OSRM_URL` in the active web slot, `route_provider` counts, and the OSRM credit on a new travel card.
+- [x] VPS guide step 7 (2026-12-17, reported by the owner): released to `main` through PR #33 (commits `3aa59cf` and `57ed8ca`, which adds the Docker Hub login to the build because Docker Hub refused GitHub's shared runner address). The active web slot has `ROUTING_OSRM_URL=http://osrm:5000`, and production's first travel leg has `route_provider` `osrm`. Still to look at: the "© OpenStreetMap · OSRM" credit on that leg's travel card.
 
 ### 9. Payroll month close (თვის დახურვა)
 

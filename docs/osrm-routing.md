@@ -1,6 +1,6 @@
 # Road routing: our own OSRM, with Geoapify as backup
 
-Status: **OSRM runs on the VPS since 2026-12-17 (steps 1 to 6); step 7, the app release, is next.** This guide sets up our own
+Status: **live in production since 2026-12-17.** This guide sets up our own
 [OSRM](https://project-osrm.org/) road-routing server on the VPS with Georgia
 data only. Paid GPS travel then gets road distances and drive times from our
 own server, with no API key and no daily limit. Follow the steps in order.
