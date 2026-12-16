@@ -1,3 +1,4 @@
+import { isGpsItemKind } from './attendance-payroll/gps-counted.rules'
 import { isFixedExtraItemKind } from './attendance-payroll/held-fixed-items.rules'
 import type { MonthlyAdjustment } from './monthly.schemas'
 import type {
@@ -161,8 +162,8 @@ export function isLivePayrollFinal({
  * The employee's own month, decided on 2026-12-15. Automatic fixed-salary extras (rest-day bonus,
  * overtime, evening and night premium) are HR's suggestions and count in no total: the employee
  * sees the fixed salary, the manual bonus, premium and fine lines (including extras HR converted
- * into lines), and the extra hours they worked, never a suggestion's amount, percentage or
- * formula. HR's salary start-date check stays internal too.
+ * into lines), and the extra hours they worked (GPS travel included), never a suggestion's amount,
+ * percentage or formula. HR's salary start-date check stays internal too.
  *
  * Takes the period exactly as HR sees it and removes these items and their review markers. Hourly
  * days are kept as they are: hourly pay is the salary itself.
@@ -183,8 +184,7 @@ export function ownPayrollView({
   )
   const waiting = visible.filter(
     (item) =>
-      item.reviewStatus === 'needs_review' &&
-      item.itemKind !== 'gps_job_earning',
+      item.reviewStatus === 'needs_review' && !isGpsItemKind(item.itemKind),
   )
   // Overtime hours as HR sees them: past the shift by more than the tolerance, or as HR corrected
   // them. Declining the pay does not undo the work, so a declined item still shows its hours.
@@ -201,19 +201,37 @@ export function ownPayrollView({
     )
   }
 
+  // Fixed-salary GPS travel outside the schedule is extra work too (docs/gps-travel-pay-tasks.md).
+  // Hours only, like overtime; a leg HR declined (for example the person was not in the vehicle)
+  // is left out.
+  const fixedTravelByDate = new Map<string, number>()
+  for (const item of items) {
+    if (item.itemKind !== 'fixed_gps_travel' || item.reviewStatus === 'voided')
+      continue
+    fixedTravelByDate.set(
+      item.date,
+      (fixedTravelByDate.get(item.date) ?? 0) + (item.calculatedSeconds ?? 0),
+    )
+  }
+
   let extraWorkedSeconds: number | null = null
+  let travelSeconds = 0
   const ownDays = days.map((day) => {
     const onDay = waiting.filter((item) => item.date === day.date)
     const review = {
       needsReviewCount: onDay.length,
       reviewFlags: [...new Set(onDay.flatMap((item) => item.flags))],
     }
-    if ((day.salaryKind ?? salaryKind) !== 'monthly')
+    if ((day.salaryKind ?? salaryKind) !== 'monthly') {
+      travelSeconds += day.gpsTravelSeconds ?? 0
       return { ...day, ...review }
+    }
+    const dayTravel = fixedTravelByDate.get(day.date) ?? 0
+    travelSeconds += dayTravel
     const extra =
-      day.scheduleKind === 'day_off'
+      (day.scheduleKind === 'day_off'
         ? day.totalWorkedSeconds
-        : (overtimeByDate.get(day.date) ?? 0)
+        : (overtimeByDate.get(day.date) ?? 0)) + dayTravel
     extraWorkedSeconds = (extraWorkedSeconds ?? 0) + extra
     return { ...day, ...review, extraWorkedSeconds: extra }
   })
@@ -223,5 +241,7 @@ export function ownPayrollView({
     days: ownDays,
     needsReviewCount: waiting.length,
     extraWorkedSeconds,
+    /** Approved hourly travel, or fixed-salary travel hours, in the period. */
+    travelSeconds,
   }
 }

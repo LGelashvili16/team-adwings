@@ -176,6 +176,7 @@ const liveMonth = (overrides: Partial<MyLivePayroll> = {}): MyLivePayroll => ({
   autoRestDayBonusEnabled: false,
   salaryMinor: 150000,
   extraWorkedSeconds: null,
+  travelSeconds: 0,
   adjustments: {
     bonusMinor: 10000,
     premiumMinor: 12000,

@@ -3,6 +3,8 @@
  * the employee salary page. Kept free of Zod and server imports so both sides reuse it.
  */
 
+import type { TravelPlanRules } from '#/features/gps/gps-travel.rules'
+
 export type HourlyBandName = 'daytime' | 'evening' | 'night'
 
 /**
@@ -36,6 +38,14 @@ export type GpsRateRules = {
   allowanceMinutes: number
 }
 
+/**
+ * Paid GPS travel of a job vehicle's crew (docs/gps-travel-pay-tasks.md, added 2026-12-16). A
+ * leg pays min(actual, planned) time at the flat base hourly rate. The planned time is the road
+ * route's drive time, or the road distance at the city and highway speeds when no route is known.
+ * On by default (decision 9); HR can turn it off from a start month.
+ */
+export type GpsTravelRateRules = TravelPlanRules & { enabled: boolean }
+
 /** Every adjustable payroll multiplier, band edge and allowance. Percentages are of the base rate. */
 export type RateRules = {
   bands: RateBands
@@ -47,6 +57,7 @@ export type RateRules = {
   fixedOvertimePercent: number
   fixedRestDayBasis: FixedRestDayBasis
   gps: GpsRateRules
+  gpsTravel: GpsTravelRateRules
   daytimeAllowanceMinutes: number
   shortRestDayMinutes: number
   /**
@@ -79,6 +90,15 @@ export const DEFAULT_PAYROLL_RATE_RULES: RateRules = {
     nightPercent: 130,
     restDayPercent: 130,
     allowanceMinutes: 20,
+  },
+  // Decisions 7 and 9 of the travel task list: on, 65 km/h in Tbilisi, 100 km/h outside, no buffer.
+  gpsTravel: {
+    enabled: true,
+    citySpeedKmh: 65,
+    highwaySpeedKmh: 100,
+    bufferMinutes: 0,
+    roadFactorPercent: 130,
+    reviewThresholdMinutes: 60,
   },
   daytimeAllowanceMinutes: 120,
   shortRestDayMinutes: 240,
@@ -165,7 +185,11 @@ export function multiplierLabel(percent: number) {
  */
 export type StoredRateRules = Omit<
   RateRules,
-  'fixedRestDayBasis' | 'fixedOvertimePercent' | 'gps' | 'gpsLongVisitMinutes'
+  | 'fixedRestDayBasis'
+  | 'fixedOvertimePercent'
+  | 'gps'
+  | 'gpsTravel'
+  | 'gpsLongVisitMinutes'
 > & {
   fixedRestDayBasis?: FixedRestDayBasis
   /** Added 2026-12-12; older versions read as 100%. */
@@ -175,6 +199,8 @@ export type StoredRateRules = Omit<
   gpsAllowanceMinutes?: number
   /** Added 2026-12-14; older versions read as 12 hours. */
   gpsLongVisitMinutes?: number
+  /** Added 2026-12-16; older versions read as the default rules, with travel on (decision 9). */
+  gpsTravel?: GpsTravelRateRules
 }
 
 /**
@@ -207,8 +233,18 @@ export function normalizeStoredRateRules(rules: StoredRateRules): RateRules {
     gpsLongVisitMinutes:
       rules.gpsLongVisitMinutes ??
       DEFAULT_PAYROLL_RATE_RULES.gpsLongVisitMinutes,
+    gpsTravel: rules.gpsTravel ?? { ...DEFAULT_PAYROLL_RATE_RULES.gpsTravel },
   }
 }
+
+const gpsTravelKeys = [
+  'enabled',
+  'citySpeedKmh',
+  'highwaySpeedKmh',
+  'bufferMinutes',
+  'roadFactorPercent',
+  'reviewThresholdMinutes',
+] as const satisfies readonly (keyof GpsTravelRateRules)[]
 
 const ruleNumberKeys = [
   'eveningPercent',
@@ -221,7 +257,7 @@ const ruleNumberKeys = [
   'gpsLongVisitMinutes',
 ] as const satisfies readonly (keyof Omit<
   RateRules,
-  'bands' | 'fixedRestDayBasis' | 'gps'
+  'bands' | 'fixedRestDayBasis' | 'gps' | 'gpsTravel'
 >)[]
 
 const gpsNumberKeys = [
@@ -249,7 +285,8 @@ export function rateRulesEqual(left: RateRules, right: RateRules) {
     bandsEqual(left.gps.bands, right.gps.bands) &&
     left.fixedRestDayBasis === right.fixedRestDayBasis &&
     ruleNumberKeys.every((key) => left[key] === right[key]) &&
-    gpsNumberKeys.every((key) => left.gps[key] === right.gps[key])
+    gpsNumberKeys.every((key) => left.gps[key] === right.gps[key]) &&
+    gpsTravelKeys.every((key) => left.gpsTravel[key] === right.gpsTravel[key])
   )
 }
 

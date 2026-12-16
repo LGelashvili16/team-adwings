@@ -3,5 +3,6 @@ Dockerfile text eol=lf
 docker/*.sh text eol=lf
 docker/deploy/*.sh text eol=lf
 docker/photon/*.sh text eol=lf
+docker/osrm/*.sh text eol=lf
 docker/Caddyfile text eol=lf
 .githooks/* text eol=lf

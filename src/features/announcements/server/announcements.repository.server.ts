@@ -244,7 +244,10 @@ export async function nextLogin(
 /** Upper bound of simultaneously shown banners; older ones surface as newer ones are read. */
 const ACTIVE_BANNER_LIMIT = 20
 /**
- * The recipient's unread banners that have not passed their company-local last day.
+ * Unread banners that have not passed their company-local last day, for their recipients and
+ * for the author, who sees their own banner on top of the app like everyone else. The author
+ * gets no recipient row at publication; confirming the banner creates one with read_at, which
+ * then hides it the same way as for recipients, and a later reminder shows it again.
  * Critical banners come first, then warnings, then newest. Only a bounded excerpt of the body
  * is returned; the reader loads the full text on demand.
  */
@@ -263,12 +266,15 @@ export async function activeBanners(
       bannerExpiresOn: announcement.bannerExpiresOn,
     })
     .from(announcement)
-    .innerJoin(announcementRecipient, recipientJoin(actorId))
+    .leftJoin(announcementRecipient, recipientJoin(actorId))
     .where(
       and(
         visible,
         isNotNull(announcement.bannerTone),
-        ne(announcement.authorId, actorId),
+        or(
+          isNotNull(announcementRecipient.userId),
+          eq(announcement.authorId, actorId),
+        ),
         or(isNull(announcementRecipient.readAt), acknowledgedBeforeReminder),
         bannerUnexpired,
       ),

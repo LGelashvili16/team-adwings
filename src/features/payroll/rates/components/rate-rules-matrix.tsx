@@ -65,6 +65,13 @@ export function RateRulesMatrix({ rules }: { rules: RateRules }) {
       value: `+${formatMinutes(rules.gps.allowanceMinutes)}`,
     },
     {
+      label: 'GPS გზა',
+      window: rules.gpsTravel.enabled
+        ? `გზის მარშრუტით; მის გარეშე თბილისში ${rules.gpsTravel.citySpeedKmh} კმ/სთ, გარეთ ${rules.gpsTravel.highwaySpeedKmh} კმ/სთ`
+        : 'არ ანაზღაურდება',
+      value: rules.gpsTravel.enabled ? 'საბაზისო' : 'გამორთულია',
+    },
+    {
       label: 'დამატებითი დღის საათები',
       window: 'გადამოწმების ზღვარი',
       value: formatMinutes(rules.daytimeAllowanceMinutes),
@@ -78,6 +85,11 @@ export function RateRulesMatrix({ rules }: { rules: RateRules }) {
       label: 'GPS გრძელი ვიზიტის ზღვარი',
       window: 'გადამოწმების ზღვარი',
       value: formatMinutes(rules.gpsLongVisitMinutes),
+    },
+    {
+      label: 'GPS გზის გადამოწმების ზღვარი',
+      window: 'დაგეგმილზე მეტი გზა',
+      value: formatMinutes(rules.gpsTravel.reviewThresholdMinutes),
     },
   ]
   return (

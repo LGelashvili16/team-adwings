@@ -473,3 +473,28 @@ export async function addConvertedExtraLine(
     () => 'ავტომატური დამატება ბონუსად დაემატა.',
   )
 }
+
+/**
+ * GPS crew correction interface: a crew change moves GPS pay between people, so the visit's
+ * payroll month must still be open for each of them. Takes the month lock first, the same lock
+ * order as the adjustments page, and refuses a month finalized in the old format or a person whose
+ * salary for that month is already paid. The caller owns the transaction.
+ */
+export async function assertPayrollMonthOpenFor(
+  tx: PayrollTransaction,
+  employeeIds: readonly string[],
+  month: string,
+) {
+  await repository.lockMonth(tx, month)
+  if ((await state(tx, month)).closed)
+    throw new MonthlyPayrollError(
+      'ამ თვის ხელფასი უკვე დასრულებულია, ამიტომ შემსრულებლები აღარ იცვლება.',
+    )
+  for (const employeeId of employeeIds) {
+    const payments = await repository.employeePayments(tx, employeeId, month)
+    if (payments.some((payment) => payment.stage === 'salary'))
+      throw new MonthlyPayrollError(
+        'ამ თვის ხელფასი უკვე გაცემულია, ამიტომ შემსრულებლები აღარ იცვლება.',
+      )
+  }
+}

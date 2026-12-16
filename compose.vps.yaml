@@ -23,6 +23,9 @@ x-web: &web
     GEOCODING_BASE_URL: ${GEOCODING_BASE_URL:-https://photon.komoot.io}
     GEOCODING_FALLBACK_PROVIDER: ${GEOCODING_FALLBACK_PROVIDER:-none}
     GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
+    # Road routes for paid GPS travel from our own OSRM server, asked before
+    # Geoapify. Empty keeps OSRM off; see docs/osrm-routing.md.
+    ROUTING_OSRM_URL: ${ROUTING_OSRM_URL:-}
   healthcheck:
     test:
       [

@@ -2,6 +2,7 @@ import { createDailyLedger, finalizeDailySummaries } from './daily-ledger.rules'
 import { prorateMixedFixedSalary } from './fixed-proration.rules'
 import { buildFixedSalaryItems } from './fixed-salary-items.rules'
 import { buildGpsVisitItems, sortGpsVisits } from './gps-items.rules'
+import { buildGpsTravelItems } from './gps-travel-items.rules'
 import { summarizeGpsVisits } from './gps-visit-summary.rules'
 import { buildHourlyEarningItems } from './hourly-items.rules'
 import {
@@ -30,6 +31,7 @@ import type {
  * reference until a reviewer approves it; then its zone interval is removed from the clock-in
  * sessions before they are priced, and the GPS item pays that time instead. Clock-in time outside
  * the visit is unchanged and GPS time outside any clock-in is added, so nothing is paid twice.
+ * Paid GPS travel legs follow the same rule (docs/gps-travel-pay-tasks.md).
  */
 export function evaluateAttendancePayrollMonth(
   input: EvaluateMonthInput,
@@ -39,15 +41,21 @@ export function evaluateAttendancePayrollMonth(
   const items: AttendancePayrollItem[] = buildFixedSalaryItems(ctx)
 
   const sortedVisits = sortGpsVisits(input.gpsVisits ?? [])
+  // Paid travel of both salary kinds; approved hourly travel replaces clock-in time like GPS zones.
+  const travel = buildGpsTravelItems(
+    ctx,
+    input.gpsTravelLegs ?? [],
+    ctx.validSessions,
+  )
+  items.push(...travel.items)
   let gps: ReturnType<typeof buildGpsVisitItems> | null = null
   let hourly: ReturnType<typeof buildHourlyEarningItems> | null = null
   if (ctx.hasHourly && input.employmentConfirmed) {
     gps = buildGpsVisitItems(ctx, sortedVisits, ctx.validSessions)
-    hourly = buildHourlyEarningItems(
-      ctx,
-      ctx.validSessions,
-      gps.countedIntervals,
-    )
+    hourly = buildHourlyEarningItems(ctx, ctx.validSessions, [
+      ...gps.countedIntervals,
+      ...travel.countedIntervals,
+    ])
     items.push(...gps.items, ...hourly.items)
   }
 
@@ -73,9 +81,13 @@ export function evaluateAttendancePayrollMonth(
     hourlyCalculatedMinor: totals.hourlyCalculatedMinor,
     hourlyPayableSeconds: totals.hourlyPayableSeconds,
     firstHalfHourlyMinor:
-      (hourly?.firstHalfMinor ?? 0) + (gps?.firstHalfMinor ?? 0),
+      (hourly?.firstHalfMinor ?? 0) +
+      (gps?.firstHalfMinor ?? 0) +
+      travel.firstHalfMinor,
     firstHalfHourlySeconds:
-      (hourly?.firstHalfSeconds ?? 0) + (gps?.firstHalfSeconds ?? 0),
+      (hourly?.firstHalfSeconds ?? 0) +
+      (gps?.firstHalfSeconds ?? 0) +
+      travel.firstHalfSeconds,
     fixedBase: resolveFixedMonthBase(ctx, proration),
     breakdown: buildMonthBreakdown(ctx, proration, totals, shifts),
     dailySummaries: finalizeDailySummaries(ledger),

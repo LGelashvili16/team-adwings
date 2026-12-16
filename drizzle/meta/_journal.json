@@ -764,6 +764,34 @@
       "when": 1797361204098,
       "tag": "0108_attendance_gps_departure",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797409191094,
+      "tag": "0109_gps_visit_crew_correction",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797422114086,
+      "tag": "0110_gps_travel_leg",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1797426588778,
+      "tag": "0111_gps_travel_route",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1797445163774,
+      "tag": "0112_gps_travel_route_provider",
+      "breakpoints": true
     }
   ]
 }

@@ -18,7 +18,8 @@ export function ReviewItemAmount({
   display: ReviewItemDisplay
 }) {
   const isReference =
-    item.itemKind === 'gps_job_earning' && !isCountedGpsItem(item)
+    (item.itemKind === 'gps_job_earning' || item.itemKind === 'gps_travel') &&
+    !isCountedGpsItem(item)
   return (
     <>
       {display.amountMinor !== null ? (

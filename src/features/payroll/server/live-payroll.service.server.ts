@@ -324,6 +324,7 @@ export async function readMyLivePayroll(
         salaryMinor: amounts.salaryMinor,
         totalMinor: amounts.totalMinor,
         extraWorkedSeconds: own.extraWorkedSeconds,
+        travelSeconds: own.travelSeconds,
         adjustments,
         hourlyPayableSeconds: sliced.hourlyPayableSeconds,
         workedSeconds: sliced.days.reduce(

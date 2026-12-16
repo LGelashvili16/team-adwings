@@ -19,10 +19,22 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # Empty when the secret is missing (for example on a pull request from a fork),
+      # so the Docker Hub login below is skipped and images are pulled anonymously.
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      # Pull BuildKit and the Node base image with our own Docker Hub limit instead of the
+      # shared address of GitHub's runner, which Docker Hub sometimes refuses.
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/setup-buildx-action@v3
       - name: Validate release scripts
         run: |
@@ -108,10 +120,19 @@ jobs:
     outputs:
       image: ${{ steps.digests.outputs.image }}
       migrations: ${{ steps.digests.outputs.migrations }}
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      # Same Docker Hub login as in checks; the ghcr.io login below is for pushing our image.
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/setup-buildx-action@v3
       - name: Compute lowercase image repository
         id: meta

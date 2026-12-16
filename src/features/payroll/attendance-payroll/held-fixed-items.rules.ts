@@ -2,8 +2,8 @@ import type { PayrollAttendanceItemKind } from '#/db/schema/payroll/payroll-atte
 import type { AttendancePayrollItem } from '../attendance-payroll.types'
 
 /**
- * Fixed-salary extras that are only suggestions: the rest-day bonus, overtime, and the evening and
- * night premium. Decided on 2026-12-15: their amount never counts in any total and the employee
+ * Fixed-salary extras that are only suggestions: the rest-day bonus, overtime, the evening and
+ * night premium, and paid GPS travel (added 2026-12-16). Decided on 2026-12-15: their amount never counts in any total and the employee
  * never sees it. HR pays extra work by converting the suggestion into an ordinary manual bonus or
  * premium line, which every view shows the same way.
  */
@@ -12,6 +12,7 @@ const fixedExtraItemKinds: ReadonlySet<string> =
     'fixed_rest_day_bonus',
     'fixed_overtime',
     'fixed_evening_premium',
+    'fixed_gps_travel',
   ])
 
 export function isFixedExtraItemKind(itemKind: string) {

@@ -47,7 +47,7 @@ export function AnnouncementBannerView({
             <Icon className="size-icon-md" />
           </span>
         ) : null}
-        {/* Keyed by announcement so switching banners cross-fades the text instead of swapping it. */}
+        {/* Keyed by announcement so a banner moving into this place fades its text in. */}
         <div
           key={id}
           // Critical banners interrupt assistive technology once; others are announced politely.
@@ -66,7 +66,7 @@ export function AnnouncementBannerView({
         </div>
         <div
           className={cn(
-            // Narrow banners give the controls the full width so pager and actions share one row.
+            // Narrow banners give the controls their own full-width row below the text.
             'col-span-full flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @xl:col-span-1 @xl:justify-end',
             Icon ? '@xl:col-start-3' : '@xl:col-start-2',
           )}

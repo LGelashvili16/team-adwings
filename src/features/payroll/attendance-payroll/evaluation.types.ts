@@ -1,5 +1,12 @@
 import type { GpsVisitStatus } from '#/db/schema/gps/gps-geofence.schema'
+import type { TravelRouteProvider } from '#/db/schema/gps/gps-travel.schema'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
+import type {
+  TravelLegDestinationKind,
+  TravelLegOriginKind,
+  TravelPoint,
+  TravelRoute,
+} from '#/features/gps/gps-travel.rules'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 import type { RateRules } from '../rates/payroll-rates.rules'
 import type { SalaryTerm } from '../salary.types'
@@ -69,6 +76,34 @@ export type GpsJobVisitPayrollInput = {
   status: GpsVisitStatus
   /** Georgian diagnostic from the presence worker, such as overlapping job zones. */
   note?: string | null
+  /** Crew corrections of this person's row on the visit; 0 or absent for the snapshot at entry. */
+  crewRevision?: number
+}
+
+/** One GPS travel leg earned by this employee, the input of paid travel (docs/gps-travel-pay-tasks.md). */
+export type GpsTravelLegPayrollInput = {
+  legId: string
+  /** Company-local date of the departure. */
+  workDate: string
+  timezone?: string
+  originKind: TravelLegOriginKind
+  destinationKind: TravelLegDestinationKind
+  fromJobTitle: string | null
+  toJobTitle: string | null
+  departedAt: Date
+  /** Null when the vehicle never returned to the office. */
+  arrivedAt: Date | null
+  straightLineMeters: number | null
+  /** Start and end points of the leg; null when unknown. */
+  from: TravelPoint | null
+  to: TravelPoint | null
+  /** Road distance and drive time with the routing provider that gave them; null when not known. */
+  route: (TravelRoute & { provider: TravelRouteProvider }) | null
+  officeDistanceJobId: string | null
+  /** HR's distance for the office leg in force for this month; null when none. */
+  overrideMeters: number | null
+  /** The employee's recorded crew rows that earn the leg, with their correction revisions. */
+  crewVisits: ReadonlyArray<{ visitId: string; revision: number }>
 }
 
 export type EvaluateMonthInput = {
@@ -83,6 +118,7 @@ export type EvaluateMonthInput = {
   restDayPolicyTimeline: readonly PolicyPoint[]
   sessions: readonly AttendanceSessionInput[]
   gpsVisits?: readonly GpsJobVisitPayrollInput[]
+  gpsTravelLegs?: readonly GpsTravelLegPayrollInput[]
   decisionsByKey: ReadonlyMap<string, AttendancePayrollDecisionRecord>
   /** Rate rules in force for this earning month; defaults to the original confirmed rules. */
   rates?: RateRules

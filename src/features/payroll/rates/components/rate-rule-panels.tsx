@@ -1,5 +1,6 @@
 import { formatMinutes } from '../payroll-rates.presentation'
 import { FixedRestDayBasisField } from './fixed-rest-day-basis-field'
+import { GpsTravelRules } from './gps-travel-rules'
 import { PayBandHeadings, PayBandRows, PayRuleRow } from './pay-band-table'
 import { RateNumberField } from './rate-number-field'
 import type { PayrollRatesForm } from '../hooks/use-payroll-rates-form'
@@ -60,6 +61,7 @@ export function GpsRulesPanel({ form, baseline }: RulePanelProps) {
           }
         />
       </div>
+      <GpsTravelRules form={form} baseline={baseline} />
     </>
   )
 }

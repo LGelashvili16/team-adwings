@@ -1,7 +1,10 @@
 import { format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
-import { isCountedGpsItem } from './attendance-payroll/gps-counted.rules'
+import {
+  isCountedGpsItem,
+  isGpsItemKind,
+} from './attendance-payroll/gps-counted.rules'
 import type {
   AttendancePayrollBreakdown,
   AttendancePayrollDailySummary,
@@ -12,9 +15,7 @@ import type {
 
 /** Items waiting for review that hold up the salary. Waiting GPS items never do. */
 function blocksSalaryReview(item: AttendancePayrollItem) {
-  return (
-    item.reviewStatus === 'needs_review' && item.itemKind !== 'gps_job_earning'
-  )
+  return item.reviewStatus === 'needs_review' && !isGpsItemKind(item.itemKind)
 }
 
 export const GEORGIAN_WEEKDAYS_SHORT = [

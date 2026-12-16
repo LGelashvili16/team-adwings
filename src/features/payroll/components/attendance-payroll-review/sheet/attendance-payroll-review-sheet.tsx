@@ -140,7 +140,7 @@ export function AttendancePayrollReviewSheet({
         initialFocus={popupRef}
         finalFocus={finalFocus}
         showCloseButton={false}
-        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
+        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-3xl"
       >
         <ReviewSheetHeader
           // A sheet opened from a link has no row name; it uses the loaded detail's.

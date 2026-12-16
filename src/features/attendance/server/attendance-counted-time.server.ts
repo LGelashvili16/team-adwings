@@ -19,7 +19,7 @@ export const awaitingClockUnblockSql = sql<boolean>`exists (select 1 from attend
  * vehicle left, or only flagged it, with the departure time and the stops walked over. Like
  * `awaitingClockUnblockSql`, it references `attendance_session` by name for correlated use.
  */
-export const gpsDepartureSql = sql<GpsDepartureInfo | null>`(select json_build_object('trigger', d.trigger, 'outcome', d.outcome, 'departedAt', d.departed_at, 'flagReason', d.flag_reason, 'stops', d.stops, 'silentExit', coalesce((select c.silent from gps_office_crossing c where c.id = d.office_crossing_id), false)) from attendance_gps_departure d where d.session_id = attendance_session.id)`
+export const gpsDepartureSql = sql<GpsDepartureInfo | null>`(select json_build_object('trigger', d.trigger, 'outcome', d.outcome, 'departedAt', d.departed_at, 'flagReason', d.flag_reason, 'stops', d.stops, 'silentExit', coalesce((select c.silent from gps_office_crossing c where c.id = d.office_crossing_id), false), 'crewCorrected', d.crew_corrected_at is not null) from attendance_gps_departure d where d.session_id = attendance_session.id)`
 
 /** Counted seconds of one session row: 0 while it awaits HR's unblock, else its elapsed time up to `now`. */
 export function countedSessionSecondsSql(now: Date | string) {

@@ -605,6 +605,7 @@ async function readRecordedVisitRows(
       status: gpsJobVisit.status,
       note: gpsJobVisit.note,
       onSiteSeconds: gpsJobVisitCrew.onSiteSeconds,
+      crewRevision: gpsJobVisitCrew.revision,
     })
     .from(gpsJobVisitCrew)
     .innerJoin(gpsJobVisit, eq(gpsJobVisit.id, gpsJobVisitCrew.visitId))
@@ -715,6 +716,7 @@ export async function readGpsVisitsForPayrollBatch(
       onSiteSeconds: row.onSiteSeconds,
       status: row.status,
       note: row.note || null,
+      crewRevision: row.crewRevision,
     })
     result.set(row.employeeId, bucket)
   }

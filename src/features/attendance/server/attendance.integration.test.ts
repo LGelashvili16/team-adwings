@@ -2951,12 +2951,19 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       'attendance-b': null,
     })
 
-    // 21:30: the hourly employee earns the evening premium and the fixed salary its held proposal.
+    // 21:30: the hourly employee earns the evening premium. The fixed salary gets no badge,
+    // because its premium is only a held payroll proposal.
     time('2026-11-04T17:30:00Z')
     const evening = { band: 'evening', percent: 110 }
     expect(await premiums(administrator)).toMatchObject({
       'attendance-a': evening,
-      'attendance-b': evening,
+      'attendance-b': null,
+    })
+    // 00:30: the night band (+30%) follows the same rule, hourly only.
+    time('2026-11-04T20:30:00Z')
+    expect(await premiums(administrator)).toMatchObject({
+      'attendance-a': { band: 'night', percent: 130 },
+      'attendance-b': null,
     })
     // Only company-wide readers see it: an assigned reviewer gets the row without the premium.
     await assign()
