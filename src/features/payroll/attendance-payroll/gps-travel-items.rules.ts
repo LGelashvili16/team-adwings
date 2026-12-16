@@ -204,6 +204,7 @@ export function buildGpsTravelItems(
       distanceSource: plan.distanceSource,
       straightLineMeters: leg.straightLineMeters,
       routeMeters: leg.route?.meters ?? null,
+      routeProvider: leg.route?.provider ?? null,
       plannedMeters: plan.plannedMeters,
       plannedSeconds: plan.plannedSeconds,
       actualSeconds: plan.actualSeconds,

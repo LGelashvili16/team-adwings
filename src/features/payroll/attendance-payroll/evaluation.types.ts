@@ -1,4 +1,5 @@
 import type { GpsVisitStatus } from '#/db/schema/gps/gps-geofence.schema'
+import type { TravelRouteProvider } from '#/db/schema/gps/gps-travel.schema'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type {
   TravelLegDestinationKind,
@@ -96,8 +97,8 @@ export type GpsTravelLegPayrollInput = {
   /** Start and end points of the leg; null when unknown. */
   from: TravelPoint | null
   to: TravelPoint | null
-  /** Road distance and drive time from the routing provider; null when not known. */
-  route: TravelRoute | null
+  /** Road distance and drive time with the routing provider that gave them; null when not known. */
+  route: (TravelRoute & { provider: TravelRouteProvider }) | null
   officeDistanceJobId: string | null
   /** HR's distance for the office leg in force for this month; null when none. */
   overrideMeters: number | null

@@ -1535,23 +1535,48 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       expect(notReturned?.flags).toContain('gps_travel_not_returned')
       expect(notReturned?.formula.travel?.arrivedAt).toBeNull()
 
-      // With a Geoapify key, legs get the road route; the second job B -> office drive reuses the
-      // first one's route without another request.
+      // With our OSRM server and a Geoapify key, legs get the road route from OSRM first. OSRM
+      // is down for the first request, so Geoapify answers that leg. The second job B -> office
+      // drive reuses an earlier leg's route, with its provider, without another request.
+      vi.stubEnv('ROUTING_OSRM_URL', 'http://osrm:5000')
       vi.stubEnv('GEOAPIFY_API_KEY', 'test_key_1234567890')
-      const routing = vi.fn().mockImplementation(
-        () =>
-          new Response(
+      let osrmRequests = 0
+      const routing = vi.fn().mockImplementation((url: URL) => {
+        if (new URL(url).host !== 'osrm:5000')
+          return new Response(
             JSON.stringify({
               features: [{ properties: { distance: 9100, time: 1140 } }],
             }),
             { status: 200 },
-          ),
-      )
+          )
+        osrmRequests++
+        return osrmRequests === 1
+          ? new Response('{}', { status: 503 })
+          : new Response(
+              JSON.stringify({
+                code: 'Ok',
+                routes: [{ distance: 9100, duration: 1140 }],
+              }),
+              { status: 200 },
+            )
+      })
       vi.stubGlobal('fetch', routing)
       expect(
         (await travelService.processGpsTravelLegs({ now: late })).routesFilled,
       ).toBe(4)
-      expect(routing).toHaveBeenCalledTimes(3)
+      // Three OSRM requests, one of which failed and was answered by Geoapify.
+      expect(osrmRequests).toBe(3)
+      expect(routing).toHaveBeenCalledTimes(4)
+      const providers = (
+        await sql().query(
+          `select route_provider, count(*)::int as legs from gps_travel_leg
+           where route_meters is not null group by route_provider order by route_provider`,
+        )
+      ).rows
+      expect(providers).toEqual([
+        { route_provider: 'geoapify', legs: 1 },
+        { route_provider: 'osrm', legs: 3 },
+      ])
       const routed = (await travelItems('gps-hourly-a')).find(
         (item) => item.date === '2026-11-18',
       )
@@ -1560,6 +1585,9 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         plannedMeters: 9100,
         plannedSeconds: 1140,
       })
+      expect(['osrm', 'geoapify']).toContain(
+        routed?.formula.travel?.routeProvider,
+      )
       vi.unstubAllGlobals()
       vi.unstubAllEnvs()
     })

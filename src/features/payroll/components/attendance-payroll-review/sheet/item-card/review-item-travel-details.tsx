@@ -12,6 +12,7 @@ import {
 import { attendancePayrollKey } from '#/features/payroll/attendance-payroll.queries'
 import { isCountedGpsItem } from '#/features/payroll/attendance-payroll/gps-counted.rules'
 import { monthlyKey } from '#/features/payroll/monthly.queries'
+import type { TravelRouteProvider } from '#/db/schema/gps/gps-travel.schema'
 import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
 import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import { formatTimeRange } from './review-item.presentation'
@@ -34,6 +35,42 @@ function automaticMeters(
     : Math.round(
         (travel.straightLineMeters * rates.gpsTravel.roadFactorPercent) / 100,
       )
+}
+
+const routeProviders = {
+  osrm: { href: 'https://project-osrm.org/', label: 'OSRM' },
+  geoapify: { href: 'https://www.geoapify.com/', label: 'Geoapify' },
+} as const
+
+function CreditLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="underline underline-offset-2"
+    >
+      {label}
+    </a>
+  )
+}
+
+/**
+ * Required attribution for a road route: both services route on OpenStreetMap data, and
+ * Geoapify's free plan asks for a visible link too.
+ */
+function RouteCredit({ provider }: { provider: TravelRouteProvider }) {
+  return (
+    <p className="text-muted-foreground">
+      გზის მარშრუტი:{' '}
+      <CreditLink
+        href="https://www.openstreetmap.org/copyright"
+        label="© OpenStreetMap"
+      />
+      {' · '}
+      <CreditLink {...routeProviders[provider]} />
+    </p>
+  )
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
@@ -167,6 +204,12 @@ export function GpsTravelDetails({
             {formatWorkedTime(overlapSeconds)}
           </strong>
         </p>
+      ) : null}
+      {/* Shown whenever a road route was used, including HR's distance timed at the route's speed. */}
+      {travel.routeProvider &&
+      (travel.distanceSource === 'route' ||
+        travel.distanceSource === 'hr_override') ? (
+        <RouteCredit provider={travel.routeProvider} />
       ) : null}
     </div>
   )

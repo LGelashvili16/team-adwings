@@ -27,12 +27,13 @@ import {
 } from '#/db/schema'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import {
-  geoapifyRoutingKey,
-  requestGeoapifyRoute,
-} from '#/server/integrations/routing-geoapify.server'
+  requestTravelRoute,
+  travelRouteProviders,
+} from '#/server/integrations/routing.server'
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
 import { GPS_TRAVEL_TRIP_LIMIT_MS, buildTravelLegs } from '../gps-travel.rules'
 import type { TravelPoint, TravelRoute } from '../gps-travel.rules'
+import type { TravelRouteProvider } from '#/db/schema/gps/gps-travel.schema'
 import type { GpsTravelLegPayrollInput } from '#/features/payroll/attendance-payroll/evaluation.types'
 import type { PayrollTransaction } from '#/features/payroll/server/payroll-settings.repository.server'
 
@@ -218,14 +219,15 @@ export async function processGpsTravelLegs(options?: {
 }
 
 /**
- * Asks the routing provider for the road distance and drive time of recent legs that have none.
- * A leg between the same two places as an earlier routed leg reuses that route without a request.
- * Requests run outside any transaction; each answer is saved on its own, so a slow provider never
- * holds database locks. Without a provider key nothing is asked and payroll plans the legs from
- * the straight line and the city and highway speeds. Returns how many legs received a route.
+ * Asks the routing providers (our OSRM server, then Geoapify) for the road distance and drive time
+ * of recent legs that have none, and saves which provider answered. A leg between the same two
+ * places as an earlier routed leg reuses that route without a request. Requests run outside any
+ * transaction; each answer is saved on its own, so a slow provider never holds database locks.
+ * Without any provider nothing is asked and payroll plans the legs from the straight line and the
+ * city and highway speeds. Returns how many legs received a route.
  */
 async function fillTravelRoutes(now: Date, legsFrom: Date) {
-  const apiKey = geoapifyRoutingKey()
+  const providers = travelRouteProviders()
   const pending = await db
     .select({
       id: gpsTravelLeg.id,
@@ -264,20 +266,21 @@ async function fillTravelRoutes(now: Date, legsFrom: Date) {
       continue
     const from = { latitude: leg.fromLatitude, longitude: leg.fromLongitude }
     const to = { latitude: leg.toLatitude, longitude: leg.toLongitude }
-    let route: TravelRoute | null = await reusableRoute(from, to)
-    if (!route && apiKey) {
-      route = await requestGeoapifyRoute(apiKey, from, to).catch(() => null)
+    let answer = await reusableRoute(from, to)
+    if (!answer && providers.length > 0) {
+      answer = await requestTravelRoute(providers, from, to)
       await db
         .update(gpsTravelLeg)
         .set({ routeCheckedAt: now })
         .where(eq(gpsTravelLeg.id, leg.id))
     }
-    if (!route) continue
+    if (!answer) continue
     await db
       .update(gpsTravelLeg)
       .set({
-        routeMeters: route.meters,
-        routeSeconds: route.seconds,
+        routeMeters: answer.route.meters,
+        routeSeconds: answer.route.seconds,
+        routeProvider: answer.provider,
         routeCheckedAt: now,
       })
       .where(and(eq(gpsTravelLeg.id, leg.id), isNull(gpsTravelLeg.routeMeters)))
@@ -286,11 +289,11 @@ async function fillTravelRoutes(now: Date, legsFrom: Date) {
   return filled
 }
 
-/** The route of an earlier leg between the same two places, if one is known. */
+/** The route of an earlier leg between the same two places, with its provider, if one is known. */
 async function reusableRoute(
   from: TravelPoint,
   to: TravelPoint,
-): Promise<TravelRoute | null> {
+): Promise<{ provider: TravelRouteProvider; route: TravelRoute } | null> {
   const near = (
     column:
       | typeof gpsTravelLeg.fromLatitude
@@ -308,6 +311,7 @@ async function reusableRoute(
       .select({
         meters: gpsTravelLeg.routeMeters,
         seconds: gpsTravelLeg.routeSeconds,
+        provider: gpsTravelLeg.routeProvider,
       })
       .from(gpsTravelLeg)
       .where(
@@ -322,8 +326,11 @@ async function reusableRoute(
       .orderBy(desc(gpsTravelLeg.createdAt))
       .limit(1)
   ).at(0)
-  return row?.meters && row.seconds
-    ? { meters: row.meters, seconds: row.seconds }
+  return row?.meters && row.seconds && row.provider
+    ? {
+        provider: row.provider,
+        route: { meters: row.meters, seconds: row.seconds },
+      }
     : null
 }
 
@@ -396,6 +403,7 @@ export async function readGpsTravelLegsForPayrollBatch(
       toLongitude: gpsTravelLeg.toLongitude,
       routeMeters: gpsTravelLeg.routeMeters,
       routeSeconds: gpsTravelLeg.routeSeconds,
+      routeProvider: gpsTravelLeg.routeProvider,
       fromJobTitle: originJob.title,
       toJobTitle: destinationJob.title,
     })
@@ -473,9 +481,15 @@ export async function readGpsTravelLegsForPayrollBatch(
           ? null
           : { latitude: row.toLatitude, longitude: row.toLongitude },
       route:
-        row.routeMeters === null || row.routeSeconds === null
+        row.routeMeters === null ||
+        row.routeSeconds === null ||
+        row.routeProvider === null
           ? null
-          : { meters: row.routeMeters, seconds: row.routeSeconds },
+          : {
+              meters: row.routeMeters,
+              seconds: row.routeSeconds,
+              provider: row.routeProvider,
+            },
       officeDistanceJobId: row.officeDistanceJobId,
       overrideMeters: row.officeDistanceJobId
         ? (distances.get(row.officeDistanceJobId) ?? null)

@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -62,6 +68,7 @@ function travelItem(
         distanceSource: 'computed',
         straightLineMeters: 50000,
         routeMeters: null,
+        routeProvider: null,
         plannedMeters: 65000,
         plannedSeconds: 54 * 60,
         actualSeconds: 75 * 60,
@@ -156,6 +163,27 @@ describe('GPS travel review details', () => {
       }),
     )
     expect(api.success).toHaveBeenCalledTimes(1)
+  })
+
+  it('credits OpenStreetMap and the routing service only when a road route was used', () => {
+    renderDetails(
+      travelItem({
+        distanceSource: 'route',
+        routeMeters: 13000,
+        routeProvider: 'osrm',
+        plannedMeters: 13000,
+      }),
+    )
+    expect(screen.getByText('გზის მარშრუტი')).toBeVisible()
+    expect(screen.getByRole('link', { name: '© OpenStreetMap' })).toHaveAttribute(
+      'href',
+      'https://www.openstreetmap.org/copyright',
+    )
+    expect(screen.getByRole('link', { name: 'OSRM' })).toBeVisible()
+    cleanup()
+
+    renderDetails(travelItem())
+    expect(screen.queryByRole('link', { name: '© OpenStreetMap' })).toBeNull()
   })
 
   it('offers no distance action to someone who only reads payroll', () => {

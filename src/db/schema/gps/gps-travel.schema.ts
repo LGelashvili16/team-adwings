@@ -25,6 +25,9 @@ export type TravelLegOriginKind = 'office_exit' | 'visit_exit'
 export type TravelLegDestinationKind =
   'visit_entry' | 'office_entry' | 'not_returned'
 
+/** Routing service that gave a leg's road route: our own OSRM server or Geoapify (docs/osrm-routing.md). */
+export type TravelRouteProvider = 'osrm' | 'geoapify'
+
 /**
  * One drive of a job vehicle between two GPS anchors (docs/gps-travel-pay-tasks.md): office exit
  * -> first job zone entry, job zone exit -> next job zone entry, last job zone exit -> office
@@ -96,15 +99,21 @@ export const gpsTravelLeg = pgTable(
       { onDelete: 'restrict' },
     ),
     /**
-     * Road distance in whole meters from the routing provider (Geoapify) between the two points;
-     * null until a route is known. Set together with `route_seconds`.
+     * Road distance in whole meters from the routing provider (`route_provider`) between the two
+     * points; null until a route is known. Set together with `route_seconds`.
      */
     routeMeters: integer('route_meters'),
-    /** Drive time in whole seconds from the routing provider; null until a route is known. */
+    /** Drive time in whole seconds from the routing provider, on roads without traffic; null until a route is known. */
     routeSeconds: integer('route_seconds'),
     /**
-     * UTC instant the GPS task last asked the routing provider; null when it has not asked yet
-     * (for example no provider key is configured). A failed request is retried later.
+     * Which service gave the route: 'osrm' (our own server, asked first) or 'geoapify'. A route
+     * reused from an earlier leg between the same places keeps that leg's provider. Null exactly
+     * when no route is known; routes saved before 2026-12-16 came from Geoapify.
+     */
+    routeProvider: text('route_provider').$type<TravelRouteProvider>(),
+    /**
+     * UTC instant the GPS task last asked the routing providers; null when it has not asked yet
+     * (for example no provider is configured). A failed request is retried later.
      */
     routeCheckedAt: timestamp('route_checked_at', { withTimezone: true }),
     /** Database-generated UTC instant the GPS task recorded the leg. */
@@ -146,7 +155,8 @@ export const gpsTravelLeg = pgTable(
         or (${table.destinationKind} = 'not_returned' and ${table.destinationCrossingId} is null and ${table.destinationVisitId} is null and ${table.arrivedAt} is null)
       ) and (${table.arrivedAt} is null or ${table.arrivedAt} >= ${table.departedAt})
       and (${table.straightLineMeters} is null or ${table.straightLineMeters} >= 0)
-      and ((${table.routeMeters} is null and ${table.routeSeconds} is null) or (${table.routeMeters} > 0 and ${table.routeSeconds} > 0))
+      and ((${table.routeMeters} is null and ${table.routeSeconds} is null and ${table.routeProvider} is null)
+        or (${table.routeMeters} > 0 and ${table.routeSeconds} > 0 and ${table.routeProvider} in ('osrm', 'geoapify')))
       and ((${table.fromLatitude} is null) = (${table.fromLongitude} is null))
       and ((${table.toLatitude} is null) = (${table.toLongitude} is null))`,
     ),

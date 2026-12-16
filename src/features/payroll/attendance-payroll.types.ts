@@ -2,6 +2,7 @@ import type {
   PayrollAttendanceDecisionAction,
   PayrollAttendanceItemKind,
 } from '#/db/schema/payroll/payroll-attendance.schema'
+import type { TravelRouteProvider } from '#/db/schema/gps/gps-travel.schema'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type {
   TravelLegDestinationKind,
@@ -80,6 +81,8 @@ export type GpsTravelFormula = {
   straightLineMeters: number | null
   /** Road distance from the routing provider; null when no route is known. */
   routeMeters: number | null
+  /** Service that gave the road route ('osrm' or 'geoapify'); null when no route is known. */
+  routeProvider: TravelRouteProvider | null
   plannedMeters: number | null
   plannedSeconds: number
   actualSeconds: number | null

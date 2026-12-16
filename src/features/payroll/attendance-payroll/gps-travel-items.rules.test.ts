@@ -71,7 +71,7 @@ function leg(
     straightLineMeters: 50000,
     from: null,
     to: null,
-    route: { meters: 65000, seconds: 54 * 60 },
+    route: { meters: 65000, seconds: 54 * 60, provider: 'osrm' },
     officeDistanceJobId: 'job-1',
     overrideMeters: null,
     crewVisits: [{ visitId: `visit-${id}`, revision: 0 }],
@@ -183,7 +183,7 @@ describe('paid GPS travel', () => {
     const between = {
       originKind: 'visit_exit' as const,
       straightLineMeters: 10000,
-      route: { meters: 13000, seconds: 23 * 60 },
+      route: { meters: 13000, seconds: 23 * 60, provider: 'osrm' as const },
       officeDistanceJobId: null,
     }
     const result = evaluate([

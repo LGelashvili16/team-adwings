@@ -100,6 +100,10 @@ It drops the crew at home or parks elsewhere. Decision 3: pay the planned return
 
 11. Route drive times are used as Geoapify returns them, with no traffic factor and no minimum time per leg, and the road factor stays at 130%. The real-data check showed that free-flow route times are often shorter than real city drives, so short city legs pay little; the owner chose not to raise them.
 
+## Decision recorded on 2026-12-17 (after the OSRM real-data check)
+
+12. Decision 11 applies to OSRM too: OSRM drive times are used as OSRM returns them, with no city traffic factor and no minimum time per leg. In the replay of 13 real legs (30 November to 15 December), daytime Tbilisi drives took 1.5 to 3 times OSRM's free-flow time; OSRM planned 177 paid minutes in total, against about 248 with a 150% city traffic factor and 191 with a 10 minute minimum. To be revisited after a month of real OSRM routes; legs more than 60 minutes over plan are already flagged for HR.
+
 ## Tasks
 
 The task list, with everything done on 2026-12-16 and the next tasks (self-hosted OSRM routing, payroll month close), is in [GPS travel pay checklist](gps-travel-pay-checklist.md).
