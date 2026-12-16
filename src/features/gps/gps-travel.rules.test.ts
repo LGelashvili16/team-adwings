@@ -181,6 +181,33 @@ describe('travel legs', () => {
     expect(nextMorning[1].destinationKind).toBe('not_returned')
   })
 
+  it('ignores a job inside the office zone, so the return goes to the last real job crew', () => {
+    // Real case of 2026-12-13: a job created about 60 m from the office.
+    const atOffice = visit('o', '01:00', '01:00', point(41.78206, 44.79307))
+    atOffice.entryAt = at('00:30')
+    const legs = buildTravelLegs({
+      crossings: [exit('out', '01:00'), entry('in', '15:58')],
+      visits: [
+        atOffice,
+        visit('g', '01:51', '15:28', point(41.6958, 44.7966)),
+        { ...visit('o2', '15:58', '17:23', point(41.78206, 44.79307)) },
+      ],
+      officePoint: point(41.782573, 44.793243),
+      officeRadiusMeters: 100,
+      now: at('23:00'),
+    })
+    expect(
+      legs.map((leg) => [
+        leg.originKind,
+        leg.destinationKind,
+        leg.crewVisitIds,
+      ]),
+    ).toEqual([
+      ['office_exit', 'visit_entry', ['g']],
+      ['visit_exit', 'office_entry', ['g']],
+    ])
+  })
+
   it('pays no leg for an office round trip without a job', () => {
     expect(
       buildTravelLegs({

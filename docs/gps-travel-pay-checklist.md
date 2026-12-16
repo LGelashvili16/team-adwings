@@ -40,14 +40,20 @@ Work done on 2026-12-16 is on branch `claude/gps-travel-pay-3a0cbc` (based on `r
 - [x] `/manage/guide`: payroll section **GPS გზა** and GPS section **GPS გზა: მონაკვეთები**, each with an example.
 - [x] `docs/payroll.md` (rate settings, GPS travel section) and `docs/gps-implementation-plan.md` (paid travel legs, routes, HR distance).
 
-### 6. Verification
+### 6. Real-data check on `refactor/payrolls`
+
+- [x] Replayed the tracker's real fixes of 30 November to 13 December on a temporary copy of the dev database (dropped afterwards), with the office saved on the jobs map and real Geoapify routes. 17 office crossings and 11 legs; the legs, crews and routes match the trips (for example office -> გალერი 01:00-01:51, route 13 km and 13 minutes, paid 13 minutes; the return 15:28-15:58 paid 15 minutes to the გალერი crew).
+- [x] Found and fixed: a job inside the office zone (ლოკაცია1, about 60 m from the office) split the 13 December return into a leg earned by the wrong crew and duplicated the 01:00 departure. Job visits inside the office zone are now ignored as stops; regression test in `gps-travel.rules.test.ts`.
+- [ ] Owner decision: Geoapify drive times are free-flow and often shorter than real city drives (2 km planned 2 minutes, driven in 9 to 10; 13.6 km planned 15, driven in 30), so short city legs are paid little. Options: a traffic factor on route times, or a minimum time per leg.
+
+### 7. Verification
 
 - [x] Tests: `gps-travel.rules.test.ts`, `gps-travel-items.rules.test.ts`, `routing-geoapify.server.test.ts`, `gps-travel.schemas.test.ts`, rate rule and schema tests, `review-item-travel-details.test.tsx`, `attendance-payroll-day-breakdown.test.ts`, the travel case in `live-payroll.rules.test.ts`, and the travel case in `gps-geofence-presence.integration.test.ts` (legs once, crews, approval, HR distance and unpaid months, crew correction, vehicle not returning, routes filled and reused).
 - [x] Last run on 2026-12-16: `pnpm lint` and `pnpm exec tsc --noEmit` clean; `pnpm test` 1470 passed; GPS and payroll DB suites with `RUN_MONTHLY_DB_TESTS=1` 379 passed; `pnpm db:check` clean; `pnpm build` succeeded.
 
 ## Next
 
-### 7. Self-hosted OSRM routing (VPS and local)
+### 8. Self-hosted OSRM routing (VPS and local)
 
 Goal: road distance and drive time from our own server, with no outside service, no API key and no daily limit. Order after this task: OSRM, then Geoapify, then the straight line and speeds. The app already uses OpenStreetMap data (Photon, the jobs map), and OSRM uses the same data; keep the "© OpenStreetMap contributors" credit visible where routes or maps are shown.
 
@@ -64,7 +70,7 @@ Estimated size (to confirm on the VPS): the Georgia extract is about 100 MB; pre
 - [ ] Docs: `docs/osrm-routing.md`, `docs/vps-deployment.md` (release steps), `docs/gps-implementation-plan.md`, `docs/payroll.md`, and the guide's **GPS გზა** sections.
 - [ ] Verify locally and on the VPS: a known office-to-job route matches the map within reason; CI trio and build pass.
 
-### 8. Payroll month close (თვის დახურვა)
+### 9. Payroll month close (თვის დახურვა)
 
 Goal: HR or the accountant closes a month after paying it, so later changes cannot quietly change a paid month. Payout recording was retired on 2026-12-09, so today no month is marked as paid, and the **საბოლოო** badge on live salaries is automatic and locks nothing.
 

@@ -80,6 +80,7 @@ export async function processGpsTravelLegs(options?: {
       version: companyOffice.version,
       latitude: companyOffice.latitude,
       longitude: companyOffice.longitude,
+      diameter: companyOffice.diameter,
     })
     .from(companyOffice)
     .orderBy(desc(companyOffice.version))
@@ -168,6 +169,7 @@ export async function processGpsTravelLegs(options?: {
             : { latitude: visit.latitude, longitude: visit.longitude },
       })),
       officePoint: currentOffice,
+      officeRadiusMeters: offices[0].diameter / 2,
       now,
     }).filter((draft) => draft.departedAt >= legsFrom)
     if (drafts.length === 0) continue

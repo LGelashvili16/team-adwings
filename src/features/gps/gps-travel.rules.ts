@@ -164,7 +164,9 @@ function straightLine(
  * - job zone exit -> nothing within the trip limit, or another office exit (`not_returned`).
  * An office exit followed by an office entry or exit, or by a job reached only after the trip
  * limit, was not a job trip and has no leg. Overlapping or touching visits are one stay, so the
- * crew in a shared zone travels once. A stay still open, or a return still inside the trip limit,
+ * crew in a shared zone travels once. A job whose site lies inside the office zone (for example a
+ * job created at the office itself) is not a stop: being there is being at the office, so its
+ * visits would otherwise split a return into a leg earned by the wrong crew. A stay still open, or a return still inside the trip limit,
  * yields nothing yet: the next run decides once the facts are known.
  */
 export function buildTravelLegs(params: {
@@ -172,9 +174,24 @@ export function buildTravelLegs(params: {
   visits: readonly VisitAnchor[]
   /** Current office location, the destination of a vehicle that never came back. */
   officePoint: TravelPoint | null
+  /** Radius of the office zone in meters; visits to jobs inside it are ignored. */
+  officeRadiusMeters?: number
   now: Date
 }): TravelLegDraft[] {
-  const stays = groupStays(params.visits)
+  const { officePoint, officeRadiusMeters } = params
+  const awayFromOffice = params.visits.filter(
+    (visit) =>
+      !officePoint ||
+      !visit.point ||
+      officeRadiusMeters === undefined ||
+      haversineMeters(
+        visit.point.latitude,
+        visit.point.longitude,
+        officePoint.latitude,
+        officePoint.longitude,
+      ) > officeRadiusMeters,
+  )
+  const stays = groupStays(awayFromOffice)
   const legs: TravelLegDraft[] = []
 
   for (const crossing of params.crossings) {
