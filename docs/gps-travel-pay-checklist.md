@@ -2,7 +2,7 @@
 
 Working checklist for paid GPS travel and its follow-ups. Design and decisions 1 to 10 are in [GPS travel pay](gps-travel-pay-tasks.md). Mark an item `[x]` only after it is implemented and verified, and note how.
 
-Work done on 2026-12-16 is on branch `claude/gps-travel-pay-3a0cbc` (based on `refactor/payrolls`). Migrations 0110 and 0111 are applied to the local development database.
+Status on 2026-12-16: sections 1 to 7 are done and merged into `refactor/payrolls` (commits `b9c430a` and `b1462b5`); sections 8 (OSRM) and 9 (month close) are not started. `[x]` = done and verified, `[ ]` = not done. Migrations 0110 and 0111 are applied to the local development database.
 
 ## Done on 2026-12-16
 
@@ -44,12 +44,13 @@ Work done on 2026-12-16 is on branch `claude/gps-travel-pay-3a0cbc` (based on `r
 
 - [x] Replayed the tracker's real fixes of 30 November to 13 December on a temporary copy of the dev database (dropped afterwards), with the office saved on the jobs map and real Geoapify routes. 17 office crossings and 11 legs; the legs, crews and routes match the trips (for example office -> გალერი 01:00-01:51, route 13 km and 13 minutes, paid 13 minutes; the return 15:28-15:58 paid 15 minutes to the გალერი crew).
 - [x] Found and fixed: a job inside the office zone (ლოკაცია1, about 60 m from the office) split the 13 December return into a leg earned by the wrong crew and duplicated the 01:00 departure. Job visits inside the office zone are now ignored as stops; regression test in `gps-travel.rules.test.ts`.
-- [ ] Owner decision: Geoapify drive times are free-flow and often shorter than real city drives (2 km planned 2 minutes, driven in 9 to 10; 13.6 km planned 15, driven in 30), so short city legs are paid little. Options: a traffic factor on route times, or a minimum time per leg.
+- [x] Owner decision (decision 11, 2026-12-16): no traffic factor and no minimum time. Geoapify drive times stay as they are and the road factor stays at 130%, although free-flow route times are often shorter than real city drives (2 km planned 2 minutes, driven in 9 to 10; 13.6 km planned 15, driven in 30).
 
 ### 7. Verification
 
 - [x] Tests: `gps-travel.rules.test.ts`, `gps-travel-items.rules.test.ts`, `routing-geoapify.server.test.ts`, `gps-travel.schemas.test.ts`, rate rule and schema tests, `review-item-travel-details.test.tsx`, `attendance-payroll-day-breakdown.test.ts`, the travel case in `live-payroll.rules.test.ts`, and the travel case in `gps-geofence-presence.integration.test.ts` (legs once, crews, approval, HR distance and unpaid months, crew correction, vehicle not returning, routes filled and reused).
 - [x] Last run on 2026-12-16: `pnpm lint` and `pnpm exec tsc --noEmit` clean; `pnpm test` 1470 passed; GPS and payroll DB suites with `RUN_MONTHLY_DB_TESTS=1` 379 passed; `pnpm db:check` clean; `pnpm build` succeeded.
+- [x] After the office-zone fix: `pnpm lint` and `pnpm exec tsc --noEmit` clean; GPS suites with `RUN_MONTHLY_DB_TESTS=1` 111 passed; the commit hook's related tests passed.
 
 ## Next
 

@@ -1,6 +1,6 @@
 # Paid GPS travel time: design and task list
 
-Design and decisions for paid travel time, requested on 2026-12-16. It replaces decision 7 of [the overtime refactor](overtime-refactor-tasks.md) (travel unpaid apart from the 20-minute GPS allowance). The open questions were answered on 2026-12-16 and are recorded as decisions 1 to 10 below. Tasks: [GPS travel pay checklist](gps-travel-pay-checklist.md).
+Design and decisions for paid travel time, requested on 2026-12-16. It replaces decision 7 of [the overtime refactor](overtime-refactor-tasks.md) (travel unpaid apart from the 20-minute GPS allowance). The open questions were answered on 2026-12-16 and are recorded as decisions 1 to 11 below. Tasks: [GPS travel pay checklist](gps-travel-pay-checklist.md).
 
 Behavior reference: [payroll](payroll.md) (GPS counter), [GPS implementation plan](gps-implementation-plan.md), [attendance review](attendance-review.md), operating guide at `/manage/guide`.
 
@@ -95,6 +95,10 @@ It drops the crew at home or parks elsewhere. Decision 3: pay the planned return
 8. Replaces decision 4 for hourly salaries. Travel is paid even before the 8-hour shift is finished: the drive and the time in the job zone count from the office exit. The attendance session is not clocked out automatically at the office exit for now (a later refactor may add it); an approved leg replaces the overlapping clock-in time, so nothing is paid twice. Fixed salaries keep decision 4, because the salary already pays the shift. The 20-minute GPS allowance stays as before.
 9. Travel pay is on from now: the default rules have it on, and HR can turn it off from a month.
 10. HR's distance correction applies to every month that is not paid yet: every month after the latest month with a published payment or a statement finalized in the old format. Paid months keep the distance they were paid with.
+
+## Decision recorded on 2026-12-16 (after the real-data check)
+
+11. Route drive times are used as Geoapify returns them, with no traffic factor and no minimum time per leg, and the road factor stays at 130%. The real-data check showed that free-flow route times are often shorter than real city drives, so short city legs pay little; the owner chose not to raise them.
 
 ## Tasks
 
