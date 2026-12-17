@@ -137,6 +137,25 @@ describe('GPS travel rules', () => {
   })
 })
 
+describe('business trip rules', () => {
+  it('reads versions saved before business trips existed as 30 GEL a day and 130% on rest days', () => {
+    const { businessTrip: _added, ...stored } = DEFAULT_PAYROLL_RATE_RULES
+    expect(normalizeStoredRateRules(stored).businessTrip).toEqual({
+      dailyAllowanceMinor: 3000,
+      restDayPercent: 130,
+    })
+  })
+
+  it('treats a changed daily money as a real change', () => {
+    expect(
+      rateRulesEqual(DEFAULT_PAYROLL_RATE_RULES, {
+        ...DEFAULT_PAYROLL_RATE_RULES,
+        businessTrip: { dailyAllowanceMinor: 4000, restDayPercent: 130 },
+      }),
+    ).toBe(false)
+  })
+})
+
 describe('fixed rest-day bonus basis', () => {
   it('reads versions saved before the basis existed as per-day pricing', () => {
     const { fixedRestDayBasis: _added, ...stored } = DEFAULT_PAYROLL_RATE_RULES
@@ -204,6 +223,7 @@ describe('rateRulesEqual', () => {
           citySpeedKmh: 65,
           enabled: true,
         },
+        businessTrip: { restDayPercent: 130, dailyAllowanceMinor: 3000 },
         daytimeAllowanceMinutes: 120,
       }),
     ) as RateRules

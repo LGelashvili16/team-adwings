@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RoutingUnavailableError } from './routing-geoapify.server'
-import { osrmRoutingBaseUrl, requestOsrmRoute } from './routing-osrm.server'
+import {
+  osrmRoutingBaseUrl,
+  requestOsrmRoute,
+  requestOsrmRouteLine,
+  thinRouteLine,
+} from './routing-osrm.server'
 
 vi.mock('@tanstack/react-start/server-only', () => ({}))
 
@@ -35,6 +40,64 @@ describe('OSRM routing', () => {
     )
     expect(url.searchParams.get('overview')).toBe('false')
     expect(url.searchParams.get('skip_waypoints')).toBe('true')
+  })
+
+  it('asks for the full GeoJSON line for the trip map and thins it', async () => {
+    // A zigzag every point, about 100 m wide, so no point can be dropped without leaving the road.
+    const coordinates = Array.from({ length: 3000 }, (_, index) => [
+      44.8 - index / 1000,
+      41.7 + (index % 2) / 1000,
+    ])
+    const fetchMock = vi.fn().mockResolvedValue(
+      osrmAnswer({
+        code: 'Ok',
+        routes: [
+          {
+            distance: 372456.4,
+            duration: 16230.6,
+            geometry: { type: 'LineString', coordinates },
+          },
+        ],
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const answer = await requestOsrmRouteLine('http://osrm:5000', office, site)
+    expect(answer.route).toEqual({ meters: 372456, seconds: 16231 })
+    expect(answer.line.length).toBeLessThanOrEqual(2000)
+    expect(answer.line[0]).toEqual(coordinates[0])
+    expect(answer.line.at(-1)).toEqual(coordinates.at(-1))
+    const url = new URL(fetchMock.mock.calls[0][0] as URL)
+    expect(url.searchParams.get('overview')).toBe('full')
+    expect(url.searchParams.get('geometries')).toBe('geojson')
+    expect(url.searchParams.get('steps')).toBe('false')
+    expect(
+      thinRouteLine([
+        [1, 2],
+        [3, 4],
+      ]),
+    ).toEqual([
+      [1, 2],
+      [3, 4],
+    ])
+  })
+
+  it('thins a line without cutting its corners', () => {
+    // A straight road east, a right-angle turn, then a straight road north, 4000 points in all.
+    const east = Array.from({ length: 2000 }, (_, index): [number, number] => [
+      44.7 + index / 100_000,
+      41.7,
+    ])
+    const corner = east.at(-1) ?? [0, 0]
+    const north = Array.from({ length: 2000 }, (_, index): [number, number] => [
+      corner[0],
+      41.7 + (index + 1) / 100_000,
+    ])
+    const thinned = thinRouteLine([...east, ...north])
+    expect(thinned.length).toBeLessThan(10)
+    // The corner itself is kept, so the drawn line turns where the road turns.
+    expect(thinned).toContainEqual(corner)
+    expect(thinned[0]).toEqual(east[0])
+    expect(thinned.at(-1)).toEqual(north.at(-1))
   })
 
   it('turns errors, "no route" and malformed answers into a safe unavailable error', async () => {

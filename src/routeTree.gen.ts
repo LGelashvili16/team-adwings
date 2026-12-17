@@ -62,6 +62,9 @@ import { Route as AuthenticatedAdminSettingsSecurityRouteImport } from './routes
 import { Route as AuthenticatedAdminSettingsVacationRouteImport } from './routes/_authenticated/admin/settings/vacation'
 import { Route as AuthenticatedManageAttendanceIndexRouteImport } from './routes/_authenticated/manage/attendance/index'
 import { Route as AuthenticatedManageAttendanceUserIdRouteImport } from './routes/_authenticated/manage/attendance/$userId'
+import { Route as AuthenticatedManageBusinessTripsIndexRouteImport } from './routes/_authenticated/manage/business-trips/index'
+import { Route as AuthenticatedManageBusinessTripsTripIdRouteImport } from './routes/_authenticated/manage/business-trips/$tripId'
+import { Route as AuthenticatedManageBusinessTripsNewRouteImport } from './routes/_authenticated/manage/business-trips/new'
 import { Route as AuthenticatedManageEmployeesIndexRouteImport } from './routes/_authenticated/manage/employees/index'
 import { Route as AuthenticatedManageEmployeesEmployeeIdRouteImport } from './routes/_authenticated/manage/employees/$employeeId'
 import { Route as AuthenticatedManageGpsDeviceIdRouteImport } from './routes/_authenticated/manage/gps_.$deviceId'
@@ -369,6 +372,24 @@ const AuthenticatedManageAttendanceUserIdRoute =
     path: '/$userId',
     getParentRoute: () => AuthenticatedManageAttendanceRouteRoute,
   } as any)
+const AuthenticatedManageBusinessTripsIndexRoute =
+  AuthenticatedManageBusinessTripsIndexRouteImport.update({
+    id: '/business-trips/',
+    path: '/business-trips/',
+    getParentRoute: () => AuthenticatedManageRouteRoute,
+  } as any)
+const AuthenticatedManageBusinessTripsTripIdRoute =
+  AuthenticatedManageBusinessTripsTripIdRouteImport.update({
+    id: '/business-trips/$tripId',
+    path: '/business-trips/$tripId',
+    getParentRoute: () => AuthenticatedManageRouteRoute,
+  } as any)
+const AuthenticatedManageBusinessTripsNewRoute =
+  AuthenticatedManageBusinessTripsNewRouteImport.update({
+    id: '/business-trips/new',
+    path: '/business-trips/new',
+    getParentRoute: () => AuthenticatedManageRouteRoute,
+  } as any)
 const AuthenticatedManageEmployeesIndexRoute =
   AuthenticatedManageEmployeesIndexRouteImport.update({
     id: '/employees/',
@@ -494,6 +515,8 @@ export interface FileRoutesByFullPath {
   '/admin/settings/security': typeof AuthenticatedAdminSettingsSecurityRoute
   '/admin/settings/vacation': typeof AuthenticatedAdminSettingsVacationRoute
   '/manage/attendance/$userId': typeof AuthenticatedManageAttendanceUserIdRoute
+  '/manage/business-trips/$tripId': typeof AuthenticatedManageBusinessTripsTripIdRoute
+  '/manage/business-trips/new': typeof AuthenticatedManageBusinessTripsNewRoute
   '/manage/employees/$employeeId': typeof AuthenticatedManageEmployeesEmployeeIdRoute
   '/manage/gps/$deviceId': typeof AuthenticatedManageGpsDeviceIdRoute
   '/manage/payroll/$userId': typeof AuthenticatedManagePayrollUserIdRoute
@@ -503,6 +526,7 @@ export interface FileRoutesByFullPath {
   '/manage/payroll/review': typeof AuthenticatedManagePayrollReviewRoute
   '/manage/payroll/settings': typeof AuthenticatedManagePayrollSettingsRoute
   '/manage/attendance/': typeof AuthenticatedManageAttendanceIndexRoute
+  '/manage/business-trips/': typeof AuthenticatedManageBusinessTripsIndexRoute
   '/manage/employees/': typeof AuthenticatedManageEmployeesIndexRoute
   '/manage/payroll/': typeof AuthenticatedManagePayrollIndexRoute
   '/manage/payroll/deductions/$deductionId': typeof AuthenticatedManagePayrollDeductionsDeductionIdRoute
@@ -558,6 +582,8 @@ export interface FileRoutesByTo {
   '/admin/settings/security': typeof AuthenticatedAdminSettingsSecurityRoute
   '/admin/settings/vacation': typeof AuthenticatedAdminSettingsVacationRoute
   '/manage/attendance/$userId': typeof AuthenticatedManageAttendanceUserIdRoute
+  '/manage/business-trips/$tripId': typeof AuthenticatedManageBusinessTripsTripIdRoute
+  '/manage/business-trips/new': typeof AuthenticatedManageBusinessTripsNewRoute
   '/manage/employees/$employeeId': typeof AuthenticatedManageEmployeesEmployeeIdRoute
   '/manage/gps/$deviceId': typeof AuthenticatedManageGpsDeviceIdRoute
   '/manage/payroll/$userId': typeof AuthenticatedManagePayrollUserIdRoute
@@ -567,6 +593,7 @@ export interface FileRoutesByTo {
   '/manage/payroll/review': typeof AuthenticatedManagePayrollReviewRoute
   '/manage/payroll/settings': typeof AuthenticatedManagePayrollSettingsRoute
   '/manage/attendance': typeof AuthenticatedManageAttendanceIndexRoute
+  '/manage/business-trips': typeof AuthenticatedManageBusinessTripsIndexRoute
   '/manage/employees': typeof AuthenticatedManageEmployeesIndexRoute
   '/manage/payroll': typeof AuthenticatedManagePayrollIndexRoute
   '/manage/payroll/deductions/$deductionId': typeof AuthenticatedManagePayrollDeductionsDeductionIdRoute
@@ -626,6 +653,8 @@ export interface FileRoutesById {
   '/_authenticated/admin/settings/security': typeof AuthenticatedAdminSettingsSecurityRoute
   '/_authenticated/admin/settings/vacation': typeof AuthenticatedAdminSettingsVacationRoute
   '/_authenticated/manage/attendance/$userId': typeof AuthenticatedManageAttendanceUserIdRoute
+  '/_authenticated/manage/business-trips/$tripId': typeof AuthenticatedManageBusinessTripsTripIdRoute
+  '/_authenticated/manage/business-trips/new': typeof AuthenticatedManageBusinessTripsNewRoute
   '/_authenticated/manage/employees/$employeeId': typeof AuthenticatedManageEmployeesEmployeeIdRoute
   '/_authenticated/manage/gps_/$deviceId': typeof AuthenticatedManageGpsDeviceIdRoute
   '/_authenticated/manage/payroll/$userId': typeof AuthenticatedManagePayrollUserIdRoute
@@ -635,6 +664,7 @@ export interface FileRoutesById {
   '/_authenticated/manage/payroll/review': typeof AuthenticatedManagePayrollReviewRoute
   '/_authenticated/manage/payroll/settings': typeof AuthenticatedManagePayrollSettingsRoute
   '/_authenticated/manage/attendance/': typeof AuthenticatedManageAttendanceIndexRoute
+  '/_authenticated/manage/business-trips/': typeof AuthenticatedManageBusinessTripsIndexRoute
   '/_authenticated/manage/employees/': typeof AuthenticatedManageEmployeesIndexRoute
   '/_authenticated/manage/payroll/': typeof AuthenticatedManagePayrollIndexRoute
   '/_authenticated/manage/payroll/deductions/$deductionId': typeof AuthenticatedManagePayrollDeductionsDeductionIdRoute
@@ -694,6 +724,8 @@ export interface FileRouteTypes {
     | '/admin/settings/security'
     | '/admin/settings/vacation'
     | '/manage/attendance/$userId'
+    | '/manage/business-trips/$tripId'
+    | '/manage/business-trips/new'
     | '/manage/employees/$employeeId'
     | '/manage/gps/$deviceId'
     | '/manage/payroll/$userId'
@@ -703,6 +735,7 @@ export interface FileRouteTypes {
     | '/manage/payroll/review'
     | '/manage/payroll/settings'
     | '/manage/attendance/'
+    | '/manage/business-trips/'
     | '/manage/employees/'
     | '/manage/payroll/'
     | '/manage/payroll/deductions/$deductionId'
@@ -758,6 +791,8 @@ export interface FileRouteTypes {
     | '/admin/settings/security'
     | '/admin/settings/vacation'
     | '/manage/attendance/$userId'
+    | '/manage/business-trips/$tripId'
+    | '/manage/business-trips/new'
     | '/manage/employees/$employeeId'
     | '/manage/gps/$deviceId'
     | '/manage/payroll/$userId'
@@ -767,6 +802,7 @@ export interface FileRouteTypes {
     | '/manage/payroll/review'
     | '/manage/payroll/settings'
     | '/manage/attendance'
+    | '/manage/business-trips'
     | '/manage/employees'
     | '/manage/payroll'
     | '/manage/payroll/deductions/$deductionId'
@@ -825,6 +861,8 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/settings/security'
     | '/_authenticated/admin/settings/vacation'
     | '/_authenticated/manage/attendance/$userId'
+    | '/_authenticated/manage/business-trips/$tripId'
+    | '/_authenticated/manage/business-trips/new'
     | '/_authenticated/manage/employees/$employeeId'
     | '/_authenticated/manage/gps_/$deviceId'
     | '/_authenticated/manage/payroll/$userId'
@@ -834,6 +872,7 @@ export interface FileRouteTypes {
     | '/_authenticated/manage/payroll/review'
     | '/_authenticated/manage/payroll/settings'
     | '/_authenticated/manage/attendance/'
+    | '/_authenticated/manage/business-trips/'
     | '/_authenticated/manage/employees/'
     | '/_authenticated/manage/payroll/'
     | '/_authenticated/manage/payroll/deductions/$deductionId'
@@ -1224,6 +1263,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedManageAttendanceUserIdRouteImport
       parentRoute: typeof AuthenticatedManageAttendanceRouteRoute
     }
+    '/_authenticated/manage/business-trips/': {
+      id: '/_authenticated/manage/business-trips/'
+      path: '/business-trips'
+      fullPath: '/manage/business-trips/'
+      preLoaderRoute: typeof AuthenticatedManageBusinessTripsIndexRouteImport
+      parentRoute: typeof AuthenticatedManageRouteRoute
+    }
+    '/_authenticated/manage/business-trips/$tripId': {
+      id: '/_authenticated/manage/business-trips/$tripId'
+      path: '/business-trips/$tripId'
+      fullPath: '/manage/business-trips/$tripId'
+      preLoaderRoute: typeof AuthenticatedManageBusinessTripsTripIdRouteImport
+      parentRoute: typeof AuthenticatedManageRouteRoute
+    }
+    '/_authenticated/manage/business-trips/new': {
+      id: '/_authenticated/manage/business-trips/new'
+      path: '/business-trips/new'
+      fullPath: '/manage/business-trips/new'
+      preLoaderRoute: typeof AuthenticatedManageBusinessTripsNewRouteImport
+      parentRoute: typeof AuthenticatedManageRouteRoute
+    }
     '/_authenticated/manage/employees/': {
       id: '/_authenticated/manage/employees/'
       path: '/employees'
@@ -1391,6 +1451,8 @@ interface AuthenticatedManageRouteRouteChildren {
   AuthenticatedManageScheduleRoute: typeof AuthenticatedManageScheduleRoute
   AuthenticatedManageTeamsRoute: typeof AuthenticatedManageTeamsRoute
   AuthenticatedManageVacationsRoute: typeof AuthenticatedManageVacationsRoute
+  AuthenticatedManageBusinessTripsTripIdRoute: typeof AuthenticatedManageBusinessTripsTripIdRoute
+  AuthenticatedManageBusinessTripsNewRoute: typeof AuthenticatedManageBusinessTripsNewRoute
   AuthenticatedManageEmployeesEmployeeIdRoute: typeof AuthenticatedManageEmployeesEmployeeIdRoute
   AuthenticatedManageGpsDeviceIdRoute: typeof AuthenticatedManageGpsDeviceIdRoute
   AuthenticatedManagePayrollUserIdRoute: typeof AuthenticatedManagePayrollUserIdRoute
@@ -1399,6 +1461,7 @@ interface AuthenticatedManageRouteRouteChildren {
   AuthenticatedManagePayrollRatesRoute: typeof AuthenticatedManagePayrollRatesRoute
   AuthenticatedManagePayrollReviewRoute: typeof AuthenticatedManagePayrollReviewRoute
   AuthenticatedManagePayrollSettingsRoute: typeof AuthenticatedManagePayrollSettingsRoute
+  AuthenticatedManageBusinessTripsIndexRoute: typeof AuthenticatedManageBusinessTripsIndexRoute
   AuthenticatedManageEmployeesIndexRoute: typeof AuthenticatedManageEmployeesIndexRoute
   AuthenticatedManagePayrollIndexRoute: typeof AuthenticatedManagePayrollIndexRoute
   AuthenticatedManagePayrollDeductionsDeductionIdRoute: typeof AuthenticatedManagePayrollDeductionsDeductionIdRoute
@@ -1419,6 +1482,10 @@ const AuthenticatedManageRouteRouteChildren: AuthenticatedManageRouteRouteChildr
     AuthenticatedManageScheduleRoute: AuthenticatedManageScheduleRoute,
     AuthenticatedManageTeamsRoute: AuthenticatedManageTeamsRoute,
     AuthenticatedManageVacationsRoute: AuthenticatedManageVacationsRoute,
+    AuthenticatedManageBusinessTripsTripIdRoute:
+      AuthenticatedManageBusinessTripsTripIdRoute,
+    AuthenticatedManageBusinessTripsNewRoute:
+      AuthenticatedManageBusinessTripsNewRoute,
     AuthenticatedManageEmployeesEmployeeIdRoute:
       AuthenticatedManageEmployeesEmployeeIdRoute,
     AuthenticatedManageGpsDeviceIdRoute: AuthenticatedManageGpsDeviceIdRoute,
@@ -1433,6 +1500,8 @@ const AuthenticatedManageRouteRouteChildren: AuthenticatedManageRouteRouteChildr
       AuthenticatedManagePayrollReviewRoute,
     AuthenticatedManagePayrollSettingsRoute:
       AuthenticatedManagePayrollSettingsRoute,
+    AuthenticatedManageBusinessTripsIndexRoute:
+      AuthenticatedManageBusinessTripsIndexRoute,
     AuthenticatedManageEmployeesIndexRoute:
       AuthenticatedManageEmployeesIndexRoute,
     AuthenticatedManagePayrollIndexRoute: AuthenticatedManagePayrollIndexRoute,

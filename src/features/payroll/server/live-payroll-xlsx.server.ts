@@ -223,6 +223,11 @@ const columns: Column[] = [
     measure: (l) => formatNumber(l.salaryMinor ?? 0),
   },
   {
+    label: 'მივლინება (₾)',
+    align: 'right',
+    measure: (l) => formatNumber(l.businessTripMinor),
+  },
+  {
     label: 'ბონუსები (₾)',
     align: 'right',
     measure: (l) => formatNumber(l.bonusMinor),
@@ -312,19 +317,20 @@ export function buildLivePayrollXlsx(report: LivePayrollExport): Buffer {
         line.salaryMinor === null
           ? emptyCell(ref(3), style.moneyMuted(zebra))
           : amount(3, line.salaryMinor),
-        amount(4, line.bonusMinor),
-        amount(5, line.premiumMinor),
-        amount(6, line.fineMinor, true),
+        amount(4, line.businessTripMinor),
+        amount(5, line.bonusMinor),
+        amount(6, line.premiumMinor),
+        amount(7, line.fineMinor, true),
         line.totalMinor === null
-          ? emptyCell(ref(7), style.moneyMuted(zebra))
+          ? emptyCell(ref(8), style.moneyMuted(zebra))
           : moneyCell(
-              ref(7),
+              ref(8),
               line.totalMinor,
               line.totalMinor < 0
                 ? style.moneyFine(zebra)
                 : style.moneyBold(zebra),
             ),
-        textCell(ref(8), line.status, style.status(zebra)),
+        textCell(ref(9), line.status, style.status(zebra)),
       ].join('')}</row>`,
     )
   })
@@ -354,12 +360,13 @@ export function buildLivePayrollXlsx(report: LivePayrollExport): Buffer {
         emptyCell(`B${row}`, style.totalsText),
         sum(2, String(totals.workedSeconds / 86_400), style.totalsDuration),
         money(3, totals.salaryMinor),
-        money(4, totals.bonusMinor),
-        money(5, totals.premiumMinor),
-        money(6, totals.fineMinor, true),
-        money(7, totals.totalMinor),
+        money(4, totals.businessTripMinor),
+        money(5, totals.bonusMinor),
+        money(6, totals.premiumMinor),
+        money(7, totals.fineMinor, true),
+        money(8, totals.totalMinor),
         textCell(
-          `I${row}`,
+          `J${row}`,
           totals.missingTotalCount
             ? `ჯამში არ შედის: ${totals.missingTotalCount}`
             : '',

@@ -93,6 +93,7 @@ export function finalizeDailySummaries(ledger: DailyLedger) {
         day.eveningSeconds +
         day.nightSeconds +
         day.restDaySeconds +
-        day.gpsSeconds,
+        day.gpsSeconds +
+        (day.businessTripDaySeconds ?? 0),
     }))
 }

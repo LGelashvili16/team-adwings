@@ -122,6 +122,10 @@ export async function checkinCandidates(
       and not exists (select 1 from company_non_working_day n where n.date=d.day and n.removed_at is null)
       and not exists (select 1 from attendance_session s where s.employee_id=e.id and (s.ended_at is null or s.work_date=d.day))
       and not exists (select 1 from leave_request l where l.requester_id=e.user_id and l.status='approved' and l.start_date<=d.day and (l.end_date is null or d.day<=l.end_date))
+      -- A trip day is paid as 8 hours and clock-in is refused on it (business trips, decision 18),
+      -- so the person is not told to clock in.
+      and not exists (select 1 from business_trip_member m join business_trip bt on bt.id=m.trip_id
+        where m.employee_id=e.id and bt.status='active' and m.start_date<=d.day and d.day<=m.end_date)
   ) select * from c where ${undelivered} order by date,subject limit ${limit}`)
   ).rows
 }

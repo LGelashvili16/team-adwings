@@ -1,4 +1,9 @@
-import { IconCalendarWeek, IconClock, IconCoffee } from '@tabler/icons-react'
+import {
+  IconCalendarWeek,
+  IconClock,
+  IconCoffee,
+  IconLuggage,
+} from '@tabler/icons-react'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Badge } from '#/components/ui/badge'
 import { cn } from '#/lib/utils'
@@ -14,15 +19,21 @@ import {
   formatLeaveEndDate,
   kindLabels,
 } from '#/features/leave/leave.presentation'
+import {
+  businessTripDayLabel,
+  formatTripDates,
+} from '#/features/business-trips/business-trips.presentation'
 
 export function AttendanceScheduleWidget({
   workday,
   compact,
   approvedLeave,
+  businessTrip,
 }: {
   workday: AttendanceOverview['workday']
   compact: boolean
   approvedLeave?: ApprovedLeave | null
+  businessTrip?: AttendanceOverview['businessTrip']
 }) {
   return (
     <Card
@@ -59,6 +70,17 @@ export function AttendanceScheduleWidget({
               {approvedLeave.endDate !== approvedLeave.startDate
                 ? ` / ${formatLeaveEndDate(approvedLeave.endDate)}`
                 : ''}
+            </p>
+          </div>
+        ) : businessTrip ? (
+          <div className="flex flex-col gap-3">
+            <Badge variant="blue" className="w-fit">
+              <IconLuggage aria-hidden="true" data-icon="inline-start" />
+              {businessTripDayLabel}
+            </Badge>
+            <p className="text-sm text-muted-foreground">
+              {businessTrip.title} ·{' '}
+              {formatTripDates(businessTrip.startDate, businessTrip.endDate)}
             </p>
           </div>
         ) : workday.kind === 'scheduled' ? (
@@ -101,6 +123,7 @@ export function AttendanceScheduleWidget({
         )}
         {compact &&
         !approvedLeave &&
+        !businessTrip &&
         workday.kind === 'scheduled' &&
         workday.startsAt &&
         workday.endsAt ? (

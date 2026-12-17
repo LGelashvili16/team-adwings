@@ -26,6 +26,8 @@ export const rateNumberFields = [
   'gpsTravel.bufferMinutes',
   'gpsTravel.roadFactorPercent',
   'gpsTravel.reviewThresholdMinutes',
+  'businessTrip.dailyAllowanceMinor',
+  'businessTrip.restDayPercent',
   'daytimeAllowanceMinutes',
   'shortRestDayMinutes',
   'gpsLongVisitMinutes',
@@ -47,6 +49,8 @@ export const rateFieldLabels: Record<RateNumberField, string> = {
   'gpsTravel.bufferMinutes': 'GPS გზის დამატებითი წუთები',
   'gpsTravel.roadFactorPercent': 'GPS გზის კოეფიციენტი',
   'gpsTravel.reviewThresholdMinutes': 'GPS გზის გადამოწმების ზღვარი',
+  'businessTrip.dailyAllowanceMinor': 'მივლინების დღიური ანაზღაურება',
+  'businessTrip.restDayPercent': 'მივლინების დასვენების დღე',
   daytimeAllowanceMinutes: 'დამატებითი დღის საათები',
   shortRestDayMinutes: 'მოკლე ცვლის ზღვარი',
   gpsLongVisitMinutes: 'GPS გრძელი ვიზიტის ზღვარი',
@@ -73,6 +77,10 @@ export function rateFieldValue(rules: RateRules, field: RateNumberField) {
       return rules.gpsTravel.roadFactorPercent
     case 'gpsTravel.reviewThresholdMinutes':
       return rules.gpsTravel.reviewThresholdMinutes
+    case 'businessTrip.dailyAllowanceMinor':
+      return rules.businessTrip.dailyAllowanceMinor
+    case 'businessTrip.restDayPercent':
+      return rules.businessTrip.restDayPercent
     default:
       return rules[field]
   }
@@ -102,6 +110,7 @@ function isSpeedField(field: RateNumberField) {
 
 /** What a numeric rule measures, for its input suffix and formatting. */
 export function rateFieldUnit(field: RateNumberField) {
+  if (field === 'businessTrip.dailyAllowanceMinor') return 'money' as const
   if (isSpeedField(field)) return 'speed' as const
   return isPercentField(field) ? ('percent' as const) : ('minutes' as const)
 }
@@ -147,6 +156,7 @@ export function formatMinutes(minutes: number) {
  */
 export function formatRateValue(field: RateNumberField, value: number) {
   const unit = rateFieldUnit(field)
+  if (unit === 'money') return `${(value / 100).toFixed(2)} ₾`
   if (unit === 'speed') return `${value} კმ/სთ`
   if (field === 'gpsTravel.roadFactorPercent') return `${value}%`
   return unit === 'percent' ? premiumLabel(value) : formatMinutes(value)
@@ -239,7 +249,7 @@ export function exampleHourlyAmount(baseMinor: number, percent: number) {
 }
 
 /** The editor's rule groups, one card each, ordered by who they affect. */
-export type RateSection = 'clock' | 'gps' | 'fixed' | 'review'
+export type RateSection = 'clock' | 'gps' | 'fixed' | 'trip' | 'review'
 
 function sectionValues(section: RateSection, rules: RateRules) {
   switch (section) {
@@ -274,6 +284,11 @@ function sectionValues(section: RateSection, rules: RateRules) {
         rules.fixedRestDayBasis,
         rules.fixedOvertimePercent,
       ]
+    case 'trip':
+      return [
+        rules.businessTrip.dailyAllowanceMinor,
+        rules.businessTrip.restDayPercent,
+      ]
     case 'review':
       return [
         rules.daytimeAllowanceMinutes,
@@ -301,6 +316,7 @@ export const rateSections = [
   'clock',
   'gps',
   'fixed',
+  'trip',
   'review',
 ] as const satisfies readonly RateSection[]
 
@@ -311,6 +327,7 @@ export const rateSections = [
 export function rateSectionOfField(name: string): RateSection | null {
   if (name.startsWith('rules.gps.') || name.startsWith('rules.gpsTravel.'))
     return 'gps'
+  if (name.startsWith('rules.businessTrip.')) return 'trip'
   if (
     name.startsWith('rules.bands') ||
     name === 'rules.eveningPercent' ||

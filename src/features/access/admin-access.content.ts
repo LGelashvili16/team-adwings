@@ -32,6 +32,7 @@ export const permissionLabels: Record<Permission, string> = {
   'employees.manage': 'თანამშრომლებისა და ანგარიშების მართვა',
   'employees.employment.manage': 'დასაქმების პერიოდების დადასტურება',
   'leave.review': 'შვებულების განხილვა',
+  'business_trips.manage': 'მივლინებების მართვა',
   'reports.read': 'რეპორტების ნახვა',
   'guide.read': 'სისტემის სახელმძღვანელოს ნახვა',
   'admin.access': 'ადმინისტრირების განყოფილების გახსნა',

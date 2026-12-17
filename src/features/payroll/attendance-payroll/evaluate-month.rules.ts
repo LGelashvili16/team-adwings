@@ -1,6 +1,7 @@
 import { createDailyLedger, finalizeDailySummaries } from './daily-ledger.rules'
 import { prorateMixedFixedSalary } from './fixed-proration.rules'
 import { buildFixedSalaryItems } from './fixed-salary-items.rules'
+import { buildBusinessTripItems } from './business-trip-items.rules'
 import { buildGpsVisitItems, sortGpsVisits } from './gps-items.rules'
 import { buildGpsTravelItems } from './gps-travel-items.rules'
 import { summarizeGpsVisits } from './gps-visit-summary.rules'
@@ -31,7 +32,7 @@ import type {
  * reference until a reviewer approves it; then its zone interval is removed from the clock-in
  * sessions before they are priced, and the GPS item pays that time instead. Clock-in time outside
  * the visit is unchanged and GPS time outside any clock-in is added, so nothing is paid twice.
- * Paid GPS travel legs follow the same rule (docs/gps-travel-pay-tasks.md).
+ * Paid GPS travel legs follow the same rule (docs/gps/gps-travel-pay-tasks.md).
  */
 export function evaluateAttendancePayrollMonth(
   input: EvaluateMonthInput,
@@ -40,14 +41,27 @@ export function evaluateAttendancePayrollMonth(
   const proration = prorateMixedFixedSalary(ctx)
   const items: AttendancePayrollItem[] = buildFixedSalaryItems(ctx)
 
-  const sortedVisits = sortGpsVisits(input.gpsVisits ?? [])
+  // GPS zone time and GPS travel on a business trip day are not paid: the trip pays it (decision 8).
+  const sortedVisits = sortGpsVisits(
+    (input.gpsVisits ?? []).filter(
+      (visit) => !ctx.tripDates.has(visit.workDate),
+    ),
+  )
   // Paid travel of both salary kinds; approved hourly travel replaces clock-in time like GPS zones.
   const travel = buildGpsTravelItems(
     ctx,
-    input.gpsTravelLegs ?? [],
+    (input.gpsTravelLegs ?? []).filter(
+      (leg) => !ctx.tripDates.has(leg.workDate),
+    ),
     ctx.validSessions,
   )
   items.push(...travel.items)
+  const tripItems = buildBusinessTripItems(ctx, input.businessTrips ?? [])
+  items.push(...tripItems)
+  const firstHalfTripDays = tripItems.filter(
+    (item) =>
+      item.itemKind === 'business_trip_day' && item.date <= ctx.firstHalfCutoff,
+  )
   let gps: ReturnType<typeof buildGpsVisitItems> | null = null
   let hourly: ReturnType<typeof buildHourlyEarningItems> | null = null
   if (ctx.hasHourly && input.employmentConfirmed) {
@@ -83,11 +97,19 @@ export function evaluateAttendancePayrollMonth(
     firstHalfHourlyMinor:
       (hourly?.firstHalfMinor ?? 0) +
       (gps?.firstHalfMinor ?? 0) +
-      travel.firstHalfMinor,
+      travel.firstHalfMinor +
+      firstHalfTripDays.reduce(
+        (sum, item) => sum + (item.effectiveAmountMinor ?? 0),
+        0,
+      ),
     firstHalfHourlySeconds:
       (hourly?.firstHalfSeconds ?? 0) +
       (gps?.firstHalfSeconds ?? 0) +
-      travel.firstHalfSeconds,
+      travel.firstHalfSeconds +
+      firstHalfTripDays.reduce(
+        (sum, item) => sum + (item.effectiveSeconds ?? 0),
+        0,
+      ),
     fixedBase: resolveFixedMonthBase(ctx, proration),
     breakdown: buildMonthBreakdown(ctx, proration, totals, shifts),
     dailySummaries: finalizeDailySummaries(ledger),

@@ -3,6 +3,7 @@ import { IconAlertTriangle, IconBulb } from '@tabler/icons-react'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Card, CardContent, CardHeader } from '#/components/ui/card'
 import type { GuideSection, GuideTopic } from '../guide.types'
+import { GuideCommandBlock } from './guide-command'
 import { GuideTopicShortcut } from './guide-topic-shortcut'
 import { guideTopicIcons } from './guide-topic-nav'
 
@@ -53,16 +54,19 @@ function GuideSectionCard({ section }: { section: GuideSection }) {
           {section.heading}
         </h3>
       </CardHeader>
-      <CardContent className="flex max-w-prose flex-col gap-3 text-sm leading-relaxed">
+      {/* Prose keeps a readable measure; command boxes may use the card's full width. */}
+      <CardContent className="flex flex-col gap-3 text-sm leading-relaxed">
         {section.paragraphs.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
+          <p key={paragraph} className="max-w-prose">
+            {paragraph}
+          </p>
         ))}
         {section.list ? (
           <List
             className={
               section.list.ordered
-                ? 'flex list-decimal flex-col gap-1.5 pl-5 marker:font-medium marker:text-muted-foreground'
-                : 'flex list-disc flex-col gap-1.5 pl-5 marker:text-muted-foreground'
+                ? 'flex max-w-prose list-decimal flex-col gap-1.5 pl-5 marker:font-medium marker:text-muted-foreground'
+                : 'flex max-w-prose list-disc flex-col gap-1.5 pl-5 marker:text-muted-foreground'
             }
           >
             {section.list.items.map((item) => (
@@ -72,8 +76,15 @@ function GuideSectionCard({ section }: { section: GuideSection }) {
             ))}
           </List>
         ) : null}
+        {section.commands?.length ? (
+          <div className="flex min-w-0 flex-col gap-4 py-1">
+            {section.commands.map((command) => (
+              <GuideCommandBlock key={command.title} command={command} />
+            ))}
+          </div>
+        ) : null}
         {section.example ? (
-          <Alert variant="info" role="note">
+          <Alert variant="info" role="note" className="max-w-prose">
             <IconBulb aria-hidden="true" />
             <AlertTitle>რეალური მაგალითი</AlertTitle>
             <AlertDescription className="leading-relaxed">
@@ -82,7 +93,7 @@ function GuideSectionCard({ section }: { section: GuideSection }) {
           </Alert>
         ) : null}
         {section.caution ? (
-          <Alert variant="warning" role="note">
+          <Alert variant="warning" role="note" className="max-w-prose">
             <IconAlertTriangle aria-hidden="true" />
             <AlertTitle>მნიშვნელოვანია</AlertTitle>
             <AlertDescription className="leading-relaxed">

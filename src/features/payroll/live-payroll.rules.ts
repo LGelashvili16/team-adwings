@@ -84,10 +84,12 @@ export function undatedAdjustmentIssue(
 }
 
 /**
- * The attendance salary plus the manual lines. Automatic fixed-salary extras are not part of
- * either since 2026-12-15, so HR, the export and the employee all see the same total. A fixed
- * base that cannot be calculated leaves the salary and total unknown rather than showing a
- * partial figure as if it were complete.
+ * The attendance salary plus business trip money and the manual lines. Automatic fixed-salary
+ * extras are not part of either since 2026-12-15, so HR, the export and the employee all see the
+ * same total. Business trip money (daily money, drives and a fixed salary's trip rest days) is
+ * automatic and sits beside the salary in its own column (docs/business-trips/business-trips-tasks.md,
+ * decision 11). A fixed base that cannot be calculated leaves the salary and total unknown rather
+ * than showing a partial figure as if it were complete.
  */
 export function livePayrollAmounts({
   breakdown,
@@ -106,6 +108,7 @@ export function livePayrollAmounts({
       salaryMinor === null
         ? null
         : salaryMinor +
+          (breakdown.businessTripPayMinor ?? 0) +
           adjustments.bonusMinor +
           adjustments.premiumMinor -
           adjustments.fineMinor,
@@ -201,7 +204,7 @@ export function ownPayrollView({
     )
   }
 
-  // Fixed-salary GPS travel outside the schedule is extra work too (docs/gps-travel-pay-tasks.md).
+  // Fixed-salary GPS travel outside the schedule is extra work too (docs/gps/gps-travel-pay-tasks.md).
   // Hours only, like overtime; a leg HR declined (for example the person was not in the vehicle)
   // is left out.
   const fixedTravelByDate = new Map<string, number>()

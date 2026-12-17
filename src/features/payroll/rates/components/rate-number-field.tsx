@@ -22,7 +22,12 @@ import type { PayrollRatesForm } from '../hooks/use-payroll-rates-form'
 import type { RateNumberField as RateField } from '../payroll-rates.presentation'
 import type { ReactNode } from 'react'
 
-const unitSuffix = { percent: '%', minutes: 'წთ', speed: 'კმ/სთ' } as const
+const unitSuffix = {
+  percent: '%',
+  minutes: 'წთ',
+  speed: 'კმ/სთ',
+  money: '₾',
+} as const
 
 /**
  * One numeric rule (a percentage, minutes or a speed). When the value differs from the rule that applies

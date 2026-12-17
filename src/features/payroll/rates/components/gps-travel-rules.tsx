@@ -22,7 +22,7 @@ function sampleLegMinutes(rules: RateRules['gpsTravel']) {
 }
 
 /**
- * Paid GPS travel (docs/gps-travel-pay-tasks.md): a switch, then the speeds, buffer, road factor
+ * Paid GPS travel (docs/gps/gps-travel-pay-tasks.md): a switch, then the speeds, buffer, road factor
  * and review threshold. The road route's drive time is used whenever it is known; the speeds and
  * road factor only plan a leg without one.
  */

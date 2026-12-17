@@ -1,12 +1,15 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { hasPermission } from '#/lib/authorization/permissions'
 import type { Role } from '#/lib/authorization/permissions'
 import { guideSearchSchema, guideTopicIds } from './guide.schemas'
-import { guideTopics } from './server/guide.content.server'
+import { guideTopics, guideTopicsFor } from './server/guide.content.server'
 import { GuideTopicArticle } from './components/guide-topic-article'
 
 vi.mock('@tanstack/react-start/server-only', () => ({}))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
 const actor = vi.hoisted(() => ({ roles: ['hr_manager'] as Array<string> }))
 vi.mock('@tanstack/react-router', () => ({
   getRouteApi: () => ({
@@ -96,5 +99,46 @@ describe('operating guide', () => {
     render(<GuideTopicArticle topic={topic('payroll')} />)
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     expect(screen.getByText('მნიშვნელოვანია')).toBeVisible()
+  })
+
+  it.each([
+    [['hr_manager'], false],
+    [['admin'], true],
+    [['owner'], true],
+  ] satisfies Array<[Array<Role>, boolean]>)(
+    'serves the VPS servers topic to %s: %s',
+    (roles, served) => {
+      const ids = guideTopicsFor(roles).map((item) => item.id)
+      expect(ids.includes('servers')).toBe(served)
+      // Every other topic stays the same for HR and administrators.
+      expect(ids.filter((id) => id !== 'servers')).toEqual(
+        guideTopicIds.filter((id) => id !== 'servers'),
+      )
+    },
+  )
+  it('shows each server command with where to run it and copies it exactly', async () => {
+    actor.roles = ['admin']
+    const user = userEvent.setup()
+    const writeText = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockResolvedValue(undefined)
+    render(<GuideTopicArticle topic={topic('servers')} />)
+    const monthly = screen.getByRole('region', {
+      name: 'OSRM: ყოველთვიური განახლება',
+    })
+    expect(
+      within(monthly).getAllByText('VPS · team-adwings-deploy'),
+    ).not.toHaveLength(0)
+    await user.click(
+      within(monthly).getByRole('button', {
+        name: '1. ახალი მონაცემების მომზადება: კოპირება',
+      }),
+    )
+    const copied = String(writeText.mock.calls[0]?.[0])
+    expect(copied).toContain('bash /osrm-import.sh')
+    expect(copied).toContain('--memory 1500m')
+    expect(toast.success).toHaveBeenCalledWith('ბრძანება დაკოპირდა.')
+    // The servers topic has no page in the app, so no shortcut button.
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 })

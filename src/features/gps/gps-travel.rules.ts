@@ -5,7 +5,7 @@ import type {
 } from '#/db/schema/gps/gps-travel.schema'
 
 /**
- * Paid GPS travel (docs/gps-travel-pay-tasks.md). A job vehicle's drive is split into legs between
+ * Paid GPS travel (docs/gps/gps-travel-pay-tasks.md). A job vehicle's drive is split into legs between
  * anchors the GPS presence task already confirmed: office exits and entries, and job zone entries
  * and exits. Leg building is about points, instants and the visits whose crew earns the leg; the
  * planning rule below knows nothing about jobs, so the later business-trip feature can reuse it.
@@ -302,7 +302,7 @@ export type TravelPlanRules = {
   reviewThresholdMinutes: number
 }
 
-/** Road distance and drive time from a routing provider (Geoapify), when it answered. */
+/** Road distance and drive time from a routing provider (our OSRM server or Geoapify), when one answered. */
 export type TravelRoute = { meters: number; seconds: number }
 
 /**

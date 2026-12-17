@@ -78,7 +78,7 @@ function seconds(intervals: readonly UtcInterval[]) {
 }
 
 /**
- * Paid GPS travel (docs/gps-travel-pay-tasks.md). Each leg the employee's recorded crew earns is
+ * Paid GPS travel (docs/gps/gps-travel-pay-tasks.md). Each leg the employee's recorded crew earns is
  * planned with the month's travel rules; it pays min(actual, planned) time, placed from the
  * departure, at the flat base hourly rate with no evening, night or rest-day premium. A second
  * leg over the same time (two vehicles) pays only its remaining time.

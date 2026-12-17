@@ -25,11 +25,11 @@ export type TravelLegOriginKind = 'office_exit' | 'visit_exit'
 export type TravelLegDestinationKind =
   'visit_entry' | 'office_entry' | 'not_returned'
 
-/** Routing service that gave a leg's road route: our own OSRM server or Geoapify (docs/osrm-routing.md). */
+/** Routing service that gave a leg's road route: our own OSRM server or Geoapify (docs/operations/osrm-routing.md). */
 export type TravelRouteProvider = 'osrm' | 'geoapify'
 
 /**
- * One drive of a job vehicle between two GPS anchors (docs/gps-travel-pay-tasks.md): office exit
+ * One drive of a job vehicle between two GPS anchors (docs/gps/gps-travel-pay-tasks.md): office exit
  * -> first job zone entry, job zone exit -> next job zone entry, last job zone exit -> office
  * entry, or a last job zone exit after which the vehicle never came back. The GPS presence task
  * writes each leg once, when its destination is known; afterwards only its road route is filled

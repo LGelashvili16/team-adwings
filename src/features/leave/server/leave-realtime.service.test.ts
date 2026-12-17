@@ -21,6 +21,12 @@ vi.mock('#/features/scheduling/server/scheduling.service.server', () => ({
   getCompanyWorkday: vi.fn(),
 }))
 vi.mock('./day-off-allowance.service.server', () => ({}))
+vi.mock(
+  '#/features/business-trips/server/business-trip-presence.server',
+  () => ({
+    businessTripTitleInRange: vi.fn(async () => null),
+  }),
+)
 
 const { leaveRealtimeState, acknowledgeOwnLeave } =
   await import('./leave.service.server')

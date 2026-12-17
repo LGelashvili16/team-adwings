@@ -1,7 +1,7 @@
 # Private Photon address-search server for the jobs map, with Georgia data only.
 # Independent Compose project: starting, stopping or updating Photon never
 # restarts the web app, the database or the GPS receiver.
-# Setup and monthly data updates: docs/photon-geocoder.md
+# Setup and monthly data updates: docs/operations/photon-geocoder.md
 name: team-adwings-photon
 services:
   photon:

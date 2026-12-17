@@ -6,6 +6,7 @@ import {
   resolveSalaryTermOnDate,
 } from './effective-terms.rules'
 import { addDays, localDateTimeToUtcMs } from './local-time.rules'
+import { businessTripDatesInMonth } from './business-trip-items.rules'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
 import type { RateRules } from '../rates/payroll-rates.rules'
 import type { SalaryTerm } from '../salary.types'
@@ -33,7 +34,12 @@ export type MonthContext = {
    * earned on them: the month is prorated by the remaining working days.
    */
   unpaidLeaveDates: ReadonlySet<string>
-  /** Sessions that still count; rejected sessions never earn pay. */
+  /**
+   * Dates of the month the person spends on an active business trip. The trip pays them
+   * (docs/business-trips/business-trips-tasks.md), so clock-in, GPS and day checks skip them.
+   */
+  tripDates: ReadonlySet<string>
+  /** Sessions that still count; rejected sessions and sessions on trip days never earn pay. */
   validSessions: readonly AttendanceSessionInput[]
   resolvedDailyTerms: readonly { day: EmployeeScheduleDay; term: SalaryTerm }[]
   hasFixed: boolean
@@ -75,6 +81,11 @@ export function createMonthContext(input: EvaluateMonthInput): MonthContext {
   const hasHourly = resolvedDailyTerms.some(
     ({ term }) => term.kind === 'hourly',
   )
+  const tripDates = businessTripDatesInMonth(
+    input.businessTrips ?? [],
+    start,
+    end,
+  )
 
   return {
     input,
@@ -107,8 +118,14 @@ export function createMonthContext(input: EvaluateMonthInput): MonthContext {
         )
         .map((day) => day.date),
     ),
+    tripDates,
+    // A trip day pays 8 hours instead of the clock (decision 1), so its sessions are left out.
     validSessions: input.sessions
-      .filter((session) => session.reviewState !== 'rejected')
+      .filter(
+        (session) =>
+          session.reviewState !== 'rejected' &&
+          !tripDates.has(session.workDate),
+      )
       .map(countForgottenSessionAsZero),
     resolvedDailyTerms,
     hasFixed,

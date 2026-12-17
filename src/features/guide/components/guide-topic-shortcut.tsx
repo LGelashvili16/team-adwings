@@ -7,13 +7,16 @@ import type { GuideTopicId } from '../guide.schemas'
 
 const route = getRouteApi('/_authenticated/manage/guide')
 
-/** The page each topic explains, opened with the filter that topic talks about when there is one. */
+/**
+ * The page each topic explains, opened with the filter that topic talks about when there is one.
+ * Null for a topic with no page in the app, such as the VPS servers.
+ */
 function shortcutFor(topic: GuideTopicId): {
   label: string
   /** Null when every signed-in account can open the page. */
   permission: Permission | null
   link: React.ReactElement
-} {
+} | null {
   switch (topic) {
     case 'clock':
       return {
@@ -57,6 +60,12 @@ function shortcutFor(topic: GuideTopicId): {
         label: 'მოთხოვნების გახსნა',
         permission: 'leave.review',
         link: <Link to="/manage/leave" />,
+      }
+    case 'business-trips':
+      return {
+        label: 'მივლინებების გახსნა',
+        permission: 'business_trips.manage',
+        link: <Link to="/manage/business-trips" />,
       }
     case 'payroll':
       return {
@@ -112,6 +121,8 @@ function shortcutFor(topic: GuideTopicId): {
         permission: 'complaints.review.all',
         link: <Link to="/manage/complaints" />,
       }
+    case 'servers':
+      return null
   }
 }
 
@@ -119,6 +130,7 @@ function shortcutFor(topic: GuideTopicId): {
 export function GuideTopicShortcut({ topic }: { topic: GuideTopicId }) {
   const { actor } = route.useRouteContext()
   const shortcut = shortcutFor(topic)
+  if (!shortcut) return null
   if (shortcut.permission && !hasPermission(actor, shortcut.permission))
     return null
   return (

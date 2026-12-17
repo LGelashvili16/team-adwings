@@ -117,7 +117,10 @@ it('puts the rule groups in tabs and counts unsaved edits on each tab', async ()
   const tabs = await screen.findByRole('tablist', { name: 'წესების ჯგუფები' })
   const clockTab = within(tabs).getByRole('tab', { name: /საათობრივი/ })
   const gpsTab = within(tabs).getByRole('tab', { name: /GPS/ })
-  expect(within(tabs).getAllByRole('tab')).toHaveLength(4)
+  expect(within(tabs).getAllByRole('tab')).toHaveLength(5)
+  expect(
+    within(tabs).getByRole('tab', { name: /მივლინება/ }),
+  ).toBeInTheDocument()
   expect(clockTab).toHaveAttribute('aria-selected', 'true')
   // The rules in force and the save panel sit beside the tabs.
   expect(screen.getByRole('heading', { name: 'მოქმედი წესები' })).toBeVisible()

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds fresh OSRM road-routing data for Georgia in /data/next.
-# Runs inside a temporary osrm-backend container (see docs/osrm-routing.md),
+# Runs inside a temporary osrm-backend container (see docs/operations/osrm-routing.md),
 # so nothing is installed on the VPS itself. The running server keeps using
 # /data/current until the new data is switched in.
 #

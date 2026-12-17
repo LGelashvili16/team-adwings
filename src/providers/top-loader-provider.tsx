@@ -36,7 +36,7 @@ import {
  *   - `zIndex`: Fixed container z-index (default `60`).
  *   - `className` / `barClassName`: Extra Tailwind classes on the container or bar.
  *
- * Full usage guide: `docs/top-loader.md`.
+ * Full usage guide: `docs/platform/top-loader.md`.
  */
 export function TopLoaderProvider({
   children,

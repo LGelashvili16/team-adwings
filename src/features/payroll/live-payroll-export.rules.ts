@@ -22,6 +22,8 @@ export type LivePayrollExportLine = {
   workedSeconds: number
   /** Null while the salary cannot be calculated; the status says why. */
   salaryMinor: number | null
+  /** Business trip money outside the salary: daily money, drives and fixed trip rest days. */
+  businessTripMinor: number
   /** Manual bonuses plus the automatic rest-day bonus, as in the salaries table. */
   bonusMinor: number
   premiumMinor: number
@@ -34,6 +36,7 @@ export type LivePayrollExportLine = {
 export type LivePayrollExportTotals = {
   workedSeconds: number
   salaryMinor: number
+  businessTripMinor: number
   bonusMinor: number
   premiumMinor: number
   fineMinor: number
@@ -59,6 +62,7 @@ export function livePayrollExportLines(
     salaryKind: salaryKindLabel(row),
     workedSeconds: row.breakdown.totalWorkedSeconds,
     salaryMinor: row.salaryMinor,
+    businessTripMinor: row.breakdown.businessTripPayMinor ?? 0,
     bonusMinor: row.adjustments.bonusMinor,
     premiumMinor: row.adjustments.premiumMinor,
     fineMinor: row.adjustments.fineMinor,
@@ -76,6 +80,7 @@ export function livePayrollExportTotals(
   const totals: LivePayrollExportTotals = {
     workedSeconds: 0,
     salaryMinor: 0,
+    businessTripMinor: 0,
     bonusMinor: 0,
     premiumMinor: 0,
     fineMinor: 0,
@@ -85,6 +90,7 @@ export function livePayrollExportTotals(
   for (const line of lines) {
     totals.workedSeconds += line.workedSeconds
     totals.salaryMinor += line.salaryMinor ?? 0
+    totals.businessTripMinor += line.businessTripMinor
     totals.bonusMinor += line.bonusMinor
     totals.premiumMinor += line.premiumMinor
     totals.fineMinor += line.fineMinor

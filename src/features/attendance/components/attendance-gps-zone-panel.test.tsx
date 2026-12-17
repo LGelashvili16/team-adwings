@@ -10,6 +10,7 @@ function overview(
   return {
     serverNow: '2026-11-17T07:30:00.000Z',
     approvedLeave: null,
+    businessTrip: null,
     remoteWorkday: false,
     restDayClockInAllowed: true,
     clockBlock: null,

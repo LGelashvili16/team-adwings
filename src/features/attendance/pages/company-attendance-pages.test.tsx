@@ -151,6 +151,7 @@ beforeEach(() => {
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: false,
+          businessTrip: null,
           gpsZone: null,
           premium: null,
           dayCheckIn: '2026-11-17T06:30:00.000Z',
@@ -689,6 +690,7 @@ it.each([
             clockBlocked: false,
             needsCheck: false,
             remoteWorkday: false,
+            businessTrip: null,
             gpsZone: null,
             premium: null,
             dayCheckIn: null,
@@ -832,6 +834,7 @@ it('sorts clocked-in and clocked-out employees from the toolbar and table header
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: false,
+          businessTrip: null,
           gpsZone: null,
           premium: null,
           dayCheckIn: null,
@@ -875,6 +878,7 @@ it.each([true, false])(
             clockBlocked: false,
             needsCheck: false,
             remoteWorkday,
+            businessTrip: null,
             gpsZone: null,
             premium: null,
             dayCheckIn: null,
@@ -912,6 +916,7 @@ it('shows live GPS zone presence with its job and entry time for an employee who
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: false,
+          businessTrip: null,
           gpsZone: {
             jobTitle: 'ვაკის ობიექტი',
             enteredAt: '2026-11-17T05:15:00.000Z',
@@ -935,6 +940,7 @@ it('shows live GPS zone presence with its job and entry time for an employee who
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: false,
+          businessTrip: null,
           gpsZone: null,
           premium: null,
           dayCheckIn: null,
@@ -956,6 +962,96 @@ it('shows live GPS zone presence with its job and entry time for an employee who
     '2026-11-17T05:15:00.000Z',
   )
   expect(within(office).queryByText('GPS ზონაში')).not.toBeInTheDocument()
+})
+
+it('shows a trip day as a trip instead of a missing record, and beside a session on a trip day', () => {
+  const account = {
+    state: 'active',
+    jobTitle: null,
+    salaryKind: 'hourly',
+    autoClosed: false,
+    autoClosedPending: false,
+    clockBlocked: false,
+    needsCheck: false,
+    remoteWorkday: false,
+    gpsZone: null,
+    premium: null,
+    dayWorkedSeconds: null,
+    businessTrip: {
+      title: 'ბათუმის ობიექტი',
+      startDate: '2026-11-16',
+      endDate: '2026-11-18',
+    },
+  } as const
+  render(
+    <CompanyAttendanceUsersTable
+      items={[
+        {
+          ...account,
+          userId: 'traveler',
+          name: 'ნიკა',
+          username: 'nika',
+          attendanceStatus: 'not-recorded',
+          dayCheckIn: null,
+          dayCheckOut: null,
+          daySessionCount: 0,
+        },
+        {
+          ...account,
+          userId: 'early',
+          name: 'ანა',
+          username: 'ana',
+          attendanceStatus: 'recorded',
+          dayCheckIn: '2026-11-17T05:00:00.000Z',
+          dayCheckOut: '2026-11-17T06:00:00.000Z',
+          daySessionCount: 1,
+        },
+      ]}
+      timezone="Asia/Tbilisi"
+      search={{ page: 1, sort: 'name-asc' }}
+    />,
+  )
+  const [traveler, early] = screen.getAllByRole('row').slice(1)
+  expect(within(traveler).getByText('მივლინება')).toHaveAttribute(
+    'title',
+    expect.stringContaining('ბათუმის ობიექტი'),
+  )
+  expect(
+    within(traveler).queryByText('არ დაფიქსირებულა'),
+  ).not.toBeInTheDocument()
+  expect(within(early).getByText('მივლინება')).toBeInTheDocument()
+  expect(within(early).getByText('დაფიქსირებულია')).toBeInTheDocument()
+})
+
+it('marks trip days in the employee week instead of showing no record', async () => {
+  const base = await calls.detail()
+  calls.detail.mockResolvedValue({
+    ...base,
+    value: {
+      ...base.value,
+      businessTrips: [
+        {
+          title: 'ბათუმის ობიექტი',
+          startDate: '2026-11-04',
+          endDate: '2026-11-06',
+        },
+      ],
+    },
+  })
+  mount('detail')
+  const days = within(
+    await screen.findByRole('list', { name: 'კვირის დასწრების მიმოხილვა' }),
+  ).getAllByRole('listitem')
+  // Monday 2 November is the first day of the week.
+  expect(days[1]).toHaveTextContent('ჩანაწერი არ არის')
+  expect(days[2]).toHaveTextContent('მივლინება')
+  expect(days[2]).toHaveTextContent('ბათუმის ობიექტი')
+  expect(days[2]).not.toHaveTextContent('ჩანაწერი არ არის')
+  // Thursday has two sessions on the trip: the time stays and the trip is named beside it.
+  expect(days[3]).toHaveTextContent('02:00:00')
+  expect(days[3]).toHaveTextContent('მივლინება: ბათუმის ობიექტი')
+  expect(days[4]).toHaveTextContent('მივლინება')
+  expect(days[5]).toHaveTextContent('ჩანაწერი არ არის')
 })
 
 it('shows the employee profile and derives weekly summaries without counting a second check-in as a late day', async () => {
@@ -1167,6 +1263,7 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: true,
+          businessTrip: null,
           gpsZone: null,
           premium: null,
           dayCheckIn: '2026-11-14T06:24:00.000Z',
@@ -1187,6 +1284,7 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
           clockBlocked: false,
           needsCheck: false,
           remoteWorkday: false,
+          businessTrip: null,
           gpsZone: null,
           premium: null,
           dayCheckIn: '2026-11-14T18:00:00.000Z',
@@ -1261,6 +1359,7 @@ it('shows HR the evening or night premium with its percentage on working employe
     clockBlocked: false,
     needsCheck: false,
     remoteWorkday: false,
+    businessTrip: null,
     gpsZone: null,
     dayCheckIn: null,
     dayCheckOut: null,

@@ -1,3 +1,4 @@
+import { sumBusinessTripItems } from './attendance-payroll/item-kinds.rules'
 import { format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
@@ -280,6 +281,7 @@ export function sliceAttendancePayrollSummary(
       (item) =>
         (item.reviewStatus !== 'voided' &&
           item.itemKind === 'hourly_earning') ||
+        item.itemKind === 'business_trip_day' ||
         isCountedGpsItem(item),
     )
     return {
@@ -370,6 +372,7 @@ export function sliceAttendancePayrollSummary(
       (item) =>
         (item.reviewStatus !== 'voided' &&
           item.itemKind === 'hourly_earning') ||
+        item.itemKind === 'business_trip_day' ||
         isCountedGpsItem(item),
     )
     .reduce((sum, item) => sum + (item.effectiveSeconds ?? 0), 0)
@@ -466,6 +469,7 @@ export function sliceAttendancePayrollSummary(
       pendingGpsSeconds,
       pendingGpsAmountMinor,
       gpsWaitingCount,
+      ...sumBusinessTripItems(items),
       totalWorkedSeconds,
       totalEarnedMinor,
       fixedBaseNeedsConfirmation,

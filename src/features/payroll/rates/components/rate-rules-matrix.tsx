@@ -72,6 +72,16 @@ export function RateRulesMatrix({ rules }: { rules: RateRules }) {
       value: rules.gpsTravel.enabled ? 'საბაზისო' : 'გამორთულია',
     },
     {
+      label: 'მივლინების დღიური',
+      window: 'ახალი მივლინების ნაგულისხმევი, თითო დღეზე',
+      value: `${(rules.businessTrip.dailyAllowanceMinor / 100).toFixed(2)} ₾`,
+    },
+    {
+      label: 'მივლინება დასვენების დღეს',
+      window: '8 საათი, საბაზისო განაკვეთიდან',
+      value: premiumLabel(rules.businessTrip.restDayPercent),
+    },
+    {
       label: 'დამატებითი დღის საათები',
       window: 'გადამოწმების ზღვარი',
       value: formatMinutes(rules.daytimeAllowanceMinutes),

@@ -1,6 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
 import { fetchGeocodingJson } from './geocoding-http.server'
+import { thinRouteLine } from './routing-osrm.server'
 import type { TravelPoint, TravelRoute } from '#/features/gps/gps-travel.rules'
 
 export { GeocodingUnavailableError as RoutingUnavailableError } from './geocoding-http.server'
@@ -60,4 +61,57 @@ export async function requestGeoapifyRoute(
   const body = await fetchGeocodingJson(url, routeSchema)
   const { distance, time } = body.features[0].properties
   return { meters: Math.round(distance), seconds: Math.round(time) }
+}
+
+const position = z.tuple([
+  z.number().finite().min(-180).max(180),
+  z.number().finite().min(-85).max(85),
+])
+const routeLineSchema = z.object({
+  features: z
+    .array(
+      z.object({
+        properties: routeSchema.shape.features.element.shape.properties,
+        geometry: z.discriminatedUnion('type', [
+          z.object({
+            type: z.literal('LineString'),
+            coordinates: z.array(position).min(2).max(50_000),
+          }),
+          z.object({
+            type: z.literal('MultiLineString'),
+            coordinates: z.array(z.array(position).max(50_000)).min(1).max(50),
+          }),
+        ]),
+      }),
+    )
+    .min(1)
+    .max(5),
+})
+
+/** The road route with its line from Geoapify, the backup when our OSRM server cannot answer. */
+export async function requestGeoapifyRouteLine(
+  apiKey: string,
+  from: TravelPoint,
+  to: TravelPoint,
+): Promise<{ route: TravelRoute; line: Array<[number, number]> }> {
+  const url = new URL('/v1/routing', geoapifyOrigin)
+  url.searchParams.set(
+    'waypoints',
+    `${from.latitude},${from.longitude}|${to.latitude},${to.longitude}`,
+  )
+  url.searchParams.set('mode', 'drive')
+  url.searchParams.set('apiKey', apiKey)
+  const body = await fetchGeocodingJson(url, routeLineSchema)
+  const { properties, geometry } = body.features[0]
+  const line =
+    geometry.type === 'LineString'
+      ? geometry.coordinates
+      : geometry.coordinates.flat()
+  return {
+    route: {
+      meters: Math.round(properties.distance),
+      seconds: Math.round(properties.time),
+    },
+    line: thinRouteLine(line),
+  }
 }
