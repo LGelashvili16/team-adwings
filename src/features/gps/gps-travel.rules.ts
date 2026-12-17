@@ -302,7 +302,7 @@ export type TravelPlanRules = {
   reviewThresholdMinutes: number
 }
 
-/** Road distance and drive time from a routing provider (Geoapify), when it answered. */
+/** Road distance and drive time from a routing provider (our OSRM server or Geoapify), when one answered. */
 export type TravelRoute = { meters: number; seconds: number }
 
 /**

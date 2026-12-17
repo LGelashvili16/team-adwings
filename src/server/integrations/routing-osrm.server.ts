@@ -5,8 +5,9 @@ import type { TravelPoint, TravelRoute } from '#/features/gps/gps-travel.rules'
 
 /**
  * Address of our own OSRM server (docs/osrm-routing.md): `http://osrm:5000` on the VPS's private
- * network, `http://127.0.0.1:5000` for a local test. An origin only: no credentials, path, query
- * or fragment, so the request URL below is always built from known parts.
+ * network, `http://127.0.0.1:15000` for a local test (docs/osrm-routing-local.md; Windows often
+ * keeps port 5000 for itself). An origin only: no credentials, path, query or fragment, so the
+ * request URL below is always built from known parts.
  */
 const baseUrlSchema = z.url().refine((value) => {
   const url = new URL(value)
