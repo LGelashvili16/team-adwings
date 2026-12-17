@@ -56,7 +56,7 @@ Task E of [the overtime task list](overtime-refactor-tasks.md), since 2026-12-15
 
 ## Night clock-out lock
 
-Decided on 2026-12-15 (task C of `docs/overtime-refactor-tasks.md`). An employee who ends their own after-hours session between local midnight and its morning cutoff cannot clock in again for three hours (`NIGHT_CLOCK_OUT_LOCK_HOURS`).
+Decided on 2026-12-15 (task C of `docs/attendance/overtime-refactor-tasks.md`). An employee who ends their own after-hours session between local midnight and its morning cutoff cannot clock in again for three hours (`NIGHT_CLOCK_OUT_LOCK_HOURS`).
 
 - **When it starts.** `nightLockWindowStart` opens the window at 00:00 of the local date the session would close automatically, so it covers a clock-out after midnight and the morning loophole: a previous evening's session ended by the employee before 10:00. Before midnight an employee may end and start after-hours sessions freely. Evening-kind sessions, including shifts scheduled to start between 00:00 and 05:00, never lock. A clock-out by HR for the employee does not lock, and accounts with `attendance.correct.all` (HR, administrators and owners) are exempt, as with the block; the exemption is checked from the stored account inside the clock-out transaction.
 - **Storage.** The clock-out writes an `attendance_night_lock` row (migration `0106_attendance_night_lock.sql`) in its own transaction with `clocked_out_at`, `ends_at` three hours later and a unique session id. It is not an `attendance_clock_block` row: the lock ends by itself at `ends_at`, while a block waits for HR. Rows are never deleted.
@@ -149,4 +149,4 @@ An approved `early_leave` request (one date and a company-local `leave_time`) ke
 
 ## Payroll effect
 
-Payroll does not use attendance's outside-schedule approval. Hourly pay prices all recorded time in its day-part bands. An hourly day with a session that attendance marks as needs check (`attendance_needs_check`) or that closed automatically (`incomplete_attendance`) is held for payroll review; an item marked **გადასამოწმებელია** still counts in the live total until a payroll reviewer voids or corrects it. Only a rejected attendance session is left out. Fixed salaries propose rest-day bonuses and overtime as items that count only after approval (see `docs/payroll.md`).
+Payroll does not use attendance's outside-schedule approval. Hourly pay prices all recorded time in its day-part bands. An hourly day with a session that attendance marks as needs check (`attendance_needs_check`) or that closed automatically (`incomplete_attendance`) is held for payroll review; an item marked **გადასამოწმებელია** still counts in the live total until a payroll reviewer voids or corrects it. Only a rejected attendance session is left out. Fixed salaries propose rest-day bonuses and overtime as items that count only after approval (see `docs/payroll/payroll.md`).

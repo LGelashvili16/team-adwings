@@ -31,7 +31,7 @@ import type {
  * reference until a reviewer approves it; then its zone interval is removed from the clock-in
  * sessions before they are priced, and the GPS item pays that time instead. Clock-in time outside
  * the visit is unchanged and GPS time outside any clock-in is added, so nothing is paid twice.
- * Paid GPS travel legs follow the same rule (docs/gps-travel-pay-tasks.md).
+ * Paid GPS travel legs follow the same rule (docs/gps/gps-travel-pay-tasks.md).
  */
 export function evaluateAttendancePayrollMonth(
   input: EvaluateMonthInput,

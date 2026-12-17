@@ -80,7 +80,7 @@ export type GpsJobVisitPayrollInput = {
   crewRevision?: number
 }
 
-/** One GPS travel leg earned by this employee, the input of paid travel (docs/gps-travel-pay-tasks.md). */
+/** One GPS travel leg earned by this employee, the input of paid travel (docs/gps/gps-travel-pay-tasks.md). */
 export type GpsTravelLegPayrollInput = {
   legId: string
   /** Company-local date of the departure. */

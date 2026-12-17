@@ -5,7 +5,7 @@ Updated: 2026-12-10. Server-side zone detection in section 6 was delivered with
 the payroll GPS work: the `gps:geofence-presence` task records per-device, per-job
 presence and zone visits, and payroll prices them as a separate counter that HR
 approves. GPS never clocks anyone in or out. See the
-[GPS counter](payroll.md#gps-counter).
+[GPS counter](../payroll/payroll.md#gps-counter).
 
 This document preserves the agreed next steps for permanent GPS storage, device
 management, live tracking, telemetry inspection, and automatic geofence presence
@@ -15,7 +15,7 @@ that database tables, routes, or automatic status changes already exist.
 For the existing worker, Docker commands, protocol selection, recordings, and
 replay, see [GPS receiver](gps-receiver.md). All future product screens and
 validation messages must follow the Georgian language requirements and
-[UI design guidelines](ui-design-guidelines.md).
+[UI design guidelines](../standards/ui-design-guidelines.md).
 
 ## Current implementation and hardware evidence
 
@@ -273,7 +273,7 @@ types. Do not introduce separate competing task or measurement modules.
 - [x] GPS retention keeps crossing fixes and the office resume points.
 - [x] A job tracker's office exit ends its crew members' open after-hours
       sessions (task E, `processGpsJobDepartures`, migration
-      `0108_attendance_gps_departure.sql`); see `docs/attendance-review.md`,
+      `0108_attendance_gps_departure.sql`); see `docs/attendance/attendance-review.md`,
       "GPS departure ends an after-hours session". GPS visits still never create
       or change sessions.
 
@@ -293,7 +293,7 @@ Design, decisions and tasks: [GPS travel pay](gps-travel-pay-tasks.md). It repla
 
 - **Legs.** `processGpsTravelLegs` (`gps-travel.service.server.ts`) runs last in `gps:geofence-presence`, after job zones, office crossings and departures. For every enabled tracker it reads the office crossings and job visits of the last 3 days plus the 16 hour trip limit and builds legs with `buildTravelLegs` (`gps-travel.rules.ts`): office exit -> first job zone entry, job zone exit -> next job zone entry, job zone exit -> office entry, and a job zone exit with no next anchor within 16 hours, or followed by another office exit, as `not_returned`. Overlapping or touching visits are one stop. An office exit followed by an office entry, with no job, is not a leg. Visits to a job whose site lies inside the office zone are ignored, because being there is being at the office; otherwise such a job (found on 2026-12-16 in the real data: a job created about 60 m from the office) splits a return into a leg earned by the wrong crew.
 - **Storage.** `gps_travel_leg` (migration 0110) keeps the origin and destination anchors, departure and arrival, the company-local work date, both points, the straight-line distance and the job whose office distance HR may set. `gps_travel_leg_crew_visit` names the visits whose recorded crew earns the leg: the destination stay, or the last stay on the way back. A leg is written once, when its destination is known; the unique origin index makes a retried run a no-op. Legs are facts only; payroll plans and prices them.
-- **Routes.** After recording legs, the task fills `route_meters` and `route_seconds` (migration 0111) and `route_provider` (migration 0112) for up to 25 recent legs per run. It asks our own OSRM server first (`ROUTING_OSRM_URL`, see [OSRM road routing](osrm-routing.md)), then the Geoapify Routing API with the address search's `GEOAPIFY_API_KEY`; a leg between the same two places (within about 50 m) as an earlier routed leg reuses it, with its provider, without a request, and a failed request is retried after an hour. Photon has no routing. Without either provider, payroll plans legs from the straight line and the city and highway speeds. The travel card credits OpenStreetMap and the provider that answered. In production the key is already set: `GEOAPIFY_API_KEY` in the VPS file `/var/www/team-adwings/.env.docker` (where it also serves as the address search fallback), which `compose.vps.yaml` passes to the blue and green web containers that run the `gps:geofence-presence` task, so routing needs no extra setup. Routing and the address search fallback share that key's free plan. Never copy the key into the repository or documentation.
+- **Routes.** After recording legs, the task fills `route_meters` and `route_seconds` (migration 0111) and `route_provider` (migration 0112) for up to 25 recent legs per run. It asks our own OSRM server first (`ROUTING_OSRM_URL`, see [OSRM road routing](../operations/osrm-routing.md)), then the Geoapify Routing API with the address search's `GEOAPIFY_API_KEY`; a leg between the same two places (within about 50 m) as an earlier routed leg reuses it, with its provider, without a request, and a failed request is retried after an hour. Photon has no routing. Without either provider, payroll plans legs from the straight line and the city and highway speeds. The travel card credits OpenStreetMap and the provider that answered. In production the key is already set: `GEOAPIFY_API_KEY` in the VPS file `/var/www/team-adwings/.env.docker` (where it also serves as the address search fallback), which `compose.vps.yaml` passes to the blue and green web containers that run the `gps:geofence-presence` task, so routing needs no extra setup. Routing and the address search fallback share that key's free plan. Never copy the key into the repository or documentation.
 - **HR distance.** `job_travel_distance` (append-only, migration 0110) holds a reviewer's one-way road distance from the office for a job. It applies to every month after the last paid one: the latest month with a published payment or a statement finalized in the old format. `saveJobTravelDistance` requires `manage.access` and `payroll.gps.review`, rechecked from the stored account.
 - **Crew corrections** change who earns a leg, because payroll reads the crew rows at calculation time and their `revision` joins the travel item's fingerprint.
 

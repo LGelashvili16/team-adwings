@@ -12,7 +12,7 @@ JT808 database mode also stores positions and uses the website device registry.
 
 ## Start from a full checkout
 
-For the deployed VPS, use the [VPS layout and GPS release runbook](vps-deployment.md),
+For the deployed VPS, use the [VPS layout and GPS release runbook](../operations/vps-deployment.md),
 which uses the persistent `.env.gps` and a prebuilt image. The commands below
 are for a first run from a full repository checkout. Ensure the chosen public
 TCP port is free before starting the service.

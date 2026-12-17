@@ -13,7 +13,7 @@ export type RoutingProvider = {
 }
 
 /**
- * Routing providers in the order they are asked (docs/osrm-routing.md): our own OSRM server first
+ * Routing providers in the order they are asked (docs/operations/osrm-routing.md): our own OSRM server first
  * (no key, no daily limit), then Geoapify with the address search's key. Each is used only when
  * configured; with neither, the list is empty and payroll plans legs from the straight line and
  * the city and highway speeds.

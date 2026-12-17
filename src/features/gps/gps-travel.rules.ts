@@ -5,7 +5,7 @@ import type {
 } from '#/db/schema/gps/gps-travel.schema'
 
 /**
- * Paid GPS travel (docs/gps-travel-pay-tasks.md). A job vehicle's drive is split into legs between
+ * Paid GPS travel (docs/gps/gps-travel-pay-tasks.md). A job vehicle's drive is split into legs between
  * anchors the GPS presence task already confirmed: office exits and entries, and job zone entries
  * and exits. Leg building is about points, instants and the visits whose crew earns the leg; the
  * planning rule below knows nothing about jobs, so the later business-trip feature can reuse it.

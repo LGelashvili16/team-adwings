@@ -1,6 +1,6 @@
 # Team Adwings VPS production reference
 
-Use this reference to provision or inventory Team Adwings on the VPS. It describes the Nginx deployment at `https://team.adwings.ge` using the repository configuration and previously observed host settings. Confirm the live release, port bindings, network, and database role before maintenance. The [VPS deployment runbook](vps-deployment.md) covers release procedures, the [address search guide](photon-geocoder.md) covers the private Photon address-search service and its optional Geoapify backup, [OSRM road routing](osrm-routing.md) covers the private routing server for paid GPS travel, and the [initial host setup](../docker/deploy/production-setup-7-step-guide.md) covers VPS and GitHub setup. Its Nginx examples use `beta.adwings.ge`. Use the production hostname and its certificate when configuring the live virtual host.
+Use this reference to provision or inventory Team Adwings on the VPS. It describes the Nginx deployment at `https://team.adwings.ge` using the repository configuration and previously observed host settings. Confirm the live release, port bindings, network, and database role before maintenance. The [VPS deployment runbook](vps-deployment.md) covers release procedures, the [address search guide](photon-geocoder.md) covers the private Photon address-search service and its optional Geoapify backup, [OSRM road routing](osrm-routing.md) covers the private routing server for paid GPS travel, and the [initial host setup](../../docker/deploy/production-setup-7-step-guide.md) covers VPS and GitHub setup. Its Nginx examples use `beta.adwings.ge`. Use the production hostname and its certificate when configuring the live virtual host.
 
 ## Host, paths, and containers
 
@@ -84,7 +84,7 @@ The website registry controls allowed trackers in PostgreSQL mode. `GPS_DEVICE_I
 
 ### GitHub Actions and image access
 
-In the GitHub environment `team-adwings-production`, configure the values read by the [deployment workflow](../.github/workflows/deploy.yml).
+In the GitHub environment `team-adwings-production`, configure the values read by the [deployment workflow](../../.github/workflows/deploy.yml).
 
 | Type     | Key                            | Expected value                                                                              |
 | -------- | ------------------------------ | ------------------------------------------------------------------------------------------- |

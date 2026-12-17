@@ -46,7 +46,7 @@ const DEFAULT_REASON = 'GPS გზის მანძილი შეიცვ�
 
 /**
  * A GPS payroll reviewer sets the road distance between the office and a job, used to plan paid
- * travel instead of the road route or the straight line (docs/gps-travel-pay-tasks.md). The
+ * travel instead of the road route or the straight line (docs/gps/gps-travel-pay-tasks.md). The
  * revision applies to every month after the last paid one (decision 10), so trips in months not
  * paid yet are repriced while a paid month keeps the distance it was paid with. Every save is
  * an append-only revision with the reviewer and the reason; `distanceKm: null` returns the job to

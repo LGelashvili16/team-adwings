@@ -11,7 +11,7 @@ To run OSRM on a development PC first, follow
 
 ## Why
 
-Paid GPS travel ([GPS travel pay](gps-travel-pay-tasks.md)) plans each drive
+Paid GPS travel ([GPS travel pay](../gps/gps-travel-pay-tasks.md)) plans each drive
 from a road route. Until now the only routing service was Geoapify, which
 shares its free daily limit with the address search backup. Without a route,
 payroll falls back to the straight line times 130% at 65 km/h in Tbilisi and

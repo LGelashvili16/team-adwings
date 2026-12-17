@@ -2,7 +2,7 @@
 
 Working checklist for the automatic checkout refactor (evening and morning clock-out, clock-in block, HR unblock) and its follow-ups. Mark an item `[x]` only after it is implemented and verified, and note how. Items under **Waiting for a decision** are not started until the product owner chooses.
 
-Behavior reference: [attendance review](attendance-review.md), [notifications](notifications.md), operating guide at `/manage/guide`.
+Behavior reference: [attendance review](attendance-review.md), [notifications](../communication/notifications.md), operating guide at `/manage/guide`.
 
 Statements marked **Superseded** or **Changed** below were replaced by the overtime refactor of 2026-12-15 and 2026-12-16; [the overtime task list](overtime-refactor-tasks.md) records the current behavior and its decisions.
 
@@ -47,7 +47,7 @@ Statements marked **Superseded** or **Changed** below were replaced by the overt
 - [x] Update every guide topic for the second-round changes and correct the payroll statements (see the correction below). Verified by the guide test.
 - [x] Add missing guide topics for existing features: timesheets, jobs, teams, announcements and complaints. Verified by the guide test.
 - [x] Add a rule to `AGENTS.md`: update the guide content whenever a workflow changes.
-- [x] Update `docs/attendance-review.md` and `docs/notifications.md`.
+- [x] Update `docs/attendance/attendance-review.md` and `docs/communication/notifications.md`.
 
 ### Verification
 
@@ -90,7 +90,7 @@ Earlier answers and the first guide text said that time outside the schedule is 
 
 ## Waiting for a decision
 
-- [x] **Office network rule for clock-out.** Deferred by the product owner on 2026-12-12: no office IP addresses yet; they will be added later in the security settings. Until then clock-in and clock-out work from any network. **Superseded on 2026-12-15:** the office network rule is in the security settings, and when it is on the clock button is disabled off the office network with a warning (`docs/attendance-security.md`).
+- [x] **Office network rule for clock-out.** Deferred by the product owner on 2026-12-12: no office IP addresses yet; they will be added later in the security settings. Until then clock-in and clock-out work from any network. **Superseded on 2026-12-15:** the office network rule is in the security settings, and when it is on the clock button is disabled off the office network with a warning (`docs/attendance/attendance-security.md`).
 - [x] **Configurable overtime premium for fixed salaries.** Added on 2026-12-12 as `fixedOvertimePercent` on the fixed-salary tab of the payroll rates page, default 100%. Verified by rates and fixed-month unit tests.
 
 ## Known limits

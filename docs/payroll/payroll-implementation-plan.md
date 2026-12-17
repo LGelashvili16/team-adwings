@@ -1,6 +1,6 @@
 # Payroll implementation instructions and progress
 
-Updated: 2026-12-09. This is the execution checklist for Team Adwings payroll. [Payroll architecture and rules](payroll.md), `AGENTS.md` and the [UI standard](ui-design-guidelines.md) remain applicable.
+Updated: 2026-12-09. This is the execution checklist for Team Adwings payroll. [Payroll architecture and rules](payroll.md), `AGENTS.md` and the [UI standard](../standards/ui-design-guidelines.md) remain applicable.
 
 ## Separate GPS counter, 2026-12-10
 

@@ -1,8 +1,8 @@
 # Paid GPS travel time: design and task list
 
-Design and decisions for paid travel time, requested on 2026-12-16. It replaces decision 7 of [the overtime refactor](overtime-refactor-tasks.md) (travel unpaid apart from the 20-minute GPS allowance). The open questions were answered on 2026-12-16 and are recorded as decisions 1 to 11 below. Tasks: [GPS travel pay checklist](gps-travel-pay-checklist.md).
+Design and decisions for paid travel time, requested on 2026-12-16. It replaces decision 7 of [the overtime refactor](../attendance/overtime-refactor-tasks.md) (travel unpaid apart from the 20-minute GPS allowance). The open questions were answered on 2026-12-16 and are recorded as decisions 1 to 11 below. Tasks: [GPS travel pay checklist](gps-travel-pay-checklist.md).
 
-Behavior reference: [payroll](payroll.md) (GPS counter), [GPS implementation plan](gps-implementation-plan.md), [attendance review](attendance-review.md), operating guide at `/manage/guide`.
+Behavior reference: [payroll](../payroll/payroll.md) (GPS counter), [GPS implementation plan](gps-implementation-plan.md), [attendance review](../attendance/attendance-review.md), operating guide at `/manage/guide`.
 
 ## Why
 
@@ -33,7 +33,7 @@ A leg is built only from anchors of one tracker, in time order:
 | Job zone exit | none within the trip limit              | return, vehicle not back (section 4) |
 
 - The visit used as a destination is any confirmed `gps_job_visit` of the tracker; the visit already names its job and its coordinates.
-- Overlapping or touching visits (one stay in several zones) are one stop: the leg ends at the earliest entry of the stay and the next leg starts at the latest exit of the stay. This matches "the allowance is paid once per stay" in `docs/payroll.md`.
+- Overlapping or touching visits (one stay in several zones) are one stop: the leg ends at the earliest entry of the stay and the next leg starts at the latest exit of the stay. This matches "the allowance is paid once per stay" in `docs/payroll/payroll.md`.
 - A leg whose origin is an office exit and whose next anchor is an office entry (the vehicle went somewhere that is not a job and came back) is not a leg: nothing is paid.
 - Trip limit (proposed default): if no next anchor follows a job zone exit within 16 hours, or the next anchor is an office exit, the trip ends there without an office entry.
 - The leg engine is about two points, two instants and a crew, not about jobs, so the later business-trip feature (მივლინება: daily fixed pay, 8 normal hours, destination city, distance-based travel) can reuse it. That feature is not built here.

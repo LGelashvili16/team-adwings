@@ -25,7 +25,7 @@ Keep notification events responsible for inbox/bell state and business-feature e
 
 ## Operational behavior
 
-Native EventSource reconnects with the existing three-second retry hint. Session checks run before queued events and every 25 seconds while idle; revoked sessions close the connection. Each stream retains its bounded queue and buffer. Preserve private uncached responses, unbuffered proxy delivery, and a session-persistent PostgreSQL connection for LISTEN. See [announcement live updates](announcements-realtime.md) for feature behavior and existing database integration coverage.
+Native EventSource reconnects with the existing three-second retry hint. Session checks run before queued events and every 25 seconds while idle; revoked sessions close the connection. Each stream retains its bounded queue and buffer. Preserve private uncached responses, unbuffered proxy delivery, and a session-persistent PostgreSQL connection for LISTEN. See [announcement live updates](../communication/announcements-realtime.md) for feature behavior and existing database integration coverage.
 
 ## Notification delivery
 
@@ -35,6 +35,6 @@ Generic deliveries default to live toasts. Legacy complaint and announcement wra
 
 ## Jobs and immediate business updates
 
-Jobs broadcast identifier-only wakeups for committed creations, edits and status transitions. Its feature handler independently checks current workspace access and emits only actor-scoped invalidation. Reconnect snapshots reconcile list/detail caches and availability never shows a toast. Jobs list/detail polling is removed. Immediate persisted business notifications and their recipients are listed in [business notifications](notifications.md). An application composition hook refreshes open destination records from validated notification events and reconnect snapshots, while shared transport remains feature-independent.
+Jobs broadcast identifier-only wakeups for committed creations, edits and status transitions. Its feature handler independently checks current workspace access and emits only actor-scoped invalidation. Reconnect snapshots reconcile list/detail caches and availability never shows a toast. Jobs list/detail polling is removed. Immediate persisted business notifications and their recipients are listed in [business notifications](../communication/notifications.md). An application composition hook refreshes open destination records from validated notification events and reconnect snapshots, while shared transport remains feature-independent.
 
 Timed attendance tasks use the same transactional notification delivery as immediate workflows. Only recipient and notification identifiers reach PostgreSQL listeners. Quiet pending-review digests reconcile the bell without a toast.

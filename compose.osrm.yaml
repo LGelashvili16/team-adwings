@@ -1,7 +1,7 @@
 # Private OSRM road-routing server for paid GPS travel, with Georgia data only.
 # Independent Compose project: starting, stopping or updating OSRM never
 # restarts the web app, the database, Photon or the GPS receiver.
-# Setup and monthly data updates: docs/osrm-routing.md
+# Setup and monthly data updates: docs/operations/osrm-routing.md
 name: team-adwings-osrm
 services:
   osrm:

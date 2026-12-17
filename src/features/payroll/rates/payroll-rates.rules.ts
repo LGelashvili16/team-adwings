@@ -39,7 +39,7 @@ export type GpsRateRules = {
 }
 
 /**
- * Paid GPS travel of a job vehicle's crew (docs/gps-travel-pay-tasks.md, added 2026-12-16). A
+ * Paid GPS travel of a job vehicle's crew (docs/gps/gps-travel-pay-tasks.md, added 2026-12-16). A
  * leg pays min(actual, planned) time at the flat base hourly rate. The planned time is the road
  * route's drive time, or the road distance at the city and highway speeds when no route is known.
  * On by default (decision 9); HR can turn it off from a start month.

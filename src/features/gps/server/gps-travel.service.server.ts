@@ -60,7 +60,7 @@ const TRAVEL_LOOKBACK_MS = 3 * 24 * 3600 * 1000
 
 /**
  * Records paid-travel legs of every enabled tracker from the office crossings and job zone visits
- * the GPS presence task already confirmed (docs/gps-travel-pay-tasks.md). It runs after job zones,
+ * the GPS presence task already confirmed (docs/gps/gps-travel-pay-tasks.md). It runs after job zones,
  * office crossings and departures, so a run sees every anchor confirmed so far. A leg is written
  * once, when its destination is known (or the trip limit passed without a return), together with
  * the visits whose crew earns it; the unique origin index makes a retried run a no-op. Legs are

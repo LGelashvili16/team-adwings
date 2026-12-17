@@ -131,7 +131,7 @@ without payroll rights see a note that payroll staff record the amount. After
 compensation is recorded, a period edit that moves the last working day to
 another month, clears it or voids the period is refused until the compensation
 is moved or removed in payroll. The compensation is paid with that month's
-final salary payment; see [payroll](payroll.md). Apply migrations
+final salary payment; see [payroll](../payroll/payroll.md). Apply migrations
 `0084_termination_compensation.sql` and
 `0085_compensation_with_final_salary.sql` before running the updated application.
 
@@ -235,7 +235,7 @@ choice. The employee sees the recurring work locations and upcoming exceptions o
 
 The account audit records who assigned remote weekdays or changed a dated exception. Owners,
 administrators and HR managers with `attendance.configure` can edit their own hours, working days,
-and recurring or dated work locations. See [attendance security](attendance-security.md) for the
+and recurring or dated work locations. See [attendance security](../attendance/attendance-security.md) for the
 clock-in and clock-out rules on remote days.
 
 ## Required auth email field

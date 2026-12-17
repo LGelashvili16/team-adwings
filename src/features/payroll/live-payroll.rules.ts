@@ -201,7 +201,7 @@ export function ownPayrollView({
     )
   }
 
-  // Fixed-salary GPS travel outside the schedule is extra work too (docs/gps-travel-pay-tasks.md).
+  // Fixed-salary GPS travel outside the schedule is extra work too (docs/gps/gps-travel-pay-tasks.md).
   // Hours only, like overtime; a leg HR declined (for example the person was not in the vehicle)
   // is left out.
   const fixedTravelByDate = new Map<string, number>()

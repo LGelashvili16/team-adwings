@@ -53,7 +53,7 @@ The observed VPS platform is `linux/amd64` and the tracker uses VPS TCP
 `15505`, published to container TCP `5505`. The receiver now stores reports in
 the `team_adwings` database at `db:5433` via the `team-adwings_backend` Docker
 network. Verify these settings with the live inventory when troubleshooting.
-See the [GPS PostgreSQL setup](gps-receiver.md#postgresql-and-the-website-registry)
+See the [GPS PostgreSQL setup](../gps/gps-receiver.md#postgresql-and-the-website-registry)
 for first-time provisioning.
 
 ## When to rebuild the GPS image
