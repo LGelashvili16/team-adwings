@@ -21,6 +21,10 @@ export type PayrollAttendanceItemKind =
   | 'missing_scheduled_day'
   | 'hourly_earning'
   | 'gps_job_earning'
+  /** Paid GPS travel of an hourly employee (added 2026-12-16). */
+  | 'gps_travel'
+  /** GPS travel hours of a fixed-salary employee: a suggestion HR pays as a manual line (added 2026-12-16). */
+  | 'fixed_gps_travel'
 
 export type PayrollAttendanceDecisionAction =
   'approved' | 'overridden' | 'voided' | 'resolved' | 'converted'
@@ -39,7 +43,7 @@ export const payrollAttendanceDecision = pgTable(
     month: date('month', { mode: 'string' }).notNull(),
     /** Stable deterministic key identifying the calculated item within the employee and month. */
     itemKey: text('item_key').notNull(),
-    /** Classification of the calculated item: fixed rest-day bonus, fixed-salary overtime, fixed-salary evening and night premium (added 2026-12-15), salary start check (a first fixed agreement starting after the employee was already employed that month), missing scheduled day, hourly earning or GPS job earning. Rows written before 2026-12-10 may hold the retired `gps_conflict` kind; no current item uses that key, so they stay only as audit history. */
+    /** Classification of the calculated item: fixed rest-day bonus, fixed-salary overtime, fixed-salary evening and night premium (added 2026-12-15), salary start check (a first fixed agreement starting after the employee was already employed that month), missing scheduled day, hourly earning, GPS job earning, or GPS travel (`gps_travel` for hourly pay and the `fixed_gps_travel` suggestion, added 2026-12-16). Rows written before 2026-12-10 may hold the retired `gps_conflict` kind; no current item uses that key, so they stay only as audit history. */
     itemKind: text('item_kind').$type<PayrollAttendanceItemKind>().notNull(),
     /** Monotonic per-item revision preventing concurrent overwrites. */
     version: integer('version').notNull(),
@@ -94,7 +98,7 @@ export const payrollAttendanceDecision = pgTable(
     // Keeps accepting the retired `gps_conflict` kind so earlier immutable decisions stay valid.
     check(
       'payroll_attendance_decision_kind_action',
-      sql`${table.itemKind} in ('fixed_rest_day_bonus', 'fixed_overtime', 'fixed_evening_premium', 'salary_start_check', 'missing_scheduled_day', 'hourly_earning', 'gps_job_earning', 'gps_conflict') and ${table.action} in ('approved', 'overridden', 'voided', 'resolved', 'converted')`,
+      sql`${table.itemKind} in ('fixed_rest_day_bonus', 'fixed_overtime', 'fixed_evening_premium', 'salary_start_check', 'missing_scheduled_day', 'hourly_earning', 'gps_job_earning', 'gps_travel', 'fixed_gps_travel', 'gps_conflict') and ${table.action} in ('approved', 'overridden', 'voided', 'resolved', 'converted')`,
     ),
     check(
       'payroll_attendance_decision_amounts',

@@ -361,6 +361,48 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ).toHaveLength(0)
   })
 
+  it('refuses clock-in on an active business trip day and allows it once the trip is cancelled', async () => {
+    // Wednesday 4 November 2026 is a scheduled day; the trip covers it (decision 18).
+    const trip = await sql().query<{ id: string }>(
+      `INSERT INTO business_trip (title, start_date, end_date, daily_allowance_minor, origin_latitude, origin_longitude, created_by)
+       VALUES ('ქუთაისის ობიექტი', '2026-11-03', '2026-11-05', 3000, 41.7151, 44.8271, 'review-manager') RETURNING id`,
+    )
+    const tripId = trip.rows[0].id
+    try {
+      await sql().query(
+        `INSERT INTO business_trip_member (trip_id, employee_id, start_date, end_date) VALUES ($1, $2, '2026-11-03', '2026-11-05')`,
+        [tripId, employeeId],
+      )
+      expect(
+        (await service.getAttendanceOverview(actor)).businessTrip,
+      ).toMatchObject({ title: 'ქუთაისის ობიექტი' })
+      await expect(service.checkIn(actor, request())).rejects.toThrow(
+        'დღეს მივლინებაში ხართ: სამუშაო საათები ავტომატურად ჩაითვლება.',
+      )
+      expect(
+        (await sql().query('SELECT 1 FROM attendance_session')).rowCount,
+      ).toBe(0)
+
+      // A cancelled trip pays nothing, so the day is an ordinary working day again.
+      await sql().query(
+        `UPDATE business_trip SET status = 'cancelled', cancel_reason = 'ობიექტი გადაიდო', cancelled_at = now() WHERE id = $1`,
+        [tripId],
+      )
+      expect((await service.getAttendanceOverview(actor)).businessTrip).toBe(
+        null,
+      )
+      await service.checkIn(actor, request())
+      expect(
+        (await sql().query('SELECT 1 FROM attendance_session')).rowCount,
+      ).toBe(1)
+    } finally {
+      await sql().query('DELETE FROM business_trip_member WHERE trip_id = $1', [
+        tripId,
+      ])
+      await sql().query('DELETE FROM business_trip WHERE id = $1', [tripId])
+    }
+  })
+
   it('uses an assigned office week while another employee inherits Saturday work', async () => {
     const days = Array.from({ length: 7 }, (_, index) => ({
       weekday: index + 1,
@@ -1675,10 +1717,12 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       expect(first.items[0].daySessionCount).toBe(0)
       expect(first.items[0].gpsZone).toBeNull()
       expect(first.items[0].premium).toBeNull()
+      expect(first.items[0].businessTrip).toBeNull()
       expect(Object.keys(first.items[0]).sort()).toEqual([
         'attendanceStatus',
         'autoClosed',
         'autoClosedPending',
+        'businessTrip',
         'clockBlocked',
         'dayCheckIn',
         'dayCheckOut',
@@ -2951,12 +2995,19 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       'attendance-b': null,
     })
 
-    // 21:30: the hourly employee earns the evening premium and the fixed salary its held proposal.
+    // 21:30: the hourly employee earns the evening premium. The fixed salary gets no badge,
+    // because its premium is only a held payroll proposal.
     time('2026-11-04T17:30:00Z')
     const evening = { band: 'evening', percent: 110 }
     expect(await premiums(administrator)).toMatchObject({
       'attendance-a': evening,
-      'attendance-b': evening,
+      'attendance-b': null,
+    })
+    // 00:30: the night band (+30%) follows the same rule, hourly only.
+    time('2026-11-04T20:30:00Z')
+    expect(await premiums(administrator)).toMatchObject({
+      'attendance-a': { band: 'night', percent: 130 },
+      'attendance-b': null,
     })
     // Only company-wide readers see it: an assigned reviewer gets the row without the premium.
     await assign()

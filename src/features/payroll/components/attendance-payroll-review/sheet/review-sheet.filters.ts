@@ -1,3 +1,4 @@
+import { isGpsItemKind } from '#/features/payroll/attendance-payroll/gps-counted.rules'
 import { z } from 'zod'
 import { getWeekForDate } from '#/features/payroll/attendance-payroll.calendar'
 import type { CalendarWeek } from '#/features/payroll/attendance-payroll.calendar'
@@ -56,8 +57,9 @@ export function isDecidedStatus(
   )
 }
 
+/** GPS zone time, paid travel and the fixed-salary travel suggestion. */
 export function isGpsItem(item: AttendancePayrollItem): boolean {
-  return item.itemKind === 'gps_job_earning'
+  return isGpsItemKind(item.itemKind)
 }
 
 export function matchesItemCategory(

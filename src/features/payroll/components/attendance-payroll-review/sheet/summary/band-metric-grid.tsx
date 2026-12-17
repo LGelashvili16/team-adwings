@@ -45,7 +45,8 @@ export function BandMetricGrid({
     <div
       className={cn(
         'grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border',
-        showGps ? 'sm:grid-cols-5' : 'sm:grid-cols-4',
+        // Five tiles need the sheet's full 768px width (md); below that the GPS tile spans a row.
+        showGps ? 'md:grid-cols-5' : 'sm:grid-cols-4',
       )}
     >
       <BandMetricTile
@@ -77,8 +78,8 @@ export function BandMetricGrid({
         // Approved GPS is part of the total; waiting GPS is named below it as outside the total.
         <BandMetricTile
           label="GPS"
-          // The fifth tile spans the row on phones so the panel has no empty corner.
-          className="col-span-2 sm:col-span-1"
+          // The fifth tile spans the row below md so the panel has no empty corner.
+          className="col-span-2 md:col-span-1"
           rateLabel="დადასტურებული"
           amountMinor={premiumAmount(breakdown.gpsAmountMinor)}
           seconds={breakdown.gpsSeconds}
@@ -96,11 +97,12 @@ export function BandMetricGrid({
                   </span>
                 ) : null}
                 {gpsVisits.length > 0 ? (
+                  // The trigger adds the visit count itself.
                   <GpsZoneVisitsPopover
                     visits={gpsVisits}
                     compact
                     align="end"
-                    label={`ვიზიტები (${gpsVisits.length})`}
+                    label="ვიზიტები"
                   />
                 ) : null}
               </div>

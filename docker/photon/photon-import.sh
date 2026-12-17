@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds a fresh Photon index for Georgia in /photon/next/photon_data.
-# Runs inside a temporary eclipse-temurin container (see docs/photon-geocoder.md),
+# Runs inside a temporary eclipse-temurin container (see docs/operations/photon-geocoder.md),
 # so nothing is installed on the VPS itself. The running server keeps using
 # /photon/photon_data until the new index is switched in.
 set -euo pipefail

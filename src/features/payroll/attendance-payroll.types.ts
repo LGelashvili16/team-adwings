@@ -2,7 +2,14 @@ import type {
   PayrollAttendanceDecisionAction,
   PayrollAttendanceItemKind,
 } from '#/db/schema/payroll/payroll-attendance.schema'
+import type { TravelRouteProvider } from '#/db/schema/gps/gps-travel.schema'
+import type { BusinessTripRouteSource } from '#/db/schema/business-trips/business-trip.schema'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
+import type {
+  TravelLegDestinationKind,
+  TravelLegOriginKind,
+  TravelLegPlan,
+} from '#/features/gps/gps-travel.rules'
 import type { FixedRestDayBasis, RateRules } from './rates/payroll-rates.rules'
 import type { SalaryTerm } from './salary.types'
 
@@ -20,6 +27,12 @@ export type AttendancePayrollFlag =
   | 'gps_long_visit'
   /** Part of the GPS visit's zone time is already paid through an earlier overlapping visit. */
   | 'gps_overlapping_visit'
+  /** The GPS travel leg took longer than planned by more than the review threshold; it still pays the planned time. */
+  | 'gps_travel_over_planned'
+  /** The job vehicle never re-entered the office zone after its last job; the planned return time is paid. */
+  | 'gps_travel_not_returned'
+  /** The leg cannot be planned: a job has no coordinates and no HR distance, so nothing is paid yet. */
+  | 'gps_travel_no_distance'
   | 'stale_override'
   | 'attendance_needs_check'
   | 'overtime_needs_approval'
@@ -27,10 +40,23 @@ export type AttendancePayrollFlag =
   | 'auto_approval_retired'
   | 'salary_starts_mid_month'
 
+/**
+ * Every calculated item kind. The stored decision kinds plus the business trip items
+ * (docs/business-trips/business-trips-tasks.md), which are automatic: saving the trip is HR's
+ * decision (decision 7), so they never take a review decision and are not in the decision table.
+ * `business_trip_day` is an hourly person's 8 hour trip day, part of the salary;
+ * `business_trip_pay` is one trip day's daily money, drives and a fixed salary's rest-day pay.
+ */
+export type AttendancePayrollItemKind =
+  PayrollAttendanceItemKind | 'business_trip_day' | 'business_trip_pay'
+
 export type AttendancePayrollReviewStatus =
   'ready' | 'needs_review' | 'approved' | 'overridden' | 'voided' | 'resolved'
 
-/** Priced band of a segment. `gps_allowance` is the GPS counter's paid extra time after a completed visit. */
+/**
+ * Priced band of a segment. `gps_allowance` is the GPS counter's paid extra time after a completed
+ * visit; `gps_travel` is paid road time at the flat base rate (decision 6 of the travel task list).
+ */
 export type HourlyBandKind =
   | 'daytime'
   | 'daytime_excess'
@@ -38,6 +64,9 @@ export type HourlyBandKind =
   | 'night'
   | 'rest_day'
   | 'gps_allowance'
+  | 'gps_travel'
+  /** An hourly person's 8 hour business trip day, at the base rate or the trip rest-day percentage. */
+  | 'business_trip'
 
 export type HourlyBandSegment = {
   date: string
@@ -47,6 +76,68 @@ export type HourlyBandSegment = {
   seconds: number
   amountMinor: number
   sessionIds: string[]
+}
+
+/** Facts and plan of one paid GPS travel leg, for transparent review. */
+export type GpsTravelFormula = {
+  legId: string
+  originKind: TravelLegOriginKind
+  destinationKind: TravelLegDestinationKind
+  /** Job left at the start; null for an office departure. */
+  fromJobTitle: string | null
+  /** Job reached at the end; null for the office. */
+  toJobTitle: string | null
+  departedAt: string
+  /** Null when the vehicle never returned to the office. */
+  arrivedAt: string | null
+  distanceSource: TravelLegPlan['distanceSource']
+  straightLineMeters: number | null
+  /** Road distance from the routing provider; null when no route is known. */
+  routeMeters: number | null
+  /** Service that gave the road route ('osrm' or 'geoapify'); null when no route is known. */
+  routeProvider: TravelRouteProvider | null
+  plannedMeters: number | null
+  plannedSeconds: number
+  actualSeconds: number | null
+  /** min(actual, planned), before the scheduled-shift part is removed. */
+  paidSeconds: number
+  /** Paid seconds inside the scheduled shift, left out for a fixed salary that already pays them; always 0 for hourly pay (decision 8). */
+  scheduledSeconds: number
+  /** Job whose office distance HR may set; null for a leg between two jobs. */
+  officeDistanceJobId: string | null
+  /** The HR distance in force for this month, in meters; null when none is set. */
+  overrideMeters: number | null
+}
+
+/** One paid drive of a business trip day, for transparent review. */
+export type BusinessTripDriveFormula = {
+  /** Place the drive starts from; null for the office. */
+  fromLabel: string | null
+  /** Place the drive ends at; null for the office. */
+  toLabel: string | null
+  meters: number
+  seconds: number
+  source: BusinessTripRouteSource
+  amountMinor: number
+}
+
+/** Facts of one business trip day of one person, set on `business_trip_day` and `business_trip_pay` items. */
+export type BusinessTripFormula = {
+  tripId: string
+  title: string
+  /** The day is a rest day in the person's schedule (weekend or company non-working day). */
+  restDay: boolean
+  /** Percentage of the day pay used: 100 on a working day, the trip rest-day percentage on a rest day. */
+  dayPercent: number
+  /** Fixed salary only: extra pay for a rest day (day pay × percentage); 0 otherwise. */
+  restDayPayMinor: number
+  /** Daily money of the trip for this day. */
+  dailyAllowanceMinor: number
+  /** Hourly rate the drives are priced at: the hourly rate, or a fixed salary's hourly equivalent. */
+  travelRateMinor: number
+  travelSeconds: number
+  travelAmountMinor: number
+  drives: BusinessTripDriveFormula[]
 }
 
 export type AttendancePayrollDecisionRecord = {
@@ -74,7 +165,7 @@ export type OverlappingManualSessionSummary = {
 
 export type AttendancePayrollItem = {
   itemKey: string
-  itemKind: PayrollAttendanceItemKind
+  itemKind: AttendancePayrollItemKind
   date: string
   title: string
   note: string
@@ -114,6 +205,10 @@ export type AttendancePayrollItem = {
     /** Clock-in seconds on this date removed because an approved GPS visit pays that time. */
     carvedGpsSeconds?: number
     segments?: HourlyBandSegment[]
+    /** Set on `gps_travel` and `fixed_gps_travel` items. */
+    travel?: GpsTravelFormula
+    /** Set on `business_trip_day` and `business_trip_pay` items. */
+    businessTrip?: BusinessTripFormula
   }
   decision: AttendancePayrollDecisionRecord | null
 }
@@ -175,6 +270,23 @@ export type AttendancePayrollBreakdown = {
   pendingGpsAmountMinor: number
   /** GPS items waiting for a decision. They never block the month. */
   gpsWaitingCount: number
+  /** Approved GPS travel time and amount, already included in `gpsSeconds` and `gpsAmountMinor`. */
+  gpsTravelSeconds?: number
+  gpsTravelAmountMinor?: number
+  /** Hourly business trip days: their 8 hour seconds and pay, part of worked time and the salary. */
+  businessTripDaySeconds?: number
+  businessTripDayAmountMinor?: number
+  /**
+   * Business trip money outside the salary: daily money, drives and a fixed salary's rest-day pay.
+   * Added to the row total in its own **მივლინება** column (decision 11).
+   */
+  businessTripPayMinor?: number
+  businessTripAllowanceMinor?: number
+  businessTripTravelSeconds?: number
+  businessTripTravelAmountMinor?: number
+  businessTripRestDayAmountMinor?: number
+  /** Trip days of the person in the period. */
+  businessTripDays?: number
   /** Total worked/payable seconds across all sections, including approved GPS time. */
   totalWorkedSeconds: number
   /** Total earned salary + bonuses in integer tetri, including approved GPS (null when salary is unconfigured and no bonuses apply). */
@@ -218,6 +330,15 @@ export type AttendancePayrollDailySummary = {
   pendingGpsSeconds: number
   pendingGpsAmountMinor: number
   gpsWaitingCount: number
+  /** Approved GPS travel time and amount on this date, already included in the GPS totals. */
+  gpsTravelSeconds?: number
+  gpsTravelAmountMinor?: number
+  /** Business trip on this date: its title, the hourly 8 hour day and the trip money outside the salary. */
+  businessTripTitle?: string
+  businessTripDaySeconds?: number
+  businessTripDayAmountMinor?: number
+  businessTripPayMinor?: number
+  businessTripTravelSeconds?: number
   gpsVisits?: EmployeeGpsZoneVisit[]
   totalWorkedSeconds: number
   /** Attendance-driven earnings on this date: hourly pay and approved GPS. */

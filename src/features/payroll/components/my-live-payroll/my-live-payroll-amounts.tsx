@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import {
   IconCoins,
   IconGift,
+  IconLuggage,
   IconReceiptOff,
   IconStar,
 } from '@tabler/icons-react'
@@ -55,6 +56,8 @@ function AmountTile({
  */
 export function MyLivePayrollAmounts({ view }: { view: MyLivePayroll }) {
   const fines = view.adjustments.fineMinor
+  const trip = view.breakdown
+  const tripDays = trip.businessTripDays ?? 0
 
   return (
     <div className="flex flex-col gap-group-gap">
@@ -70,7 +73,12 @@ export function MyLivePayrollAmounts({ view }: { view: MyLivePayroll }) {
               : 'გამომუშავებული ჯამი'}
         </span>
       </div>
-      <dl className="grid grid-cols-1 gap-control-gap sm:grid-cols-2 xl:grid-cols-4">
+      <dl
+        className={cn(
+          'grid grid-cols-1 gap-control-gap sm:grid-cols-2',
+          tripDays > 0 ? 'xl:grid-cols-5' : 'xl:grid-cols-4',
+        )}
+      >
         <AmountTile
           icon={IconCoins}
           label="ხელფასი"
@@ -87,7 +95,29 @@ export function MyLivePayrollAmounts({ view }: { view: MyLivePayroll }) {
               განრიგზე მეტი: {formatWorkedTime(view.extraWorkedSeconds)}
             </span>
           ) : null}
+          {view.travelSeconds > 0 ? (
+            <span>
+              მათ შორის GPS გზა: {formatWorkedTime(view.travelSeconds)}
+            </span>
+          ) : null}
         </AmountTile>
+        {tripDays > 0 ? (
+          // Business trip money beside the salary (docs/business-trips/business-trips-tasks.md).
+          <AmountTile
+            icon={IconLuggage}
+            label="მივლინება"
+            value={money(trip.businessTripPayMinor ?? 0)}
+          >
+            <span>დღეები: {tripDays}</span>
+            <span>დღიური: {money(trip.businessTripAllowanceMinor ?? 0)}</span>
+            {(trip.businessTripTravelSeconds ?? 0) > 0 ? (
+              <span>
+                მგზავრობა:{' '}
+                {formatWorkedTime(trip.businessTripTravelSeconds ?? 0)}
+              </span>
+            ) : null}
+          </AmountTile>
+        ) : null}
         <AmountTile
           icon={IconGift}
           label="ბონუსები"

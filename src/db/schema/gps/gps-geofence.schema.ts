@@ -22,8 +22,15 @@ export type GpsPresenceState =
 
 export type GpsVisitStatus = 'open' | 'completed' | 'uncertain'
 
-/** `recorded`: the crew member's GPS time counts for review. `ineligible`: their account was inactive at entry. */
-export type GpsVisitCrewOutcome = 'recorded' | 'ineligible'
+/**
+ * `recorded`: the crew member's GPS time counts for review. `ineligible`: their account was
+ * inactive at entry. `removed` (since 2026-12-16): HR took them off the visit as the wrong person,
+ * or the job's crew changed while the visit was open; the row stays as history and stops counting.
+ */
+export type GpsVisitCrewOutcome = 'recorded' | 'ineligible' | 'removed'
+
+/** `hr_correction`: HR fixed the crew of a recorded visit. `job_assignment`: the job's crew changed while the visit was open. */
+export type GpsVisitCrewChangeSource = 'hr_correction' | 'job_assignment'
 
 /**
  * Confirmed tracker visits inside a mapped job's circular geofence. Immutable evidence retains the
@@ -156,7 +163,13 @@ export const gpsJobPresence = pgTable(
   ],
 )
 
-/** One assigned crew member of a GPS job visit, snapshotted at confirmed entry. Holds that person's on-site seconds for the separate GPS counter. */
+/**
+ * One crew member of a GPS job visit, snapshotted from the job's crew at confirmed entry. Holds
+ * that person's on-site seconds for the separate GPS counter. Since 2026-12-16 HR may correct the
+ * crew of a recorded visit, and a job crew change updates an open visit: a removed person keeps
+ * the row with outcome `removed`, and an added person gets a row with the visit's times, because
+ * the times belong to the vehicle. Every such change is logged in `gps_job_visit_crew_change`.
+ */
 export const gpsJobVisitCrew = pgTable(
   'gps_job_visit_crew',
   {
@@ -178,6 +191,8 @@ export const gpsJobVisitCrew = pgTable(
     outcome: text('outcome').$type<GpsVisitCrewOutcome>().notNull(),
     /** Seconds spent on site between confirmed entry and exit; zero while the visit is open. */
     onSiteSeconds: integer('on_site_seconds').notNull().default(0),
+    /** Number of crew corrections of this row: 0 for the snapshot at entry, raised on every removal or re-addition. Payroll adds it to the GPS item fingerprint once above 0, so an approval given before a change is never reused. */
+    revision: integer('revision').notNull().default(0),
     ...timestamps(),
   },
   (table) => [
@@ -185,7 +200,53 @@ export const gpsJobVisitCrew = pgTable(
     index('gps_job_visit_crew_employee').on(table.employeeId, table.visitId),
     check(
       'gps_job_visit_crew_outcome_valid',
-      sql`${table.outcome} in ('recorded', 'ineligible') and ${table.onSiteSeconds} >= 0`,
+      sql`${table.outcome} in ('recorded', 'ineligible', 'removed') and ${table.onSiteSeconds} >= 0 and ${table.revision} >= 0`,
+    ),
+  ],
+)
+
+/**
+ * Audit history of crew changes on recorded GPS job visits (decision 21 of the overtime task list).
+ * One row per save: a replacement has both people, an addition or a removal one. Rows are never
+ * changed or deleted.
+ */
+export const gpsJobVisitCrewChange = pgTable(
+  'gps_job_visit_crew_change',
+  {
+    /** PostgreSQL 18 UUIDv7 identity. */
+    id: uuidv7PrimaryKey(),
+    /** Visit whose crew changed. */
+    visitId: uuid('visit_id')
+      .notNull()
+      .references(() => gpsJobVisit.id, { onDelete: 'restrict' }),
+    /** HR, administrator or owner who corrected the crew, or who changed the job's crew. */
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** 'hr_correction' or 'job_assignment'; see GpsVisitCrewChangeSource. */
+    source: text('source').$type<GpsVisitCrewChangeSource>().notNull(),
+    /** Person taken off the visit; null for an addition. */
+    removedEmployeeId: uuid('removed_employee_id').references(
+      () => employee.id,
+      { onDelete: 'restrict' },
+    ),
+    /** Person put on the visit; null for a removal. */
+    addedEmployeeId: uuid('added_employee_id').references(() => employee.id, {
+      onDelete: 'restrict',
+    }),
+    /** Required Georgian reason (5 to 500 characters); a job crew change stores a default note. */
+    reason: text('reason').notNull(),
+    /** Database-generated UTC instant of the change. */
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('gps_job_visit_crew_change_visit').on(
+      table.visitId,
+      table.createdAt,
+    ),
+    check(
+      'gps_job_visit_crew_change_valid',
+      sql`${table.source} in ('hr_correction', 'job_assignment') and (${table.removedEmployeeId} is not null or ${table.addedEmployeeId} is not null) and ${table.removedEmployeeId} is distinct from ${table.addedEmployeeId} and length(trim(${table.reason})) between 5 and 500`,
     ),
   ],
 )

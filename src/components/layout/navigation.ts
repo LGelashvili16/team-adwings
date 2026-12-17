@@ -13,6 +13,7 @@ import {
   IconUsers,
   IconUser,
   IconCalendarCheck,
+  IconLuggage,
   IconMailPlus,
   IconKey,
   IconChecklist,
@@ -155,6 +156,12 @@ export const navigationItems = [
     permission: 'leave.review',
   },
   {
+    to: '/manage/business-trips',
+    icon: IconLuggage,
+    label: 'მივლინება',
+    permission: 'business_trips.manage',
+  },
+  {
     to: '/manage/schedule',
     icon: IconCalendarCog,
     label: 'სამუშაო განრიგი',
@@ -254,7 +261,8 @@ export function isNavigationItemActive(pathname: string, destination: string) {
   if (
     destination === '/manage/employees' ||
     destination === '/manage/attendance' ||
-    destination === '/manage/gps'
+    destination === '/manage/gps' ||
+    destination === '/manage/business-trips'
   ) {
     return path === destination || path.startsWith(`${destination}/`)
   }

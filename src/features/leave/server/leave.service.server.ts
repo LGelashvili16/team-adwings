@@ -1,6 +1,7 @@
 import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import '@tanstack/react-start/server-only'
+import { businessTripTitleInRange } from '#/features/business-trips/server/business-trip-presence.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import type { RealtimeSignal } from '#/lib/realtime/realtime.schemas'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
@@ -191,6 +192,20 @@ export async function reviewLeave(actor: Actor | null, input: unknown) {
       throw new LeaveWorkflowError(
         'თარიღები ემთხვევა თანამშრომლის სხვა მომლოდინე ან დამტკიცებულ მოთხოვნას.',
       )
+    // A business trip day cannot also be an absence (business trip decision 12). The requester
+    // lock above is the one a trip save takes too, so the two never pass each other's check.
+    if (data.action !== 'rejected' && request.kind !== 'early_leave') {
+      const tripTitle = await businessTripTitleInRange(
+        tx,
+        request.requesterId,
+        data.startDate,
+        data.endDate,
+      )
+      if (tripTitle)
+        throw new LeaveWorkflowError(
+          `თანამშრომელი ამ დღეებში მივლინებაშია (${tripTitle}). ჯერ შეცვალეთ მივლინება.`,
+        )
+    }
     if (allowance && request.kind === 'day_off')
       await consumeDayOff(
         tx,

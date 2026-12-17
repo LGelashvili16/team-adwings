@@ -6,6 +6,7 @@ import {
   IconClock,
   IconClockExclamation,
   IconCheck,
+  IconLuggage,
   IconMinus,
 } from '@tabler/icons-react'
 import { Card, CardContent } from '#/components/ui/card'
@@ -22,6 +23,8 @@ import { cn } from '#/lib/utils'
 import { AttendanceDayActions } from './attendance-day-actions'
 import { GpsPayrollReviewLink } from './gps-payroll-review-link'
 import { AttendanceRecordSheet } from './attendance-record-sheet'
+import { tripRangeOn } from '#/features/business-trips/business-trips.rules'
+import { businessTripDayLabel } from '#/features/business-trips/business-trips.presentation'
 
 const monthStartColumns = [
   'xl:first:col-start-7',
@@ -68,6 +71,8 @@ export function EmployeeAttendanceSummary({
       date,
       sessions,
       gpsVisits,
+      // A trip day is paid as 8 hours without a clock-in (business trips, decision 16).
+      trip: tripRangeOn(result.businessTrips, date),
       open: sessions.some((session) => !session.endedAt),
       needsReview: sessions.some((session) =>
         sessionAwaitsReview(session, result.serverNow),
@@ -180,14 +185,18 @@ export function EmployeeAttendanceSummary({
                   <span
                     className={cn(
                       'flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground',
-                      day.sessions.length > 0 &&
-                        'bg-badge-green text-badge-green-foreground',
+                      day.sessions.length > 0
+                        ? 'bg-badge-green text-badge-green-foreground'
+                        : day.trip &&
+                            'bg-badge-blue text-badge-blue-foreground',
                     )}
                   >
                     {day.open ? (
                       <IconClock className="size-4" aria-hidden="true" />
                     ) : day.sessions.length ? (
                       <IconCheck className="size-4" aria-hidden="true" />
+                    ) : day.trip ? (
+                      <IconLuggage className="size-4" aria-hidden="true" />
                     ) : (
                       <IconMinus className="size-4" aria-hidden="true" />
                     )}
@@ -195,9 +204,25 @@ export function EmployeeAttendanceSummary({
                   <span className="text-xs tabular-nums">
                     {day.sessions.length
                       ? formatWorkedTime(day.seconds)
-                      : 'ჩანაწერი არ არის'}
+                      : day.trip
+                        ? businessTripDayLabel
+                        : 'ჩანაწერი არ არის'}
                   </span>
                 </div>
+                {day.trip ? (
+                  // One line in narrow day cells; the full name is in the tooltip.
+                  <Badge
+                    variant="blue"
+                    className="max-w-full justify-start"
+                    title={day.trip.title}
+                  >
+                    <span className="truncate">
+                      {day.sessions.length
+                        ? `${businessTripDayLabel}: ${day.trip.title}`
+                        : day.trip.title}
+                    </span>
+                  </Badge>
+                ) : null}
                 {day.gpsVisits.length > 0 ? (
                   <GpsZoneVisitsPopover
                     visits={day.gpsVisits}

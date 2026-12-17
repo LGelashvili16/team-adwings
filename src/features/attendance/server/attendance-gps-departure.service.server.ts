@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, asc, eq, gte, isNull, lt, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { db } from '#/db'
 import {
   attendanceGpsDeparture,
@@ -10,6 +10,8 @@ import {
 import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import { formatAttendanceTime } from '../attendance.rules'
+import type { AttendanceTransaction } from './attendance.repository.server'
+import { recordAttendanceAudit } from './attendance-review.repository.server'
 import {
   DEPARTURE_LOOKBACK_MS,
   findJobTripStart,
@@ -276,4 +278,112 @@ async function flagSession(
     .onConflictDoNothing()
     .returning({ id: attendanceGpsDeparture.id })
   return inserted.length === 1
+}
+
+/** Earliest office exit that can still belong to a later job visit's trip. */
+const OFFICE_EXIT_BEFORE_VISIT_MS = 12 * 3_600_000
+
+/**
+ * GPS crew correction interface (task I of the overtime task list). When HR takes a person off a
+ * GPS job visit, an after-hours session that GPS closed for them because of that visit loses its
+ * evidence: the fallback close at this visit's trip, or the office exit of the same job and
+ * tracker in the 12 hours before the visit. Each such session goes back to review once: the
+ * evidence row is marked, an approved or rejected session returns to pending, and the change is
+ * audited. The session end stays where GPS put it until HR corrects it, and the person who was
+ * added is never closed after the fact. The caller owns the transaction and authorization.
+ */
+export async function reopenGpsDeparturesAfterCrewRemoval(
+  tx: AttendanceTransaction,
+  input: {
+    employeeId: string
+    visit: {
+      id: string
+      jobId: string
+      deviceId: string
+      confirmedEntryAt: Date
+    }
+    actorId: string
+    reason: string
+  },
+) {
+  const { visit } = input
+  const departures = await tx
+    .select({
+      id: attendanceGpsDeparture.id,
+      sessionId: attendanceGpsDeparture.sessionId,
+    })
+    .from(attendanceGpsDeparture)
+    .where(
+      and(
+        eq(attendanceGpsDeparture.employeeId, input.employeeId),
+        eq(attendanceGpsDeparture.outcome, 'closed'),
+        isNull(attendanceGpsDeparture.crewCorrectedAt),
+        or(
+          and(
+            eq(attendanceGpsDeparture.trigger, 'job_arrival'),
+            eq(attendanceGpsDeparture.visitId, visit.id),
+          ),
+          and(
+            eq(attendanceGpsDeparture.trigger, 'office_exit'),
+            eq(attendanceGpsDeparture.jobId, visit.jobId),
+            eq(attendanceGpsDeparture.deviceId, visit.deviceId),
+            lte(attendanceGpsDeparture.departedAt, visit.confirmedEntryAt),
+            gte(
+              attendanceGpsDeparture.departedAt,
+              new Date(
+                visit.confirmedEntryAt.getTime() - OFFICE_EXIT_BEFORE_VISIT_MS,
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+    .for('update')
+  const now = new Date()
+  for (const departure of departures) {
+    await tx
+      .update(attendanceGpsDeparture)
+      .set({ crewCorrectedAt: now })
+      .where(eq(attendanceGpsDeparture.id, departure.id))
+    const session = (
+      await tx
+        .select({
+          id: attendanceSession.id,
+          reviewState: attendanceSession.reviewState,
+          approvedOutsideSeconds: attendanceSession.approvedOutsideSeconds,
+          revision: attendanceSession.revision,
+        })
+        .from(attendanceSession)
+        .where(eq(attendanceSession.id, departure.sessionId))
+        .for('update')
+    ).at(0)
+    if (!session) continue
+    if (session.reviewState !== 'pending')
+      await tx
+        .update(attendanceSession)
+        .set({
+          reviewState: 'pending',
+          approvedOutsideSeconds: 0,
+          revision: session.revision + 1,
+        })
+        .where(eq(attendanceSession.id, session.id))
+    await recordAttendanceAudit(
+      tx,
+      input.actorId,
+      session.id,
+      'attendance.gps_crew_corrected',
+      input.reason,
+      {
+        reviewState: session.reviewState,
+        approvedOutsideSeconds: session.approvedOutsideSeconds,
+      },
+      { reviewState: 'pending', approvedOutsideSeconds: 0 },
+    )
+  }
+  if (departures.length > 0)
+    await signalRealtime(tx, {
+      topic: 'attendance',
+      subjectId: input.employeeId,
+    })
+  return departures.length
 }

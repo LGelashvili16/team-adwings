@@ -18,6 +18,7 @@ import {
   IconLock,
   IconLogin2,
   IconLogout2,
+  IconLuggage,
   IconMapPin,
   IconMoonStars,
   IconStack2,
@@ -45,6 +46,10 @@ import {
 } from '../attendance.presentation'
 import { premiumLabel } from '#/features/payroll/rates/payroll-rates.rules'
 import {
+  businessTripDayLabel,
+  formatTripDates,
+} from '#/features/business-trips/business-trips.presentation'
+import {
   formatAttendanceLocalInput,
   formatWorkedTime,
 } from '../attendance.rules'
@@ -68,10 +73,10 @@ function directoryPunchParts(
   return { time, dateLabel }
 }
 
-function emptyAttendanceLabel(
-  status: CompanyAttendanceAccount['attendanceStatus'],
-) {
-  return status === 'unavailable' ? 'წვდომა შეზღუდულია' : 'არ დაფიქსირებულა'
+function emptyAttendanceLabel(account: CompanyAttendanceAccount) {
+  if (account.attendanceStatus === 'unavailable') return 'წვდომა შეზღუდულია'
+  // A trip day has no clock-in by design (business trips, decision 16).
+  return account.businessTrip ? businessTripDayLabel : 'არ დაფიქსირებულა'
 }
 
 function EmptyCell({ label }: { label: string }) {
@@ -347,20 +352,39 @@ export function CompanyAttendanceUsersTable({
                 )
               : null
             const gpsZone = row.original.gpsZone
+            const trip = row.original.businessTrip
             return (
               <div className="flex min-w-0 flex-col items-start gap-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant={status === 'working' ? 'green' : 'secondary'}>
-                    {status === 'working'
-                      ? 'სამუშაოზეა'
-                      : status === 'recorded'
-                        ? 'დაფიქსირებულია'
-                        : status === 'unavailable'
-                          ? 'წვდომა შეზღუდულია'
-                          : status === 'former'
-                            ? 'ყოფილი თანამშრომელი'
-                            : 'არ დაფიქსირებულა'}
-                  </Badge>
+                  {trip ? (
+                    // A trip day is paid as 8 hours without a clock-in, so it replaces the
+                    // "not recorded" badge rather than sitting beside it (decision 16).
+                    <Badge
+                      variant="blue"
+                      title={`${trip.title} · ${formatTripDates(trip.startDate, trip.endDate)}`}
+                    >
+                      <IconLuggage
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />
+                      {businessTripDayLabel}
+                    </Badge>
+                  ) : null}
+                  {trip && status === 'not-recorded' ? null : (
+                    <Badge
+                      variant={status === 'working' ? 'green' : 'secondary'}
+                    >
+                      {status === 'working'
+                        ? 'სამუშაოზეა'
+                        : status === 'recorded'
+                          ? 'დაფიქსირებულია'
+                          : status === 'unavailable'
+                            ? 'წვდომა შეზღუდულია'
+                            : status === 'former'
+                              ? 'ყოფილი თანამშრომელი'
+                              : 'არ დაფიქსირებულა'}
+                    </Badge>
+                  )}
                   {row.original.remoteWorkday ? (
                     <Badge variant="blue">{workLocationLabel(true)}</Badge>
                   ) : null}
@@ -431,9 +455,7 @@ export function CompanyAttendanceUsersTable({
                 kind="in"
               />
             ) : (
-              <EmptyCell
-                label={emptyAttendanceLabel(row.original.attendanceStatus)}
-              />
+              <EmptyCell label={emptyAttendanceLabel(row.original)} />
             ),
         }),
         helper.accessor('dayCheckOut', {
@@ -457,9 +479,7 @@ export function CompanyAttendanceUsersTable({
                 kind="out"
               />
             ) : (
-              <EmptyCell
-                label={emptyAttendanceLabel(row.original.attendanceStatus)}
-              />
+              <EmptyCell label={emptyAttendanceLabel(row.original)} />
             ),
         }),
         helper.accessor('dayWorkedSeconds', {
@@ -501,11 +521,7 @@ export function CompanyAttendanceUsersTable({
                 </div>
               )
             }
-            return (
-              <EmptyCell
-                label={emptyAttendanceLabel(row.original.attendanceStatus)}
-              />
-            )
+            return <EmptyCell label={emptyAttendanceLabel(row.original)} />
           },
         }),
         helper.display({

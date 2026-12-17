@@ -123,6 +123,39 @@ describe('change windows and labels', () => {
   })
 })
 
+describe('GPS travel rules', () => {
+  it('reads versions saved before paid travel existed with travel on (decision 9)', () => {
+    const { gpsTravel: _added, ...stored } = DEFAULT_PAYROLL_RATE_RULES
+    expect(normalizeStoredRateRules(stored).gpsTravel).toEqual({
+      enabled: true,
+      citySpeedKmh: 65,
+      highwaySpeedKmh: 100,
+      bufferMinutes: 0,
+      roadFactorPercent: 130,
+      reviewThresholdMinutes: 60,
+    })
+  })
+})
+
+describe('business trip rules', () => {
+  it('reads versions saved before business trips existed as 30 GEL a day and 130% on rest days', () => {
+    const { businessTrip: _added, ...stored } = DEFAULT_PAYROLL_RATE_RULES
+    expect(normalizeStoredRateRules(stored).businessTrip).toEqual({
+      dailyAllowanceMinor: 3000,
+      restDayPercent: 130,
+    })
+  })
+
+  it('treats a changed daily money as a real change', () => {
+    expect(
+      rateRulesEqual(DEFAULT_PAYROLL_RATE_RULES, {
+        ...DEFAULT_PAYROLL_RATE_RULES,
+        businessTrip: { dailyAllowanceMinor: 4000, restDayPercent: 130 },
+      }),
+    ).toBe(false)
+  })
+})
+
 describe('fixed rest-day bonus basis', () => {
   it('reads versions saved before the basis existed as per-day pricing', () => {
     const { fixedRestDayBasis: _added, ...stored } = DEFAULT_PAYROLL_RATE_RULES
@@ -182,10 +215,31 @@ describe('rateRulesEqual', () => {
         fixedRestDayBasis: 'day',
         fixedOvertimePercent: 100,
         gpsLongVisitMinutes: 720,
+        gpsTravel: {
+          reviewThresholdMinutes: 60,
+          roadFactorPercent: 130,
+          bufferMinutes: 0,
+          highwaySpeedKmh: 100,
+          citySpeedKmh: 65,
+          enabled: true,
+        },
+        businessTrip: { restDayPercent: 130, dailyAllowanceMinor: 3000 },
         daytimeAllowanceMinutes: 120,
       }),
     ) as RateRules
     expect(rateRulesEqual(reordered, DEFAULT_PAYROLL_RATE_RULES)).toBe(true)
+    expect(
+      rateRulesEqual(
+        {
+          ...DEFAULT_PAYROLL_RATE_RULES,
+          gpsTravel: {
+            ...DEFAULT_PAYROLL_RATE_RULES.gpsTravel,
+            enabled: false,
+          },
+        },
+        DEFAULT_PAYROLL_RATE_RULES,
+      ),
+    ).toBe(false)
     expect(rateRulesEqual(withEvening(115), DEFAULT_PAYROLL_RATE_RULES)).toBe(
       false,
     )

@@ -8,6 +8,7 @@ import { monthlyKey } from '#/features/payroll/monthly.queries'
 import { attendancePayrollDecisionFormSchema } from '#/features/payroll/attendance-payroll.schemas'
 import { salaryToMinor } from '#/features/payroll/salary.schemas'
 import { overrideSecondsFor } from '#/features/payroll/payroll-duration.rules'
+import { isDecidableItemKind } from '#/features/payroll/attendance-payroll/item-kinds.rules'
 import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payroll-attendance.schema'
 
 /** Identifies whose month is being reviewed and which actor-scoped caches to refresh. */
@@ -56,6 +57,10 @@ export function useAttendancePayrollDecision({
 
   const mutation = useMutation({
     mutationFn: (values: DecisionFormValues) => {
+      const itemKind = item.itemKind
+      // Business trip pay is decided by editing the trip; the sheet offers no decision for it.
+      if (!isDecidableItemKind(itemKind))
+        return Promise.reject(new Error(SAVE_FAILED_MESSAGE))
       const isOverride = values.action === 'overridden'
       const isConversion = values.action === 'converted'
       return decideAttendancePayrollItem({
@@ -63,7 +68,7 @@ export function useAttendancePayrollDecision({
           month: target.month,
           userId: target.userId,
           itemKey: item.itemKey,
-          itemKind: item.itemKind,
+          itemKind,
           expectedVersion: item.decision?.version ?? 0,
           sourceHash: item.sourceHash,
           action: values.action,

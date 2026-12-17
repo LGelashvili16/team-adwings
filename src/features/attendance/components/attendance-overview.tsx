@@ -175,6 +175,7 @@ function OverviewContent({
                   <AttendanceScheduleWidget
                     workday={result.value.workday}
                     approvedLeave={result.value.approvedLeave}
+                    businessTrip={result.value.businessTrip}
                     compact
                   />
                 )}

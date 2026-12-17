@@ -74,6 +74,8 @@ export type MyLivePayroll = {
    * and work on days off), or null without fixed-salary days. Never shown as money.
    */
   extraWorkedSeconds: number | null
+  /** GPS travel in the period: approved road time of hourly pay, or fixed-salary travel hours. */
+  travelSeconds: number
   /** Paid working time counted for hourly pay in the period, in seconds. */
   hourlyPayableSeconds: number
   /** All recorded working time in the period, in seconds. */

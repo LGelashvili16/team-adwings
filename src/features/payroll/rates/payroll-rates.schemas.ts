@@ -78,6 +78,42 @@ export const payrollGpsRateRulesSchema = z.strictObject(
   { error: 'GPS წესები არასწორია.' },
 )
 
+const speed = (label: string) =>
+  z
+    .number({ error: `მიუთითეთ ${label}.` })
+    .int('მიუთითეთ მთელი რიცხვი.')
+    .min(20, 'სიჩქარე 20 კმ/სთ-ზე ნაკლები ვერ იქნება.')
+    .max(150, 'სიჩქარე 150 კმ/სთ-ს ვერ გადააჭარბებს.')
+
+/** Paid GPS travel: planned time from the road route or the city and highway speeds, paid = min(actual, planned). */
+export const payrollGpsTravelRulesSchema = z.strictObject(
+  {
+    enabled: z.boolean({ error: 'მიუთითეთ, ანაზღაურდება თუ არა გზა.' }),
+    citySpeedKmh: speed('სიჩქარე თბილისში'),
+    highwaySpeedKmh: speed('სიჩქარე თბილისის გარეთ'),
+    bufferMinutes: minutes('დამატებითი წუთები მონაკვეთზე', 120),
+    roadFactorPercent: percent('გზის კოეფიციენტი'),
+    reviewThresholdMinutes: minutes('გადამოწმების ზღვარი', 600).min(
+      10,
+      'ზღვარი 10 წუთზე ნაკლები ვერ იქნება.',
+    ),
+  },
+  { error: 'GPS გზის წესები არასწორია.' },
+)
+
+/** Business trips: the default daily money of a new trip (tetri) and the rest-day percentage of the day pay. */
+export const payrollBusinessTripRulesSchema = z.strictObject(
+  {
+    dailyAllowanceMinor: z
+      .number({ error: 'მიუთითეთ დღიური ანაზღაურება.' })
+      .int('თანხა მიუთითეთ თეთრის სიზუსტით.')
+      .min(0, 'თანხა უარყოფითი ვერ იქნება.')
+      .max(100_000, 'დღიური ანაზღაურება 1000 ლარს ვერ გადააჭარბებს.'),
+    restDayPercent: percent('დასვენების დღის კოეფიციენტი მივლინებაში'),
+  },
+  { error: 'მივლინების წესები არასწორია.' },
+)
+
 export const payrollRateRulesSchema = z.strictObject(
   {
     bands: payrollRateBandsSchema,
@@ -90,6 +126,8 @@ export const payrollRateRulesSchema = z.strictObject(
       error: 'აირჩიეთ ბონუსის გამოთვლის წესი.',
     }),
     gps: payrollGpsRateRulesSchema,
+    gpsTravel: payrollGpsTravelRulesSchema,
+    businessTrip: payrollBusinessTripRulesSchema,
     daytimeAllowanceMinutes: minutes('დამატებითი დღის დრო', 720),
     shortRestDayMinutes: minutes('მოკლე ცვლის ზღვარი', 720),
     gpsLongVisitMinutes: minutes('GPS გრძელი ვიზიტის ზღვარი', 2880).min(

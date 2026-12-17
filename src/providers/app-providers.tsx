@@ -8,7 +8,7 @@ import { Toaster } from '#/components/ui/sonner'
 /**
  * Root navigation top loader settings.
  * Toggle `TOP_LOADER_ENABLED` to turn the top loader on or off globally.
- * See `docs/top-loader.md` for runtime control via `useTopLoader()`.
+ * See `docs/platform/top-loader.md` for runtime control via `useTopLoader()`.
  */
 const TOP_LOADER_ENABLED = true
 

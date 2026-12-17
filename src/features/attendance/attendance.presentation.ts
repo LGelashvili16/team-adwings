@@ -8,6 +8,7 @@ import {
   needsSessionReview,
 } from './attendance.rules'
 import { absenceStatusBadges } from '#/features/leave/leave.presentation'
+import { businessTripDayLabel } from '#/features/business-trips/business-trips.presentation'
 
 export function workDurationStatus(seconds: number) {
   // Employees stay clocked in during the 1-hour break allowance, so the daily target is 9 recorded hours.
@@ -56,6 +57,9 @@ export function attendanceStatus(overview: AttendanceOverview): {
   if (overview.approvedLeave) {
     return absenceStatusBadges[overview.approvedLeave.kind]
   }
+  // A trip day is paid as 8 hours without a clock-in, so it is not a day "not started" (decision 16).
+  if (overview.businessTrip)
+    return { label: businessTripDayLabel, variant: 'blue' }
   if (overview.workday.kind === 'unconfigured') {
     return { label: 'განრიგი არ არის', variant: 'orange' }
   }

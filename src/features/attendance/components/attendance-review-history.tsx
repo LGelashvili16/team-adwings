@@ -12,6 +12,7 @@ const actions: Record<string, string> = {
   'attendance.corrected': 'დროის შესწორება',
   'attendance.clock_unblocked': 'შესვლის განბლოკვა',
   'attendance.night_lock_lifted': 'ღამის შეზღუდვის მოხსნა',
+  'attendance.gps_crew_corrected': 'GPS შემსრულებლების შესწორება',
 }
 export function AttendanceReviewHistory({
   sessionId,

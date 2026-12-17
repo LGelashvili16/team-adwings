@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconX } from '@tabler/icons-react'
+import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import { DataPagination } from '#/components/common/data-pagination'
@@ -28,6 +29,15 @@ export function MySalaryPage() {
   return (
     <div className="flex w-full min-w-0 flex-col gap-section-gap">
       <h1 className="text-page-title">ხელფასი</h1>
+      {/* Temporary notice while employee payroll is being validated with real data. */}
+      <Alert variant="warning">
+        <IconAlertTriangle aria-hidden="true" />
+        <AlertTitle>ხელფასის გვერდი სატესტო რეჟიმშია</AlertTitle>
+        <AlertDescription>
+          ზოგიერთი მონაცემი შეიძლება ზუსტი არ იყოს. თუ უზუსტობას შეამჩნევთ,
+          მიმართეთ HR-ს.
+        </AlertDescription>
+      </Alert>
       {query.isPending ? (
         <div role="status" aria-busy="true" aria-label="ხელფასი იტვირთება">
           <div aria-hidden="true" className="flex flex-col gap-section-gap">

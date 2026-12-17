@@ -44,7 +44,7 @@ const databaseName = `team_adwings_jobs_test_${randomBytes(8).toString('hex')}`
 // them, but they must be listed. Kept explicit rather than CASCADE so a new
 // table referencing jobs fails loudly instead of being cleared silently.
 const jobTablesTruncate =
-  'TRUNCATE attendance_gps_departure, gps_job_visit_crew, gps_job_visit, gps_job_presence, job_employee, job_read, job_event, job'
+  'TRUNCATE gps_travel_leg_crew_visit, gps_travel_leg, job_travel_distance, attendance_gps_departure, gps_job_visit_crew_change, gps_job_visit_crew, gps_job_visit, gps_job_presence, job_employee, job_read, job_event, job'
 let admin: pg.Client | undefined
 let connection: pg.Client | undefined
 let database: typeof Database | undefined

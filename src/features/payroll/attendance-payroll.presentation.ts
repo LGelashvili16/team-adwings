@@ -1,12 +1,10 @@
 import type {
   AttendancePayrollFlag,
+  AttendancePayrollItemKind,
   AttendancePayrollReviewStatus,
   HourlyBandKind,
 } from './attendance-payroll.types'
-import type {
-  PayrollAttendanceDecisionAction,
-  PayrollAttendanceItemKind,
-} from '#/db/schema/payroll/payroll-attendance.schema'
+import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payroll-attendance.schema'
 import { bandWindowLabel, premiumLabel } from './rates/payroll-rates.rules'
 import { formatMinutes } from './rates/payroll-rates.presentation'
 import type { RateRules } from './rates/payroll-rates.rules'
@@ -27,6 +25,12 @@ export const attendancePayrollFlagLabels: Record<
   gps_uncertain_visit: 'GPS ვიზიტი დაუსრულებელია ან დაუზუსტებელია',
   gps_long_visit:
     'GPS ვიზიტი ზღვარზე გრძელია - შეამოწმეთ, ხომ არ დარჩა ტრეკერი ობიექტზე',
+  gps_travel_over_planned:
+    'GPS გზამ დაგეგმილზე ბევრად მეტი დრო წაიღო: ანაზღაურდება დაგეგმილი დრო',
+  gps_travel_not_returned:
+    'მანქანა ოფისში არ დაბრუნებულა: ანაზღაურდება ოფისამდე დაგეგმილი დრო',
+  gps_travel_no_distance:
+    'მანძილი უცნობია: სამუშაოს კოორდინატები ან HR-ის მანძილი არ არის მითითებული',
   gps_overlapping_visit:
     'GPS ვიზიტი სხვა GPS ვიზიტს ემთხვევა: საერთო დრო მხოლოდ ერთხელ ანაზღაურდება',
   stale_override: 'წყარო შეიცვალა - საჭიროა ხელახალი გადამოწმება',
@@ -56,7 +60,7 @@ export const attendancePayrollStatusPresentation: Record<
 }
 
 export const attendancePayrollKindLabels: Record<
-  PayrollAttendanceItemKind,
+  AttendancePayrollItemKind,
   string
 > = {
   fixed_rest_day_bonus: 'დასვენების დღის ბონუსი',
@@ -66,6 +70,10 @@ export const attendancePayrollKindLabels: Record<
   missing_scheduled_day: 'დასწრების გადამოწმება',
   hourly_earning: 'საათობრივი დარიცხვა',
   gps_job_earning: 'GPS სამუშაო',
+  gps_travel: 'GPS გზა',
+  fixed_gps_travel: 'GPS გზა (ფიქსირებული)',
+  business_trip_day: 'მივლინების დღე',
+  business_trip_pay: 'მივლინების ანაზღაურება',
 }
 
 export const attendancePayrollActionLabels: Record<
@@ -141,6 +149,18 @@ export function hourlyBandDetails(
       window: `+${formatMinutes(rates.gps.allowanceMinutes)}, ერთხელ ზონაში ყოფნაზე`,
       rateLabel: 'გასვლის მონაკვეთით',
       badgeVariant: 'purple',
+    },
+    gps_travel: {
+      title: 'გზა',
+      window: 'ოფისიდან, სამუშაოებს შორის და უკან',
+      rateLabel: premiumLabel(100),
+      badgeVariant: 'purple',
+    },
+    business_trip: {
+      title: 'მივლინება',
+      window: '8 საათი დღეში',
+      rateLabel: `${premiumLabel(100)} / დასვენების დღეს ${premiumLabel(rates.businessTrip.restDayPercent)}`,
+      badgeVariant: 'blue',
     },
   }
 }

@@ -17,6 +17,7 @@ import type {
 import { DayBreakdownRows } from '#/features/payroll/components/attendance-payroll-day-breakdown'
 import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import { ReviewDecisionForm } from '../decision-form/review-decision-form'
+import { isDecidableItemKind } from '#/features/payroll/attendance-payroll/item-kinds.rules'
 import {
   EntryMeta,
   EntryTimePanel,
@@ -33,6 +34,7 @@ import {
   reviewItemRateFacts,
 } from './review-item-formula-notes'
 import { GpsZoneDetails, HourlyGpsVisitNote } from './review-item-gps-details'
+import { GpsTravelDetails } from './review-item-travel-details'
 import {
   buildReviewItemBreakdownRows,
   resolveReviewItemDisplay,
@@ -130,11 +132,19 @@ export function ReviewItemCard({
         ) : null}
       </EntryTimePanel>
 
-      {isGpsItem(item) ? (
+      {item.formula.travel ? (
+        <GpsTravelDetails
+          item={item}
+          rates={rates}
+          timezone={timezone}
+          distanceActorId={canReview ? target.actorId : null}
+        />
+      ) : isGpsItem(item) ? (
         <GpsZoneDetails
           item={item}
           dayGpsVisits={dayGpsVisits}
           timezone={timezone}
+          crewActorId={canReview ? target.actorId : null}
         />
       ) : null}
 
@@ -166,13 +176,14 @@ export function ReviewItemCard({
         item={item}
         history={history}
         timezone={timezone}
-        canReview={canReview}
+        // Business trip pay is changed by editing the trip, never by a review decision.
+        canReview={canReview && isDecidableItemKind(item.itemKind)}
         editing={editing}
         onToggleEdit={onToggleEdit}
         meta={rateFacts.length > 0 ? <EntryMeta>{rateFacts}</EntryMeta> : null}
       />
 
-      {canReview && editing ? (
+      {canReview && editing && isDecidableItemKind(item.itemKind) ? (
         <ReviewDecisionForm
           target={target}
           item={item}

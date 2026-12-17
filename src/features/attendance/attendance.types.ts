@@ -1,6 +1,7 @@
 import type { CompanyWorkday } from '#/features/scheduling/scheduling.types'
 import type { ApprovedLeave } from '#/features/leave/leave.types'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
+import type { BusinessTripRange } from '#/features/business-trips/business-trips.types'
 
 export type WorkingSession = {
   id: string
@@ -47,6 +48,8 @@ export type GpsDepartureInfo = {
   stops: Array<{ startAt: string; endAt: string }>
   /** The tracker fell silent right after leaving the office, so the exit is dated at its first outside fix. */
   silentExit: boolean
+  /** HR took the employee off the job visit behind this close, so the session is back in review. */
+  crewCorrected?: boolean
 }
 /** A night clock-out lock still in force: clock-in stays disabled until `endsAt` or an HR lift. */
 export type NightLock = {
@@ -110,6 +113,8 @@ export type AttendanceOverview = {
   remoteWorkday: boolean
   restDayClockInAllowed: boolean
   approvedLeave: ApprovedLeave | null
+  /** The active business trip the employee is on today; the day is paid as 8 hours (decision 16). */
+  businessTrip: BusinessTripRange | null
   openSession: WorkingSession | null
   lastSessionId: string | null
   /** Active clock-in block; the clock button stays disabled until HR unblocks. */

@@ -9,6 +9,7 @@ export const guideTopicIds = [
   'schedule',
   'timesheets',
   'leave',
+  'business-trips',
   'payroll',
   'employees',
   'devices',
@@ -17,6 +18,7 @@ export const guideTopicIds = [
   'teams',
   'announcements',
   'complaints',
+  'servers',
 ] as const
 export const guideTopicIdSchema = z.enum(guideTopicIds, {
   error: 'სახელმძღვანელოს თემა არასწორია.',

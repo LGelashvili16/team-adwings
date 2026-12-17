@@ -63,6 +63,7 @@ describe('livePayrollExportLines', () => {
       salaryKind: 'ყოველთვიური',
       workedSeconds: 80 * 3600,
       salaryMinor: 150000,
+      businessTripMinor: 0,
       bonusMinor: 10000,
       premiumMinor: 12000,
       fineMinor: 3000,
@@ -106,6 +107,7 @@ describe('livePayrollExportTotals', () => {
     expect(livePayrollExportTotals(lines)).toEqual({
       workedSeconds: 160 * 3600,
       salaryMinor: 150000,
+      businessTripMinor: 0,
       bonusMinor: 20000,
       premiumMinor: 24000,
       fineMinor: 6000,

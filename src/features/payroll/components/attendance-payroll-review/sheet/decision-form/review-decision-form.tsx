@@ -81,7 +81,8 @@ export function ReviewDecisionForm({
   onPendingChange: (pending: boolean) => void
 }) {
   const allowedActions = allowedDecisionActions(item)
-  const isGpsItem = item.itemKind === 'gps_job_earning'
+  const isGpsItem =
+    item.itemKind === 'gps_job_earning' || item.itemKind === 'gps_travel'
   const fieldId = (name: string) => `decision-${name}-${item.itemKey}`
   const { saveDecision, error, isSaving } = useAttendancePayrollDecision({
     target,
@@ -142,9 +143,9 @@ export function ReviewDecisionForm({
                 </Select>
                 {isGpsItem ? (
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    დადასტურებისას GPS დრო ჩაანაცვლებს იმავე დროის ღილაკით
-                    დასწრებას, დანარჩენი კი ხელფასს დაემატება. გაუქმებული GPS
-                    ხელფასში არ ითვლება.
+                    {item.itemKind === 'gps_travel'
+                      ? 'დადასტურებისას GPS გზის დრო ჩაანაცვლებს იმავე დროის ღილაკით დასწრებას, დანარჩენი კი ხელფასს დაემატება. გაუქმებული გზა ხელფასში არ ითვლება.'
+                      : 'დადასტურებისას GPS დრო ჩაანაცვლებს იმავე დროის ღილაკით დასწრებას, დანარჩენი კი ხელფასს დაემატება. გაუქმებული GPS ხელფასში არ ითვლება.'}
                   </p>
                 ) : null}
               </Field>

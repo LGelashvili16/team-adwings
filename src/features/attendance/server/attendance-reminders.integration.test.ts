@@ -85,12 +85,29 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
     )
   }
   it('uses effective company and custom hours, midnight leads, zero minutes, absences and bounded catch-up', async () => {
-    await employees(['night', 'morning', 'absent', 'offday', 'punched', 'busy'])
+    await employees([
+      'night',
+      'morning',
+      'absent',
+      'offday',
+      'punched',
+      'busy',
+      'traveler',
+      'recalled',
+    ])
     await sql().query(
       "insert into employee_work_schedule(employee_id,assigned_by,days) select id,user_id,(select jsonb_agg(jsonb_build_object('weekday',d,'hours',case when user_id='night' then jsonb_build_object('start','00:10','end','02:00') end)) from generate_series(1,7) d) from employee where user_id in ('offday','night')",
     )
     await sql().query(
       "insert into leave_request(requester_id,kind,start_date,status,reviewer_id,reviewed_at) values('absent','sick_leave','2031-01-01','approved','morning',now())",
+    )
+    // A trip day is paid automatically, so its member gets no clock-in reminder; a cancelled
+    // trip no longer counts.
+    await sql().query(
+      "insert into business_trip(title,start_date,end_date,daily_allowance_minor,origin_label,origin_latitude,origin_longitude,status,cancel_reason,cancelled_at,created_by) values('ბათუმი','2031-01-01','2031-01-02',3000,'საწყობი',41.7,44.8,'active','',null,'morning'),('ქუთაისი','2031-01-01','2031-01-01',3000,'საწყობი',41.7,44.8,'cancelled','ამინდის გამო',now(),'morning')",
+    )
+    await sql().query(
+      "insert into business_trip_member(trip_id,employee_id,start_date,end_date) select t.id,e.id,t.start_date,t.end_date from business_trip t join employee e on e.user_id=case t.status when 'active' then 'traveler' else 'recalled' end",
     )
     await sql().query(
       "insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,ended_at) select id,uuidv7(),case when user_id='busy' then date '2030-12-31' else date '2031-01-01' end,'Asia/Tbilisi','2031-01-01','2031-01-01 04:00Z','2031-01-01 04:00Z','2031-01-01 04:00Z',case when user_id='punched' then timestamptz '2031-01-01 04:30Z' end from employee where user_id in ('busy','punched')",
@@ -100,7 +117,7 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       run('2031-01-01T05:00Z'),
       run('2031-01-01T05:00Z'),
     ])
-    expect(runs.reduce((a, b) => a + b, 0)).toBe(1)
+    expect(runs.reduce((a, b) => a + b, 0)).toBe(2)
     expect(await run('2031-01-01T05:01Z')).toBe(0)
     // Clock out the previous workday's session before its long-session notice, so this
     // tick covers only the night shift's midnight lead and leaves no pending revision
@@ -118,6 +135,7 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
     ).toEqual([
       { recipient_id: 'morning', day: '2031-01-01' },
       { recipient_id: 'night', day: '2031-01-02' },
+      { recipient_id: 'recalled', day: '2031-01-01' },
     ])
     expect(await run('2031-01-02T15:00Z')).toBe(0)
   })

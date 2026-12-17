@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import {
   IconCalendarCog,
   IconCalendarOff,
+  IconLuggage,
   IconCalendarStats,
   IconChecklist,
   IconClock,
@@ -10,6 +11,7 @@ import {
   IconMapPin,
   IconMessageReport,
   IconMoon,
+  IconServer,
   IconShieldLock,
   IconSpeakerphone,
   IconUser,
@@ -28,6 +30,7 @@ export const guideTopicIcons: Record<GuideTopicId, typeof IconClock> = {
   schedule: IconCalendarCog,
   timesheets: IconCalendarStats,
   leave: IconCalendarOff,
+  'business-trips': IconLuggage,
   payroll: IconWallet,
   employees: IconUser,
   devices: IconShieldLock,
@@ -36,6 +39,7 @@ export const guideTopicIcons: Record<GuideTopicId, typeof IconClock> = {
   teams: IconUsers,
   announcements: IconSpeakerphone,
   complaints: IconMessageReport,
+  servers: IconServer,
 }
 
 /**

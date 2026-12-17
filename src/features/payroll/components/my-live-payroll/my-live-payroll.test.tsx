@@ -49,6 +49,7 @@ const view: MyLivePayrollView = {
   autoRestDayBonusEnabled: false,
   salaryMinor: 54400,
   extraWorkedSeconds: null,
+  travelSeconds: 0,
   adjustments: {
     bonusMinor: 5000,
     premiumMinor: 0,

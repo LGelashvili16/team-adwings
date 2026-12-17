@@ -105,15 +105,56 @@ export function buildDailyBreakdownRows(
 
   // Approved GPS time is part of the day; waiting GPS time is shown muted, outside the total.
   const gpsWindow = hourlyBandDetails(rates, 'gps').gps_allowance.window
-  if (day.gpsSeconds > 0 || day.gpsAmountMinor > 0) {
+  // Approved GPS travel is part of the GPS totals; show it as its own row at the flat base rate.
+  const travelSeconds = day.gpsTravelSeconds ?? 0
+  const travelAmountMinor = day.gpsTravelAmountMinor ?? 0
+  const zoneSeconds = day.gpsSeconds - travelSeconds
+  const zoneAmountMinor = day.gpsAmountMinor - travelAmountMinor
+  if (zoneSeconds > 0 || zoneAmountMinor > 0) {
     rows.push({
       key: 'gps',
       title: 'GPS ობიექტი',
       window: gpsWindow,
       rateLabel: 'GPS წესებით',
       badgeVariant: 'purple',
-      seconds: day.gpsSeconds,
-      amountMinor: hasSalary ? day.gpsAmountMinor : null,
+      seconds: zoneSeconds,
+      amountMinor: hasSalary ? zoneAmountMinor : null,
+    })
+  }
+  if (travelSeconds > 0 || travelAmountMinor > 0) {
+    rows.push({
+      key: 'gps-travel',
+      title: 'GPS გზა',
+      window: 'ოფისიდან, სამუშაოებს შორის და უკან',
+      rateLabel: premiumLabel(100),
+      badgeVariant: 'purple',
+      seconds: travelSeconds,
+      amountMinor: hasSalary ? travelAmountMinor : null,
+    })
+  }
+  // Business trip day (docs/business-trips/business-trips-tasks.md): an hourly person's 8 hours,
+  // part of the salary, and the trip money beside it (daily money, drives, fixed rest-day pay).
+  const tripDaySeconds = day.businessTripDaySeconds ?? 0
+  if (tripDaySeconds > 0) {
+    rows.push({
+      key: 'business-trip-day',
+      title: 'მივლინების დღე',
+      window: day.businessTripTitle ?? '8 საათი',
+      rateLabel: bands.business_trip.rateLabel,
+      badgeVariant: 'blue',
+      seconds: tripDaySeconds,
+      amountMinor: hasSalary ? (day.businessTripDayAmountMinor ?? 0) : null,
+    })
+  }
+  if ((day.businessTripPayMinor ?? 0) > 0) {
+    rows.push({
+      key: 'business-trip-pay',
+      title: 'მივლინების ანაზღაურება',
+      window: 'დღიური და მგზავრობა',
+      rateLabel: premiumLabel(100),
+      badgeVariant: 'blue',
+      seconds: day.businessTripTravelSeconds ?? 0,
+      amountMinor: day.businessTripPayMinor ?? 0,
     })
   }
   if (day.pendingGpsSeconds > 0 || day.pendingGpsAmountMinor > 0) {

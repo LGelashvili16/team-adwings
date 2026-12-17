@@ -39,6 +39,11 @@ function itemMultiplierPercent(
 
 export function reviewItemSubtitle(item: AttendancePayrollItem): string | null {
   if (item.decision?.note) return item.decision.note
+  if (item.itemKind === 'gps_travel') {
+    return isCountedGpsItem(item)
+      ? 'GPS გზა · ხელფასში ჩაითვალა'
+      : 'GPS გზა · ხელფასს დადასტურების შემდეგ დაემატება'
+  }
   if (item.itemKind === 'gps_job_earning' && item.formula.jobTitle) {
     return isCountedGpsItem(item)
       ? `ობიექტი: ${item.formula.jobTitle} · ხელფასში ჩაითვალა`
@@ -156,6 +161,21 @@ export function buildReviewItemBreakdownRows(
         seconds: display.seconds ?? 0,
         amountMinor: display.amountMinor,
         muted: display.isSuggestion,
+      },
+    ]
+  }
+  if (item.itemKind === 'gps_travel' || item.itemKind === 'fixed_gps_travel') {
+    // Nothing priced: the leg could not be planned, so HR enters the job's distance first.
+    return [
+      {
+        key: item.itemKind,
+        title: 'GPS გზა',
+        window: 'მანძილი უცნობია',
+        rateLabel: 'ძირითადი განაკვეთი',
+        badgeVariant: 'purple',
+        seconds: display.seconds ?? 0,
+        amountMinor: display.amountMinor,
+        muted: true,
       },
     ]
   }

@@ -9,6 +9,8 @@ import {
 } from '#/lib/authorization/permissions'
 import { readEmploymentEligibilityBatch } from '#/features/employees/server/employment.service.server'
 import { readGpsVisitsForPayrollBatch } from '#/features/gps/server/gps-geofence-presence.service.server'
+import { readGpsTravelLegsForPayrollBatch } from '#/features/gps/server/gps-travel.service.server'
+import { readBusinessTripsForPayrollBatch } from '#/features/business-trips/server/business-trips-payroll.server'
 import {
   getCompanyWorkday,
   getHistoricalEmployeesSchedule,
@@ -35,6 +37,7 @@ import {
   fixedExtraActions,
   isFixedExtraItemKind,
 } from '../attendance-payroll/held-fixed-items.rules'
+import { isGpsItemKind } from '../attendance-payroll/gps-counted.rules'
 import * as policyRepository from './rest-day-policy.repository.server'
 import * as repository from './attendance-payroll.repository.server'
 import type { PayrollTransaction } from './payroll-settings.repository.server'
@@ -164,6 +167,19 @@ export async function evaluateEmployeesAttendancePayroll(
   const gpsVisitsByEmployee = new Map<string, GpsJobVisitPayrollInput[]>(
     await readGpsVisitsForPayrollBatch(tx, employeeIds, start, end),
   )
+  const travelLegsByEmployee = await readGpsTravelLegsForPayrollBatch(
+    tx,
+    employeeIds,
+    start,
+    end,
+    params.month,
+  )
+  const businessTripsByEmployee = await readBusinessTripsForPayrollBatch(
+    tx,
+    employeeIds,
+    start,
+    end,
+  )
 
   const effectiveToday = params.today < end ? params.today : end
 
@@ -181,6 +197,8 @@ export async function evaluateEmployeesAttendancePayroll(
     const sessions = sessionsByEmployee.get(person.employeeId) ?? []
     const decisionRows = decisionRowsByEmployee.get(person.employeeId) ?? []
     const gpsVisits = gpsVisitsByEmployee.get(person.employeeId) ?? []
+    const gpsTravelLegs = travelLegsByEmployee.get(person.employeeId) ?? []
+    const businessTrips = businessTripsByEmployee.get(person.employeeId) ?? []
 
     const salaryTerms = salaryRows.map((row) => ({
       version: row.version,
@@ -244,6 +262,8 @@ export async function evaluateEmployeesAttendancePayroll(
       restDayPolicyTimeline: restDayTimeline,
       sessions,
       gpsVisits,
+      gpsTravelLegs,
+      businessTrips,
       decisionsByKey: latestDecisionByKey,
       rates,
     })
@@ -414,7 +434,7 @@ export async function saveAttendancePayrollDecision(
     // GPS approval moves money into salary, so it has its own grant.
     assertPermission(
       currentActor,
-      item.itemKind === 'gps_job_earning'
+      isGpsItemKind(item.itemKind)
         ? 'payroll.gps.review'
         : 'payroll.attendance.review',
     )
