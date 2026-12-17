@@ -101,6 +101,19 @@ export const payrollGpsTravelRulesSchema = z.strictObject(
   { error: 'GPS გზის წესები არასწორია.' },
 )
 
+/** Business trips: the default daily money of a new trip (tetri) and the rest-day percentage of the day pay. */
+export const payrollBusinessTripRulesSchema = z.strictObject(
+  {
+    dailyAllowanceMinor: z
+      .number({ error: 'მიუთითეთ დღიური ანაზღაურება.' })
+      .int('თანხა მიუთითეთ თეთრის სიზუსტით.')
+      .min(0, 'თანხა უარყოფითი ვერ იქნება.')
+      .max(100_000, 'დღიური ანაზღაურება 1000 ლარს ვერ გადააჭარბებს.'),
+    restDayPercent: percent('დასვენების დღის კოეფიციენტი მივლინებაში'),
+  },
+  { error: 'მივლინების წესები არასწორია.' },
+)
+
 export const payrollRateRulesSchema = z.strictObject(
   {
     bands: payrollRateBandsSchema,
@@ -114,6 +127,7 @@ export const payrollRateRulesSchema = z.strictObject(
     }),
     gps: payrollGpsRateRulesSchema,
     gpsTravel: payrollGpsTravelRulesSchema,
+    businessTrip: payrollBusinessTripRulesSchema,
     daytimeAllowanceMinutes: minutes('დამატებითი დღის დრო', 720),
     shortRestDayMinutes: minutes('მოკლე ცვლის ზღვარი', 720),
     gpsLongVisitMinutes: minutes('GPS გრძელი ვიზიტის ზღვარი', 2880).min(

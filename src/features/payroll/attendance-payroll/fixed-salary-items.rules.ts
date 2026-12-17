@@ -80,6 +80,8 @@ export function buildFixedSalaryItems(
   if (startCheck) items.push(startCheck)
   for (const day of input.scheduleDays) {
     if (!isDateWithinEmployment(input.employmentPeriods, day.date)) continue
+    // A business trip pays the day itself: no missing-day check, rest-day bonus or overtime.
+    if (ctx.tripDates.has(day.date)) continue
     const termOnDay = resolveSalaryTermOnDate(input.salaryTerms, day.date)
     if (!termOnDay || termOnDay.kind !== 'monthly') continue
 

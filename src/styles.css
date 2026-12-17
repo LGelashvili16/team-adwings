@@ -511,8 +511,11 @@ a {
     @apply font-sans;
   }
 }
-[data-slot='sidebar-wrapper'] a,
-[data-slot='sidebar'] a {
+/* Plain links inherit the surrounding text color; button and tab links keep their variant colors. */
+[data-slot='sidebar-wrapper']
+  a:not([data-slot='button']):not([data-slot='tabs-trigger']),
+[data-slot='sidebar']
+  a:not([data-slot='button']):not([data-slot='tabs-trigger']) {
   color: inherit;
 }
 
@@ -644,6 +647,16 @@ a {
 .dark .maplibregl-ctrl.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
   background-color: transparent;
   filter: invert(1);
+}
+
+/* The ring that fills while a finger is held on the business trip map. */
+@keyframes map-hold-ring {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 @keyframes pwa-install-border-spin {

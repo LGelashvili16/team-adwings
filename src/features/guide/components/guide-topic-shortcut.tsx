@@ -61,6 +61,12 @@ function shortcutFor(topic: GuideTopicId): {
         permission: 'leave.review',
         link: <Link to="/manage/leave" />,
       }
+    case 'business-trips':
+      return {
+        label: 'მივლინებების გახსნა',
+        permission: 'business_trips.manage',
+        link: <Link to="/manage/business-trips" />,
+      }
     case 'payroll':
       return {
         label: 'ხელფასების გახსნა',

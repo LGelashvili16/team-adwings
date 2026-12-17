@@ -130,6 +130,22 @@ export function buildPayColumns({
       <SalaryCell row={row.original} salaryTerms={salaryTerms} />
     ),
   })
+  // Business trip money outside the salary: daily money, drives and a fixed salary's trip rest
+  // days (docs/business-trips/business-trips-tasks.md, decision 11). It is part of the total.
+  const businessTrip = livePayrollColumnHelper.display({
+    id: 'businessTrip',
+    header: 'მივლინება',
+    cell: ({ row }) => {
+      const breakdown = row.original.breakdown
+      const days = breakdown.businessTripDays ?? 0
+      return (
+        <div className="flex flex-col gap-0.5">
+          <Money amountMinor={breakdown.businessTripPayMinor ?? 0} />
+          {days > 0 ? <CellNote>{`${days} დღე`}</CellNote> : null}
+        </div>
+      )
+    },
+  })
   const bonuses = livePayrollColumnHelper.display({
     id: 'bonuses',
     header: 'ბონუსები',
@@ -158,6 +174,7 @@ export function buildPayColumns({
   })
   return [
     ...(details ? [] : [salary]),
+    businessTrip,
     // Attendance-only reviewers still see the automatic rest-day bonus in the bonus column.
     ...(canReadPayroll ? [bonuses, premiums, fines] : details ? [] : [bonuses]),
     total,

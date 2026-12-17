@@ -197,6 +197,16 @@ Since 2026-12-16 the drive of a job vehicle's crew is paid when the month's rule
 
 Per-employee overrides are not implemented. The rules are stored as one validated `RateRules` object, so a later override table can reuse the same shape and effective month and be resolved before the company timeline.
 
+### Business trips
+
+Since 2026-12-17 HR records business trips (მივლინება) at `/manage/business-trips`; design, decisions 1 to 19 and the task list are in [business trips](../business-trips/business-trips-tasks.md). Trip pay is automatic: saving the trip is HR's decision, so it counts at once and every edit or cancellation reprices the months it touches. `business-trip-items.rules.ts` prices it on every calculation from `readBusinessTripsForPayrollBatch`.
+
+- **Trip days.** Every day a person is on an active trip, weekends included, is an 8 hour working day. Hourly pay gets a `business_trip_day` item: 8 hours at the base rate, or at `businessTrip.restDayPercent` (130% by default) on a rest day of the person's schedule, which includes company non-working days. It is salary and worked time, like hourly work. A fixed salary already pays its working days; a rest day on a trip adds one day's pay (salary divided by the month's scheduled working days) times the same percentage.
+- **Trip money.** One `business_trip_pay` item per trip day: the trip's daily money (`businessTrip.dailyAllowanceMinor`, 30 GEL by default, copied into each new trip and changeable per trip), the drives paid that day at the base hourly rate or a fixed salary's hourly equivalent, and the fixed rest-day pay. It is shown in its own **მივლინება** column of the live table, the Excel and PDF exports and the employee's `/payroll`, and added to the row total (`breakdown.businessTripPayMinor`).
+- **Drives.** Each trip stores its drives once: from its start (the office, or another place HR picks) to the first stop, between stops, back to the start, and start to a stop for a person who joins or leaves mid-trip. Stops reached on one day are all driven. A drive is paid on the person's first day, on the arrival day of the next stop, or on the person's last day, so a trip over a month end pays each drive in its own month.
+- **What a trip day replaces.** Clock-in sessions, GPS zone time and GPS travel on a person's trip days are not paid, and fixed-salary day checks, rest-day bonuses and overtime suggestions are skipped, so nothing is paid twice. Clock-in itself is refused on a trip day.
+- **No review.** The two kinds are not decision kinds: they never wait for review, and the decision schema refuses them.
+
 ## Salary workspace and assignment
 
 Every signed-in employee has `ხელფასი` at `/payroll`. It shows the current agreed monthly amount or hourly rate, next scheduled change, paginated rate history and published payroll by earning month. The calendar-month filter and pagination run on the server.

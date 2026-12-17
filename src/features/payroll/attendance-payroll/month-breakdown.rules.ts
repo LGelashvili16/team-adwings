@@ -102,13 +102,22 @@ export function buildMonthBreakdown(
     gpsWaitingCount: totals.gpsWaitingCount,
     gpsTravelSeconds: totals.gpsTravelSeconds,
     gpsTravelAmountMinor: totals.gpsTravelAmountMinor,
+    businessTripDaySeconds: totals.businessTripDaySeconds,
+    businessTripDayAmountMinor: totals.businessTripDayAmountMinor,
+    businessTripPayMinor: totals.businessTripPayMinor,
+    businessTripAllowanceMinor: totals.businessTripAllowanceMinor,
+    businessTripTravelSeconds: totals.businessTripTravelSeconds,
+    businessTripTravelAmountMinor: totals.businessTripTravelAmountMinor,
+    businessTripRestDayAmountMinor: totals.businessTripRestDayAmountMinor,
+    businessTripDays: totals.businessTripDays,
     // Approved GPS time is worked time; the clock-in seconds it replaced were already removed.
     totalWorkedSeconds:
       totals.standardSeconds +
       totals.eveningSeconds +
       totals.nightSeconds +
       totals.restDaySeconds +
-      totals.gpsSeconds,
+      totals.gpsSeconds +
+      totals.businessTripDaySeconds,
     totalEarnedMinor,
     fixedBaseNeedsConfirmation,
   }

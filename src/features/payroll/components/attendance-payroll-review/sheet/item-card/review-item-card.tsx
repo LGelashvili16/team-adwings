@@ -17,6 +17,7 @@ import type {
 import { DayBreakdownRows } from '#/features/payroll/components/attendance-payroll-day-breakdown'
 import type { RateRules } from '#/features/payroll/rates/payroll-rates.rules'
 import { ReviewDecisionForm } from '../decision-form/review-decision-form'
+import { isDecidableItemKind } from '#/features/payroll/attendance-payroll/item-kinds.rules'
 import {
   EntryMeta,
   EntryTimePanel,
@@ -175,13 +176,14 @@ export function ReviewItemCard({
         item={item}
         history={history}
         timezone={timezone}
-        canReview={canReview}
+        // Business trip pay is changed by editing the trip, never by a review decision.
+        canReview={canReview && isDecidableItemKind(item.itemKind)}
         editing={editing}
         onToggleEdit={onToggleEdit}
         meta={rateFacts.length > 0 ? <EntryMeta>{rateFacts}</EntryMeta> : null}
       />
 
-      {canReview && editing ? (
+      {canReview && editing && isDecidableItemKind(item.itemKind) ? (
         <ReviewDecisionForm
           target={target}
           item={item}

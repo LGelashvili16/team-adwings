@@ -43,6 +43,8 @@ import { AttendanceClockPattern } from './attendance-clock-pattern'
 import { WorkCurrent } from './work-current'
 import { AttendanceGpsZonePanel } from './attendance-gps-zone-panel'
 import { workDuringLeaveTitles } from '#/features/leave/leave.presentation'
+import { ownCurrentBusinessTripQuery } from '#/features/business-trips/business-trips.queries'
+import { BusinessTripClockBanner } from '#/features/business-trips/components/business-trip-clock-banner'
 
 const digitFormat = { minimumIntegerDigits: 2, maximumFractionDigits: 0 }
 
@@ -77,6 +79,10 @@ export function AttendanceClock({
     sampleReceivedAt.current = startedAt
   }, [])
   const open = overview.openSession
+  // On a business trip day the day is paid as 8 hours, so clock-in gives way to a banner
+  // (decision 18). An open session can still be finished.
+  const tripQuery = useQuery(ownCurrentBusinessTripQuery(actorId))
+  const trip = open ? null : (tripQuery.data ?? null)
   // The server rejects clock-in too; the disabled button and notice explain why up front.
   const clockBlock = open ? null : overview.clockBlock
   const nightLock = open ? null : overview.nightLock
@@ -165,6 +171,9 @@ export function AttendanceClock({
             </AlertDescription>
           </Alert>
         ) : null}
+        {trip ? (
+          <BusinessTripClockBanner trip={trip} className="lg:col-span-full" />
+        ) : null}
         {action.errorMessage ? (
           <Alert
             variant="warning"
@@ -201,94 +210,97 @@ export function AttendanceClock({
             workLog={workLog}
             showWorkTarget={!overview.approvedLeave}
           />
-          <Button
-            depth="raised"
-            className={cn(
-              'work-current-button relative w-full sm:w-auto',
-              workLog
-                ? 'order-3 h-control-md sm:min-w-48 lg:justify-self-end'
-                : 'h-control-touch sm:min-w-52',
-            )}
-            disabled={
-              action.pending ||
-              clockBlock !== null ||
-              nightLock !== null ||
-              restDayBlocked ||
-              setupRequired ||
-              networkBlocked ||
-              (!open && overview.workday.kind === 'unconfigured')
-            }
-            aria-busy={action.pending}
-            onClick={() => {
-              if (
-                !open &&
-                (overview.workday.kind === 'day_off' || overview.approvedLeave)
-              ) {
-                openModal(
-                  <StartNonworkingDayConfirmation
-                    start={() => action.start(true)}
-                    submitting={submitting}
-                    leaveKind={overview.approvedLeave?.kind}
-                  />,
-                  {
-                    title: overview.approvedLeave
-                      ? workDuringLeaveTitles[overview.approvedLeave.kind]
-                      : 'არასამუშაო დღეს მუშაობა',
-                    canClose: () => !submitting.current,
-                  },
-                )
-              } else if (!open) void action.start()
-              else {
-                openModal(
-                  <FinishWorkConfirmation
-                    oldSession={oldSession}
-                    needsReview={needsReview}
-                    workDate={open.workDate}
-                    workedSeconds={initialSeconds}
-                    clockStartedAt={
-                      sampleReceivedAt.current ?? performance.now()
-                    }
-                    remainingSeconds={elapsedSeconds(
-                      overview.serverNow,
-                      open.expectedEndAt,
-                    )}
-                    nightLock={
-                      open.nightLockFrom
-                        ? {
-                            serverNow: overview.serverNow,
-                            secondsUntilWindow: elapsedSeconds(
-                              overview.serverNow,
-                              open.nightLockFrom,
-                            ),
-                            timezone: open.timezone,
-                          }
-                        : null
-                    }
-                    finish={() => action.finish(true)}
-                    submitting={submitting}
-                  />,
-                  {
-                    title: 'სამუშაოს დასრულება',
-                    canClose: () => !submitting.current,
-                  },
-                )
-              }
-            }}
-          >
-            {open ? <WorkCurrent /> : null}
-            <span className="relative flex size-4 items-center justify-center">
-              {action.pending ? (
-                <Spinner aria-hidden="true" />
-              ) : open ? (
-                <IconCirclePause aria-hidden="true" />
-              ) : (
-                <IconCirclePlay aria-hidden="true" />
+          {trip ? null : (
+            <Button
+              depth="raised"
+              className={cn(
+                'work-current-button relative w-full sm:w-auto',
+                workLog
+                  ? 'order-3 h-control-md sm:min-w-48 lg:justify-self-end'
+                  : 'h-control-touch sm:min-w-52',
               )}
-            </span>
-            <span className="relative">
-              {open ? 'სამუშაოს დასრულება' : 'სამუშაოს დაწყება'}
-            </span>
-          </Button>
+              disabled={
+                action.pending ||
+                clockBlock !== null ||
+                nightLock !== null ||
+                restDayBlocked ||
+                setupRequired ||
+                networkBlocked ||
+                (!open && overview.workday.kind === 'unconfigured')
+              }
+              aria-busy={action.pending}
+              onClick={() => {
+                if (
+                  !open &&
+                  (overview.workday.kind === 'day_off' ||
+                    overview.approvedLeave)
+                ) {
+                  openModal(
+                    <StartNonworkingDayConfirmation
+                      start={() => action.start(true)}
+                      submitting={submitting}
+                      leaveKind={overview.approvedLeave?.kind}
+                    />,
+                    {
+                      title: overview.approvedLeave
+                        ? workDuringLeaveTitles[overview.approvedLeave.kind]
+                        : 'არასამუშაო დღეს მუშაობა',
+                      canClose: () => !submitting.current,
+                    },
+                  )
+                } else if (!open) void action.start()
+                else {
+                  openModal(
+                    <FinishWorkConfirmation
+                      oldSession={oldSession}
+                      needsReview={needsReview}
+                      workDate={open.workDate}
+                      workedSeconds={initialSeconds}
+                      clockStartedAt={
+                        sampleReceivedAt.current ?? performance.now()
+                      }
+                      remainingSeconds={elapsedSeconds(
+                        overview.serverNow,
+                        open.expectedEndAt,
+                      )}
+                      nightLock={
+                        open.nightLockFrom
+                          ? {
+                              serverNow: overview.serverNow,
+                              secondsUntilWindow: elapsedSeconds(
+                                overview.serverNow,
+                                open.nightLockFrom,
+                              ),
+                              timezone: open.timezone,
+                            }
+                          : null
+                      }
+                      finish={() => action.finish(true)}
+                      submitting={submitting}
+                    />,
+                    {
+                      title: 'სამუშაოს დასრულება',
+                      canClose: () => !submitting.current,
+                    },
+                  )
+                }
+              }}
+            >
+              {open ? <WorkCurrent /> : null}
+              <span className="relative flex size-4 items-center justify-center">
+                {action.pending ? (
+                  <Spinner aria-hidden="true" />
+                ) : open ? (
+                  <IconCirclePause aria-hidden="true" />
+                ) : (
+                  <IconCirclePlay aria-hidden="true" />
+                )}
+              </span>
+              <span className="relative">
+                {open ? 'სამუშაოს დასრულება' : 'სამუშაოს დაწყება'}
+              </span>
+            </Button>
+          )}
           {!workLog && overview.workday.kind === 'day_off' ? (
             <Badge variant="secondary" className="relative">
               არასამუშაო დღე

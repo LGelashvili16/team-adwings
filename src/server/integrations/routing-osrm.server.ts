@@ -78,8 +78,7 @@ export async function requestOsrmRoute(
     `/route/v1/driving/${osrmCoordinate(from)};${osrmCoordinate(to)}`,
     baseUrl,
   )
-  // Only the distance and time are read. The server has the route shape, steps and street names
-  // switched off, and it refuses a request that would need them, so waypoints are skipped too.
+  // Only the distance and time are read, so the route shape, steps and waypoints are skipped.
   url.searchParams.set('overview', 'false')
   url.searchParams.set('steps', 'false')
   url.searchParams.set('alternatives', 'false')
@@ -87,4 +86,72 @@ export async function requestOsrmRoute(
   const body = await fetchGeocodingJson(url, routeSchema)
   const { distance, duration } = body.routes[0]
   return { meters: Math.round(distance), seconds: Math.round(duration) }
+}
+
+/** `[longitude, latitude]` pairs inside the valid coordinate range. */
+const lineSchema = z
+  .array(
+    z.tuple([
+      z.number().finite().min(-180).max(180),
+      z.number().finite().min(-85).max(85),
+    ]),
+  )
+  .min(2)
+  .max(20_000)
+
+const routeLineSchema = z.object({
+  code: z.literal('Ok'),
+  routes: z
+    .array(
+      z.object({
+        distance: routeSchema.shape.routes.element.shape.distance,
+        duration: routeSchema.shape.routes.element.shape.duration,
+        geometry: z.object({
+          type: z.literal('LineString'),
+          coordinates: lineSchema,
+        }),
+      }),
+    )
+    .min(1)
+    .max(5),
+})
+
+/** Keeps at most `limit` points of a line, always with both ends, so a map draws it cheaply. */
+export function thinRouteLine(
+  line: ReadonlyArray<[number, number]>,
+  limit = 800,
+): Array<[number, number]> {
+  if (line.length <= limit) return [...line]
+  const step = (line.length - 1) / (limit - 1)
+  return Array.from(
+    { length: limit },
+    (_, index) => line[Math.round(index * step)],
+  )
+}
+
+/**
+ * The road route with its simplified line, for the business trip map. Needs the server's route
+ * geometry, switched on in compose.osrm.yaml since 2026-12-17; a server still running without it
+ * refuses the request, and the caller falls back to the next provider or a straight line.
+ */
+export async function requestOsrmRouteLine(
+  baseUrl: string,
+  from: TravelPoint,
+  to: TravelPoint,
+): Promise<{ route: TravelRoute; line: Array<[number, number]> }> {
+  const url = new URL(
+    `/route/v1/driving/${osrmCoordinate(from)};${osrmCoordinate(to)}`,
+    baseUrl,
+  )
+  url.searchParams.set('overview', 'simplified')
+  url.searchParams.set('geometries', 'geojson')
+  url.searchParams.set('steps', 'false')
+  url.searchParams.set('alternatives', 'false')
+  url.searchParams.set('skip_waypoints', 'true')
+  const body = await fetchGeocodingJson(url, routeLineSchema)
+  const { distance, duration, geometry } = body.routes[0]
+  return {
+    route: { meters: Math.round(distance), seconds: Math.round(duration) },
+    line: thinRouteLine(geometry.coordinates),
+  }
 }

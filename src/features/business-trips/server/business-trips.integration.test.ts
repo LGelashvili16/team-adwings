@@ -1,0 +1,471 @@
+// @vitest-environment node
+import 'dotenv/config'
+import { randomBytes } from 'node:crypto'
+import { readFileSync, readdirSync } from 'node:fs'
+import pg from 'pg'
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import type * as TripService from './business-trips.service.server'
+import type * as Presence from './business-trip-presence.server'
+import type * as LiveService from '#/features/payroll/server/live-payroll.service.server'
+import type { db as Database } from '#/db'
+import type { Actor } from '#/lib/authorization/actor'
+
+vi.mock('@tanstack/react-start/server-only', () => ({}))
+
+const originalUrl = process.env.DATABASE_URL
+const originalOsrm = process.env.ROUTING_OSRM_URL
+const originalGeoapify = process.env.GEOAPIFY_API_KEY
+const databaseName = `team_adwings_trip_test_${randomBytes(8).toString('hex')}`
+
+let admin: pg.Client | undefined
+let connection: pg.Client | undefined
+let applicationDatabase: typeof Database | undefined
+let trips: typeof TripService
+let presence: typeof Presence
+let live: typeof LiveService
+let created = false
+
+const actor = (id: string, roles: Actor['roles']): Actor => ({
+  id,
+  name: id,
+  roles,
+  email: null,
+  emailVerified: false,
+})
+// The service modules are loaded again after the database switch, so the error class differs.
+const forbidden = { name: 'AuthorizationError', code: 'FORBIDDEN' }
+const hr = actor('bt-hr', ['hr_manager'])
+const accountant = actor('bt-accountant', ['accountant'])
+const worker = actor('bt-hourly', ['employee'])
+
+function sql() {
+  if (!connection) throw new Error('Isolated local database required')
+  return connection
+}
+
+async function employeeId(userId: string) {
+  const result = await sql().query<{ id: string }>(
+    'select id from employee where user_id = $1',
+    [userId],
+  )
+  return result.rows[0].id
+}
+
+/** Kutaisi from 8 January, Batumi from 9 January, back on 10 January 2027. */
+async function tripInput(
+  members: Array<{ userId: string; startDate?: string; endDate?: string }>,
+  overrides: Partial<{
+    title: string
+    dailyAllowance: string
+    origin:
+      | { kind: 'office' }
+      | { kind: 'custom'; label: string; latitude: number; longitude: number }
+  }> = {},
+) {
+  return {
+    trip: {
+      title: overrides.title ?? 'დასავლეთის ობიექტები',
+      startDate: '2027-01-08',
+      endDate: '2027-01-10',
+      dailyAllowance: overrides.dailyAllowance ?? '30',
+      origin: overrides.origin ?? { kind: 'office' as const },
+      stops: [
+        {
+          label: 'ქუთაისი',
+          latitude: 42.2679,
+          longitude: 42.6946,
+          arrivalDate: '2027-01-08',
+        },
+        {
+          label: 'ბათუმი',
+          latitude: 41.6168,
+          longitude: 41.6367,
+          arrivalDate: '2027-01-09',
+        },
+      ],
+      members: await Promise.all(
+        members.map(async (member) => ({
+          employeeId: await employeeId(member.userId),
+          startDate: member.startDate ?? '2027-01-08',
+          endDate: member.endDate ?? '2027-01-10',
+        })),
+      ),
+    },
+  }
+}
+
+async function liveRow(userId: string) {
+  const directory = await live.readLivePayroll(accountant, {
+    month: '2027-01',
+    period: 'all',
+    q: '',
+    onlyFlagged: false,
+    page: 1,
+  })
+  const row = directory.records.find((record) => record.userId === userId)
+  if (!row) throw new Error(`Missing live row for ${userId}`)
+  return row
+}
+
+describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
+  'business trips against isolated PostgreSQL',
+  () => {
+    beforeAll(async () => {
+      if (!originalUrl) throw new Error('Local database required')
+      const url = new URL(originalUrl)
+      if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+        throw new Error('Local database required')
+      admin = new pg.Client({
+        connectionString: originalUrl,
+        connectionTimeoutMillis: 3000,
+      })
+      await admin.connect()
+      await admin.query(`CREATE DATABASE "${databaseName}"`)
+      created = true
+      url.pathname = `/${databaseName}`
+      connection = new pg.Client({ connectionString: url.toString() })
+      await connection.connect()
+      for (const file of readdirSync('drizzle')
+        .filter((name) => /^\d+.*\.sql$/.test(name))
+        .sort())
+        await sql().query(
+          readFileSync(`drizzle/${file}`, 'utf8').replaceAll(
+            '--> statement-breakpoint',
+            '',
+          ),
+        )
+      process.env.DATABASE_URL = url.toString()
+      // No routing service: every drive uses the straight line and the speeds, so numbers are stable.
+      process.env.ROUTING_OSRM_URL = ''
+      process.env.GEOAPIFY_API_KEY = ''
+      vi.resetModules()
+      applicationDatabase = (await import('#/db')).db
+      trips = await import('./business-trips.service.server')
+      presence = await import('./business-trip-presence.server')
+      live =
+        await import('#/features/payroll/server/live-payroll.service.server')
+    }, 60000)
+
+    afterAll(async () => {
+      vi.useRealTimers()
+      await applicationDatabase?.$client.end()
+      await connection?.end()
+      process.env.DATABASE_URL = originalUrl
+      process.env.ROUTING_OSRM_URL = originalOsrm
+      process.env.GEOAPIFY_API_KEY = originalGeoapify
+      if (admin && created) {
+        await admin.query(
+          'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1',
+          [databaseName],
+        )
+        await admin.query(`DROP DATABASE IF EXISTS "${databaseName}"`)
+      }
+      await admin?.end()
+    }, 30000)
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2027-01-20T12:00:00+04:00'))
+      await sql().query(
+        'truncate business_trip_event, business_trip_member, business_trip_drive, business_trip_stop, business_trip, company_office, employee_salary_term, employee_employment_period, employee_schedule_version, attendance_session, leave_request, company_schedule_day, company_schedule, employee, "user" cascade',
+      )
+      await sql().query(
+        `insert into "user"(id, name, email, email_verified, roles, access_state) values
+         ('bt-hr', 'HR მენეჯერი', 'hr@trip.local', true, 'hr_manager', 'active'),
+         ('bt-accountant', 'ბუღალტერი', 'acc@trip.local', true, 'accountant', 'active'),
+         ('bt-hourly', 'დათო საათობრივი', 'hourly@trip.local', true, 'employee', 'active'),
+         ('bt-fixed', 'გიორგი ფიქსირებული', 'fixed@trip.local', true, 'employee', 'active')`,
+      )
+      await sql().query(
+        `insert into employee(user_id, full_name, status, employment_revision) values
+         ('bt-hr', 'HR მენეჯერი', 'active', 1),
+         ('bt-accountant', 'ბუღალტერი', 'active', 1),
+         ('bt-hourly', 'დათო საათობრივი', 'active', 1),
+         ('bt-fixed', 'გიორგი ფიქსირებული', 'active', 1)`,
+      )
+      await sql().query(
+        `insert into company_schedule(effective_from, timezone, late_grace_minutes, early_departure_grace_minutes) values ('2026-01-01', 'Asia/Tbilisi', 0, 0)`,
+      )
+      for (let day = 1; day <= 7; day++)
+        await sql().query(
+          'insert into company_schedule_day(effective_from, weekday, start_time, end_time) values ($1, $2, $3, $4)',
+          [
+            '2026-01-01',
+            day,
+            day <= 5 ? '10:00' : null,
+            day <= 5 ? '18:00' : null,
+          ],
+        )
+      const week = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+        weekday,
+        hours: weekday <= 5 ? { start: '10:00', end: '18:00' } : null,
+      }))
+      for (const [userId, kind, amount] of [
+        ['bt-hourly', 'hourly', 1200],
+        ['bt-fixed', 'monthly', 210000],
+      ] as const) {
+        await sql().query(
+          `insert into employee_employment_period(employee_id, start_date, end_date)
+           select id, '2026-01-01', null from employee where user_id = $1`,
+          [userId],
+        )
+        await sql().query(
+          `insert into employee_schedule_version(employee_id, version, effective_from, days, source, actor_id)
+           select id, 1, '2026-01-01', $2::jsonb, 'provisioned', 'bt-hr' from employee where user_id = $1`,
+          [userId, JSON.stringify(week)],
+        )
+        await sql().query(
+          `insert into employee_salary_term(employee_id, version, effective_from, kind, amount_minor, amount_basis, currency, actor_id, reason)
+           select id, 1, '2026-01-01', $2, $3, 'net', 'GEL', 'bt-accountant', 'შეთანხმება' from employee where user_id = $1`,
+          [userId, kind, amount],
+        )
+      }
+      await sql().query(
+        `insert into company_office(version, latitude, longitude, diameter, actor_id)
+         values (1, 41.7151, 44.8271, 200, 'bt-hr')`,
+      )
+    })
+
+    it('lets HR create a multi-stop trip, routes each drive once and refuses other roles', async () => {
+      const input = await tripInput([
+        { userId: 'bt-hourly' },
+        { userId: 'bt-fixed', startDate: '2027-01-09' },
+      ])
+      await expect(trips.saveBusinessTrip(worker, input)).rejects.toMatchObject(
+        forbidden,
+      )
+      await expect(
+        trips.saveBusinessTrip(accountant, input),
+      ).rejects.toMatchObject(forbidden)
+      await expect(trips.saveBusinessTrip(null, input)).rejects.toMatchObject(
+        forbidden,
+      )
+
+      const { tripId } = await trips.saveBusinessTrip(hr, input)
+      const detail = await trips.getBusinessTrip(hr, { tripId })
+      expect(detail.stops.map((stop) => stop.label)).toEqual([
+        'ქუთაისი',
+        'ბათუმი',
+      ])
+      // office->Kutaisi, Kutaisi->Batumi, Batumi->office, and office->Batumi for the late joiner.
+      expect(detail.drives).toHaveLength(4)
+      expect(detail.drives.every((drive) => drive.source === 'computed')).toBe(
+        true,
+      )
+      expect(detail.history.map((entry) => entry.action)).toEqual(['created'])
+      expect(
+        await presence.isUserOnBusinessTrip(
+          applicationDatabase!,
+          'bt-hourly',
+          '2027-01-09',
+        ),
+      ).toBe(true)
+      expect(
+        await presence.isUserOnBusinessTrip(
+          applicationDatabase!,
+          'bt-fixed',
+          '2027-01-08',
+        ),
+      ).toBe(false)
+      await expect(
+        trips.getBusinessTrip(worker, { tripId }),
+      ).rejects.toMatchObject(forbidden)
+    })
+
+    it('pays trip days, daily money and drives in live salaries and reprices after edits and cancel', async () => {
+      const { tripId } = await trips.saveBusinessTrip(
+        hr,
+        await tripInput([{ userId: 'bt-hourly' }, { userId: 'bt-fixed' }]),
+      )
+      const hourly = await liveRow('bt-hourly')
+      // Friday at the base rate, Saturday and Sunday at 130%: 96 + 124.80 + 124.80 GEL.
+      expect(hourly.breakdown.businessTripDayAmountMinor).toBe(34560)
+      expect(hourly.breakdown.businessTripAllowanceMinor).toBe(9000)
+      expect(hourly.breakdown.businessTripTravelSeconds).toBeGreaterThan(0)
+      expect(hourly.totalMinor).toBe(
+        (hourly.salaryMinor ?? 0) +
+          (hourly.breakdown.businessTripPayMinor ?? 0),
+      )
+      const fixed = await liveRow('bt-fixed')
+      // Two rest days at 2,100 / 21 x 130% plus three days of daily money, before travel.
+      expect(fixed.breakdown.businessTripRestDayAmountMinor).toBe(26000)
+      expect(fixed.salaryMinor).toBe(210000)
+
+      const detail = await trips.getBusinessTrip(hr, { tripId })
+      const edit = await tripInput(
+        [{ userId: 'bt-hourly' }, { userId: 'bt-fixed' }],
+        {
+          dailyAllowance: '40',
+        },
+      )
+      await expect(
+        trips.saveBusinessTrip(hr, {
+          ...edit,
+          tripId,
+          revision: detail.revision + 1,
+        }),
+      ).rejects.toThrow('სხვამ შეცვალა')
+      await trips.saveBusinessTrip(hr, {
+        ...edit,
+        tripId,
+        revision: detail.revision,
+        trip: { ...edit.trip, stops: detail.stops },
+      })
+      expect(
+        (await liveRow('bt-hourly')).breakdown.businessTripAllowanceMinor,
+      ).toBe(12000)
+      // Unchanged stops keep their drives: nothing is routed or stored twice.
+      expect(
+        (await trips.getBusinessTrip(hr, { tripId })).drives
+          .map((d) => d.id)
+          .sort(),
+      ).toEqual(detail.drives.map((d) => d.id).sort())
+
+      const current = await trips.getBusinessTrip(hr, { tripId })
+      await trips.cancelBusinessTrip(hr, {
+        tripId,
+        revision: current.revision,
+        reason: 'ობიექტი გადაიდო',
+      })
+      const cancelled = await liveRow('bt-hourly')
+      expect(cancelled.breakdown.businessTripPayMinor ?? 0).toBe(0)
+      expect(
+        (await trips.getBusinessTrip(hr, { tripId })).history.map(
+          (e) => e.action,
+        ),
+      ).toEqual(['cancelled', 'updated', 'created'])
+    })
+
+    it('refuses a person on two trips or on approved leave, even when two saves race', async () => {
+      await sql().query(
+        `insert into leave_request(requester_id, kind, start_date, end_date, status, reviewer_id, reviewed_at)
+         values ('bt-fixed', 'vacation', '2027-01-10', '2027-01-12', 'approved', 'bt-hr', now())`,
+      )
+      await expect(
+        trips.saveBusinessTrip(hr, await tripInput([{ userId: 'bt-fixed' }])),
+      ).rejects.toThrow('შვებულება')
+
+      const first = await tripInput([{ userId: 'bt-hourly' }], {
+        title: 'პირველი',
+      })
+      const second = await tripInput([{ userId: 'bt-hourly' }], {
+        title: 'მეორე',
+      })
+      const results = await Promise.allSettled([
+        trips.saveBusinessTrip(hr, first),
+        trips.saveBusinessTrip(hr, second),
+      ])
+      expect(
+        results.filter((result) => result.status === 'fulfilled'),
+      ).toHaveLength(1)
+      const refused = results.find((result) => result.status === 'rejected')
+      expect(
+        String((refused as PromiseRejectedResult).reason.message),
+      ).toContain('სხვა მივლინებაშია')
+      expect(
+        await presence.businessTripTitleInRange(
+          applicationDatabase!,
+          'bt-hourly',
+          '2027-01-10',
+          null,
+        ),
+      ).not.toBeNull()
+    })
+    it('starts a trip from a custom place, reroutes only its drives when it moves, and labels them', async () => {
+      const zestaponi = {
+        kind: 'custom' as const,
+        label: 'ზესტაფონის საწყობი',
+        latitude: 42.11,
+        longitude: 43.04,
+      }
+      const { tripId } = await trips.saveBusinessTrip(
+        hr,
+        await tripInput([{ userId: 'bt-hourly' }], { origin: zestaponi }),
+      )
+      const first = await trips.getBusinessTrip(hr, { tripId })
+      expect(first.origin).toMatchObject({
+        kind: 'custom',
+        label: 'ზესტაფონის საწყობი',
+      })
+      expect(first.drives[0].fromLabel).toBe('ზესტაფონის საწყობი')
+      const between = first.drives.find(
+        (drive) => drive.fromStopId !== null && drive.toStopId !== null,
+      )
+
+      // Back to the office: the start's drives are routed again, the drive between stops stays.
+      const input = await tripInput([{ userId: 'bt-hourly' }])
+      await trips.saveBusinessTrip(hr, {
+        ...input,
+        tripId,
+        revision: first.revision,
+        trip: { ...input.trip, stops: first.stops },
+      })
+      const second = await trips.getBusinessTrip(hr, { tripId })
+      expect(second.origin).toMatchObject({
+        kind: 'office',
+        label: null,
+        latitude: 41.7151,
+      })
+      expect(
+        second.drives.find((drive) => drive.id === between?.id),
+      ).toBeDefined()
+      expect(
+        second.drives.filter((drive) => drive.fromStopId === null)[0].id,
+      ).not.toBe(
+        first.drives.filter((drive) => drive.fromStopId === null)[0].id,
+      )
+      expect(second.drives[0].fromLabel).toBeNull()
+    })
+
+    it('lists only active field-role employees matching the roles and search', async () => {
+      await sql().query(
+        `update "user" set roles = 'production_specialist' where id = 'bt-fixed'`,
+      )
+      const all = await trips.searchBusinessTripCandidates(hr, {
+        q: '',
+        roles: ['employee', 'production_specialist', 'supervisor'],
+      })
+      expect(all.items.map((item) => item.fullName).sort()).toEqual([
+        'გიორგი ფიქსირებული',
+        'დათო საათობრივი',
+      ])
+      const specialists = await trips.searchBusinessTripCandidates(hr, {
+        q: '',
+        roles: ['production_specialist'],
+      })
+      expect(specialists.items.map((item) => item.fullName)).toEqual([
+        'გიორგი ფიქსირებული',
+      ])
+      expect(specialists.items[0].roles).toEqual(['production_specialist'])
+      const searched = await trips.searchBusinessTripCandidates(hr, {
+        q: 'დათო',
+        roles: ['employee'],
+      })
+      expect(searched.total).toBe(1)
+    })
+
+    it('previews a route with the straight-line estimate when no routing service answers', async () => {
+      const preview = await trips.previewBusinessTripRoute(hr, {
+        from: { latitude: 41.7151, longitude: 44.8271 },
+        to: { latitude: 41.6168, longitude: 41.6367 },
+      })
+      expect(preview.source).toBe('computed')
+      expect(preview.line).toBeNull()
+      expect(preview.meters).toBeGreaterThan(300000)
+      await expect(
+        trips.previewBusinessTripRoute(worker, {
+          from: { latitude: 41.7151, longitude: 44.8271 },
+          to: { latitude: 41.6168, longitude: 41.6367 },
+        }),
+      ).rejects.toMatchObject(forbidden)
+    })
+  },
+)

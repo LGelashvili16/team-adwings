@@ -10,6 +10,7 @@ import {
 import { readEmploymentEligibilityBatch } from '#/features/employees/server/employment.service.server'
 import { readGpsVisitsForPayrollBatch } from '#/features/gps/server/gps-geofence-presence.service.server'
 import { readGpsTravelLegsForPayrollBatch } from '#/features/gps/server/gps-travel.service.server'
+import { readBusinessTripsForPayrollBatch } from '#/features/business-trips/server/business-trips-payroll.server'
 import {
   getCompanyWorkday,
   getHistoricalEmployeesSchedule,
@@ -173,6 +174,12 @@ export async function evaluateEmployeesAttendancePayroll(
     end,
     params.month,
   )
+  const businessTripsByEmployee = await readBusinessTripsForPayrollBatch(
+    tx,
+    employeeIds,
+    start,
+    end,
+  )
 
   const effectiveToday = params.today < end ? params.today : end
 
@@ -191,6 +198,7 @@ export async function evaluateEmployeesAttendancePayroll(
     const decisionRows = decisionRowsByEmployee.get(person.employeeId) ?? []
     const gpsVisits = gpsVisitsByEmployee.get(person.employeeId) ?? []
     const gpsTravelLegs = travelLegsByEmployee.get(person.employeeId) ?? []
+    const businessTrips = businessTripsByEmployee.get(person.employeeId) ?? []
 
     const salaryTerms = salaryRows.map((row) => ({
       version: row.version,
@@ -255,6 +263,7 @@ export async function evaluateEmployeesAttendancePayroll(
       sessions,
       gpsVisits,
       gpsTravelLegs,
+      businessTrips,
       decisionsByKey: latestDecisionByKey,
       rates,
     })

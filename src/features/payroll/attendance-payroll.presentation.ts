@@ -1,12 +1,10 @@
 import type {
   AttendancePayrollFlag,
+  AttendancePayrollItemKind,
   AttendancePayrollReviewStatus,
   HourlyBandKind,
 } from './attendance-payroll.types'
-import type {
-  PayrollAttendanceDecisionAction,
-  PayrollAttendanceItemKind,
-} from '#/db/schema/payroll/payroll-attendance.schema'
+import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payroll-attendance.schema'
 import { bandWindowLabel, premiumLabel } from './rates/payroll-rates.rules'
 import { formatMinutes } from './rates/payroll-rates.presentation'
 import type { RateRules } from './rates/payroll-rates.rules'
@@ -62,7 +60,7 @@ export const attendancePayrollStatusPresentation: Record<
 }
 
 export const attendancePayrollKindLabels: Record<
-  PayrollAttendanceItemKind,
+  AttendancePayrollItemKind,
   string
 > = {
   fixed_rest_day_bonus: 'დასვენების დღის ბონუსი',
@@ -74,6 +72,8 @@ export const attendancePayrollKindLabels: Record<
   gps_job_earning: 'GPS სამუშაო',
   gps_travel: 'GPS გზა',
   fixed_gps_travel: 'GPS გზა (ფიქსირებული)',
+  business_trip_day: 'მივლინების დღე',
+  business_trip_pay: 'მივლინების ანაზღაურება',
 }
 
 export const attendancePayrollActionLabels: Record<
@@ -155,6 +155,12 @@ export function hourlyBandDetails(
       window: 'ოფისიდან, სამუშაოებს შორის და უკან',
       rateLabel: premiumLabel(100),
       badgeVariant: 'purple',
+    },
+    business_trip: {
+      title: 'მივლინება',
+      window: '8 საათი დღეში',
+      rateLabel: `${premiumLabel(100)} / დასვენების დღეს ${premiumLabel(rates.businessTrip.restDayPercent)}`,
+      badgeVariant: 'blue',
     },
   }
 }

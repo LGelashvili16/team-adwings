@@ -26,6 +26,16 @@ export type MonthTotals = {
   /** Approved GPS travel time and amount, already included in the GPS totals above. */
   gpsTravelSeconds: number
   gpsTravelAmountMinor: number
+  /** Hourly business trip days, already included in the hourly totals above. */
+  businessTripDaySeconds: number
+  businessTripDayAmountMinor: number
+  /** Business trip money outside the salary: daily money, drives and fixed rest-day pay. */
+  businessTripPayMinor: number
+  businessTripAllowanceMinor: number
+  businessTripTravelSeconds: number
+  businessTripTravelAmountMinor: number
+  businessTripRestDayAmountMinor: number
+  businessTripDays: number
 }
 
 export type ItemTotals = {
@@ -58,10 +68,25 @@ export function accumulateItems(
     gpsWaitingCount: 0,
     gpsTravelSeconds: 0,
     gpsTravelAmountMinor: 0,
+    businessTripDaySeconds: 0,
+    businessTripDayAmountMinor: 0,
+    businessTripPayMinor: 0,
+    businessTripAllowanceMinor: 0,
+    businessTripTravelSeconds: 0,
+    businessTripTravelAmountMinor: 0,
+    businessTripRestDayAmountMinor: 0,
+    businessTripDays: 0,
   }
   const hourlyEarningDates = new Set<string>()
 
   for (const item of items) {
+    if (
+      item.itemKind === 'business_trip_day' ||
+      item.itemKind === 'business_trip_pay'
+    ) {
+      addBusinessTripItem(item, totals, ledger)
+      continue
+    }
     // GPS items never block the salary stage; only approved ones count toward pay.
     if (item.itemKind === 'gps_job_earning' || item.itemKind === 'gps_travel') {
       addGpsItem(item, totals, ledger)
@@ -104,6 +129,51 @@ export function accumulateItems(
     }
   }
   return { totals, hourlyEarningDates }
+}
+
+/**
+ * Business trip items are automatic and never wait for review. An hourly trip day is salary and
+ * worked time like hourly work; the trip pay item is money outside the salary, shown in its own
+ * column and added to the row total (decision 11).
+ */
+function addBusinessTripItem(
+  item: AttendancePayrollItem,
+  totals: MonthTotals,
+  ledger: DailyLedger,
+) {
+  const dayEntry = ledger.inMonth(item.date)
+  const trip = item.formula.businessTrip
+  const seconds = item.effectiveSeconds ?? 0
+  const amountMinor = item.effectiveAmountMinor ?? 0
+  if (dayEntry && trip) dayEntry.businessTripTitle = trip.title
+  if (item.itemKind === 'business_trip_day') {
+    totals.hourlyCalculatedMinor += amountMinor
+    totals.hourlyPayableSeconds += seconds
+    totals.businessTripDaySeconds += seconds
+    totals.businessTripDayAmountMinor += amountMinor
+    if (dayEntry) {
+      dayEntry.businessTripDaySeconds =
+        (dayEntry.businessTripDaySeconds ?? 0) + seconds
+      dayEntry.businessTripDayAmountMinor =
+        (dayEntry.businessTripDayAmountMinor ?? 0) + amountMinor
+      dayEntry.hourlyEarnedMinor += amountMinor
+      dayEntry.earnedMinor += amountMinor
+    }
+    ledger.addWorked(item.date, seconds)
+    return
+  }
+  totals.businessTripDays += 1
+  totals.businessTripPayMinor += amountMinor
+  totals.businessTripAllowanceMinor += trip?.dailyAllowanceMinor ?? 0
+  totals.businessTripTravelSeconds += trip?.travelSeconds ?? 0
+  totals.businessTripTravelAmountMinor += trip?.travelAmountMinor ?? 0
+  totals.businessTripRestDayAmountMinor += trip?.restDayPayMinor ?? 0
+  if (dayEntry) {
+    dayEntry.businessTripPayMinor =
+      (dayEntry.businessTripPayMinor ?? 0) + amountMinor
+    dayEntry.businessTripTravelSeconds =
+      (dayEntry.businessTripTravelSeconds ?? 0) + (trip?.travelSeconds ?? 0)
+  }
 }
 
 function addHourlyItem(

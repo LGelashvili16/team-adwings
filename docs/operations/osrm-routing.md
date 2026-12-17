@@ -342,6 +342,40 @@ docker run --rm -v team-adwings-osrm-data:/data -v "$PWD/osrm-data.tgz:/in/osrm-
 rm osrm-data.tgz
 ```
 
+## Update of 2026-12-17: route lines for business trips
+
+The business trip map draws the road line between its points, so `compose.osrm.yaml` no longer
+switches off OSRM's route geometry (`ROUTE_GEOMETRY`). Turn-by-turn steps stay off. The prepared
+data already contains the geometry, so nothing has to be prepared again; the server only needs the
+new file and a restart. Memory grows by a few megabytes, still far below the 512 MB limit.
+
+**Where: Windows PowerShell, then VPS as lado.** Upload the new `compose.osrm.yaml` as in step 2
+(only that file), then copy it into the deployment folder:
+
+```bash
+sudo install -o team-adwings-deploy -g "$(id -gn team-adwings-deploy)" -m 0640 \
+  /home/lado/compose.osrm.yaml /var/www/team-adwings/ &&
+  rm /home/lado/compose.osrm.yaml &&
+  sudo -iu team-adwings-deploy
+```
+
+**Where: VPS as deploy.** Restart OSRM with the new settings and check that a route now has a line:
+
+```bash
+cd /var/www/team-adwings
+osrm=(docker compose -p team-adwings-osrm -f compose.osrm.yaml)
+"${osrm[@]}" config --quiet
+"${osrm[@]}" up -d
+slot=$(sed -n 's/^# slot=//p' .deploy/caddy/Caddyfile)
+# Expect Ok and a few hundred line points.
+docker exec "team-adwings-$slot-1" node -e \
+  "fetch('http://osrm:5000/route/v1/driving/44.793074,41.782061;41.6367,41.6417?overview=simplified&geometries=geojson&skip_waypoints=true').then(r=>r.json()).then(b=>console.log(b.code,b.routes[0].geometry.coordinates.length+' points'))"
+```
+
+During the few seconds OSRM restarts, saving a trip uses Geoapify. Until this restart the trip map
+still works: OSRM refuses the line, the map asks Geoapify for it, and without Geoapify it draws a
+dashed straight line with OSRM's distance and time.
+
 ## Monthly data update
 
 Roads change slowly; once a month is enough. Routing is unavailable for a few

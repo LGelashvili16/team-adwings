@@ -104,12 +104,13 @@ export function streamLivePayrollPdf(report: LivePayrollExport) {
   const width = doc.page.width - 2 * marginX
   const bottomLimit = doc.page.height - footerHeight - 8
   const amountWidth = 62
-  const fixed = 118 + 88 + 66 + 5 * amountWidth
+  const fixed = 118 + 88 + 66 + 6 * amountWidth
   const columns: Column[] = [
     { label: 'თანამშრომელი', width: 118, align: 'left', size: bodySize },
     { label: 'ხელფასის ტიპი', width: 88, align: 'left', size: bodySize },
     { label: 'ნამუშევარი\nდრო', width: 66, align: 'right', size: bodySize },
     { label: 'ხელფასი', width: amountWidth, align: 'right', size: bodySize },
+    { label: 'მივლინება', width: amountWidth, align: 'right', size: bodySize },
     { label: 'ბონუსები', width: amountWidth, align: 'right', size: bodySize },
     { label: 'პრემიები', width: amountWidth, align: 'right', size: bodySize },
     { label: 'ჯარიმები', width: amountWidth, align: 'right', size: bodySize },
@@ -475,6 +476,7 @@ export function streamLivePayrollPdf(report: LivePayrollExport) {
         line.salaryKind,
         formatWorkedTime(line.workedSeconds),
         line.salaryMinor === null ? '-' : formatMoney(line.salaryMinor),
+        formatMoney(line.businessTripMinor),
         formatMoney(line.bonusMinor),
         formatMoney(line.premiumMinor),
         formatMoney(line.fineMinor),
@@ -488,6 +490,7 @@ export function streamLivePayrollPdf(report: LivePayrollExport) {
         line.salaryMinor === null
           ? { color: palette.inkFaint }
           : amountStyle(line.salaryMinor),
+        amountStyle(line.businessTripMinor),
         amountStyle(line.bonusMinor),
         amountStyle(line.premiumMinor),
         amountStyle(line.fineMinor, 'fine'),
@@ -510,6 +513,7 @@ export function streamLivePayrollPdf(report: LivePayrollExport) {
         '',
         formatWorkedTime(totals.workedSeconds),
         formatMoney(totals.salaryMinor),
+        formatMoney(totals.businessTripMinor),
         formatMoney(totals.bonusMinor),
         formatMoney(totals.premiumMinor),
         formatMoney(totals.fineMinor),
@@ -520,6 +524,7 @@ export function streamLivePayrollPdf(report: LivePayrollExport) {
       ]
       const bold = { color: palette.ink, bold: true }
       const styles: CellStyle[] = [
+        bold,
         bold,
         bold,
         bold,

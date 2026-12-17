@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RoutingUnavailableError } from './routing-geoapify.server'
-import { osrmRoutingBaseUrl, requestOsrmRoute } from './routing-osrm.server'
+import {
+  osrmRoutingBaseUrl,
+  requestOsrmRoute,
+  requestOsrmRouteLine,
+  thinRouteLine,
+} from './routing-osrm.server'
 
 vi.mock('@tanstack/react-start/server-only', () => ({}))
 
@@ -35,6 +40,44 @@ describe('OSRM routing', () => {
     )
     expect(url.searchParams.get('overview')).toBe('false')
     expect(url.searchParams.get('skip_waypoints')).toBe('true')
+  })
+
+  it('asks for a simplified GeoJSON line for the trip map and thins it', async () => {
+    const coordinates = Array.from({ length: 1500 }, (_, index) => [
+      44.8 - index / 1000,
+      41.7,
+    ])
+    const fetchMock = vi.fn().mockResolvedValue(
+      osrmAnswer({
+        code: 'Ok',
+        routes: [
+          {
+            distance: 372456.4,
+            duration: 16230.6,
+            geometry: { type: 'LineString', coordinates },
+          },
+        ],
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const answer = await requestOsrmRouteLine('http://osrm:5000', office, site)
+    expect(answer.route).toEqual({ meters: 372456, seconds: 16231 })
+    expect(answer.line).toHaveLength(800)
+    expect(answer.line[0]).toEqual(coordinates[0])
+    expect(answer.line.at(-1)).toEqual(coordinates.at(-1))
+    const url = new URL(fetchMock.mock.calls[0][0] as URL)
+    expect(url.searchParams.get('overview')).toBe('simplified')
+    expect(url.searchParams.get('geometries')).toBe('geojson')
+    expect(url.searchParams.get('steps')).toBe('false')
+    expect(
+      thinRouteLine([
+        [1, 2],
+        [3, 4],
+      ]),
+    ).toEqual([
+      [1, 2],
+      [3, 4],
+    ])
   })
 
   it('turns errors, "no route" and malformed answers into a safe unavailable error', async () => {

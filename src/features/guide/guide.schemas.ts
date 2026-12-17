@@ -9,6 +9,7 @@ export const guideTopicIds = [
   'schedule',
   'timesheets',
   'leave',
+  'business-trips',
   'payroll',
   'employees',
   'devices',

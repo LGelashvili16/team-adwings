@@ -3,6 +3,7 @@ import type {
   PayrollAttendanceItemKind,
 } from '#/db/schema/payroll/payroll-attendance.schema'
 import type { TravelRouteProvider } from '#/db/schema/gps/gps-travel.schema'
+import type { BusinessTripRouteSource } from '#/db/schema/business-trips/business-trip.schema'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type {
   TravelLegDestinationKind,
@@ -39,6 +40,16 @@ export type AttendancePayrollFlag =
   | 'auto_approval_retired'
   | 'salary_starts_mid_month'
 
+/**
+ * Every calculated item kind. The stored decision kinds plus the business trip items
+ * (docs/business-trips/business-trips-tasks.md), which are automatic: saving the trip is HR's
+ * decision (decision 7), so they never take a review decision and are not in the decision table.
+ * `business_trip_day` is an hourly person's 8 hour trip day, part of the salary;
+ * `business_trip_pay` is one trip day's daily money, drives and a fixed salary's rest-day pay.
+ */
+export type AttendancePayrollItemKind =
+  PayrollAttendanceItemKind | 'business_trip_day' | 'business_trip_pay'
+
 export type AttendancePayrollReviewStatus =
   'ready' | 'needs_review' | 'approved' | 'overridden' | 'voided' | 'resolved'
 
@@ -54,6 +65,8 @@ export type HourlyBandKind =
   | 'rest_day'
   | 'gps_allowance'
   | 'gps_travel'
+  /** An hourly person's 8 hour business trip day, at the base rate or the trip rest-day percentage. */
+  | 'business_trip'
 
 export type HourlyBandSegment = {
   date: string
@@ -96,6 +109,37 @@ export type GpsTravelFormula = {
   overrideMeters: number | null
 }
 
+/** One paid drive of a business trip day, for transparent review. */
+export type BusinessTripDriveFormula = {
+  /** Place the drive starts from; null for the office. */
+  fromLabel: string | null
+  /** Place the drive ends at; null for the office. */
+  toLabel: string | null
+  meters: number
+  seconds: number
+  source: BusinessTripRouteSource
+  amountMinor: number
+}
+
+/** Facts of one business trip day of one person, set on `business_trip_day` and `business_trip_pay` items. */
+export type BusinessTripFormula = {
+  tripId: string
+  title: string
+  /** The day is a rest day in the person's schedule (weekend or company non-working day). */
+  restDay: boolean
+  /** Percentage of the day pay used: 100 on a working day, the trip rest-day percentage on a rest day. */
+  dayPercent: number
+  /** Fixed salary only: extra pay for a rest day (day pay × percentage); 0 otherwise. */
+  restDayPayMinor: number
+  /** Daily money of the trip for this day. */
+  dailyAllowanceMinor: number
+  /** Hourly rate the drives are priced at: the hourly rate, or a fixed salary's hourly equivalent. */
+  travelRateMinor: number
+  travelSeconds: number
+  travelAmountMinor: number
+  drives: BusinessTripDriveFormula[]
+}
+
 export type AttendancePayrollDecisionRecord = {
   version: number
   action: PayrollAttendanceDecisionAction
@@ -121,7 +165,7 @@ export type OverlappingManualSessionSummary = {
 
 export type AttendancePayrollItem = {
   itemKey: string
-  itemKind: PayrollAttendanceItemKind
+  itemKind: AttendancePayrollItemKind
   date: string
   title: string
   note: string
@@ -163,6 +207,8 @@ export type AttendancePayrollItem = {
     segments?: HourlyBandSegment[]
     /** Set on `gps_travel` and `fixed_gps_travel` items. */
     travel?: GpsTravelFormula
+    /** Set on `business_trip_day` and `business_trip_pay` items. */
+    businessTrip?: BusinessTripFormula
   }
   decision: AttendancePayrollDecisionRecord | null
 }
@@ -227,6 +273,20 @@ export type AttendancePayrollBreakdown = {
   /** Approved GPS travel time and amount, already included in `gpsSeconds` and `gpsAmountMinor`. */
   gpsTravelSeconds?: number
   gpsTravelAmountMinor?: number
+  /** Hourly business trip days: their 8 hour seconds and pay, part of worked time and the salary. */
+  businessTripDaySeconds?: number
+  businessTripDayAmountMinor?: number
+  /**
+   * Business trip money outside the salary: daily money, drives and a fixed salary's rest-day pay.
+   * Added to the row total in its own **მივლინება** column (decision 11).
+   */
+  businessTripPayMinor?: number
+  businessTripAllowanceMinor?: number
+  businessTripTravelSeconds?: number
+  businessTripTravelAmountMinor?: number
+  businessTripRestDayAmountMinor?: number
+  /** Trip days of the person in the period. */
+  businessTripDays?: number
   /** Total worked/payable seconds across all sections, including approved GPS time. */
   totalWorkedSeconds: number
   /** Total earned salary + bonuses in integer tetri, including approved GPS (null when salary is unconfigured and no bonuses apply). */
@@ -273,6 +333,12 @@ export type AttendancePayrollDailySummary = {
   /** Approved GPS travel time and amount on this date, already included in the GPS totals. */
   gpsTravelSeconds?: number
   gpsTravelAmountMinor?: number
+  /** Business trip on this date: its title, the hourly 8 hour day and the trip money outside the salary. */
+  businessTripTitle?: string
+  businessTripDaySeconds?: number
+  businessTripDayAmountMinor?: number
+  businessTripPayMinor?: number
+  businessTripTravelSeconds?: number
   gpsVisits?: EmployeeGpsZoneVisit[]
   totalWorkedSeconds: number
   /** Attendance-driven earnings on this date: hourly pay and approved GPS. */

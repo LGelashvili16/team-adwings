@@ -9,9 +9,10 @@ services:
     restart: unless-stopped
     # Unprivileged user; the import script gives this user the data files.
     user: '10001:10001'
-    # The app asks only for one route between two points, without the route
-    # shape or turn-by-turn steps, so everything else is switched off or kept
-    # at its smallest size. This keeps memory low and refuses large requests.
+    # The app asks only for one route between two points: its distance, time
+    # and (since 2026-12-17, for the business trip map) its simplified line.
+    # Turn-by-turn steps stay off and every other request is kept at its
+    # smallest size, which keeps memory low and refuses large requests.
     # OSRM exits without a message when a --max-*-size limit is below 3.
     command:
       [
@@ -26,8 +27,6 @@ services:
         '2',
         --disable-feature-dataset,
         ROUTE_STEPS,
-        --disable-feature-dataset,
-        ROUTE_GEOMETRY,
         --max-viaroute-size,
         '3',
         --max-trip-size,

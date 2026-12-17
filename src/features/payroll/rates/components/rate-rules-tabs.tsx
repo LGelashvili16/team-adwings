@@ -1,6 +1,7 @@
 import {
   IconAlertTriangle,
   IconClockHour4,
+  IconLuggage,
   IconMapPin,
   IconWallet,
 } from '@tabler/icons-react'
@@ -17,6 +18,7 @@ import {
   GpsRulesPanel,
   ReviewLimitsPanel,
 } from './rate-rule-panels'
+import { BusinessTripRulesPanel } from './business-trip-rules'
 import type { PayrollRatesForm } from '../hooks/use-payroll-rates-form'
 import type { RateSection } from '../payroll-rates.presentation'
 import type { RateRules } from '../payroll-rates.rules'
@@ -52,6 +54,12 @@ const sectionTabs: Record<
     shortLabel: 'ფიქსირებული',
     icon: IconWallet,
     Panel: FixedSalaryRulesPanel,
+  },
+  trip: {
+    label: 'მივლინება',
+    shortLabel: 'მივლინება',
+    icon: IconLuggage,
+    Panel: BusinessTripRulesPanel,
   },
   review: {
     label: 'გადამოწმების ზღვრები',

@@ -35,6 +35,7 @@ const calls = vi.hoisted(() => ({
   register: vi.fn(),
   enroll: vi.fn(),
   finishEnrollment: vi.fn(),
+  trip: vi.fn(),
   realtime: new Map<string, Set<(data: unknown) => void>>(),
 }))
 function emitRealtime(topic: string, data: unknown) {
@@ -73,6 +74,9 @@ vi.mock('../attendance.functions', () => ({
   finishMyWork: calls.finish,
 }))
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }))
+vi.mock('#/features/business-trips/business-trips.functions', () => ({
+  getOwnCurrentBusinessTripFn: calls.trip,
+}))
 vi.mock('#/hooks/use-business-notification-refresh', () => ({
   useBusinessNotificationRefresh: vi.fn(),
 }))
@@ -190,6 +194,7 @@ function working(): Overview {
 beforeEach(() => {
   vi.clearAllMocks()
   calls.realtime.clear()
+  calls.trip.mockReset().mockResolvedValue({ ok: true, value: null })
   calls.deviceStatus.mockReset().mockResolvedValue({
     ok: true,
     value: {
@@ -219,6 +224,53 @@ afterEach(() => {
 })
 
 describe('persisted attendance dashboard', () => {
+  it('replaces clock-in with the business trip banner on a trip day', async () => {
+    calls.read.mockResolvedValue({ ok: true, value: overview() })
+    calls.trip.mockResolvedValue({
+      ok: true,
+      value: {
+        tripId: 'trip-1',
+        title: 'ბათუმის ობიექტი',
+        stopLabel: 'ბათუმი',
+        startDate: '2027-01-08',
+        endDate: '2027-01-10',
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    expect(await screen.findByText('დღეს მივლინებაში ხართ')).toBeInTheDocument()
+    expect(
+      screen.getByText('სამუშაო საათები ავტომატურად ჩაითვლება.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).not.toBeInTheDocument()
+  })
+  it('still lets a person added to a trip while clocked in finish the session', async () => {
+    calls.read.mockResolvedValue({ ok: true, value: working() })
+    calls.trip.mockResolvedValue({
+      ok: true,
+      value: {
+        tripId: 'trip-1',
+        title: 'ბათუმის ობიექტი',
+        stopLabel: 'ბათუმი',
+        startDate: '2027-01-08',
+        endDate: '2027-01-10',
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    expect(
+      await screen.findByRole('button', { name: 'სამუშაოს დასრულება' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('დღეს მივლინებაში ხართ')).not.toBeInTheDocument()
+  })
   it.each([true, false])(
     'shows the remote badge beside the clock status when remote is %s',
     async (remoteWorkday) => {

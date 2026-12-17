@@ -97,42 +97,45 @@ Role grants are validated identifiers assigned server-side. Authorized employee 
 
 ## Pages
 
-| URL                             | Feature module  | Page                               | Access                                                                                                 |
-| ------------------------------- | --------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `/auth/login`                   | `auth`          | შესვლა                             | Public; no private domain data                                                                         |
-| `/auth/register`                | `auth`          | ანგარიშის გააქტიურება              | Public; valid single-use administrator-issued code required                                            |
-| `/auth/forgot-password`         | `auth`          | პაროლის აღდგენა                    | Public; no private domain data                                                                         |
-| `/auth/reset-password`          | `auth`          | ახალი პაროლი                       | Public; no private domain data                                                                         |
-| `/auth/verify-email`            | `auth`          | ელფოსტის დადასტურება               | Public; no private domain data                                                                         |
-| `/auth/mfa`                     | `auth`          | დამატებითი დადასტურება             | Public; no private domain data                                                                         |
-| `/dashboard`                    | `dashboard`     | მთავარი გვერდი                     | Authenticated account                                                                                  |
-| `/attendance`                   | `attendance`    | დასწრება                           | Authenticated account                                                                                  |
-| `/attendance/corrections`       | `attendance`    | Redirect to `/attendance`          | Authenticated account                                                                                  |
-| `/timesheets`                   | `timesheets`    | სამუშაო საათები                    | Authenticated account                                                                                  |
-| `/timesheets/$timesheetId`      | `timesheets`    | საათების დეტალები                  | Authenticated account                                                                                  |
-| `/schedule`                     | `scheduling`    | ჩემი განრიგი                       | Authenticated account                                                                                  |
-| `/jobs`                         | `jobs`          | სამუშაოების რუკა                   | Authenticated account                                                                                  |
-| `/leave`                        | `leave`         | შვებულება და არყოფნა               | Authenticated account                                                                                  |
-| `/notifications`                | `notifications` | შეტყობინებები                      | Authenticated account                                                                                  |
-| `/settings/profile`             | `account`       | ჩემი პროფილი                       | Authenticated account                                                                                  |
-| `/settings/security`            | `account`       | ანგარიშის უსაფრთხოება              | Authenticated account                                                                                  |
-| `/manage/schedule`              | `scheduling`    | სამუშაო განრიგი                    | `attendance.configure` plus the authenticated parent                                                   |
-| `/manage/gps`                   | `gps`           | GPS მოწყობილობები                  | `gps.read` plus management access. Registry updates also require `gps.manage`.                         |
-| `/manage/gps/$deviceId`         | `gps`           | მდებარეობის ისტორია                | `gps.read` plus management access. Period stats, route playback, trips/stops timeline, device status.  |
-| `/manage/employees`             | `access`        | თანამშრომლები                      | `employees.manage` plus the management parent                                                          |
-| `/manage/employees/$employeeId` | `access`        | თანამშრომლის ანგარიში              | `employees.manage` plus the management parent                                                          |
-| `/manage/leave`                 | `leave`         | შვებულებები                        | `leave.review` plus the authenticated parent                                                           |
-| `/manage/attendance`            | `attendance`    | დასწრებები                         | Any of `attendance.read.all`, `attendance.read.team`, `timesheets.review.team`, plus management access |
-| `/manage/attendance/$userId`    | `attendance`    | თანამშრომლის დასწრებები და საათები | Any of `attendance.read.all`, `attendance.read.team`, `timesheets.review.team`, plus management access |
-| `/manage/guide`                 | `guide`         | სისტემის სახელმძღვანელო            | `guide.read` (HR, administrators, owners) plus management access; content served only to that grant    |
-| `/admin/invitations`            | `invitations`   | მოწვევები                          | `invitations.manage` plus the authenticated parent                                                     |
-| `/admin/access`                 | `access`        | მომხმარებლების წვდომა              | `users.manage` plus the admin parent                                                                   |
-| `/admin/roles`                  | `access`        | როლები და უფლებები                 | `roles.manage` plus the authenticated parent                                                           |
-| `/admin/settings/approvals`     | `approvals`     | დადასტურების წესები                | `approvals.configure` plus the authenticated parent                                                    |
-| `/admin/settings/leave`         | `leave`         | შვებულების წესები                  | `leave.configure` plus the authenticated parent                                                        |
-| `/admin/settings/security`      | `access`        | უსაფრთხოების პოლიტიკა              | `security.configure` plus the authenticated parent                                                     |
-| `/admin/settings/notifications` | `notifications` | შეტყობინებების პარამეტრები         | `notifications.configure` plus the authenticated parent                                                |
-| `/admin/locations`              | `locations`     | სამუშაო ადგილები                   | `locations.manage` plus the authenticated parent                                                       |
+| URL                              | Feature module   | Page                               | Access                                                                                                 |
+| -------------------------------- | ---------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `/auth/login`                    | `auth`           | შესვლა                             | Public; no private domain data                                                                         |
+| `/auth/register`                 | `auth`           | ანგარიშის გააქტიურება              | Public; valid single-use administrator-issued code required                                            |
+| `/auth/forgot-password`          | `auth`           | პაროლის აღდგენა                    | Public; no private domain data                                                                         |
+| `/auth/reset-password`           | `auth`           | ახალი პაროლი                       | Public; no private domain data                                                                         |
+| `/auth/verify-email`             | `auth`           | ელფოსტის დადასტურება               | Public; no private domain data                                                                         |
+| `/auth/mfa`                      | `auth`           | დამატებითი დადასტურება             | Public; no private domain data                                                                         |
+| `/dashboard`                     | `dashboard`      | მთავარი გვერდი                     | Authenticated account                                                                                  |
+| `/attendance`                    | `attendance`     | დასწრება                           | Authenticated account                                                                                  |
+| `/attendance/corrections`        | `attendance`     | Redirect to `/attendance`          | Authenticated account                                                                                  |
+| `/timesheets`                    | `timesheets`     | სამუშაო საათები                    | Authenticated account                                                                                  |
+| `/timesheets/$timesheetId`       | `timesheets`     | საათების დეტალები                  | Authenticated account                                                                                  |
+| `/schedule`                      | `scheduling`     | ჩემი განრიგი                       | Authenticated account                                                                                  |
+| `/jobs`                          | `jobs`           | სამუშაოების რუკა                   | Authenticated account                                                                                  |
+| `/leave`                         | `leave`          | შვებულება და არყოფნა               | Authenticated account                                                                                  |
+| `/notifications`                 | `notifications`  | შეტყობინებები                      | Authenticated account                                                                                  |
+| `/settings/profile`              | `account`        | ჩემი პროფილი                       | Authenticated account                                                                                  |
+| `/settings/security`             | `account`        | ანგარიშის უსაფრთხოება              | Authenticated account                                                                                  |
+| `/manage/schedule`               | `scheduling`     | სამუშაო განრიგი                    | `attendance.configure` plus the authenticated parent                                                   |
+| `/manage/gps`                    | `gps`            | GPS მოწყობილობები                  | `gps.read` plus management access. Registry updates also require `gps.manage`.                         |
+| `/manage/gps/$deviceId`          | `gps`            | მდებარეობის ისტორია                | `gps.read` plus management access. Period stats, route playback, trips/stops timeline, device status.  |
+| `/manage/employees`              | `access`         | თანამშრომლები                      | `employees.manage` plus the management parent                                                          |
+| `/manage/employees/$employeeId`  | `access`         | თანამშრომლის ანგარიში              | `employees.manage` plus the management parent                                                          |
+| `/manage/leave`                  | `leave`          | შვებულებები                        | `leave.review` plus the authenticated parent                                                           |
+| `/manage/business-trips`         | `business-trips` | მივლინებები                        | `business_trips.manage` plus management access. List with search, status filter and pagination.        |
+| `/manage/business-trips/new`     | `business-trips` | ახალი მივლინება                    | `business_trips.manage` plus management access                                                         |
+| `/manage/business-trips/$tripId` | `business-trips` | მივლინების რედაქტირება             | `business_trips.manage` plus management access. Edit, route, history and cancellation.                 |
+| `/manage/attendance`             | `attendance`     | დასწრებები                         | Any of `attendance.read.all`, `attendance.read.team`, `timesheets.review.team`, plus management access |
+| `/manage/attendance/$userId`     | `attendance`     | თანამშრომლის დასწრებები და საათები | Any of `attendance.read.all`, `attendance.read.team`, `timesheets.review.team`, plus management access |
+| `/manage/guide`                  | `guide`          | სისტემის სახელმძღვანელო            | `guide.read` (HR, administrators, owners) plus management access; content served only to that grant    |
+| `/admin/invitations`             | `invitations`    | მოწვევები                          | `invitations.manage` plus the authenticated parent                                                     |
+| `/admin/access`                  | `access`         | მომხმარებლების წვდომა              | `users.manage` plus the admin parent                                                                   |
+| `/admin/roles`                   | `access`         | როლები და უფლებები                 | `roles.manage` plus the authenticated parent                                                           |
+| `/admin/settings/approvals`      | `approvals`      | დადასტურების წესები                | `approvals.configure` plus the authenticated parent                                                    |
+| `/admin/settings/leave`          | `leave`          | შვებულების წესები                  | `leave.configure` plus the authenticated parent                                                        |
+| `/admin/settings/security`       | `access`         | უსაფრთხოების პოლიტიკა              | `security.configure` plus the authenticated parent                                                     |
+| `/admin/settings/notifications`  | `notifications`  | შეტყობინებების პარამეტრები         | `notifications.configure` plus the authenticated parent                                                |
+| `/admin/locations`               | `locations`      | სამუშაო ადგილები                   | `locations.manage` plus the authenticated parent                                                       |
 
 ## Application entry points
 

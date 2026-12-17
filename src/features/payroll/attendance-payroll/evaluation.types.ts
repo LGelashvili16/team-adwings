@@ -1,5 +1,6 @@
 import type { GpsVisitStatus } from '#/db/schema/gps/gps-geofence.schema'
 import type { TravelRouteProvider } from '#/db/schema/gps/gps-travel.schema'
+import type { BusinessTripRouteSource } from '#/db/schema/business-trips/business-trip.schema'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type {
   TravelLegDestinationKind,
@@ -106,6 +107,27 @@ export type GpsTravelLegPayrollInput = {
   crewVisits: ReadonlyArray<{ visitId: string; revision: number }>
 }
 
+/** One paid drive of a business trip person, already placed on its day (decision 19). */
+export type BusinessTripDrivePayrollInput = {
+  date: string
+  fromLabel: string | null
+  toLabel: string | null
+  meters: number
+  seconds: number
+  source: BusinessTripRouteSource
+}
+
+/** One person's place on one active business trip (docs/business-trips/business-trips-tasks.md). */
+export type BusinessTripPayrollInput = {
+  tripId: string
+  title: string
+  /** The person's own first and last trip day. */
+  startDate: string
+  endDate: string
+  dailyAllowanceMinor: number
+  drives: readonly BusinessTripDrivePayrollInput[]
+}
+
 export type EvaluateMonthInput = {
   month: string
   today: string
@@ -119,6 +141,8 @@ export type EvaluateMonthInput = {
   sessions: readonly AttendanceSessionInput[]
   gpsVisits?: readonly GpsJobVisitPayrollInput[]
   gpsTravelLegs?: readonly GpsTravelLegPayrollInput[]
+  /** Active business trips of the person touching the month; their days replace clock-in and GPS pay. */
+  businessTrips?: readonly BusinessTripPayrollInput[]
   decisionsByKey: ReadonlyMap<string, AttendancePayrollDecisionRecord>
   /** Rate rules in force for this earning month; defaults to the original confirmed rules. */
   rates?: RateRules

@@ -1,4 +1,9 @@
 import '@tanstack/react-start/server-only'
+import {
+  BUSINESS_TRIP_ASSISTED_CLOCK_IN_MESSAGE,
+  BUSINESS_TRIP_CLOCK_IN_MESSAGE,
+  isUserOnBusinessTrip,
+} from '#/features/business-trips/server/business-trip-presence.server'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { hasPermission } from '#/lib/authorization/permissions'
 import {
@@ -384,6 +389,14 @@ export async function checkIn(
         'დროის აღრიცხვა დროებით მიუწვდომელია. სცადეთ ხელახლა.',
       )
     const workday = await getEmployeeWorkday(now, employeeId, tx)
+    // A business trip day is paid as 8 hours automatically, so no clock-in is recorded on it
+    // (docs/business-trips/business-trips-tasks.md, decision 18).
+    if (await isUserOnBusinessTrip(tx, subjectUserId, workday.date))
+      throw new AttendanceWorkflowError(
+        security.intent.targetUserId
+          ? BUSINESS_TRIP_ASSISTED_CLOCK_IN_MESSAGE
+          : BUSINESS_TRIP_CLOCK_IN_MESSAGE,
+      )
     // A night clock-out locks every new clock-in for three hours, HR-assisted ones included. The
     // employee row lock taken above orders this check against the clock-out that creates it.
     const nightLock = await repository.activeNightLock(tx, employeeId, now)

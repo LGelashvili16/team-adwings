@@ -64,7 +64,7 @@ The same command and options as `compose.osrm.yaml`, plus a port open only to
 this PC:
 
 ```powershell
-docker run -d --name team-adwings-osrm-local --user 10001:10001 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true --memory 512m -p 127.0.0.1:15000:5000 -v team-adwings-osrm-data:/data:ro ghcr.io/project-osrm/osrm-backend:v26.11.0-debian osrm-routed --algorithm mld --threads 2 --disable-feature-dataset ROUTE_STEPS --disable-feature-dataset ROUTE_GEOMETRY --max-viaroute-size 3 --max-trip-size 3 --max-table-size 3 --max-matching-size 3 --max-nearest-size 1 --max-alternatives 0 /data/current/georgia.osrm
+docker run -d --name team-adwings-osrm-local --user 10001:10001 --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true --memory 512m -p 127.0.0.1:15000:5000 -v team-adwings-osrm-data:/data:ro ghcr.io/project-osrm/osrm-backend:v26.11.0-debian osrm-routed --algorithm mld --threads 2 --disable-feature-dataset ROUTE_STEPS --max-viaroute-size 3 --max-trip-size 3 --max-table-size 3 --max-matching-size 3 --max-nearest-size 1 --max-alternatives 0 /data/current/georgia.osrm
 ```
 
 ## 5. Check that it answers
