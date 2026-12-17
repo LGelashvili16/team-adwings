@@ -126,13 +126,37 @@ function DraftRoute({
   )
 }
 
-/** Every leg of the trip added up, out and back, while no place is being picked. */
+/** Drive time and distance of some legs added up, with the source that names them all. */
+function addUpLegs(legs: readonly BusinessTripRoutePreview[]) {
+  const sources = new Set(legs.map((route) => route.source))
+  return {
+    meters: legs.reduce((sum, route) => sum + route.meters, 0),
+    seconds: legs.reduce((sum, route) => sum + route.seconds, 0),
+    estimate: sources.has('computed'),
+    // One source names all legs; mixed sources are named only when some are estimates.
+    source:
+      sources.size === 1
+        ? (legs[0]?.source ?? null)
+        : sources.has('computed')
+          ? ('computed' as const)
+          : null,
+  }
+}
+
+/**
+ * The whole trip while no place is being picked. The headline is one way, from the start through
+ * every stop to the last one, the same kind of figure shown while picking a place; the drive back
+ * is added in the row below, so the two never read as the same number.
+ */
 function WholeRoute({
   actorId,
   legs,
+  returnLeg,
 }: {
   actorId: string
   legs: ReadonlyArray<readonly [Point, Point]>
+  /** The last leg is the drive back to the start. */
+  returnLeg: boolean
 }) {
   const routes = useQueries({
     queries: legs.map(([from, to]) =>
@@ -142,41 +166,46 @@ function WholeRoute({
   const pending = routes.some((route) => route.isPending)
   const failed = routes.some((route) => route.isError)
   const known = routes.flatMap((route) => (route.data ? [route.data] : []))
-  const sources = new Set(known.map((route) => route.source))
-  const total = {
-    meters: known.reduce((sum, route) => sum + route.meters, 0),
-    seconds: known.reduce((sum, route) => sum + route.seconds, 0),
-    estimate: sources.has('computed'),
-    // One source names all legs; mixed sources are named only when some are estimates.
-    source:
-      sources.size === 1
-        ? (known[0]?.source ?? null)
-        : sources.has('computed')
-          ? ('computed' as const)
-          : null,
-  }
+  const outbound = returnLeg ? known.slice(0, -1) : known
+  const oneWay = addUpLegs(outbound)
+  const roundTrip = addUpLegs(known)
   return (
     <div
-      className="flex min-h-11 items-center gap-3"
+      className="flex flex-col gap-2.5"
       aria-live="polite"
       aria-busy={pending}
     >
-      <RouteIcon />
-      {pending ? (
-        <span className="flex items-center gap-2 text-caption">
-          <Spinner aria-hidden="true" />
-          მარშრუტი ითვლება
-        </span>
-      ) : failed ? (
-        <span className="text-caption text-destructive">
-          მარშრუტის ნაწილი ვერ გამოითვალა.
-        </span>
-      ) : (
-        <RouteFigures
-          route={total}
-          detail={`${legs.length} მონაკვეთი, დაბრუნების ჩათვლით`}
-        />
-      )}
+      <div className="flex min-h-11 items-center gap-3">
+        <RouteIcon />
+        {pending ? (
+          <span className="flex items-center gap-2 text-caption">
+            <Spinner aria-hidden="true" />
+            მარშრუტი ითვლება
+          </span>
+        ) : failed ? (
+          <span className="text-caption text-destructive">
+            მარშრუტის ნაწილი ვერ გამოითვალა.
+          </span>
+        ) : (
+          <RouteFigures
+            route={oneWay}
+            detail={
+              outbound.length > 1
+                ? `ერთი მიმართულებით, ${outbound.length} მონაკვეთი`
+                : 'ერთი მიმართულებით'
+            }
+          />
+        )}
+      </div>
+      {returnLeg && !pending && !failed ? (
+        <div className="flex items-center justify-between gap-3 border-t pt-2.5 text-caption">
+          <span>სულ, დაბრუნების ჩათვლით</span>
+          <span className="font-medium text-foreground tabular-nums">
+            {formatTripDuration(roundTrip.seconds)} ·{' '}
+            {formatTripDistance(roundTrip.meters)}
+          </span>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -195,18 +224,21 @@ function RouteIcon() {
 /**
  * A floating sheet at the bottom of the trip map, like the route card of a maps app: the drive
  * time large, the distance under it, and where the figures come from. While a place is being
- * picked it shows the drive there and lets HR choose where it starts; otherwise it adds up the
- * whole trip, out and back; with no stops yet it explains how to use the map.
+ * picked it shows the drive there and lets HR choose where it starts; otherwise it shows the whole
+ * trip one way and, below it, out and back; with no stops yet it explains how to use the map.
  */
 export function TripRouteSheet({
   actorId,
   legs,
+  returnLeg,
   draftPlace,
   choice,
   disabled,
 }: {
   actorId: string
   legs: ReadonlyArray<readonly [Point, Point]>
+  /** The last leg is the drive back to the start. */
+  returnLeg: boolean
   draftPlace: Point | null
   choice: TripRouteChoice | null
   disabled: boolean
@@ -215,7 +247,7 @@ export function TripRouteSheet({
     draftPlace && choice && choice.starts.length > 0 ? (
       <DraftRoute actorId={actorId} choice={choice} to={draftPlace} />
     ) : !draftPlace && legs.length > 0 ? (
-      <WholeRoute actorId={actorId} legs={legs} />
+      <WholeRoute actorId={actorId} legs={legs} returnLeg={returnLeg} />
     ) : disabled ? null : (
       <ul className="flex flex-col gap-1.5 text-caption">
         <li className="flex items-center gap-2">

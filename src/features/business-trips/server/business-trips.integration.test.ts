@@ -329,6 +329,27 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
           .sort(),
       ).toEqual(detail.drives.map((d) => d.id).sort())
 
+      // Attendance marks these days as trip days (decision 16) until the trip is cancelled.
+      const hourlyEmployee = (
+        await sql().query<{ id: string }>(
+          "select id from employee where user_id = 'bt-hourly'",
+        )
+      ).rows[0].id
+      const tripDays = () =>
+        presence.readBusinessTripDays(
+          applicationDatabase!,
+          [hourlyEmployee],
+          '2027-01-10',
+          '2027-01-31',
+        )
+      expect((await tripDays()).get(hourlyEmployee)).toEqual([
+        {
+          title: detail.title,
+          startDate: '2027-01-08',
+          endDate: '2027-01-10',
+        },
+      ])
+
       const current = await trips.getBusinessTrip(hr, { tripId })
       await trips.cancelBusinessTrip(hr, {
         tripId,
@@ -337,11 +358,77 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       })
       const cancelled = await liveRow('bt-hourly')
       expect(cancelled.breakdown.businessTripPayMinor ?? 0).toBe(0)
+      expect((await tripDays()).size).toBe(0)
       expect(
         (await trips.getBusinessTrip(hr, { tripId })).history.map(
           (e) => e.action,
         ),
       ).toEqual(['cancelled', 'updated', 'created'])
+    })
+
+    it('previews the pay of an unsaved trip as live salaries pay it once saved', async () => {
+      const input = await tripInput([
+        { userId: 'bt-hourly' },
+        { userId: 'bt-fixed' },
+      ])
+      // The pay preview shows salary-based amounts: business trips alone are not enough.
+      await expect(
+        trips.previewBusinessTripPay(worker, input),
+      ).rejects.toMatchObject(forbidden)
+      await expect(
+        trips.previewBusinessTripPay(accountant, input),
+      ).rejects.toMatchObject(forbidden)
+      await expect(
+        trips.previewBusinessTripPay(null, input),
+      ).rejects.toMatchObject({ name: 'AuthorizationError' })
+
+      const preview = await trips.previewBusinessTripPay(hr, input)
+      // Nothing is stored by a preview.
+      expect(
+        (
+          await sql().query(
+            "select 1 from business_trip where status = 'active'",
+          )
+        ).rowCount,
+      ).toBe(0)
+
+      const { tripId } = await trips.saveBusinessTrip(hr, input)
+      for (const [userId, member] of input.trip.members.map(
+        (person, index) => [['bt-hourly', 'bt-fixed'][index], person] as const,
+      )) {
+        const person = preview.find(
+          (row) => row.employeeId === member.employeeId,
+        )
+        const row = (await liveRow(userId)).breakdown
+        expect(person).toMatchObject({
+          days: 3,
+          paidDays: 3,
+          restDays: 2,
+          dayPayMinor: row.businessTripDayAmountMinor ?? 0,
+          restDayPayMinor: row.businessTripRestDayAmountMinor ?? 0,
+          allowanceMinor: row.businessTripAllowanceMinor ?? 0,
+          travelSeconds: row.businessTripTravelSeconds ?? 0,
+          travelAmountMinor: row.businessTripTravelAmountMinor ?? 0,
+        })
+        expect(person?.totalMinor).toBe(
+          (row.businessTripDayAmountMinor ?? 0) +
+            (row.businessTripPayMinor ?? 0),
+        )
+      }
+
+      // The reason is optional: an empty one is recorded as a fixed note.
+      const saved = await trips.getBusinessTrip(hr, { tripId })
+      await trips.cancelBusinessTrip(hr, {
+        tripId,
+        revision: saved.revision,
+        reason: '  ',
+      })
+      const cancelled = await trips.getBusinessTrip(hr, { tripId })
+      expect(cancelled.cancelReason).toBe('მიზეზი არ მიუთითებია.')
+      expect(cancelled.history[0]).toMatchObject({
+        action: 'cancelled',
+        reason: 'მიზეზი არ მიუთითებია.',
+      })
     })
 
     it('refuses a person on two trips or on approved leave, even when two saves race', async () => {
@@ -423,6 +510,89 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
         first.drives.filter((drive) => drive.fromStopId === null)[0].id,
       )
       expect(second.drives[0].fromLabel).toBeNull()
+    })
+
+    it('reroutes only the drives of a moved stop and keeps the others, corrections included', async () => {
+      const { tripId } = await trips.saveBusinessTrip(
+        hr,
+        await tripInput([{ userId: 'bt-hourly' }]),
+      )
+      const saved = await trips.getBusinessTrip(hr, { tripId })
+      const [kutaisi, batumi] = saved.stops
+      const driveOf = (
+        trip: typeof saved,
+        fromStopId: string | null,
+        toStopId: string | null,
+      ) => {
+        const drive = trip.drives.find(
+          (candidate) =>
+            candidate.fromStopId === fromStopId &&
+            candidate.toStopId === toStopId,
+        )
+        if (!drive) throw new Error('Missing drive')
+        return drive
+      }
+      // HR corrects the drive out to Kutaisi by hand (decision 14).
+      await trips.correctBusinessTripDrive(hr, {
+        tripId,
+        revision: saved.revision,
+        driveId: driveOf(saved, null, kutaisi.id).id,
+        distanceKm: 240,
+        minutes: 210,
+        reason: 'გზის რემონტი ზესტაფონთან',
+      })
+      const corrected = await trips.getBusinessTrip(hr, { tripId })
+      const out = driveOf(corrected, null, kutaisi.id)
+      const between = driveOf(corrected, kutaisi.id, batumi.id)
+      const back = driveOf(corrected, batumi.id, null)
+
+      // The second stop moves from Batumi to Kobuleti: its two drives are routed again.
+      const input = await tripInput([{ userId: 'bt-hourly' }])
+      await trips.saveBusinessTrip(hr, {
+        ...input,
+        tripId,
+        revision: corrected.revision,
+        trip: {
+          ...input.trip,
+          stops: [
+            kutaisi,
+            {
+              ...batumi,
+              label: 'ქობულეთი',
+              latitude: 41.8214,
+              longitude: 41.7792,
+            },
+          ],
+        },
+      })
+      const moved = await trips.getBusinessTrip(hr, { tripId })
+      const kobuleti = moved.stops[1]
+      // A moved place is a new stop; the unchanged first stop keeps its id.
+      expect(moved.stops[0].id).toBe(kutaisi.id)
+      expect(kobuleti.id).not.toBe(batumi.id)
+      expect(moved.drives).toHaveLength(3)
+
+      // The drive out is untouched: same row, HR's correction and reason kept.
+      expect(driveOf(moved, null, kutaisi.id)).toEqual(out)
+      expect(out).toMatchObject({
+        meters: 240_000,
+        seconds: 210 * 60,
+        manualReason: 'გზის რემონტი ზესტაფონთან',
+      })
+      // The drives to and from the moved stop are new rows with their own route.
+      const newBetween = driveOf(moved, kutaisi.id, kobuleti.id)
+      const newBack = driveOf(moved, kobuleti.id, null)
+      expect([newBetween.id, newBack.id]).not.toContain(between.id)
+      expect([newBetween.id, newBack.id]).not.toContain(back.id)
+      expect(newBetween.meters).not.toBe(between.meters)
+      expect(newBack.toLabel).toBeNull()
+      expect(newBetween.toLabel).toBe('ქობულეთი')
+
+      await trips.cancelBusinessTrip(hr, {
+        tripId,
+        revision: moved.revision,
+        reason: '',
+      })
     })
 
     it('lists only active field-role employees matching the roles and search', async () => {

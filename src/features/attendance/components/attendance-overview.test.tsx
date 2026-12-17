@@ -123,6 +123,7 @@ function overview(): Overview {
   return {
     serverNow: '2026-11-04T07:00:00.000Z',
     approvedLeave: null,
+    businessTrip: null,
     remoteWorkday: false,
     restDayClockInAllowed: true,
     clockBlock: null,
@@ -1162,6 +1163,26 @@ describe('persisted attendance dashboard', () => {
         workday: { ...initial.workday, kind: 'day_off' },
       }),
     ).toEqual({ label: 'დასვენების დღე', variant: 'secondary' })
+    // A trip day is paid without a clock-in, so it is not "not started" (decision 16).
+    const trip = {
+      title: 'ბათუმის ობიექტი',
+      startDate: '2026-11-03',
+      endDate: '2026-11-05',
+    }
+    expect(attendanceStatus({ ...initial, businessTrip: trip })).toEqual({
+      label: 'მივლინება',
+      variant: 'blue',
+    })
+    expect(
+      attendanceStatus({
+        ...initial,
+        businessTrip: trip,
+        workday: { ...initial.workday, kind: 'day_off' },
+      }),
+    ).toEqual({ label: 'მივლინება', variant: 'blue' })
+    expect(attendanceStatus({ ...active, businessTrip: trip }).label).toBe(
+      'მუშაობთ',
+    )
   })
   it('shows a Georgian loading state without offering actions', () => {
     calls.read.mockReturnValue(new Promise(() => {}))

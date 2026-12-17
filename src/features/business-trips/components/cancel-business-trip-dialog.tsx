@@ -98,14 +98,10 @@ export function CancelBusinessTripDialog({
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
                 <FieldLabel htmlFor="trip-cancel-reason">
-                  მიზეზი
-                  <span aria-hidden="true" className="text-destructive">
-                    *
-                  </span>
+                  მიზეზი (არასავალდებულო)
                 </FieldLabel>
                 <Textarea
                   id="trip-cancel-reason"
-                  required
                   maxLength={500}
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}

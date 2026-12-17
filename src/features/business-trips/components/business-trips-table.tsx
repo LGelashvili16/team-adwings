@@ -7,7 +7,6 @@ import {
 } from '@tanstack/react-table'
 import { IconChevronRight, IconMapPin, IconUsers } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
-import { Button } from '#/components/ui/button'
 import {
   Table,
   TableBody,
@@ -40,9 +39,15 @@ export function BusinessTripsTable({
           header: 'მივლინება',
           cell: (info) => (
             <div className="flex min-w-48 flex-col gap-1">
-              <span className="font-medium text-foreground">
+              {/* The link's overlay covers the whole row, so a click anywhere opens the trip while
+                  keyboard, screen reader and new-tab use keep one real link. */}
+              <Link
+                to="/manage/business-trips/$tripId"
+                params={{ tripId: info.row.original.id }}
+                className="font-medium text-foreground! hover:underline focus-visible:outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+              >
                 {info.getValue()}
-              </span>
+              </Link>
               <span className="flex items-start gap-1 text-caption">
                 <IconMapPin
                   className="mt-0.5 size-icon-xs shrink-0"
@@ -93,22 +98,11 @@ export function BusinessTripsTable({
         helper.display({
           id: 'actions',
           header: () => <span className="sr-only">მოქმედებები</span>,
-          cell: ({ row }) => (
-            <Button
-              size="sm"
-              variant="outline"
-              depth="raised"
-              nativeButton={false}
-              render={
-                <Link
-                  to="/manage/business-trips/$tripId"
-                  params={{ tripId: row.original.id }}
-                />
-              }
-            >
-              გახსნა
-              <IconChevronRight data-icon="inline-end" aria-hidden="true" />
-            </Button>
+          cell: () => (
+            <IconChevronRight
+              className="ml-auto size-4 text-muted-foreground"
+              aria-hidden="true"
+            />
           ),
         }),
       ]),
@@ -144,13 +138,16 @@ export function BusinessTripsTable({
         </TableHeader>
         <TableBody>
           {table.getRowModel().rows.map((row) => (
-            <TableRow key={row.id}>
+            <TableRow
+              key={row.id}
+              className="relative cursor-pointer transition-colors"
+            >
               {row.getAllCells().map((cell) => (
                 <TableCell
                   key={cell.id}
                   className={cn(
                     'px-3 py-3 text-body md:px-4',
-                    cell.column.id === 'actions' && 'text-right',
+                    cell.column.id === 'actions' && 'w-10 text-right',
                   )}
                 >
                   <table.FlexRender cell={cell} />

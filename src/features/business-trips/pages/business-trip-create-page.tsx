@@ -79,6 +79,7 @@ export function BusinessTripCreatePage({ actorId }: { actorId: string }) {
             }}
             initialNames={{}}
             office={defaults.data.office}
+            canPreviewPay={defaults.data.canPreviewPay}
             onSaved={(tripId) =>
               void navigate({
                 to: '/manage/business-trips/$tripId',

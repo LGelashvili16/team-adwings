@@ -141,10 +141,21 @@ export const saveBusinessTripSchema = z
   )
 export type SaveBusinessTripInput = z.infer<typeof saveBusinessTripSchema>
 
+/** Text HR leaves empty stays empty; anything typed must still be 5 to 500 characters. */
+const optionalReason = z
+  .string({ error: 'მიზეზი არასწორია.' })
+  .trim()
+  .max(500, 'მიზეზი მაქსიმუმ 500 სიმბოლოა.')
+  .refine(
+    (value) => value === '' || value.length >= 5,
+    'მიზეზი მინიმუმ 5 სიმბოლოა.',
+  )
+
+/** Cancelling needs no reason; an empty one is recorded as `NO_CANCEL_REASON`. */
 export const cancelBusinessTripSchema = z.object({
   tripId,
   revision,
-  reason: reason('გაუქმების მიზეზი'),
+  reason: optionalReason,
 })
 
 export const recalculateBusinessTripSchema = z.object({ tripId, revision })

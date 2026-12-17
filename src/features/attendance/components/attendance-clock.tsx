@@ -208,7 +208,7 @@ export function AttendanceClock({
             onStart={recordClockStart}
             compact={compact}
             workLog={workLog}
-            showWorkTarget={!overview.approvedLeave}
+            showWorkTarget={!overview.approvedLeave && !overview.businessTrip}
           />
           {trip ? null : (
             <Button
@@ -335,15 +335,18 @@ export function AttendanceClock({
                 : 'contents',
             )}
           >
-            <span>
-              შესვლა:{' '}
-              {firstIn
-                ? formatAttendanceTime(
-                    firstIn,
-                    open?.timezone ?? overview.workday.timezone,
-                  )
-                : 'ჯერ არ დაფიქსირებულა'}
-            </span>
+            {/* A trip day has no clock-in by design, so no "not recorded yet" (decision 16). */}
+            {firstIn || !overview.businessTrip ? (
+              <span>
+                შესვლა:{' '}
+                {firstIn
+                  ? formatAttendanceTime(
+                      firstIn,
+                      open?.timezone ?? overview.workday.timezone,
+                    )
+                  : 'ჯერ არ დაფიქსირებულა'}
+              </span>
+            ) : null}
             {overview.today?.lastOut ? (
               <span>
                 გასვლა:{' '}

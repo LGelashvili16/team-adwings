@@ -26,6 +26,9 @@ import {
 } from '#/features/gps/server/gps-geofence-presence.service.server'
 import type { EmployeeGpsZonePresence } from '#/features/gps/server/gps-geofence-presence.service.server'
 import type { WorkingPremium } from './attendance-premium-time.server'
+import { readBusinessTripDays } from '#/features/business-trips/server/business-trip-presence.server'
+import { tripRangeOn } from '#/features/business-trips/business-trips.rules'
+import type { BusinessTripRange } from '#/features/business-trips/business-trips.types'
 
 /** Minimal directory projection of a live GPS zone presence. */
 function gpsZoneView(
@@ -74,6 +77,16 @@ export async function listCompanyAttendanceUsers(
             tx,
           )
         : new Set<string>()
+      // A trip day has no clock-in by design, so the list shows it as a trip, not a missing day
+      // (business trips, decision 16).
+      const businessTrips = access.canReadAttendance
+        ? await readBusinessTripDays(
+            tx,
+            activeEmployeeIds,
+            selectedDate,
+            selectedDate,
+          )
+        : new Map<string, BusinessTripRange[]>()
       // GPS zone presence is a live, current fact, so it is shown only for today.
       const gpsZones =
         access.canReadAttendance && isToday
@@ -145,6 +158,9 @@ export async function listCompanyAttendanceUsers(
                 employeeId && remoteEmployees.has(employeeId),
               ),
               gpsZone: gpsZoneView(employeeId, gpsZones),
+              businessTrip: employeeId
+                ? tripRangeOn(businessTrips.get(employeeId), selectedDate)
+                : null,
               premium:
                 showDayAttendance && hasOpenSession && employeeId
                   ? (premiums.get(employeeId) ?? null)
@@ -230,6 +246,18 @@ export async function readCompanyAttendanceUser(
         result.subject.userId !== access.actor.id &&
         access.company &&
         hasPermission(access.actor, 'attendance.correct.all')
+      // Trip days of the period, shown in the day grid instead of "no record" (decision 16).
+      const businessTrips =
+        result.subject.employeeId && access.canReadAttendance
+          ? ((
+              await readBusinessTripDays(
+                tx,
+                [result.subject.employeeId],
+                date,
+                endDate,
+              )
+            ).get(result.subject.employeeId) ?? [])
+          : []
       const gpsVisits =
         result.subject.employeeId && access.canReadAttendance
           ? (
@@ -254,6 +282,7 @@ export async function readCompanyAttendanceUser(
         nightLock: nightLock ? nightLockView(nightLock) : null,
         canUnblock,
         gpsVisits,
+        businessTrips,
         sessions: result.sessions.map((session) => ({
           ...session,
           canReview,

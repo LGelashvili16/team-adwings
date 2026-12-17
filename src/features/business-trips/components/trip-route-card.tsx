@@ -19,6 +19,7 @@ import {
   formatTripDuration,
   routeSourceLabels,
 } from '../business-trips.presentation'
+import { fullRouteTotal } from '../business-trips.rules'
 import { CorrectDriveDialog } from './correct-drive-dialog'
 import type { BusinessTripDetail } from '../business-trips.types'
 
@@ -48,6 +49,9 @@ export function TripRouteCard({ trip }: { trip: BusinessTripDetail }) {
     },
     onError: () => toast.error(FAILED),
   })
+  // The stored drives, corrections included, are what payroll pays; the map's total is a fresh
+  // preview and can differ after a correction.
+  const total = fullRouteTotal(trip, trip.stops, trip.drives)
   const usesOpenStreetMap = trip.drives.some(
     (drive) => drive.source === 'osrm' || drive.source === 'geoapify',
   )
@@ -122,6 +126,19 @@ export function TripRouteCard({ trip }: { trip: BusinessTripDetail }) {
               </div>
             </li>
           ))}
+          {total ? (
+            <li className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 bg-muted/40 px-3 py-2.5">
+              <span className="text-label">სულ, დაბრუნების ჩათვლით</span>
+              <span className="flex flex-wrap items-baseline gap-2">
+                <span className="font-semibold tabular-nums">
+                  {formatTripDistance(total.meters)}
+                </span>
+                <span className="font-semibold tabular-nums">
+                  {formatTripDuration(total.seconds)}
+                </span>
+              </span>
+            </li>
+          ) : null}
         </ul>
         {usesOpenStreetMap ? (
           <p className="text-caption">

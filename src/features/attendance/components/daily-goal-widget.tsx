@@ -52,6 +52,10 @@ export function DailyGoalWidget({
             {todayLeaveMessages[overview.approvedLeave.kind]}. სამუშაო მიზანი არ
             არის განსაზღვრული.
           </p>
+        ) : overview.businessTrip ? (
+          <p className="text-sm text-muted-foreground">
+            დღეს მივლინებაში ხართ. სამუშაო საათები ავტომატურად ჩაითვლება.
+          </p>
         ) : overview.workday.kind !== 'scheduled' ? (
           <p className="text-sm text-muted-foreground">
             {overview.workday.kind === 'day_off'

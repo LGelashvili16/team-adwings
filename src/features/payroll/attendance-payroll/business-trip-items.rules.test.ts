@@ -70,6 +70,9 @@ const batumi: BusinessTripPayrollInput = {
 
 function evaluate(options: {
   term: SalaryTerm
+  /** Agreements in force during the month; defaults to `term` alone. */
+  terms?: SalaryTerm[]
+  employmentPeriods?: Array<{ startDate: string; endDate: string | null }>
   trips?: BusinessTripPayrollInput[]
   sessions?: AttendanceSessionInput[]
   gpsTravelLegs?: GpsTravelLegPayrollInput[]
@@ -79,9 +82,11 @@ function evaluate(options: {
     month: '2027-01',
     today: options.today ?? '2027-01-20',
     timezone: TZ,
-    employmentPeriods: [{ startDate: '2026-01-01', endDate: null }],
+    employmentPeriods: options.employmentPeriods ?? [
+      { startDate: '2026-01-01', endDate: null },
+    ],
     employmentConfirmed: true,
-    salaryTerms: [options.term],
+    salaryTerms: options.terms ?? [options.term],
     scheduleDays: schedule(),
     approvedLeaves: [],
     restDayPolicyTimeline: [],
@@ -196,6 +201,80 @@ describe('trip days replace other pay', () => {
       .map((item) => item.date)
     expect(missing).not.toContain('2027-01-08')
     expect(missing).toContain('2027-01-07')
+  })
+
+  it('pays only the trip days within the employment, and the drives on them', () => {
+    // Employed from Saturday 9 January: Friday's day, daily money and drive out are not paid.
+    const result = evaluate({
+      term: hourly,
+      employmentPeriods: [{ startDate: '2027-01-09', endDate: null }],
+    })
+    expect(amountsByKind(result, 'business_trip_day')).toEqual([
+      ['2027-01-09', 12480],
+      ['2027-01-10', 12480],
+    ])
+    expect(amountsByKind(result, 'business_trip_pay')).toEqual([
+      ['2027-01-09', 3000],
+      ['2027-01-10', 8640],
+    ])
+
+    // Employed until Saturday 9 January: Sunday and the drive back are not paid.
+    const leaver = evaluate({
+      term: hourly,
+      employmentPeriods: [{ startDate: '2026-01-01', endDate: '2027-01-09' }],
+    })
+    expect(amountsByKind(leaver, 'business_trip_day')).toEqual([
+      ['2027-01-08', 9600],
+      ['2027-01-09', 12480],
+    ])
+    expect(amountsByKind(leaver, 'business_trip_pay')).toEqual([
+      ['2027-01-08', 8640],
+      ['2027-01-09', 3000],
+    ])
+  })
+
+  it('prices each trip day with the salary agreement in force on that day', () => {
+    // The hourly rate rises from 12 to 15 GEL on Sunday 10 January, the last trip day.
+    const raise: SalaryTerm = {
+      ...hourly,
+      version: 2,
+      effectiveFrom: '2027-01-10',
+      amountMinor: 1500,
+    }
+    const result = evaluate({ term: hourly, terms: [hourly, raise] })
+    expect(amountsByKind(result, 'business_trip_day')).toEqual([
+      ['2027-01-08', 9600],
+      ['2027-01-09', 12480],
+      // 8 hours at 15 GEL and 130% on the rest day.
+      ['2027-01-10', 15600],
+    ])
+    expect(amountsByKind(result, 'business_trip_pay')).toEqual([
+      ['2027-01-08', 8640],
+      ['2027-01-09', 3000],
+      // 30 GEL and the 4.7 hour drive back at the new 15 GEL rate.
+      ['2027-01-10', 3000 + 7050],
+    ])
+
+    // A move from hourly to a fixed salary mid-trip: the fixed days earn no trip day pay, only the
+    // rest-day extra (2,100 / 21 working days x 130%) besides daily money and travel.
+    const toFixed: SalaryTerm = {
+      ...fixed,
+      version: 2,
+      effectiveFrom: '2027-01-09',
+    }
+    const changed = evaluate({ term: hourly, terms: [hourly, toFixed] })
+    expect(amountsByKind(changed, 'business_trip_day')).toEqual([
+      ['2027-01-08', 9600],
+    ])
+    const restDays = changed.items.filter(
+      (item) =>
+        item.itemKind === 'business_trip_pay' &&
+        item.formula.businessTrip?.restDayPayMinor === 13000,
+    )
+    expect(restDays.map((item) => item.date)).toEqual([
+      '2027-01-09',
+      '2027-01-10',
+    ])
   })
 
   it('pays nothing outside the month', () => {

@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   addTripDays,
   dateRangesOverlap,
+  fullRouteTotal,
   memberDrives,
   requiredTripDrives,
   stopIndexOn,
   tripDates,
+  tripRangeOn,
   tripShapeIssue,
 } from './business-trips.rules'
 
@@ -24,6 +26,19 @@ describe('trip dates', () => {
       '2027-02-02',
     ])
     expect(addTripDays('2027-01-31', 1)).toBe('2027-02-01')
+  })
+
+  it('finds the trip a person is on that day, both ends included', () => {
+    const ranges = [
+      { title: 'ქუთაისი', startDate: '2027-01-04', endDate: '2027-01-05' },
+      { title: 'ბათუმი', startDate: '2027-01-08', endDate: '2027-01-10' },
+    ]
+    expect(tripRangeOn(ranges, '2027-01-08')?.title).toBe('ბათუმი')
+    expect(tripRangeOn(ranges, '2027-01-10')?.title).toBe('ბათუმი')
+    expect(tripRangeOn(ranges, '2027-01-05')?.title).toBe('ქუთაისი')
+    expect(tripRangeOn(ranges, '2027-01-06')).toBeNull()
+    // An attendance cache saved before trips were added has no ranges at all.
+    expect(tripRangeOn(undefined, '2027-01-08')).toBeNull()
   })
 
   it('finds overlapping ranges, a shared last and first day included', () => {
@@ -166,5 +181,45 @@ describe('trip shape', () => {
     expect(tripShapeIssue({ ...trip, endDate: '2027-04-20' })).toBe(
       'მივლინება 93 დღეზე გრძელი ვერ იქნება.',
     )
+  })
+})
+
+describe('full route total', () => {
+  const trip = { startDate: '2027-01-11', endDate: '2027-01-15' }
+  const drive = (
+    fromStopId: string | null,
+    toStopId: string | null,
+    km: number,
+    minutes: number,
+  ) => ({ fromStopId, toStopId, meters: km * 1000, seconds: minutes * 60 })
+  const fullRoute = [
+    drive(null, 'kutaisi', 230, 210),
+    drive('kutaisi', 'batumi', 150, 150),
+    drive('batumi', null, 348, 282),
+  ]
+
+  it('adds the drives out, between the stops and back, in any stored order', () => {
+    expect(fullRouteTotal(trip, stops, [...fullRoute].reverse())).toEqual({
+      meters: 728000,
+      seconds: 642 * 60,
+    })
+  })
+
+  it("leaves out a late joiner's own drive and counts a corrected drive as corrected", () => {
+    const corrected = [
+      fullRoute[0],
+      drive('kutaisi', 'batumi', 160, 180),
+      fullRoute[2],
+      drive(null, 'batumi', 348, 282),
+    ]
+    expect(fullRouteTotal(trip, stops, corrected)).toEqual({
+      meters: 738000,
+      seconds: 672 * 60,
+    })
+  })
+
+  it('has no total while a drive of the full route is not stored or there are no stops', () => {
+    expect(fullRouteTotal(trip, stops, fullRoute.slice(1))).toBeNull()
+    expect(fullRouteTotal(trip, [], fullRoute)).toBeNull()
   })
 })

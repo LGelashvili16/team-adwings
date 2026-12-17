@@ -11,6 +11,9 @@ export const businessTripStatusLabels: Record<BusinessTripStatus, string> = {
   cancelled: 'გაუქმებული',
 }
 
+/** Badge text for a person's trip day on the attendance pages (decision 16). */
+export const businessTripDayLabel = 'მივლინება'
+
 export const businessTripStatusVariants: Record<
   BusinessTripStatus,
   'green' | 'secondary'

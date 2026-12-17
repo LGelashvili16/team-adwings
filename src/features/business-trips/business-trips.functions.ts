@@ -24,6 +24,7 @@ import {
   getBusinessTripDefaults,
   getOwnCurrentBusinessTrip,
   listBusinessTrips,
+  previewBusinessTripPay,
   previewBusinessTripRoute,
   recalculateBusinessTrip,
   saveBusinessTrip,
@@ -82,6 +83,14 @@ export const saveBusinessTripFn = createServerFn({ method: 'POST' })
   .validator(saveBusinessTripSchema)
   .handler(({ context, data }) =>
     safely(() => saveBusinessTrip(context.actor, data)),
+  )
+
+// A read of unsaved form data that may call a routing provider, so it is an explicit POST.
+export const previewBusinessTripPayFn = createServerFn({ method: 'POST' })
+  .middleware([manager])
+  .validator(saveBusinessTripSchema)
+  .handler(({ context, data }) =>
+    safely(() => previewBusinessTripPay(context.actor, data)),
   )
 
 export const cancelBusinessTripFn = createServerFn({ method: 'POST' })

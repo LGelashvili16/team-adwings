@@ -98,6 +98,8 @@ export type BusinessTripDefaults = {
   officeSet: boolean
   /** The current office, the default start of a new trip; null before it is set. */
   office: { latitude: number; longitude: number } | null
+  /** The account may see salary-based amounts, so the form offers the pay preview. */
+  canPreviewPay: boolean
 }
 
 /** An active employee HR can put on a trip, with what helps tell people apart. */
@@ -124,6 +126,40 @@ export type BusinessTripRoutePreview = {
 }
 
 /** The signed-in employee's trip today, for the clock card banner (decision 18). */
+/**
+ * What one person would be paid for a trip as it stands in the form, before saving: the same
+ * amounts payroll shows once it is saved. Minor units are tetri.
+ */
+export type BusinessTripPayPreviewPerson = {
+  employeeId: string
+  /** Salary agreement on the paid days; 'mixed' when it changes during the trip; null when none. */
+  salaryKind: 'hourly' | 'monthly' | 'mixed' | null
+  /** The person's trip days. */
+  days: number
+  /** Trip days with employment and a salary agreement; only these are paid. */
+  paidDays: number
+  /** Paid days that are rest days in the person's schedule. */
+  restDays: number
+  /** Hourly salary: the 8 hour trip days, part of the salary. */
+  dayPayMinor: number
+  /** Fixed salary: the extra pay for rest days on the trip. */
+  restDayPayMinor: number
+  allowanceMinor: number
+  travelSeconds: number
+  travelAmountMinor: number
+  totalMinor: number
+}
+
+/**
+ * One person's days on one active trip, as attendance shows them (decision 16): company-local
+ * dates, inclusive.
+ */
+export type BusinessTripRange = {
+  title: string
+  startDate: string
+  endDate: string
+}
+
 export type CurrentBusinessTrip = {
   tripId: string
   title: string

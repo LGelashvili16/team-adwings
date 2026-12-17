@@ -114,6 +114,7 @@ export function BusinessTripEditPage({
               tripId={trip.id}
               revision={trip.revision}
               readOnly={trip.status !== 'active'}
+              canPreviewPay={defaults.data?.canPreviewPay ?? false}
               initial={{
                 title: trip.title,
                 startDate: trip.startDate,
@@ -151,11 +152,15 @@ export function BusinessTripEditPage({
                   : (defaults.data?.office ?? null)
               }
               onSaved={() => undefined}
-            />
-          </div>
-          <div className="grid min-w-0 gap-section-gap lg:grid-cols-2 lg:items-start">
-            <TripRouteCard trip={trip} />
-            <TripHistoryCard history={trip.history} timezone={trip.timezone} />
+            >
+              <div className="grid min-w-0 gap-section-gap lg:grid-cols-2 lg:items-start">
+                <TripRouteCard trip={trip} />
+                <TripHistoryCard
+                  history={trip.history}
+                  timezone={trip.timezone}
+                />
+              </div>
+            </BusinessTripForm>
           </div>
         </div>
       )}

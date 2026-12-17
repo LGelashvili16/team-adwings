@@ -143,6 +143,17 @@ The employee clock shows a nonworking-day badge near the start action. Canceling
 
 The employee attendance page (`/manage/attendance/$userId`) shows GPS zone visits beside clock-in sessions as read-only time. Approving, adjusting or voiding GPS time is a payroll decision, so it is not edited here. For users who may decide GPS pay (`payroll.gps.review`), the chip's popover ends with **ხელფასში გადამოწმება**, which opens that employee's payroll sheet on the visit day. The link is hidden on the user's own record. Clock-in sessions keep their own **რედაქტირება** correction.
 
+## Business trip days
+
+A day a person is on an active business trip (`business_trip_member` dates of an `active` trip, see [business trips](../business-trips/business-trips-tasks.md)) is paid as 8 hours without a clock-in, so attendance shows it as a trip, not as a missing day (decision 16). `readBusinessTripDays` in `business-trip-presence.server.ts` reads the trip ranges for the people and dates a screen shows, and the screens mark them:
+
+- The employee's clock card status reads **მივლინება** instead of **არ დაწყებულა**, the clock card shows the trip banner instead of the clock-in button, and it leaves out **შესვლა: ჯერ არ დაფიქსირებულა**. An approved leave on the same day cannot exist, because each refuses the other.
+- `/manage/attendance` shows a blue **მივლინება** badge with the trip's title and dates as a tooltip. It replaces **არ დაფიქსირებულა**, and sits beside the status of a session recorded on a trip day (one started before HR added the person; it is not paid). The `not-recorded` filter still lists trip days, because it filters recorded sessions.
+- The employee's week and month view at `/manage/attendance/$userId` marks each trip day with **მივლინება** and the trip's title instead of **ჩანაწერი არ არის**.
+- The clock-in reminder (`checkinCandidates`) skips a trip day, like an approved leave.
+
+A cancelled trip's days are ordinary days again.
+
 ## Early leave
 
 An approved `early_leave` request (one date and a company-local `leave_time`) keeps the day a working day; attendance does not read it as an absence. Approval runs `applyApprovedEarlyLeave` in the same transaction: every undecided session of that employee on that work date whose schedule contains the time gets that instant as `expected_end_at` (revision bumped), and an open evening-kind session's cutoff moves to the time plus the allowance when that is still ahead of the server clock and earlier than the stored cutoff. A cutoff already passed never moves back. A clock-in later that day reads the approved time as its scheduled end. Leaving at the approved time is therefore not an early finish, and a clock-out more than 15 minutes later is marked needs check.

@@ -97,7 +97,7 @@ const lineSchema = z
     ]),
   )
   .min(2)
-  .max(20_000)
+  .max(50_000)
 
 const routeLineSchema = z.object({
   code: z.literal('Ok'),
@@ -116,21 +116,78 @@ const routeLineSchema = z.object({
     .max(5),
 })
 
-/** Keeps at most `limit` points of a line, always with both ends, so a map draws it cheaply. */
-export function thinRouteLine(
+/** Distance in meters of `point` from the segment `start`-`end`, on a flat local projection. */
+function offsetMeters(
+  point: readonly [number, number],
+  start: readonly [number, number],
+  end: readonly [number, number],
+) {
+  // Over a few hundred kilometres a flat projection at the segment's latitude is accurate to well
+  // under a meter for this purpose.
+  const metersPerLongitude = 111_320 * Math.cos((start[1] * Math.PI) / 180)
+  const metersPerLatitude = 110_540
+  const px = (point[0] - start[0]) * metersPerLongitude
+  const py = (point[1] - start[1]) * metersPerLatitude
+  const ex = (end[0] - start[0]) * metersPerLongitude
+  const ey = (end[1] - start[1]) * metersPerLatitude
+  const lengthSquared = ex * ex + ey * ey
+  if (lengthSquared === 0) return Math.hypot(px, py)
+  const along = Math.max(0, Math.min(1, (px * ex + py * ey) / lengthSquared))
+  return Math.hypot(px - along * ex, py - along * ey)
+}
+
+/** Douglas-Peucker: the points that keep the line within `toleranceMeters` of the original. */
+function simplifyLine(
   line: ReadonlyArray<[number, number]>,
-  limit = 800,
+  toleranceMeters: number,
 ): Array<[number, number]> {
-  if (line.length <= limit) return [...line]
-  const step = (line.length - 1) / (limit - 1)
-  return Array.from(
-    { length: limit },
-    (_, index) => line[Math.round(index * step)],
-  )
+  const keep = new Uint8Array(line.length)
+  keep[0] = 1
+  keep[line.length - 1] = 1
+  // An explicit stack instead of recursion: a full route can have ten thousand points.
+  const stack: Array<[number, number]> = [[0, line.length - 1]]
+  while (stack.length > 0) {
+    const [first, last] = stack.pop() ?? [0, 0]
+    let farthest = -1
+    let farthestOffset = toleranceMeters
+    for (let index = first + 1; index < last; index++) {
+      const offset = offsetMeters(line[index], line[first], line[last])
+      if (offset > farthestOffset) {
+        farthest = index
+        farthestOffset = offset
+      }
+    }
+    if (farthest === -1) continue
+    keep[farthest] = 1
+    stack.push([first, farthest], [farthest, last])
+  }
+  return line.filter((_, index) => keep[index] === 1)
 }
 
 /**
- * The road route with its simplified line, for the business trip map. Needs the server's route
+ * Keeps at most `limit` points of a road line, always with both ends, so a map draws it cheaply.
+ * Points are dropped only where the road runs nearly straight, so corners and bends stay where
+ * the road is: picking every n-th point instead cuts corners through places with no road. The
+ * allowed offset starts at one meter and doubles until the line fits.
+ */
+export function thinRouteLine(
+  line: ReadonlyArray<[number, number]>,
+  limit = 2000,
+): Array<[number, number]> {
+  if (line.length <= limit) return [...line]
+  let tolerance = 1
+  let thinned = simplifyLine(line, tolerance)
+  while (thinned.length > limit) {
+    tolerance *= 2
+    thinned = simplifyLine(line, tolerance)
+  }
+  return thinned
+}
+
+/**
+ * The road route with its full line, for the business trip map. The full shape follows every
+ * bend; OSRM's `simplified` overview keeps a few dozen points for a whole trip, and the drawn line
+ * then crosses fields and rivers between them. `thinRouteLine` reduces it without leaving the road. Needs the server's route
  * geometry, switched on in compose.osrm.yaml since 2026-12-17; a server still running without it
  * refuses the request, and the caller falls back to the next provider or a straight line.
  */
@@ -143,7 +200,7 @@ export async function requestOsrmRouteLine(
     `/route/v1/driving/${osrmCoordinate(from)};${osrmCoordinate(to)}`,
     baseUrl,
   )
-  url.searchParams.set('overview', 'simplified')
+  url.searchParams.set('overview', 'full')
   url.searchParams.set('geometries', 'geojson')
   url.searchParams.set('steps', 'false')
   url.searchParams.set('alternatives', 'false')

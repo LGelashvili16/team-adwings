@@ -3,7 +3,9 @@ import {
   BUSINESS_TRIP_ASSISTED_CLOCK_IN_MESSAGE,
   BUSINESS_TRIP_CLOCK_IN_MESSAGE,
   isUserOnBusinessTrip,
+  readBusinessTripDays,
 } from '#/features/business-trips/server/business-trip-presence.server'
+import { tripRangeOn } from '#/features/business-trips/business-trips.rules'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { hasPermission } from '#/lib/authorization/permissions'
 import {
@@ -201,6 +203,13 @@ export async function getAttendanceOverview(
       actor.id,
       workday.date,
     )
+    // Today's trip, so the clock card and schedule show a trip day, not a missing one (decision 16).
+    const businessTrip = tripRangeOn(
+      (
+        await readBusinessTripDays(tx, [employeeId], workday.date, workday.date)
+      ).get(employeeId),
+      workday.date,
+    )
     const open = await repository.openSession(tx, employeeId)
     const last = await repository.latestSession(tx, employeeId)
     const block = await repository.activeClockBlock(tx, employeeId)
@@ -245,6 +254,7 @@ export async function getAttendanceOverview(
       remoteWorkday,
       restDayClockInAllowed: restDayPolicy.restDayClockInAllowed,
       approvedLeave,
+      businessTrip,
       lastSessionId: last?.id ?? null,
       clockBlock: block ? clockBlockView(block) : null,
       // Display only: the scheduled close decides authoritatively from the stored account.

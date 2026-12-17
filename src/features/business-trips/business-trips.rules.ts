@@ -25,6 +25,20 @@ export function addTripDays(date: string, days: number) {
   return new Date(dateMs(date) + days * DAY_MS).toISOString().slice(0, 10)
 }
 
+/**
+ * The trip a person is on that day, from their trip ranges (inclusive company-local dates), or
+ * null. Attendance uses it to show a trip day instead of a missing day (decision 16).
+ */
+export function tripRangeOn<T extends { startDate: string; endDate: string }>(
+  ranges: readonly T[] | undefined,
+  date: string,
+): T | null {
+  return (
+    ranges?.find((range) => range.startDate <= date && date <= range.endDate) ??
+    null
+  )
+}
+
 /** Whole calendar days from `from` to `to`; 0 for the same day. */
 export function daysBetween(from: string, to: string) {
   return Math.round((dateMs(to) - dateMs(from)) / DAY_MS)
@@ -114,6 +128,40 @@ export function memberDrives(
     date: member.endDate,
   })
   return drives
+}
+
+/**
+ * Distance and drive time of the whole trip, out and back, from the stored drives: the start, each
+ * stop in order, and back. A hand-corrected drive counts as corrected, like in pay. Drives only a
+ * late joiner or an early leaver makes are not part of it. Null while a drive of the full route is
+ * not stored, which happens when nobody is on the whole trip.
+ */
+export function fullRouteTotal(
+  trip: { startDate: string; endDate: string },
+  stops: readonly TripStopRef[],
+  drives: readonly {
+    fromStopId: string | null
+    toStopId: string | null
+    meters: number
+    seconds: number
+  }[],
+) {
+  if (stops.length === 0) return null
+  const stored = new Map(
+    drives.map((drive) => [
+      tripDriveKey(drive.fromStopId, drive.toStopId),
+      drive,
+    ]),
+  )
+  let meters = 0
+  let seconds = 0
+  for (const plan of memberDrives(stops, trip)) {
+    const drive = stored.get(tripDriveKey(plan.fromStopId, plan.toStopId))
+    if (!drive) return null
+    meters += drive.meters
+    seconds += drive.seconds
+  }
+  return { meters, seconds }
 }
 
 /** Every distinct drive the trip's people make, so each is routed once and shared. */

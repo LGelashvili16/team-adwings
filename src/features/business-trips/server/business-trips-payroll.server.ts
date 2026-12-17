@@ -26,10 +26,9 @@ export async function readBusinessTripsForPayrollBatch(
   )
   if (memberships.length === 0) return result
   const tripIds = [...new Set(memberships.map((row) => row.tripId))]
-  const [stops, drives] = await Promise.all([
-    repository.readStopsOfTrips(tx, tripIds),
-    repository.readDrivesOfTrips(tx, tripIds),
-  ])
+  // One after the other: a transaction's single client must not run two queries at once.
+  const stops = await repository.readStopsOfTrips(tx, tripIds)
+  const drives = await repository.readDrivesOfTrips(tx, tripIds)
   for (const membership of memberships) {
     const tripStops = stops.filter((stop) => stop.tripId === membership.tripId)
     const labelOf = (stopId: string | null) =>

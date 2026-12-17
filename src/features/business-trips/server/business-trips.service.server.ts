@@ -15,13 +15,19 @@ import { currentAccount } from '#/features/payroll/server/payroll-settings.repos
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import { assertPermissions } from '#/lib/authorization/access'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
-import { currentAuthorization } from '#/lib/authorization/permissions'
+import {
+  currentAuthorization,
+  hasPermission,
+} from '#/lib/authorization/permissions'
+import type { Permission } from '#/lib/authorization/permissions'
+import { previewBusinessTripPay as previewPayroll } from '#/features/payroll/server/business-trip-pay-preview.server'
 import {
   requestTravelRoute,
   requestTravelRouteLine,
   travelRouteProviders,
 } from '#/server/integrations/routing.server'
 import {
+  memberDrives,
   requiredTripDrives,
   stopIndexOn,
   tripDriveKey,
@@ -48,11 +54,15 @@ import type {
   TravelPoint,
 } from '#/features/gps/gps-travel.rules'
 import type { Actor } from '#/lib/authorization/actor'
-import type { TripOriginInput } from '../business-trips.schemas'
+import type {
+  SaveBusinessTripInput,
+  TripOriginInput,
+} from '../business-trips.schemas'
 import type {
   BusinessTripCandidates,
   BusinessTripDefaults,
   BusinessTripDetail,
+  BusinessTripPayPreviewPerson,
   BusinessTripList,
   BusinessTripRoutePreview,
   CurrentBusinessTrip,
@@ -69,16 +79,22 @@ const CHANGED_MESSAGE =
  * Rechecks `business_trips.manage` from the stored account inside the transaction, so a revoked
  * grant or a suspended account stops working at once, whatever the session still says.
  */
-async function authorize(tx: BusinessTripTransaction, actor: Actor | null) {
+async function authorize(
+  tx: BusinessTripTransaction,
+  actor: Actor | null,
+  extra: readonly Permission[] = [],
+) {
   if (!actor) throw new AuthorizationError()
   const { account, person } = await currentAccount(tx, actor.id)
   if (!account || account.state !== 'active' || person?.status === 'inactive')
     throw new AuthorizationError()
-  assertPermissions({ ...actor, ...currentAuthorization(account) }, [
+  const current = { ...actor, ...currentAuthorization(account) }
+  assertPermissions(current, [
     'manage.access',
     'business_trips.manage',
+    ...extra,
   ])
-  return actor
+  return current
 }
 
 export async function listBusinessTrips(
@@ -97,12 +113,14 @@ export async function getBusinessTripDefaults(
   actor: Actor | null,
 ): Promise<BusinessTripDefaults> {
   return db.transaction(async (tx) => {
-    await authorize(tx, actor)
+    const current = await authorize(tx, actor)
     const { date } = await getCompanyWorkday(new Date())
     const rates = await resolveRatesForMonth(tx, date.slice(0, 7))
     const office = await repository.currentOffice(tx)
     return {
       dailyAllowanceMinor: rates.rules.businessTrip.dailyAllowanceMinor,
+      // Display only: the preview itself rechecks payroll access from the stored account.
+      canPreviewPay: hasPermission(current, 'payroll.read.all'),
       today: date,
       officeSet: office !== null,
       office: office
@@ -158,12 +176,11 @@ export async function getBusinessTrip(
     await authorize(tx, actor)
     const trip = await repository.readTrip(tx, tripId, false)
     if (!trip) throw new BusinessTripError('მივლინება ვერ მოიძებნა.')
-    const [stops, members, drives, history] = await Promise.all([
-      repository.readStops(tx, tripId),
-      repository.readMembers(tx, tripId),
-      repository.readDrives(tx, tripId),
-      repository.readHistory(tx, tripId),
-    ])
+    // One after the other: a transaction has a single connection, which runs one query at a time.
+    const stops = await repository.readStops(tx, tripId)
+    const members = await repository.readMembers(tx, tripId)
+    const drives = await repository.readDrives(tx, tripId)
+    const history = await repository.readHistory(tx, tripId)
     const { timezone } = await getCompanyWorkday(new Date())
     // A null end is the trip's start: the office (shown as such) or its custom place.
     const labelOf = (stopId: string | null) =>
@@ -375,18 +392,13 @@ async function resolveOrigin(
 }
 
 /**
- * Creates a trip, or saves an edit of an active one (decisions 9 to 13 and 19). The drives the
- * people make are routed before the transaction; a drive between two unchanged points keeps its
- * stored route. Inside the transaction the trip and the people's employee rows are locked, the
- * revision and permission are rechecked, double bookings and approved leave are refused, and the
- * history row is written with the change.
+ * The routes a save needs, worked out before its transaction (shared with the pay preview): the
+ * trip as stored (for an edit), its start, its stops with the ones kept unchanged, every drive the
+ * people make, the stored drives still valid and the newly routed ones. A drive between two
+ * unchanged points keeps its stored route, a hand correction included.
  */
-export async function saveBusinessTrip(actor: Actor | null, input: unknown) {
-  if (!actor) throw new AuthorizationError()
-  const data = saveBusinessTripSchema.parse(input)
+async function planTripDrives(actor: Actor, data: SaveBusinessTripInput) {
   const form = data.trip
-  const allowanceMinor = dailyAllowanceMinor(form.dailyAllowance)
-
   const editedTripId = data.tripId ?? null
   const expectedRevision = data.revision ?? 0
   // Read without locks to plan the routes; the revision check below proves nothing changed since.
@@ -467,6 +479,41 @@ export async function saveBusinessTrip(actor: Actor | null, input: unknown) {
       ),
     )
   }
+  return {
+    editedTripId,
+    expectedRevision,
+    before,
+    office,
+    plannedStops,
+    required,
+    storedByKey,
+    routed,
+  }
+}
+
+/**
+ * Creates a trip, or saves an edit of an active one (decisions 9 to 13 and 19). The drives the
+ * people make are routed before the transaction; a drive between two unchanged points keeps its
+ * stored route. Inside the transaction the trip and the people's employee rows are locked, the
+ * revision and permission are rechecked, double bookings and approved leave are refused, and the
+ * history row is written with the change.
+ */
+export async function saveBusinessTrip(actor: Actor | null, input: unknown) {
+  if (!actor) throw new AuthorizationError()
+  const data = saveBusinessTripSchema.parse(input)
+  const form = data.trip
+  const allowanceMinor = dailyAllowanceMinor(form.dailyAllowance)
+
+  const {
+    editedTripId,
+    expectedRevision,
+    before,
+    office,
+    plannedStops,
+    required,
+    storedByKey,
+    routed,
+  } = await planTripDrives(actor, data)
 
   return db.transaction(async (tx) => {
     await authorize(tx, actor)
@@ -679,6 +726,75 @@ export async function saveBusinessTrip(actor: Actor | null, input: unknown) {
   })
 }
 
+/**
+ * What each person would be paid for the trip as it stands in the form, before saving
+ * (task list section 8). The drives are planned like a save: unchanged ones keep their stored
+ * route and correction, new ones are routed now but not stored. Pay comes from the payroll rule
+ * live salaries use, so the preview and the salary agree. It shows salary-based amounts, so it
+ * needs `payroll.read.all` besides `business_trips.manage`.
+ */
+export async function previewBusinessTripPay(
+  actor: Actor | null,
+  input: unknown,
+): Promise<BusinessTripPayPreviewPerson[]> {
+  if (!actor) throw new AuthorizationError()
+  const data = saveBusinessTripSchema.parse(input)
+  const form = data.trip
+  await db.transaction((tx) => authorize(tx, actor, ['payroll.read.all']))
+  const issue = tripShapeIssue(form)
+  if (issue) throw new BusinessTripError(issue)
+  if (form.members.length === 0) return []
+  const plan = await planTripDrives(actor, data)
+  const labelOf = (ref: string | null) =>
+    ref === null
+      ? plan.office.label
+      : (plan.plannedStops.find((stop) => stop.ref === ref)?.label ?? null)
+  const stopRefs = plan.plannedStops.map((stop) => ({
+    id: stop.ref,
+    arrivalDate: stop.arrivalDate,
+  }))
+  const people = form.members.map((member) => ({
+    employeeId: member.employeeId,
+    trip: {
+      tripId: plan.editedTripId ?? 'preview',
+      title: form.title,
+      startDate: member.startDate,
+      endDate: member.endDate,
+      dailyAllowanceMinor: dailyAllowanceMinor(form.dailyAllowance),
+      drives: memberDrives(stopRefs, member).flatMap((drive) => {
+        const key = tripDriveKey(drive.fromStopId, drive.toStopId)
+        const stored = plan.storedByKey.get(key)
+        const route = stored
+          ? {
+              meters: stored.routeMeters,
+              seconds: stored.routeSeconds,
+              source: stored.routeSource,
+            }
+          : plan.routed.get(key)
+        return route
+          ? [
+              {
+                date: drive.date,
+                fromLabel: labelOf(drive.fromStopId),
+                toLabel: labelOf(drive.toStopId),
+                ...route,
+              },
+            ]
+          : []
+      }),
+    },
+  }))
+  return db.transaction(async (tx) => {
+    await authorize(tx, actor, ['payroll.read.all'])
+    const workday = await getCompanyWorkday(new Date(), tx)
+    return previewPayroll(tx, {
+      people,
+      timezone: workday.timezone,
+      today: workday.date,
+    })
+  })
+}
+
 /** Locks an active trip and checks the revision the page was loaded with. */
 async function lockActiveTrip(
   tx: BusinessTripTransaction,
@@ -694,8 +810,15 @@ async function lockActiveTrip(
 }
 
 /** Cancels a trip with a reason (decision 15); it then pays nothing and cannot be edited. */
+/**
+ * Recorded when HR cancels without a reason: the trip and its history both need a 5 to 500
+ * character reason in the database, and this note says plainly that none was given.
+ */
+const NO_CANCEL_REASON = 'მიზეზი არ მიუთითებია.'
+
 export async function cancelBusinessTrip(actor: Actor | null, input: unknown) {
   const data = cancelBusinessTripSchema.parse(input)
+  const reason = data.reason || NO_CANCEL_REASON
   return db.transaction(async (tx) => {
     const authorized = await authorize(tx, actor)
     const trip = await lockActiveTrip(tx, data.tripId, data.revision)
@@ -703,7 +826,7 @@ export async function cancelBusinessTrip(actor: Actor | null, input: unknown) {
       .update(businessTrip)
       .set({
         status: 'cancelled',
-        cancelReason: data.reason,
+        cancelReason: reason,
         cancelledAt: new Date(),
         revision: trip.revision + 1,
       })
@@ -712,7 +835,7 @@ export async function cancelBusinessTrip(actor: Actor | null, input: unknown) {
       tripId: trip.id,
       actorId: authorized.id,
       action: 'cancelled',
-      reason: data.reason,
+      reason,
       before: { status: 'active' },
       after: { status: 'cancelled' },
     })

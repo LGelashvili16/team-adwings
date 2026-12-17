@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import {
-  IconArrowsMaximize,
-  IconArrowsMinimize,
   IconBuilding,
   IconFlag,
   IconMapPinPlus,
+  IconMaximize,
+  IconMinimize,
 } from '@tabler/icons-react'
 import { Map, MapMarker } from '#/components/ui/map'
 import { Button } from '#/components/ui/button'
@@ -34,7 +34,11 @@ type Point = { latitude: number; longitude: number }
 
 const GEORGIA_CENTER: [number, number] = [43.4, 42.1]
 
-/** One leg drawn on the map: the road line when known, otherwise a dashed straight line. */
+/**
+ * One leg drawn on the map once its route is back: the road line, or a dashed straight line when
+ * only the distance and time are known. Nothing is drawn while it loads, so a straight guess never
+ * shows before the real route.
+ */
 function TripLegLine({
   actorId,
   from,
@@ -45,6 +49,7 @@ function TripLegLine({
   to: Point
 }) {
   const route = useTripRoute(actorId, from, to)
+  if (route.isPending) return null
   return (
     <TripRouteLayer
       lines={[
@@ -127,10 +132,13 @@ export function TripRouteMap({
   const shownStops = stops.filter((_, index) => index !== draft?.editingIndex)
   const points: Point[] = [...(shownStart ? [shownStart] : []), ...shownStops]
   const legs: Array<readonly [Point, Point]> = []
+  // The drive back to the start closes the list whenever the start is shown with stops.
+  const returnLeg =
+    draft?.editingIndex == null && shownStart !== null && shownStops.length > 0
   if (draft?.editingIndex == null) {
     for (let index = 1; index < points.length; index++)
       legs.push([points[index - 1], points[index]])
-    if (shownStart && shownStops.length > 0)
+    if (shownStart && returnLeg)
       legs.push([points[points.length - 1], shownStart])
   }
   const focus = draft?.place
@@ -215,9 +223,9 @@ export function TripRouteMap({
           onClick={() => onExpandedChange(!expanded)}
         >
           {expanded ? (
-            <IconArrowsMinimize aria-hidden="true" />
+            <IconMinimize aria-hidden="true" />
           ) : (
-            <IconArrowsMaximize aria-hidden="true" />
+            <IconMaximize aria-hidden="true" />
           )}
         </Button>
         <div className="min-w-0 flex-1 sm:max-w-sm">
@@ -258,6 +266,7 @@ export function TripRouteMap({
       <TripRouteSheet
         actorId={actorId}
         legs={legs}
+        returnLeg={returnLeg}
         draftPlace={draft?.place ?? null}
         choice={draft && !draft.start ? routeChoice : null}
         disabled={disabled}

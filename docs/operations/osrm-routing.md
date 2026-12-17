@@ -367,9 +367,9 @@ osrm=(docker compose -p team-adwings-osrm -f compose.osrm.yaml)
 "${osrm[@]}" config --quiet
 "${osrm[@]}" up -d
 slot=$(sed -n 's/^# slot=//p' .deploy/caddy/Caddyfile)
-# Expect Ok and a few hundred line points.
+# Expect Ok and a few thousand line points.
 docker exec "team-adwings-$slot-1" node -e \
-  "fetch('http://osrm:5000/route/v1/driving/44.793074,41.782061;41.6367,41.6417?overview=simplified&geometries=geojson&skip_waypoints=true').then(r=>r.json()).then(b=>console.log(b.code,b.routes[0].geometry.coordinates.length+' points'))"
+  "fetch('http://osrm:5000/route/v1/driving/44.793074,41.782061;41.6367,41.6417?overview=full&geometries=geojson&skip_waypoints=true').then(r=>r.json()).then(b=>console.log(b.code,b.routes[0].geometry.coordinates.length+' points'))"
 ```
 
 During the few seconds OSRM restarts, saving a trip uses Geoapify. Until this restart the trip map

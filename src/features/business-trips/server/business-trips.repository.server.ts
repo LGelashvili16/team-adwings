@@ -357,6 +357,41 @@ export async function findTripsOfUserInRange(
 }
 
 /**
+ * Each listed employee's days on active trips that share a day with the range: one row per person
+ * and trip, with the person's own dates (not clipped to the range). Attendance marks these days
+ * (decision 16). Uses the `business_trip_member_employee_dates` index.
+ */
+export async function readTripRangesOfEmployees(
+  reader: Reader,
+  employeeIds: ReadonlyArray<string>,
+  startDate: string,
+  endDate: string,
+) {
+  if (employeeIds.length === 0) return []
+  return reader
+    .select({
+      employeeId: businessTripMember.employeeId,
+      title: businessTrip.title,
+      startDate: businessTripMember.startDate,
+      endDate: businessTripMember.endDate,
+    })
+    .from(businessTripMember)
+    .innerJoin(businessTrip, eq(businessTrip.id, businessTripMember.tripId))
+    .where(
+      and(
+        inArray(businessTripMember.employeeId, [...employeeIds]),
+        eq(businessTrip.status, 'active'),
+        lte(businessTripMember.startDate, endDate),
+        gte(businessTripMember.endDate, startDate),
+      ),
+    )
+    .orderBy(
+      asc(businessTripMember.employeeId),
+      asc(businessTripMember.startDate),
+    )
+}
+
+/**
  * Active employees with any of the chosen field roles whose name, username or job title matches,
  * for the trip's employee picker: at most 50, alphabetically, with the total match count. Roles
  * are the account's stored roles, so HR, administrators and owners never appear.

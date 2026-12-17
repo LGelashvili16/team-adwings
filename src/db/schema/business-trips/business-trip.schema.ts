@@ -68,7 +68,10 @@ export const businessTrip = pgTable(
       .$type<BusinessTripStatus>()
       .notNull()
       .default('active'),
-    /** HR's reason for cancelling; empty while the trip is active. */
+    /**
+     * HR's reason for cancelling, or the fixed note 'მიზეზი არ მიუთითებია.' when HR gave none;
+     * empty while the trip is active.
+     */
     cancelReason: text('cancel_reason').notNull().default(''),
     /** UTC instant the trip was cancelled; null while active. */
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
