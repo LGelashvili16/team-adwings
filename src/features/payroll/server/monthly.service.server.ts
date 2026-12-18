@@ -10,7 +10,9 @@ import {
   monthlyAdjustmentsSaveSchema,
   monthlySearchSchema,
 } from '../monthly.schemas'
-import { monthlyTotals } from '../monthly.rules'
+import { monthlyAdjustmentLabels, monthlyTotals } from '../monthly.rules'
+import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
+import { formatGeorgianDate } from '#/lib/date-format'
 import { currentAccount } from './payroll-settings.repository.server'
 import * as salaries from './salary.repository.server'
 import * as repository from './monthly.repository.server'
@@ -313,6 +315,60 @@ async function writeMonthlyAdjustments(
     reason: revisionReason(adjustments),
     requestId: data.requestId,
     commandHash: hash,
+  })
+  await notifyNewAdjustments(tx, {
+    actorId,
+    userId: data.userId,
+    employeeId: target.id,
+    month: data.month,
+    version: data.expectedVersion + 1,
+    before:
+      previous && previous.status !== 'voided' ? previous.adjustments : [],
+    after: adjustments,
+  })
+}
+
+/**
+ * A bonus, premium, compensation or fine changes what the employee is paid, so they are told
+ * which lines were added or changed. Amounts stay on the private salary page rather than in an
+ * inbox entry or toast someone nearby could read. Removed lines are visible there too.
+ */
+async function notifyNewAdjustments(
+  tx: PayrollTransaction,
+  change: {
+    actorId: string
+    userId: string
+    employeeId: string
+    month: string
+    version: number
+    before: MonthlyEntry['adjustments']
+    after: MonthlyEntry['adjustments']
+  },
+) {
+  const remaining = change.before.map((line) => JSON.stringify(line))
+  const added = change.after.filter((line) => {
+    const index = remaining.indexOf(JSON.stringify(line))
+    if (index === -1) return true
+    remaining.splice(index, 1)
+    return false
+  })
+  if (!added.length) return
+  const lines = added.map(
+    (line) =>
+      `${monthlyAdjustmentLabels[line.kind]}${line.date ? `, ${formatGeorgianDate(line.date)}` : ''}`,
+  )
+  await deliverNotifications(tx, {
+    eventKey: `payroll-adjustment:${change.employeeId}:${change.month}:${change.version}`,
+    recipientIds: [change.userId],
+    actorId: change.actorId,
+    title: added.some((line) => line.kind === 'fine')
+      ? 'ხელფასში ჯარიმა აისახა'
+      : 'ხელფასში ახალი ჩანაწერი აისახა',
+    body: `${lines.join('; ')}. თანხა და დეტალები იხილეთ ხელფასის გვერდზე.`.slice(
+      0,
+      2000,
+    ),
+    destination: { kind: 'payroll', month: change.month },
   })
 }
 

@@ -16,6 +16,7 @@ function overview(
     clockBlock: null,
     clockBlockExempt: false,
     nightLock: null,
+    restPeriod: null,
     workday: {
       date: '2026-11-17',
       timezone: 'Asia/Tbilisi',

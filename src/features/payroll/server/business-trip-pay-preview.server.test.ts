@@ -91,11 +91,14 @@ function mockPayroll(salaries: Record<string, ReturnType<typeof salary>[]>) {
       return new Map(
         employeeIds.map((id) => [
           id,
-          {
-            status: 'confirmed' as const,
-            revision: 1,
-            periods: [{ startDate: '2020-01-01', endDate: null }],
-          },
+          // `notHired` has no employment record, like an account set up before HR recorded it.
+          id === 'notHired'
+            ? { status: 'confirmed' as const, revision: 1, periods: [] }
+            : {
+                status: 'confirmed' as const,
+                revision: 1,
+                periods: [{ startDate: '2020-01-01', endDate: null }],
+              },
         ]),
       )
     },
@@ -123,12 +126,14 @@ describe('previewBusinessTripPay', () => {
     mockPayroll({
       hourly: [salary('hourly', 1000)],
       fixed: [salary('monthly', 210_000)],
+      notHired: [salary('hourly', 1000)],
     })
     const people = await previewBusinessTripPay(tx, {
       people: [
         { employeeId: 'hourly', trip },
         { employeeId: 'fixed', trip: { ...trip, drives: [] } },
         { employeeId: 'unpaid', trip },
+        { employeeId: 'notHired', trip },
       ],
       timezone: 'Asia/Tbilisi',
       today: '2027-01-10',
@@ -141,6 +146,8 @@ describe('previewBusinessTripPay', () => {
       salaryKind: 'hourly',
       days: 4,
       paidDays: 4,
+      daysWithoutEmployment: 0,
+      daysWithoutSalary: 0,
       restDays: 2,
       dayPayMinor: 8000 + 10_400 + 10_400 + 8000,
       restDayPayMinor: 0,
@@ -162,11 +169,20 @@ describe('previewBusinessTripPay', () => {
       totalMinor: 2 * restDayPay + 12_000,
     })
 
-    // Without a salary agreement nothing is paid, and the card says so.
+    // Without a salary agreement nothing is paid, and the card says why.
     expect(byId.get('unpaid')).toMatchObject({
       salaryKind: null,
       days: 4,
       paidDays: 0,
+      daysWithoutEmployment: 0,
+      daysWithoutSalary: 4,
+      totalMinor: 0,
+    })
+    // Without an employment record nothing is paid either, even with a salary agreement.
+    expect(byId.get('notHired')).toMatchObject({
+      paidDays: 0,
+      daysWithoutEmployment: 4,
+      daysWithoutSalary: 0,
       totalMinor: 0,
     })
     expect(resolveRatesForMonth).toHaveBeenCalledWith(tx, '2027-01')

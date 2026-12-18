@@ -14,10 +14,14 @@ export const attendanceOptions = (actorId: string) =>
     staleTime: 15_000,
     // Keep polling through transient network failures so a tab that was in the
     // background recovers by itself; stop only for permanent or business failures.
-    // A night clock-out lock ends by itself, so refetch right after it ends to enable the button.
+    // A night clock-out lock and the evening rest period end by themselves, so refetch right
+    // after the earlier one ends: the clock button then returns without a page refresh.
     refetchInterval: (query) =>
       keepsRefreshing(query.state)
-        ? untilNightLockEnds(query.state.data)
+        ? untilClockInUnlocks(
+            query.state.data?.ok ? query.state.data.value : undefined,
+            query.state.dataUpdatedAt,
+          )
         : false,
     refetchOnWindowFocus: (query) => keepsRefreshing(query.state),
     retry: retryTransientRequest,
@@ -31,15 +35,30 @@ function keepsRefreshing(state: {
   return !state.error || isTransientRequestError(state.error)
 }
 
-function untilNightLockEnds(
-  data:
-    | { ok: boolean; value?: { nightLock: { endsAt: string } | null } }
-    | undefined,
+type ClockInLocks = {
+  serverNow: string
+  nightLock?: { endsAt: string } | null
+  restPeriod?: { endsAt: string } | null
+}
+
+/**
+ * Delay until a minute passes or the earliest clock-in lock still ahead ends. It is measured
+ * against the server time of the last response plus the time elapsed since then, so a device
+ * clock that runs fast or slow neither refetches too early nor misses the unlock. A lock that
+ * already ended by the server's time is ignored, so a past window never causes rapid polling.
+ */
+export function untilClockInUnlocks(
+  value: ClockInLocks | undefined,
+  receivedAt: number,
+  now = Date.now(),
 ) {
-  const endsAt = data?.ok ? data.value?.nightLock?.endsAt : undefined
-  if (!endsAt) return 60_000
-  return Math.min(
-    60_000,
-    Math.max(1_000, Date.parse(endsAt) - Date.now() + 1_000),
-  )
+  if (!value) return 60_000
+  const serverNow = Date.parse(value.serverNow)
+  const ends = [value.nightLock?.endsAt, value.restPeriod?.endsAt]
+    .filter((endsAt) => endsAt !== undefined)
+    .map(Date.parse)
+    .filter((endsAt) => endsAt > serverNow)
+  if (ends.length === 0) return 60_000
+  const remaining = Math.min(...ends) - (serverNow + (now - receivedAt))
+  return Math.min(60_000, Math.max(1_000, remaining + 1_000))
 }

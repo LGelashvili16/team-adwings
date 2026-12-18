@@ -9,6 +9,7 @@ import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.servi
 import { readEmploymentEligibility } from '#/features/employees/server/employment.service.server'
 import { followingDate } from '#/features/scheduling/scheduling.rules'
 import { formatGeorgianDate } from '#/lib/date-format'
+import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
 import {
   salaryDetailSchema,
   salaryDirectorySchema,
@@ -214,6 +215,20 @@ export async function saveSalaryTerms(actor: Actor | null, input: unknown) {
         currency: data.currency,
         reason: data.reason ?? 'ხელფასის შეთანხმება შენახულია.',
       })
+      // A change to existing terms affects what the employee is paid; the first agreement is
+      // part of onboarding and stays silent. The amount stays on the private salary page.
+      if (version > 0)
+        await deliverNotifications(tx, {
+          eventKey: `salary-terms:${person.id}:${version + 1}`,
+          recipientIds: [target.userId],
+          actorId: current.id,
+          title: 'ხელფასის პირობები შეიცვალა',
+          body: `ახალი პირობები მოქმედებს ${formatGeorgianDate(data.effectiveFrom)} თარიღიდან. დეტალები იხილეთ ხელფასის გვერდზე.`,
+          destination: {
+            kind: 'payroll',
+            month: data.effectiveFrom.slice(0, 7),
+          },
+        })
     }
     return { saved: data.targets.length }
   })

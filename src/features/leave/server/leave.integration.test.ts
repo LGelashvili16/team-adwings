@@ -1228,7 +1228,8 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
         )
       ).rows
       expect(notices.map((row) => row.recipient_id)).toEqual(
-        byReviewer ? [actor.id] : ['vacation-admin', 'vacation-hr'],
+        // HR reviews leave; the administrator is only a fallback.
+        byReviewer ? [actor.id] : ['vacation-hr'],
       )
       expect(
         notices.every(
@@ -1275,10 +1276,7 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
           'SELECT recipient_id FROM notification ORDER BY recipient_id',
         )
       ).rows,
-    ).toEqual([
-      { recipient_id: administrator.id },
-      { recipient_id: 'vacation-other' },
-    ])
+    ).toEqual([{ recipient_id: 'vacation-other' }])
   })
   it('scopes live leave indicators to reviewers and owners and clears own dots once seen', async () => {
     const { id } = await service.createLeave(actor, input)

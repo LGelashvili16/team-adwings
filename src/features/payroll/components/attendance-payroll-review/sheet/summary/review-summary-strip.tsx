@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react'
 import { IconCircleCheck, IconClock, IconX } from '@tabler/icons-react'
+import { cn } from 'cn'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
@@ -17,6 +19,8 @@ import { AdjustmentsCard } from './adjustments-card'
 import type { ReviewSheetAdjustments } from './adjustments-card'
 import { BandMetricGrid } from './band-metric-grid'
 import { TotalComposition } from './total-composition'
+import { MonthDayCalendar } from './month-day-calendar'
+import { ReviewCalendarCard } from './review-calendar-card'
 import { WeekDayStrip } from './week-day-strip'
 
 function describeScope(
@@ -48,10 +52,15 @@ function ReviewStateBadge({
 }
 
 /**
- * Top of the sheet body: the scope's total and how it is made up (attendance pay plus manual
- * lines), the pay bands behind the attendance part, the selected week's days and the lines.
+ * Summary below the filters: the scope's total and how it is made up (attendance pay plus manual
+ * lines), the pay bands behind the attendance part, the calendar with the month control, and the
+ * lines. While the next month loads (`stale`), the previous month stays visible but dimmed.
  */
 export function ReviewSummaryStrip({
+  month,
+  monthControl,
+  stale,
+  monthWeeks,
   scope,
   activeWeek,
   period,
@@ -62,6 +71,11 @@ export function ReviewSummaryStrip({
   onToggleDate,
   onClearDate,
 }: {
+  /** The month the shown data belongs to; the previous one while the next loads. */
+  month: string
+  monthControl: ReactNode
+  stale: boolean
+  monthWeeks: readonly CalendarWeek[]
   scope: ReviewSheetScope
   activeWeek: CalendarWeek | null
   period: AttendancePayrollPeriod
@@ -87,86 +101,117 @@ export function ReviewSummaryStrip({
           isPartialScope: activeWeek !== null || selectedDay !== null,
           activeKind: scope.activeSalaryKind,
         })
+  // Figures of the previous month can be read but not acted on while the next one loads.
+  const staleProps = {
+    inert: stale,
+    className: cn(
+      'flex flex-col gap-3 transition-opacity',
+      stale && 'opacity-50',
+    ),
+  }
 
   return (
     <section
       aria-label="დარიცხვის შეჯამება"
+      aria-busy={stale}
       className="flex flex-col gap-3 border-b bg-muted/20 p-4 sm:px-6"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-caption font-medium">
-              {totalMinor !== null ? 'სულ' : 'დასწრებით'} ·{' '}
-              {describeScope(scope, activeWeek, period)}
-            </span>
-            {selectedDay ? (
-              <Button
-                type="button"
-                variant="outline"
-                depth="raised"
-                size="xs"
-                className="rounded-full"
-                onClick={onClearDate}
-              >
-                <IconX data-icon="inline-start" aria-hidden="true" />
-                მთელი კვირა
-              </Button>
-            ) : null}
+      <div {...staleProps}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-caption font-medium">
+                {totalMinor !== null ? 'სულ' : 'დასწრებით'} ·{' '}
+                {describeScope(scope, activeWeek, period)}
+              </span>
+              {selectedDay ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  depth="raised"
+                  size="xs"
+                  className="rounded-full"
+                  onClick={onClearDate}
+                >
+                  <IconX data-icon="inline-start" aria-hidden="true" />
+                  {activeWeek
+                    ? 'მთელი კვირა'
+                    : period === 'all'
+                      ? 'მთელი თვე'
+                      : 'მთელი ნახევარი'}
+                </Button>
+              ) : null}
+            </div>
+            <p className="text-metric">{headline}</p>
+            <div className="text-caption flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+              {breakdown.totalWorkedSeconds > 0 ? (
+                <span className="inline-flex items-center gap-1">
+                  <IconClock className="size-icon-sm" aria-hidden="true" />
+                  <span className="sr-only">ნამუშევარი დრო: </span>
+                  {formatWorkedTime(breakdown.totalWorkedSeconds)}
+                </span>
+              ) : null}
+              {hasSalary && breakdown.scheduledShiftDays > 0 ? (
+                <span className="inline-flex items-center gap-1">
+                  <IconCircleCheck
+                    className="size-icon-sm"
+                    aria-hidden="true"
+                  />
+                  სრული ცვლა: {breakdown.fulfilledShiftDays}/
+                  {breakdown.scheduledShiftDays}
+                </span>
+              ) : null}
+            </div>
           </div>
-          <p className="text-metric">{headline}</p>
-          <div className="text-caption flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-            {breakdown.totalWorkedSeconds > 0 ? (
-              <span className="inline-flex items-center gap-1">
-                <IconClock className="size-icon-sm" aria-hidden="true" />
-                <span className="sr-only">ნამუშევარი დრო: </span>
-                {formatWorkedTime(breakdown.totalWorkedSeconds)}
-              </span>
-            ) : null}
-            {hasSalary && breakdown.scheduledShiftDays > 0 ? (
-              <span className="inline-flex items-center gap-1">
-                <IconCircleCheck className="size-icon-sm" aria-hidden="true" />
-                სრული ცვლა: {breakdown.fulfilledShiftDays}/
-                {breakdown.scheduledShiftDays}
-              </span>
-            ) : null}
+          <div className="shrink-0 pt-0.5">
+            <ReviewStateBadge
+              needsReviewCount={sliced.needsReviewCount}
+              totalItems={sliced.totalItems}
+            />
           </div>
         </div>
-        <div className="shrink-0 pt-0.5">
-          <ReviewStateBadge
-            needsReviewCount={sliced.needsReviewCount}
-            totalItems={sliced.totalItems}
-          />
-        </div>
+
+        {lines !== null && earnedMinor !== null && lines.lines.length > 0 ? (
+          <TotalComposition earnedMinor={earnedMinor} adjustments={lines} />
+        ) : null}
+
+        <BandMetricGrid
+          breakdown={breakdown}
+          gpsVisits={scope.gpsVisits}
+          hasSalary={hasSalary}
+          rates={rates}
+          restDayPercent={
+            scope.activeSalaryKind === 'monthly'
+              ? rates.fixedRestDayBonusPercent
+              : rates.hourlyRestDayPercent
+          }
+        />
       </div>
 
-      {lines !== null && earnedMinor !== null && lines.lines.length > 0 ? (
-        <TotalComposition earnedMinor={earnedMinor} adjustments={lines} />
-      ) : null}
-
-      <BandMetricGrid
-        breakdown={breakdown}
-        gpsVisits={scope.gpsVisits}
-        hasSalary={hasSalary}
-        rates={rates}
-        restDayPercent={
-          scope.activeSalaryKind === 'monthly'
-            ? rates.fixedRestDayBonusPercent
-            : rates.hourlyRestDayPercent
-        }
-      />
-
-      {activeWeek ? (
-        <WeekDayStrip
-          week={activeWeek}
-          dailyByDate={scope.dailyByDate}
-          selectedDate={selectedDate}
-          onToggleDate={onToggleDate}
-        />
-      ) : null}
+      <ReviewCalendarCard monthControl={monthControl} stale={stale}>
+        {activeWeek ? (
+          <WeekDayStrip
+            week={activeWeek}
+            dailyByDate={scope.dailyByDate}
+            selectedDate={selectedDate}
+            onToggleDate={onToggleDate}
+          />
+        ) : (
+          <MonthDayCalendar
+            month={month}
+            period={period}
+            weeks={monthWeeks}
+            dailyByDate={scope.dailyByDate}
+            selectedDate={selectedDate}
+            onToggleDate={onToggleDate}
+          />
+        )}
+      </ReviewCalendarCard>
 
       {adjustments.status !== 'hidden' ? (
-        <AdjustmentsCard adjustments={adjustments} />
+        <div {...staleProps}>
+          <AdjustmentsCard adjustments={adjustments} />
+        </div>
       ) : null}
     </section>
   )

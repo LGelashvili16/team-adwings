@@ -20,6 +20,21 @@ import type {
   ReviewSheetStatusFilter,
 } from './review-sheet.filters'
 import { buildDayBreakdown } from './review-sheet.summary'
+import { isGpsItemKind } from '#/features/payroll/attendance-payroll/gps-counted.rules'
+import { countReviewProgress, groupWeekEntriesByDay } from './review-sheet.days'
+import { groupWaitingItemsByReason } from './review-sheet.reasons'
+
+/**
+ * Without an explicit choice the sheet opens on the items that still wait, so the reviewer
+ * starts with the work; once nothing waits it shows everything.
+ */
+export function resolveStatusFilter(
+  chosen: ReviewSheetStatusFilter | null,
+  needsReviewCount: number,
+): ReviewSheetStatusFilter {
+  if (chosen) return chosen
+  return needsReviewCount > 0 ? 'needs_review' : 'all'
+}
 
 export type ReviewSheetFilterState = {
   period: AttendancePayrollPeriod
@@ -27,7 +42,8 @@ export type ReviewSheetFilterState = {
   week: number | null
   /** YYYY-MM-DD day selected from the week strip; narrows the summary and entries to that day. */
   selectedDate: string | null
-  status: ReviewSheetStatusFilter
+  /** `null` until the reviewer picks one; see `resolveStatusFilter`. */
+  status: ReviewSheetStatusFilter | null
   category: ReviewSheetCategoryFilter
 }
 
@@ -76,9 +92,15 @@ export function buildReviewSheetView(
   const fallbackSalaryKind = detail.salary?.kind ?? null
 
   const workedOnlyDays = findWorkedOnlyDays(sliced.items, sliced.days)
+  const statusCounts = countEntriesByStatus(
+    sliced.items,
+    workedOnlyDays,
+    filters.selectedDate,
+  )
+  const status = resolveStatusFilter(filters.status, statusCounts.needs_review)
   const entryFilters = {
     selectedDate: filters.selectedDate,
-    status: filters.status,
+    status,
     category: filters.category,
   }
   const weekGroups = groupEntriesByWeek(
@@ -95,7 +117,11 @@ export function buildReviewSheetView(
       splitSessionsByDate.set(part.date, bucket)
     }
   }
-  // Dates with a rendered card, so a link to another part is offered only when that card exists.
+  const weekDays = weekGroups.map((group) => ({
+    group,
+    days: groupWeekEntriesByDay(group, dailyByDate),
+  }))
+  // Dates with a listed day, so a link to another part is offered only when that day exists.
   const visibleDates = new Set(
     weekGroups.flatMap((group) => group.entries.map((entry) => entry.date)),
   )
@@ -110,6 +136,28 @@ export function buildReviewSheetView(
       visibleDates,
       selectedDay,
       weekGroups,
+      weekDays,
+      /** The status filter in effect, after the automatic choice. */
+      status,
+      // Nobody decides their own pay, so the bulk groups are not offered to that reviewer.
+      reasonGroups:
+        status === 'done' || detail.canEditSelf
+          ? []
+          : groupWaitingItemsByReason(
+              filterReviewItems(sliced.items, {
+                ...entryFilters,
+                status: 'needs_review',
+              }),
+              (item) =>
+                isGpsItemKind(item.itemKind)
+                  ? detail.canReviewGps
+                  : detail.canReview,
+            ),
+      progress: countReviewProgress(
+        sliced.items.filter(
+          (item) => !filters.selectedDate || item.date === filters.selectedDate,
+        ),
+      ),
       fallbackSalaryKind,
       breakdown: selectedDay
         ? buildDayBreakdown(selectedDay, fallbackSalaryKind)
@@ -119,11 +167,7 @@ export function buildReviewSheetView(
             (visit) => visit.workDate === selectedDay.date,
           )
         : sliced.gpsVisits,
-      statusCounts: countEntriesByStatus(
-        sliced.items,
-        workedOnlyDays,
-        filters.selectedDate,
-      ),
+      statusCounts,
       hasAnyWorkedDay: detail.dailySummaries.some(
         (day) => day.totalWorkedSeconds > 0,
       ),

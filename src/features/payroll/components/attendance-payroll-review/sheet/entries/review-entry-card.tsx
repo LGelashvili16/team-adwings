@@ -43,11 +43,14 @@ export function ReviewEntryCard({
 /** Card heading: the date with one line of quiet metadata, and the amount with its time. */
 export function ReviewEntryCardHeader({
   date,
+  title,
   meta,
   aside,
   actions,
 }: {
   date: string
+  /** Replaces the date heading when the card already sits under its day, as in the review sheet. */
+  title?: string
   /** Short facts joined by dots; the first is usually the single status badge. */
   meta: ReactNode
   aside: ReactNode
@@ -58,7 +61,7 @@ export function ReviewEntryCardHeader({
     <header className="flex items-start justify-between gap-3">
       <div className="flex min-w-0 flex-col gap-1">
         <h4 className="text-label font-semibold text-foreground">
-          {formatGeorgianWeekdayDate(date)}
+          {title ?? formatGeorgianWeekdayDate(date)}
         </h4>
         <EntryMeta>{meta}</EntryMeta>
       </div>

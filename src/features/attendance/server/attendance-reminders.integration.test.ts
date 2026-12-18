@@ -94,12 +94,17 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       'busy',
       'traveler',
       'recalled',
+      'early',
     ])
     await sql().query(
       "insert into employee_work_schedule(employee_id,assigned_by,days) select id,user_id,(select jsonb_agg(jsonb_build_object('weekday',d,'hours',case when user_id='night' then jsonb_build_object('start','00:10','end','02:00') end)) from generate_series(1,7) d) from employee where user_id in ('offday','night')",
     )
     await sql().query(
       "insert into leave_request(requester_id,kind,start_date,status,reviewer_id,reviewed_at) values('absent','sick_leave','2031-01-01','approved','morning',now())",
+    )
+    // An approved early leave is still a working day, so its employee is reminded to clock in.
+    await sql().query(
+      "insert into leave_request(requester_id,kind,start_date,end_date,leave_time,status,reviewer_id,reviewed_at) values('early','early_leave','2031-01-01','2031-01-01','15:00','approved','morning',now())",
     )
     // A trip day is paid automatically, so its member gets no clock-in reminder; a cancelled
     // trip no longer counts.
@@ -117,7 +122,7 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
       run('2031-01-01T05:00Z'),
       run('2031-01-01T05:00Z'),
     ])
-    expect(runs.reduce((a, b) => a + b, 0)).toBe(2)
+    expect(runs.reduce((a, b) => a + b, 0)).toBe(3)
     expect(await run('2031-01-01T05:01Z')).toBe(0)
     // Clock out the previous workday's session before its long-session notice, so this
     // tick covers only the night shift's midnight lead and leaves no pending revision
@@ -133,6 +138,7 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
         )
       ).rows,
     ).toEqual([
+      { recipient_id: 'early', day: '2031-01-01' },
       { recipient_id: 'morning', day: '2031-01-01' },
       { recipient_id: 'night', day: '2031-01-02' },
       { recipient_id: 'recalled', day: '2031-01-01' },

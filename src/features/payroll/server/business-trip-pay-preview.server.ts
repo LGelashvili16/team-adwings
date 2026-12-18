@@ -4,7 +4,10 @@ import { getHistoricalEmployeesSchedule } from '#/features/scheduling/server/sch
 import { tripDates } from '#/features/business-trips/business-trips.rules'
 import { buildBusinessTripItems } from '../attendance-payroll/business-trip-items.rules'
 import { createMonthContext } from '../attendance-payroll/month-context.rules'
-import { resolveSalaryTermOnDate } from '../attendance-payroll/effective-terms.rules'
+import {
+  isDateWithinEmployment,
+  resolveSalaryTermOnDate,
+} from '../attendance-payroll/effective-terms.rules'
 import { monthlyBounds } from '../monthly.rules'
 import { resolveRatesForMonth } from '../rates/server/payroll-rates.timeline.server'
 import * as monthlyRepository from './monthly.repository.server'
@@ -97,6 +100,19 @@ export async function previewBusinessTripPay(
       })
       const total = totals.get(employeeId)
       if (!total) continue
+      // Why a trip day pays nothing, so HR knows what to set up: payroll pays only employed
+      // days (a confirmed employment record) under a salary agreement.
+      const from = trip.startDate > start ? trip.startDate : start
+      const to = trip.endDate < end ? trip.endDate : end
+      for (const date of from <= to ? tripDates(from, to) : []) {
+        if (
+          person?.status !== 'confirmed' ||
+          !isDateWithinEmployment(person.periods, date)
+        )
+          total.daysWithoutEmployment += 1
+        else if (!resolveSalaryTermOnDate(salaryTerms, date))
+          total.daysWithoutSalary += 1
+      }
       for (const item of buildBusinessTripItems(ctx, [trip])) {
         const facts = item.formula.businessTrip
         total.totalMinor += item.effectiveAmountMinor ?? 0
@@ -146,6 +162,8 @@ function emptyPreview(
     salaryKind: null,
     days,
     paidDays: 0,
+    daysWithoutEmployment: 0,
+    daysWithoutSalary: 0,
     restDays: 0,
     dayPayMinor: 0,
     restDayPayMinor: 0,

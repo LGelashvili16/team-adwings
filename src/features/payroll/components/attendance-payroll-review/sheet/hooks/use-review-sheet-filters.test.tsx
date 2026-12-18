@@ -87,7 +87,7 @@ describe('useReviewSheetFilters', () => {
       period: 'all',
       week: null,
       selectedDate: null,
-      status: 'all',
+      status: null,
       category: 'all',
     })
   })

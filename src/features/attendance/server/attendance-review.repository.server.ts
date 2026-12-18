@@ -214,6 +214,27 @@ export async function sessionOverlappingOpenInterval(
   return rows.length > 0
 }
 
+/** Whether the employee still has a finished, undecided session on that work date. */
+export async function hasPendingSessionsOn(
+  tx: AttendanceTransaction,
+  employeeId: string,
+  workDate: string,
+) {
+  const [row] = await tx
+    .select({ id: attendanceSession.id })
+    .from(attendanceSession)
+    .where(
+      and(
+        eq(attendanceSession.employeeId, employeeId),
+        eq(attendanceSession.workDate, workDate),
+        eq(attendanceSession.reviewState, 'pending'),
+        sql`${attendanceSession.endedAt} is not null`,
+      ),
+    )
+    .limit(1)
+  return Boolean(row)
+}
+
 export async function notificationSubject(
   tx: AttendanceTransaction,
   employeeId: string,

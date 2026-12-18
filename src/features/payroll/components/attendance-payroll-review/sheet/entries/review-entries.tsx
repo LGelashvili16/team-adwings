@@ -1,30 +1,42 @@
 import { isGpsItemKind } from '#/features/payroll/attendance-payroll/gps-counted.rules'
 import { useState } from 'react'
-import { Alert, AlertDescription } from '#/components/ui/alert'
+import { IconChevronDown } from '@tabler/icons-react'
+import { Button } from '#/components/ui/button'
 import type {
   AttendancePayrollEmployeeDetail,
   SplitAttendanceSession,
 } from '#/features/payroll/attendance-payroll.types'
 import type { ReviewDecisionTarget } from '../hooks/use-attendance-payroll-decision'
+import { useAttendanceTimeCorrections } from '../hooks/use-attendance-time-corrections'
+import { useReviewDayNavigation } from '../hooks/use-review-day-navigation'
 import { ReviewItemCard } from '../item-card/review-item-card'
+import { BulkDecisionDialog } from '../reasons/bulk-decision-dialog'
+import { ReviewReasonGroups } from '../reasons/review-reason-groups'
+import type { ReviewReasonGroup } from '../review-sheet.reasons'
+import type { ReviewDayGroup } from '../review-sheet.days'
+import { WORKED_DAY_LABEL } from '../review-sheet.days'
 import type { ReviewWeekEntry } from '../review-sheet.filters'
 import { resolveDaySalaryKind } from '../review-sheet.summary'
 import type { ReviewSheetScope } from '../review-sheet.view'
 import { SessionSpanStrip } from '../session-span/session-span-strip'
 import { buildSessionSpanView } from '../session-span/session-span.presentation'
-import { MixedSalaryNotice } from './mixed-salary-notice'
 import { NoFilteredEntries, NoMonthEntries } from './review-empty-state'
+import { ReviewProgress } from './review-progress'
+import { ReviewSheetNotices } from './review-sheet-notices'
 import { ReviewWeekGroupSection } from './review-week-group'
-import { chainEntriesBySession, sessionChainKey } from './session-chain'
 import { WorkedDayCard } from './worked-day-card'
-import { useAttendanceTimeCorrections } from '../hooks/use-attendance-time-corrections'
 
-/** Scrollable body below the filters: salary notices, then week-grouped entries or an empty state. */
+/**
+ * Scrollable body below the filters: salary notices, review progress, then the month's days
+ * grouped by week. Each day is one row; opening it shows that day's cards.
+ */
 export function ReviewEntries({
   detail,
   scope,
   target,
   onResetFilters,
+  onShowAll,
+  busy,
   onPendingChange,
   canCorrectAttendance = false,
 }: {
@@ -32,6 +44,10 @@ export function ReviewEntries({
   scope: ReviewSheetScope
   target: ReviewDecisionTarget
   onResetFilters: () => void
+  /** Switches the status filter to every entry. */
+  onShowAll: () => void
+  /** True while any decision saves. */
+  busy: boolean
   onPendingChange: (pending: boolean) => void
   /** The actor may correct or review attendance somewhere; the server decides per session. */
   canCorrectAttendance?: boolean
@@ -41,19 +57,12 @@ export function ReviewEntries({
     enabled: canCorrectAttendance,
     splitSessionsByDate: scope.splitSessionsByDate,
   })
-  // A day can have several cards (for example hourly pay and a GPS item); only its first one
-  // carries the time correction menu.
-  const firstEntryKeyByDate = new Map<string, string>()
-  for (const group of scope.weekGroups)
-    for (const entry of group.entries)
-      if (!firstEntryKeyByDate.has(entry.date))
-        firstEntryKeyByDate.set(entry.date, entryKey(entry))
-  const dayActions = (entry: ReviewWeekEntry) =>
-    firstEntryKeyByDate.get(entry.date) === entryKey(entry)
-      ? timeCorrections.renderDayActions(entry.date)
-      : null
+  const days = scope.weekDays.flatMap((week) => week.days)
+  const navigation = useReviewDayNavigation({ days })
   // Only one decision form is open at a time so HR reviews items one by one.
   const [editingItemKey, setEditingItemKey] = useState<string | null>(null)
+  const [bulkGroup, setBulkGroup] = useState<ReviewReasonGroup | null>(null)
+  const [bulkOpen, setBulkOpen] = useState(false)
 
   // Only sessions an item actually prices, so a day's other items stay plain.
   const sessionsFor = (entry: ReviewWeekEntry) => {
@@ -63,11 +72,6 @@ export function ReviewEntries({
       entry.item.formula.sessionIds?.includes(session.id),
     )
   }
-  const chainedGroups = scope.weekGroups.map((group) => ({
-    group,
-    ...chainEntriesBySession(group.entries, sessionsFor),
-  }))
-  const chainLinks = new Set(chainedGroups.flatMap(({ links }) => [...links]))
 
   const renderSessionSpans = (
     date: string,
@@ -83,111 +87,136 @@ export function ReviewEntries({
         key={view.sessionId}
         view={view}
         isDateVisible={(other) => scope.visibleDates.has(other)}
-        isDateChained={(other) =>
-          chainLinks.has(sessionChainKey(date, other)) ||
-          chainLinks.has(sessionChainKey(other, date))
-        }
+        onRevealDate={navigation.revealDate}
       />
     ))
   }
 
-  const renderEntry = (entry: ReviewWeekEntry) => {
-    if (entry.kind === 'worked_day') {
+  const renderDay = (day: ReviewDayGroup) => {
+    // A session priced by several items of the day is drawn once, on its first card.
+    const shownSessionIds = new Set<string>()
+    return day.entries.map((entry, index) => {
+      const sessions = sessionsFor(entry).filter(
+        (session) => !shownSessionIds.has(session.id),
+      )
+      for (const session of sessions) shownSessionIds.add(session.id)
+      const sessionSpans = renderSessionSpans(entry.date, sessions)
+      // Only the day's first card carries the attendance time correction menu.
+      const headerActions =
+        index === 0 ? timeCorrections.renderDayActions(entry.date) : null
+
+      if (entry.kind === 'worked_day') {
+        return (
+          <WorkedDayCard
+            key={`worked:${entry.day.date}`}
+            day={entry.day}
+            title={WORKED_DAY_LABEL}
+            rates={detail.rates}
+            salaryKind={resolveDaySalaryKind(
+              entry.day,
+              scope.fallbackSalaryKind,
+            )}
+            autoRestDayBonusEnabled={detail.autoRestDayBonusEnabled}
+            sessionSpans={sessionSpans}
+            headerActions={headerActions}
+          />
+        )
+      }
+      const { item } = entry
       return (
-        <WorkedDayCard
-          key={`worked:${entry.day.date}`}
-          day={entry.day}
+        <ReviewItemCard
+          key={item.itemKey}
+          target={target}
+          timezone={detail.timezone}
           rates={detail.rates}
-          salaryKind={resolveDaySalaryKind(entry.day, scope.fallbackSalaryKind)}
-          autoRestDayBonusEnabled={detail.autoRestDayBonusEnabled}
-          sessionSpans={renderSessionSpans(entry.date, sessionsFor(entry))}
-          headerActions={dayActions(entry)}
+          item={item}
+          daySummary={scope.dailyByDate.get(item.date) ?? null}
+          dayGpsVisits={scope.sliced.gpsVisits.filter(
+            (visit) => visit.workDate === item.date,
+          )}
+          history={detail.history[item.itemKey] ?? []}
+          canReview={
+            isGpsItemKind(item.itemKind)
+              ? detail.canReviewGps
+              : detail.canReview
+          }
+          editing={editingItemKey === item.itemKey}
+          onToggleEdit={() =>
+            setEditingItemKey((current) =>
+              current === item.itemKey ? null : item.itemKey,
+            )
+          }
+          onSaved={() => {
+            setEditingItemKey(null)
+            navigation.advanceAfterDecision(item)
+          }}
+          onPendingChange={onPendingChange}
+          sessionSpans={sessionSpans}
+          headerActions={headerActions}
         />
       )
-    }
-    const { item } = entry
-    return (
-      <ReviewItemCard
-        key={item.itemKey}
-        target={target}
-        timezone={detail.timezone}
-        rates={detail.rates}
-        item={item}
-        daySummary={scope.dailyByDate.get(item.date) ?? null}
-        dayGpsVisits={scope.sliced.gpsVisits.filter(
-          (visit) => visit.workDate === item.date,
-        )}
-        history={detail.history[item.itemKey] ?? []}
-        canReview={
-          isGpsItemKind(item.itemKind) ? detail.canReviewGps : detail.canReview
-        }
-        editing={editingItemKey === item.itemKey}
-        onToggleEdit={() =>
-          setEditingItemKey((current) =>
-            current === item.itemKey ? null : item.itemKey,
-          )
-        }
-        onSaved={() => setEditingItemKey(null)}
-        onPendingChange={onPendingChange}
-        sessionSpans={renderSessionSpans(item.date, sessionsFor(entry))}
-        headerActions={dayActions(entry)}
-      />
-    )
+    })
   }
+
+  const hiddenDoneCount =
+    scope.status === 'needs_review' ? scope.statusCounts.done : 0
 
   return (
     <div className="flex flex-col gap-5 p-4 sm:p-6">
-      {detail.hasMixedSalaryKinds ? (
-        <MixedSalaryNotice
-          prorationComplete={detail.fixedProrationComplete}
-          segments={detail.fixedProrationSegments}
-          combinedBaseMinor={
-            detail.proratedFixedMinor + detail.hourlyCalculatedMinor
-          }
-        />
-      ) : null}
+      <ReviewSheetNotices detail={detail} />
 
-      {!detail.hasMixedSalaryKinds && detail.fixedBase?.unpaidLeaveDays ? (
-        <Alert variant="info" role="status">
-          <AlertDescription>
-            უხელფასო შვებულება: {detail.fixedBase.unpaidLeaveDays} სამუშაო დღე.
-            ფიქსირებული ხელფასი ანაზღაურებადი სამუშაო დღეების პროპორციულად
-            შემცირდა.
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      <ReviewProgress
+        decided={scope.progress.decided}
+        total={scope.progress.total}
+      />
 
-      {detail.canEditSelf ? (
-        <Alert variant="info" role="status">
-          <AlertDescription>
-            საკუთარი გამოთვლების გადამოწმება ან შეცვლა დაუშვებელია.
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      <ReviewReasonGroups
+        groups={scope.reasonGroups}
+        disabled={busy}
+        onDecide={(group) => {
+          setBulkGroup(group)
+          setBulkOpen(true)
+        }}
+      />
 
       {detail.items.length === 0 && !scope.hasAnyWorkedDay ? (
         <NoMonthEntries />
-      ) : scope.weekGroups.length === 0 ? (
+      ) : scope.weekDays.length === 0 ? (
         <NoFilteredEntries onReset={onResetFilters} />
       ) : (
         <div className="flex flex-col gap-5">
-          {chainedGroups.map(({ group, runs }) => (
+          {scope.weekDays.map((week) => (
             <ReviewWeekGroupSection
-              key={group.week.weekNumber}
-              group={group}
-              runs={runs}
-              renderEntry={renderEntry}
+              key={week.group.week.weekNumber}
+              week={week}
+              expandedDate={navigation.expandedDate}
+              onExpandedDateChange={navigation.setExpandedDate}
+              renderDay={renderDay}
             />
           ))}
         </div>
       )}
+
+      {hiddenDoneCount > 0 ? (
+        <Button
+          type="button"
+          variant="ghost"
+          className="self-center text-muted-foreground"
+          onClick={onShowAll}
+        >
+          <IconChevronDown data-icon="inline-start" aria-hidden="true" />
+          მზადაა ჩანაწერების ჩვენება ({hiddenDoneCount})
+        </Button>
+      ) : null}
       {timeCorrections.recordSheet}
+      <BulkDecisionDialog
+        open={bulkOpen}
+        group={bulkGroup}
+        target={target}
+        busy={busy}
+        onClose={() => setBulkOpen(false)}
+        onPendingChange={onPendingChange}
+      />
     </div>
   )
-}
-
-function entryKey(entry: ReviewWeekEntry) {
-  return entry.kind === 'worked_day'
-    ? `worked:${entry.day.date}`
-    : entry.item.itemKey
 }

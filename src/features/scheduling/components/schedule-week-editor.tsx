@@ -11,16 +11,10 @@ import {
 } from '#/components/ui/field'
 import { scheduleWeekdaySchema } from '../scheduling.schemas'
 import type { CompanySchedule } from '../scheduling.schemas'
+import { weekdayLabels } from '../scheduling.content'
 
-export const weekdayLabels = [
-  'ორშაბათი',
-  'სამშაბათი',
-  'ოთხშაბათი',
-  'ხუთშაბათი',
-  'პარასკევი',
-  'შაბათი',
-  'კვირა',
-]
+// Shared with server-side schedule notices, so the labels live in the client-safe content module.
+export { weekdayLabels }
 
 export function ScheduleWeekEditor({
   days,

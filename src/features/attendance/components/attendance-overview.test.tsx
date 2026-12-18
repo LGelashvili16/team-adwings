@@ -41,6 +41,22 @@ const calls = vi.hoisted(() => ({
 function emitRealtime(topic: string, data: unknown) {
   for (const listener of calls.realtime.get(topic) ?? []) listener(data)
 }
+// The dashboard's weekly card links to the attendance page.
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({
+    to,
+    children,
+    ...props
+  }: {
+    to: string
+    children: ReactNode
+    [key: string]: unknown
+  }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+}))
 vi.mock('#/hooks/use-realtime-events', () => ({
   useRealtimeEvents: (topic: string, onEvent: (data: unknown) => void) => {
     useEffect(() => {
@@ -129,6 +145,7 @@ function overview(): Overview {
     clockBlock: null,
     clockBlockExempt: false,
     nightLock: null,
+    restPeriod: null,
     workday: {
       date: '2026-11-04',
       timezone: 'Asia/Tbilisi',
@@ -1067,6 +1084,13 @@ describe('persisted attendance dashboard', () => {
     ).toBeVisible()
     expect(screen.getByText('დღევანდელი თარიღი')).toBeVisible()
     expect(screen.getByRole('grid', { name: 'ნოემბერი 2026' })).toBeVisible()
+    // The dashboard drops the recent-attendance table; the weekly card links to the history.
+    expect(
+      screen.queryByRole('table', { name: 'ბოლო დასწრებები' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'დასწრების ისტორიის გახსნა' }),
+    ).toHaveAttribute('href', '/attendance')
     expect(
       screen.getByRole('timer', { name: 'ნამუშევარი დრო' }),
     ).toHaveTextContent('00:00:00')
@@ -1781,6 +1805,30 @@ describe('persisted attendance dashboard', () => {
     expect(
       screen.getByText('სამუშაოს ხელახლა დაწყება შესაძლებელია 03:10-დან'),
     ).toBeVisible()
+  })
+  it('replaces clock-in with the rest period notice until 20:00', async () => {
+    calls.read.mockResolvedValue({
+      ok: true,
+      value: {
+        ...overview(),
+        serverNow: '2026-11-04T15:30:00.000Z',
+        restPeriod: {
+          startsAt: '2026-11-04T15:15:00.000Z',
+          endsAt: '2026-11-04T16:00:00.000Z',
+        },
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    expect(
+      await screen.findByText(/სამუშაოს დაწყება შესაძლებელი იქნება/),
+    ).toHaveTextContent('სამუშაოს დაწყება შესაძლებელი იქნება 20:00-დან')
+    expect(
+      screen.queryByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).not.toBeInTheDocument()
   })
   it('tells a blocked employee that the forgotten session was not counted', async () => {
     const initial = overview()

@@ -29,6 +29,7 @@ import {
 } from '../complaints.rules'
 import type { ScopedComplaint } from '../complaints.rules'
 import * as repository from './complaints.repository.server'
+import { preferDedicatedRecipients } from '#/features/notifications/notification-recipients'
 
 export class ComplaintWorkflowError extends Error {}
 async function authorize(
@@ -59,24 +60,48 @@ async function accessible(
     )
   return item
 }
+/** Inbox titles name only the kind of change; complaint topics and names never enter the inbox. */
+const complaintNoticeTitles = {
+  created: 'ახალი საჩივარი',
+  reply: 'საჩივარზე ახალი პასუხი',
+  status: 'საჩივრის სტატუსი შეიცვალა',
+  assigned: 'საჩივარი მოგენიჭათ',
+} as const
 async function publish(
   tx: repository.ComplaintTransaction,
   item: ScopedComplaint & { id: string },
   actorId: string,
   activityId: string,
   revision: number,
+  change: keyof typeof complaintNoticeTitles,
 ) {
   await acknowledgeComplaintNotifications(tx, actorId, item.id)
   // The actor's own change is never unread for them. The complaint row lock taken by
   // the workflow makes this revision exact; everyone else's receipt stays behind it.
   await repository.advanceRead(tx, actorId, item.id, revision)
-  const recipients = new Set<string>([item.requesterId])
-  for (const account of await repository.reviewerAccounts(tx)) {
-    const scope = {
-      id: account.id,
-      authorization: currentAuthorization(account),
-    }
-    if (canManageComplaint(scope, item)) recipients.add(account.id)
+  const recipients = new Set<string>()
+  if (change === 'assigned') {
+    // A new handler is internal routing: only the person who now owns the complaint is told.
+    // The requester and the other reviewers still see the history through the complaint itself.
+    if (item.assigneeId) recipients.add(item.assigneeId)
+  } else {
+    recipients.add(item.requesterId)
+    // The actor is left out first, so HR's own action falls back to other reviewers.
+    const managers = (await repository.reviewerAccounts(tx)).filter(
+      (account) =>
+        account.id !== actorId &&
+        canManageComplaint(
+          { id: account.id, authorization: currentAuthorization(account) },
+          item,
+        ),
+    )
+    // Once someone handles the complaint, its updates go to them; before that, to the people
+    // whose job is complaint review (HR), with administrators and owners only as a fallback.
+    const handler = managers.find((account) => account.id === item.assigneeId)
+    for (const account of handler
+      ? [handler]
+      : preferDedicatedRecipients(managers, 'complaints.review.all'))
+      recipients.add(account.id)
   }
   // Durable inbox entries contain no complaint topic, description or employee name.
   recipients.delete(actorId)
@@ -84,6 +109,7 @@ async function publish(
     complaintId: item.id,
     activityId,
     recipientIds: [...recipients],
+    title: complaintNoticeTitles[change],
   })
   await signalRealtime(tx, { topic: 'complaints', subjectId: item.id })
 }
@@ -169,7 +195,7 @@ export async function createComplaint(actor: Actor | null, input: unknown) {
       body: 'საჩივარი რეგისტრირებულია.',
       revision: 0,
     })
-    await publish(tx, item, current.id, activity.id, item.revision)
+    await publish(tx, item, current.id, activity.id, item.revision, 'created')
     return { id: item.id }
   })
 }
@@ -210,7 +236,7 @@ export async function replyToComplaint(actor: Actor | null, input: unknown) {
       body: data.body,
     })
     const revision = await repository.update(tx, item.id, {})
-    await publish(tx, item, current.id, activity.id, revision)
+    await publish(tx, item, current.id, activity.id, revision, 'reply')
     return { id: item.id }
   })
 }
@@ -241,7 +267,7 @@ export async function changeComplaintStatus(
     const revision = await repository.update(tx, item.id, {
       status: data.status,
     })
-    await publish(tx, item, current.id, activity.id, revision)
+    await publish(tx, item, current.id, activity.id, revision, 'status')
     return { id: item.id }
   })
 }
@@ -281,7 +307,7 @@ export async function assignComplaint(actor: Actor | null, input: unknown) {
         topic: 'complaints',
         recipientId: item.assigneeId,
       })
-    await publish(tx, updated, current.id, activity.id, revision)
+    await publish(tx, updated, current.id, activity.id, revision, 'assigned')
     return { id: item.id }
   })
 }

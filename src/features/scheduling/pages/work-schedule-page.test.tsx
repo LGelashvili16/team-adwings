@@ -16,6 +16,7 @@ vi.mock('#/features/attendance/attendance.functions', () => ({
         eveningCheckoutTime: '19:00',
         morningCheckoutTime: '10:00',
         checkoutAllowanceMinutes: 15,
+        restPeriodEndTime: '20:00',
         lateStartGraceMinutes: 15,
         earlyStartGraceMinutes: 5,
         revision: 0,
@@ -144,6 +145,9 @@ describe('work schedule page states', () => {
     expect(screen.getByLabelText(/დილის ავტომატური გასვლა/)).toHaveValue(
       '10:00',
     )
+    expect(screen.getByLabelText(/დასვენების პერიოდის დასრულება/)).toHaveValue(
+      '20:00',
+    )
     expect(screen.queryByText('დასწრების განმხილველი')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('ცვლილების მიზეზი')).not.toBeInTheDocument()
     await user.click(
@@ -155,6 +159,7 @@ describe('work schedule page states', () => {
           eveningCheckoutTime: '19:00',
           morningCheckoutTime: '10:00',
           checkoutAllowanceMinutes: 15,
+          restPeriodEndTime: '20:00',
           revision: 0,
         },
       }),

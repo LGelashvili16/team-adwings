@@ -89,11 +89,12 @@ export function ReviewItemCard({
     <ReviewEntryCard date={item.date} tone={reviewCardTone(item.reviewStatus)}>
       <ReviewEntryCardHeader
         date={item.date}
+        // The card sits under its day row, so the kind names it instead of a repeated date.
+        title={attendancePayrollKindLabels[item.itemKind]}
         actions={headerActions}
         meta={
           <>
             <Badge variant={status.variant}>{status.label}</Badge>
-            <span>{attendancePayrollKindLabels[item.itemKind]}</span>
             {daySummary?.fulfilledShift &&
             item.itemKind === 'hourly_earning' ? (
               <FulfilledShiftMark />

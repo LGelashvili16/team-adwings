@@ -58,6 +58,11 @@ export type NightLock = {
   clockedOutAt: string
   endsAt: string
 }
+/** Evening rest period in force now: nobody can start work until `endsAt` (company-local 20:00). */
+export type RestPeriod = {
+  startsAt: string
+  endsAt: string
+}
 export type AttendanceDay = {
   date: string
   timezone: string
@@ -123,6 +128,8 @@ export type AttendanceOverview = {
   clockBlockExempt: boolean
   /** Night clock-out lock in force; the clock button stays disabled until it ends or HR lifts it. */
   nightLock: NightLock | null
+  /** Evening rest period in force now; null while a session is open. The clock button returns at its end. */
+  restPeriod: RestPeriod | null
   today: AttendanceDay | null
   recent: Array<AttendanceDay>
   /** Salary agreement in effect on the work date; null when none is configured. */
@@ -134,5 +141,43 @@ export type AttendanceOverview = {
     days: number
     lateSeconds: number
     daily: Array<{ date: string; seconds: number }>
+  }
+}
+/** One employee whose clock-in is blocked, for the HR dashboard card. */
+export type AttentionBlockedEmployee = {
+  userId: string
+  name: string
+  /** UTC instant the morning cutoff closed the session and created the block. */
+  blockedAt: string
+  /** Company work date of the forgotten session. */
+  workDate: string
+  timezone: string
+  /** UTC instant the forgotten session started. */
+  startedAt: string
+}
+/** One employee with sessions awaiting review, for the HR dashboard card. */
+export type AttentionReviewEmployee = {
+  userId: string
+  name: string
+  /** Sessions of this employee awaiting review in the card's window. */
+  sessions: number
+  /** Oldest work date with a session awaiting review, opened by the card's link. */
+  oldestDate: string
+}
+/**
+ * Company-wide attendance items that need HR action, shown on the dashboard. Lists are bounded
+ * previews; the totals count every matching item.
+ */
+export type AttendanceAttention = {
+  /** First work date the awaiting-review card counts: the first day of the company's current month. */
+  since: string
+  blocked: {
+    total: number
+    employees: Array<AttentionBlockedEmployee>
+  }
+  review: {
+    sessions: number
+    employeeTotal: number
+    employees: Array<AttentionReviewEmployee>
   }
 }

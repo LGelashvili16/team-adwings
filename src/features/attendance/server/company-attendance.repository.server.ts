@@ -16,6 +16,8 @@ import {
   attendanceClockBlock,
   attendanceReviewer,
   attendanceSession,
+  businessTrip,
+  businessTripMember,
   employee,
   employeeSalaryTerm,
   gpsJobVisit,
@@ -25,7 +27,6 @@ import {
 import { effectiveEmploymentStatus } from '#/features/employees/server/employment-status.server'
 import type { z } from 'zod'
 import { DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE } from '../company-attendance.schemas'
-import { OUTSIDE_SCHEDULE_CHECK_MINUTES } from '../attendance.rules'
 import type {
   companyAttendanceListSchema,
   companyAttendanceUserSchema,
@@ -36,6 +37,7 @@ import {
   countedSessionSecondsSql,
   gpsDepartureSql,
 } from './attendance-counted-time.server'
+import { sessionNeedsCheckSql } from './attendance-review-sql.server'
 
 export const COMPANY_ATTENDANCE_PAGE_SIZE = DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE
 
@@ -93,18 +95,15 @@ export async function companyAttendanceUsers(
   const hasPendingAutoClosedSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.autoClosedAt} is not null and ${attendanceSession.reviewState} = 'pending' and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
   // A block is current state, not tied to the selected date, so HR sees everyone blocked at once.
   const clockBlockedSql = sql<boolean>`exists (select 1 from ${attendanceClockBlock} where ${attendanceClockBlock.employeeId} = ${employee.id} and ${attendanceClockBlock.liftedAt} is null)`
-  // Mirrors sessionNeedsCheck on the selected date: a finished, undecided session that is after
-  // hours, closed at the evening cutoff, on a day without scheduled hours, or more than
-  // OUTSIDE_SCHEDULE_CHECK_MINUTES outside the schedule (early time counts only beyond the
-  // session's early-start grace, as in sessionMetrics).
+  // sessionNeedsCheck on the selected date (see attendance-review-sql.server.ts).
   const s = attendanceSession
-  const outsideSecondsSql = sql`(case when floor(extract(epoch from ${s.expectedStartAt} - ${s.startedAt})) > ${s.earlyStartGraceMinutes} * 60
-      then greatest(0, floor(extract(epoch from least(${s.endedAt}, ${s.expectedStartAt}) - ${s.startedAt}))) else 0 end
-    + greatest(0, floor(extract(epoch from ${s.endedAt} - greatest(${s.startedAt}, ${s.expectedEndAt})))))`
-  const needsCheckSql = sql<boolean>`exists (select 1 from ${s} where ${s.employeeId} = ${employee.id} and ${s.workDate} = ${summary.date}::date and ${s.endedAt} is not null and ${s.reviewState} = 'pending' and (${s.cutoffKind} = 'after_hours' or ${s.scheduleClosedAt} is not null or ${s.expectedStartAt} = ${s.expectedEndAt} or ${outsideSecondsSql} > ${OUTSIDE_SCHEDULE_CHECK_MINUTES * 60}))`
+  const needsCheckSql = sql<boolean>`exists (select 1 from ${s} where ${s.employeeId} = ${employee.id} and ${s.workDate} = ${summary.date}::date and ${sessionNeedsCheckSql('attendance_session')})`
   // Today means a counted, still-open GPS job visit (crew is inside a zone now); a past day means
   // a counted visit on that work date. Independent of clock-in, like the directory badge.
   const inGpsZoneSql = sql<boolean>`exists (select 1 from ${gpsJobVisitCrew} join ${gpsJobVisit} on ${gpsJobVisit.id} = ${gpsJobVisitCrew.visitId} where ${gpsJobVisitCrew.employeeId} = ${employee.id} and ${gpsJobVisitCrew.outcome} = 'recorded' and ${summary.isToday ? sql`${gpsJobVisit.confirmedExitAt} is null` : sql`${gpsJobVisit.workDate} = ${summary.date}::date`})`
+  // Same rule as readTripRangesOfEmployees, which draws the row's trip badge: an active trip whose
+  // member dates include the selected day.
+  const onBusinessTripSql = sql<boolean>`exists (select 1 from ${businessTripMember} join ${businessTrip} on ${businessTrip.id} = ${businessTripMember.tripId} where ${businessTripMember.employeeId} = ${employee.id} and ${businessTrip.status} = 'active' and ${businessTripMember.startDate} <= ${summary.date}::date and ${businessTripMember.endDate} >= ${summary.date}::date)`
   const attendanceFilter =
     !input.attendance || input.attendance === 'all'
       ? undefined
@@ -112,22 +111,22 @@ export async function companyAttendanceUsers(
         ? sql`false`
         : input.attendance === 'working'
           ? hasOpenSessionSql
-          : input.attendance === 'inactive'
-            ? sql`not (${hasOpenSessionSql})`
-            : input.attendance === 'recorded'
-              ? and(sql`not (${hasOpenSessionSql})`, hasDaySessionSql)
-              : input.attendance === 'auto-closed'
-                ? hasAutoClosedSql
-                : input.attendance === 'blocked'
-                  ? clockBlockedSql
-                  : input.attendance === 'in-gps-zone'
-                    ? inGpsZoneSql
-                    : input.attendance === 'needs-check'
-                      ? needsCheckSql
-                      : and(
-                          sql`not (${hasOpenSessionSql})`,
-                          sql`not (${hasDaySessionSql})`,
-                        )
+          : input.attendance === 'recorded'
+            ? and(sql`not (${hasOpenSessionSql})`, hasDaySessionSql)
+            : input.attendance === 'business-trip'
+              ? onBusinessTripSql
+              : input.attendance === 'blocked'
+                ? clockBlockedSql
+                : input.attendance === 'in-gps-zone'
+                  ? inGpsZoneSql
+                  : input.attendance === 'needs-check'
+                    ? needsCheckSql
+                    : // A trip day is paid without a clock-in (decision 16), so it is not missing.
+                      and(
+                        sql`not (${hasOpenSessionSql})`,
+                        sql`not (${hasDaySessionSql})`,
+                        sql`not (${onBusinessTripSql})`,
+                      )
   const where = and(
     reviewerId ? assignedEmployee(reviewerId) : undefined,
     input.q ? or(ilike(name, pattern), ilike(username, pattern)) : undefined,

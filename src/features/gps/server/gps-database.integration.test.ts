@@ -404,9 +404,9 @@ it.skipIf(!url)(
 )
 
 it.skipIf(!url)(
-  'lists enabled trackers whose latest battery report is low, most depleted first',
+  'lists enabled trackers by their latest battery report, most depleted first',
   async () => {
-    const { readGpsLowBatteryDevices } =
+    const { readGpsBatteryLevels } =
       await import('./gps-management.service.server')
     const { rows } = await client.query<{ id: string; reported_id: string }>(
       `insert into gps_device (name, reported_id, enabled) values
@@ -434,14 +434,21 @@ it.skipIf(!url)(
     await report('97000004', '2026-11-21T09:00:00Z', 2)
     await report('97000005', '2026-11-21T09:00:00Z', 25)
 
-    const result = await readGpsLowBatteryDevices(owner)
+    const result = await readGpsBatteryLevels(owner)
     const fixtures = result.devices.filter((device) =>
       device.name.startsWith('Low battery fixture'),
     )
-    expect(fixtures.map((device) => device.reportedId)).toEqual([
+    // Charged trackers are listed after low ones; the list limit may cut the fullest ones off
+    // when other tests left trackers behind, so only the depleted head is asserted exactly.
+    expect(fixtures.map((device) => device.reportedId).slice(0, 2)).toEqual([
       '97000001',
       '97000002',
     ])
+    expect(fixtures.map((device) => device.reportedId)).not.toContain(
+      '97000004',
+    )
+    const percents = result.devices.map((device) => device.batteryPercent)
+    expect(percents).toEqual([...percents].sort((a, b) => a - b))
     expect(fixtures[0]).toMatchObject({
       batteryPercent: 4,
       batteryReportedAt: new Date('2026-11-21T09:00:00Z'),
@@ -457,11 +464,22 @@ it.skipIf(!url)(
     ])
 
     await expect(
-      readGpsLowBatteryDevices({ ...owner, roles: ['production_specialist'] }),
+      readGpsBatteryLevels({ ...owner, roles: ['production_specialist'] }),
+    ).rejects.toThrow()
+    // HR reads GPS but does not put trackers on jobs, so the company list is not theirs.
+    await expect(
+      readGpsBatteryLevels({ ...owner, roles: ['hr_manager'] }),
+    ).rejects.toThrow()
+    await expect(
+      readGpsBatteryLevels({
+        ...owner,
+        roles: ['supervisor'],
+        permissionOverrides: { allow: [], deny: ['jobs.assign'] },
+      }),
     ).rejects.toThrow()
     expect(
       (
-        await readGpsLowBatteryDevices({
+        await readGpsBatteryLevels({
           ...owner,
           roles: ['supervisor'],
           permissionOverrides: { allow: [], deny: ['gps.manage'] },

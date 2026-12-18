@@ -142,11 +142,8 @@ describe.runIf(process.env.RUN_COMPLAINTS_DB_TESTS === '1')(
           'SELECT recipient_id,title,body FROM notification ORDER BY recipient_id',
         )
       ).rows
-      expect(notes.map((row) => row.recipient_id)).toEqual([
-        platformAdmin.id,
-        hr.id,
-        owner.id,
-      ])
+      // Complaint review is HR's job; administrators and owners are only a fallback.
+      expect(notes.map((row) => row.recipient_id)).toEqual([hr.id])
       expect(
         notes.every(
           (row) =>
@@ -154,6 +151,7 @@ describe.runIf(process.env.RUN_COMPLAINTS_DB_TESTS === '1')(
             !row.title.includes(submission.title),
         ),
       ).toBe(true)
+      expect(notes.every((row) => row.title === 'ახალი საჩივარი')).toBe(true)
     })
     it('isolates employee records, supervisor lists, confidential details and live projections', async () => {
       const { id } = await service.createComplaint(employee, input())
@@ -616,6 +614,14 @@ describe.runIf(process.env.RUN_COMPLAINTS_DB_TESTS === '1')(
       expect(
         (await service.listComplaints(platformAdmin, { review: true })).total,
       ).toBe(1)
+      // Assignment is internal routing: only the new handler gets an inbox entry.
+      expect(
+        (
+          await sql().query(
+            "SELECT recipient_id FROM notification WHERE title='საჩივარი მოგენიჭათ'",
+          )
+        ).rows,
+      ).toEqual([{ recipient_id: platformAdmin.id }])
       await service.changeComplaintStatus(platformAdmin, {
         id,
         revision: 1,

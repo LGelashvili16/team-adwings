@@ -41,17 +41,9 @@ import {
   defaultTripCandidateRoles,
   tripCandidateRoles,
 } from '../business-trips.schemas'
+import { tripPersonInitials } from '../business-trips.presentation'
 import type { TripCandidateSearch } from '../business-trips.schemas'
 import type { BusinessTripCandidate } from '../business-trips.types'
-
-function initials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join('')
-}
 
 /**
  * Adds people to a trip, like the job crew picker: a name search, a role filter over the field
@@ -248,7 +240,7 @@ export function TripMemberPicker({
                     >
                       <Avatar aria-hidden="true">
                         <AvatarFallback>
-                          {initials(candidate.fullName)}
+                          {tripPersonInitials(candidate.fullName)}
                         </AvatarFallback>
                         {added ? (
                           <AvatarBadge className="bg-green-600">

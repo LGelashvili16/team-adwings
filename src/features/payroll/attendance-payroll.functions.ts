@@ -9,6 +9,7 @@ import { enforcePolicy } from '#/lib/authorization/guards.server'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import {
   attendancePayrollDetailSchema,
+  saveAttendancePayrollBulkDecisionSchema,
   saveAttendancePayrollDecisionSchema,
 } from './attendance-payroll.schemas'
 import {
@@ -22,6 +23,7 @@ import {
 import {
   AttendancePayrollError,
   readEmployeeAttendancePayrollDetail,
+  saveAttendancePayrollBulkDecision,
   saveAttendancePayrollDecision,
 } from './server/attendance-payroll.service.server'
 
@@ -84,4 +86,12 @@ export const decideAttendancePayrollItem = createServerFn({ method: 'POST' })
   .validator(saveAttendancePayrollDecisionSchema)
   .handler(({ context, data }) =>
     safely(() => saveAttendancePayrollDecision(context.actor, data)),
+  )
+
+/** One confirm or decline choice on several waiting items of one employee's month. */
+export const decideAttendancePayrollItems = createServerFn({ method: 'POST' })
+  .middleware([...reviewWriter])
+  .validator(saveAttendancePayrollBulkDecisionSchema)
+  .handler(({ context, data }) =>
+    safely(() => saveAttendancePayrollBulkDecision(context.actor, data)),
   )

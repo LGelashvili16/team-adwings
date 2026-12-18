@@ -62,7 +62,8 @@ function OutsideMonthSlot({ slot }: { slot: CalendarWeekDay }) {
   )
 }
 
-function dayButtonTone({
+/** Surface of a day toggle; shared with the month calendar. */
+export function dayButtonTone({
   selected,
   hasReview,
   hasWork,
@@ -84,7 +85,7 @@ function dayButtonTone({
 }
 
 /** Review takes precedence over a fulfilled shift, which takes precedence over paid rest-day work. */
-function DayStatusDot({
+export function DayStatusDot({
   day,
   hasReview,
   hasWork,

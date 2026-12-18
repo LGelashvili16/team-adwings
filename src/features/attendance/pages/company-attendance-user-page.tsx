@@ -12,6 +12,7 @@ import { companyAttendanceUserQuery } from '../company-attendance.queries'
 import { EmployeeAttendanceSummary } from '../components/employee-attendance-summary'
 import { ClockBlockAlert } from '../components/clock-block-alert'
 import { NightLockAlert } from '../components/night-lock-alert'
+import { RestPeriodHrAlert } from '../components/rest-period-notice'
 import { Avatar, AvatarImage, AvatarFallback } from '#/components/ui/avatar'
 import { Button } from '#/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
@@ -167,6 +168,14 @@ function EmployeeAttendanceWorkspace() {
                   canLift={result.canUnblock}
                 />
               ) : null}
+              {result.restPeriod &&
+              result.restPeriod.startsAt <= result.serverNow &&
+              result.serverNow < result.restPeriod.endsAt ? (
+                <RestPeriodHrAlert
+                  restPeriod={result.restPeriod}
+                  timezone={result.companyTimezone}
+                />
+              ) : null}
               <Tabs
                 value={period}
                 onValueChange={(value) => {
@@ -206,6 +215,11 @@ function EmployeeAttendanceWorkspace() {
                     employeeName={result.subject.name}
                     timezone={result.companyTimezone}
                     serverNow={result.serverNow}
+                    restPeriod={result.restPeriod}
+                    canApprove={
+                      actor.id !== userId &&
+                      hasPermission(actor, 'attendance.review.team')
+                    }
                   />
                 ) : null}
               </div>

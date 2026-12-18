@@ -7,7 +7,11 @@ import {
   activeNightLock,
   transactAttendance,
 } from './attendance.repository.server'
-import { clockBlockView, nightLockView } from './attendance.service.server'
+import {
+  clockBlockView,
+  nightLockView,
+  restPeriodWindowFor,
+} from './attendance.service.server'
 import { readWorkingPremiums } from './attendance-premium-time.server'
 import {
   companyAttendanceListSchema,
@@ -18,6 +22,7 @@ import { attendanceWeek } from '../attendance.rules'
 import type { Actor } from '#/lib/authorization/actor'
 import {
   getCompanyWorkday,
+  getEmployeeWorkday,
   readRemoteWorkdayEmployeeIds,
 } from '#/features/scheduling/server/scheduling.service.server'
 import {
@@ -242,6 +247,16 @@ export async function readCompanyAttendanceUser(
         result.subject.employeeId && access.canReadAttendance
           ? await activeNightLock(tx, result.subject.employeeId, now)
           : null
+      // Today's evening rest period of this employee, so HR sees it and the manual entry form
+      // explains up front why an open record cannot start inside it.
+      const restWindow =
+        result.subject.employeeId && access.canReadAttendance
+          ? await restPeriodWindowFor(
+              tx,
+              result.subject.userId,
+              await getEmployeeWorkday(now, result.subject.employeeId, tx),
+            )
+          : null
       const canUnblock =
         result.subject.userId !== access.actor.id &&
         access.company &&
@@ -280,6 +295,12 @@ export async function readCompanyAttendanceUser(
         canReadTimesheets: access.canReadTimesheets,
         clockBlock: block ? clockBlockView(block) : null,
         nightLock: nightLock ? nightLockView(nightLock) : null,
+        restPeriod: restWindow
+          ? {
+              startsAt: restWindow.startsAt.toISOString(),
+              endsAt: restWindow.endsAt.toISOString(),
+            }
+          : null,
         canUnblock,
         gpsVisits,
         businessTrips,

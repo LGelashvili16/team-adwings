@@ -16,12 +16,6 @@ const revision = z
   .int('ვერსია არასწორია.')
   .min(0, 'ვერსია არასწორია.')
 const date = z.iso.date({ error: 'მიუთითეთ სწორი თარიღი.' })
-const reason = (label: string) =>
-  z
-    .string({ error: `მიუთითეთ ${label}.` })
-    .trim()
-    .min(5, 'მიზეზი მინიმუმ 5 სიმბოლოა.')
-    .max(500, 'მიზეზი მაქსიმუმ 500 სიმბოლოა.')
 
 /** List filters, kept in the URL. `active` hides cancelled trips. */
 export const businessTripSearchSchema = z.object({
@@ -151,7 +145,7 @@ const optionalReason = z
     'მიზეზი მინიმუმ 5 სიმბოლოა.',
   )
 
-/** Cancelling needs no reason; an empty one is recorded as `NO_CANCEL_REASON`. */
+/** Cancelling needs no reason; an empty one is recorded as `NO_REASON_NOTE`. */
 export const cancelBusinessTripSchema = z.object({
   tripId,
   revision,
@@ -174,7 +168,8 @@ export const correctTripDriveSchema = z.object({
     .int('მიუთითეთ მთელი წუთები.')
     .min(1, 'მინიმუმ 1 წუთი.')
     .max(48 * 60, 'მაქსიმუმ 48 საათი.'),
-  reason: reason('შესწორების მიზეზი'),
+  /** Optional like a cancel reason; an empty one is recorded as `NO_REASON_NOTE`. */
+  reason: optionalReason,
 })
 
 /** Roles a trip's people are picked from, the same field roles as a job crew. */

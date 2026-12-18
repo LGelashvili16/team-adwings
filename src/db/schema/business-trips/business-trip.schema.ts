@@ -180,7 +180,10 @@ export const businessTripDrive = pgTable(
     routeCheckedAt: timestamp('route_checked_at', {
       withTimezone: true,
     }).notNull(),
-    /** HR's reason for a manual correction; empty for a routed drive. */
+    /**
+     * HR's reason for a manual correction, or the fixed note 'მიზეზი არ მიუთითებია.' when HR gave
+     * none; empty for a routed drive.
+     */
     manualReason: text('manual_reason').notNull().default(''),
   },
   (table) => [

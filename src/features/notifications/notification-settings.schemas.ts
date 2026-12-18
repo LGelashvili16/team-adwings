@@ -1,9 +1,17 @@
 import { z } from 'zod'
 import { hasPermission, roleSchema } from '#/lib/authorization/permissions'
+import { fullAccessRoles } from './notification-recipients'
 
+/**
+ * Policy roles hear about new and reopened jobs. By default that is the people who take or
+ * dispatch the work (claim or assign crews). Administrative roles holding every permission are
+ * left out: they can still add themselves, and job creators always hear about their own jobs.
+ */
 export const defaultJobNotificationRoles = roleSchema.options.filter(
   (role) =>
-    hasPermission([role], 'jobs.manage') || hasPermission([role], 'jobs.claim'),
+    (hasPermission([role], 'jobs.claim') ||
+      hasPermission([role], 'jobs.assign')) &&
+    !fullAccessRoles.includes(role),
 )
 
 export const notificationSettingsSchema = z.strictObject({

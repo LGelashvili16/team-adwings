@@ -79,6 +79,9 @@ export function ClockUnblockForm({
       close()
       await Promise.all([
         client.invalidateQueries({ queryKey: ['company-attendance-user'] }),
+        client.invalidateQueries({
+          queryKey: ['company-attendance-attention'],
+        }),
         client.invalidateQueries({ queryKey: ['company-attendance-users'] }),
         client.invalidateQueries({ queryKey: ['company-timesheets'] }),
       ])

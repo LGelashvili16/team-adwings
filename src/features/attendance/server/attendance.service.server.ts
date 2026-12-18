@@ -29,6 +29,8 @@ import {
   formatAttendanceTime,
   nightLockEndsAt,
   nightLockWindowStart,
+  insideRestPeriod,
+  restPeriodWindow,
   startOfWorkWeek,
   zonedWallTimeInstant,
 } from '../attendance.rules'
@@ -80,6 +82,74 @@ export async function getAssistedClockState(actor: Actor, userId: string) {
 export class AttendanceWorkflowError extends Error {}
 
 /**
+ * Scheduled hours of `workday`, both null on a day without scheduled hours. An approved early
+ * leave inside the shift becomes this day's scheduled end.
+ */
+async function scheduledInterval(
+  tx: repository.AttendanceTransaction,
+  subjectUserId: string,
+  workday: Awaited<ReturnType<typeof getEmployeeWorkday>>,
+) {
+  const nonWorkingDay = workday.kind === 'day_off'
+  const scheduledStart =
+    nonWorkingDay || !workday.startsAt ? null : new Date(workday.startsAt)
+  let scheduledEnd =
+    nonWorkingDay || !workday.endsAt ? null : new Date(workday.endsAt)
+  if (!scheduledStart || !scheduledEnd)
+    return { scheduledStart: null, scheduledEnd: null }
+  const earlyLeaveTime = await readApprovedEarlyLeaveTime(
+    tx,
+    subjectUserId,
+    workday.date,
+  )
+  if (earlyLeaveTime) {
+    const leaveAt = zonedWallTimeInstant(
+      workday.date,
+      earlyLeaveTime,
+      workday.timezone,
+    )
+    if (scheduledStart < leaveAt && leaveAt < scheduledEnd)
+      scheduledEnd = leaveAt
+  }
+  return { scheduledStart, scheduledEnd }
+}
+
+/**
+ * Evening rest period window of `workday` (see restPeriodWindow), or null when it has none. A
+ * workday without a configured schedule has none, because clock-in is already refused there.
+ * Shared by clock-in, the employee overview, HR's employee page and manual entries.
+ */
+export async function restPeriodWindowFor(
+  tx: repository.AttendanceTransaction,
+  subjectUserId: string,
+  workday: Awaited<ReturnType<typeof getEmployeeWorkday>>,
+) {
+  if (workday.kind === 'unconfigured') return null
+  const { scheduledEnd } = await scheduledInterval(tx, subjectUserId, workday)
+  const { eveningTime, allowanceMinutes, restEndTime } =
+    await automaticCheckoutTimes(tx)
+  return restPeriodWindow({
+    workDate: workday.date,
+    timezone: workday.timezone,
+    scheduledEnd,
+    eveningTime,
+    allowanceMinutes,
+    restEndTime,
+  })
+}
+
+/** The rest period in force at `now`, or null. Clock-in enforces it; the overview displays it. */
+async function restPeriodFor(
+  tx: repository.AttendanceTransaction,
+  subjectUserId: string,
+  workday: Awaited<ReturnType<typeof getEmployeeWorkday>>,
+  now: Date,
+) {
+  const window = await restPeriodWindowFor(tx, subjectUserId, workday)
+  return insideRestPeriod(window, now) ? window : null
+}
+
+/**
  * Schedule columns and automatic clock-out of a session that starts at `startedAt` on `workday`:
  * the expected interval (empty on a day without scheduled hours, so every second stays outside
  * the schedule and subject to review), shortened by an approved early leave, and the evening or
@@ -100,30 +170,24 @@ export async function scheduledSessionValues(
     throw new AttendanceWorkflowError(
       'დღეს სამუშაო განრიგი არ არის განსაზღვრული.',
     )
-  const scheduledStart =
-    nonWorkingDay || !workday.startsAt ? null : new Date(workday.startsAt)
-  let scheduledEnd =
-    nonWorkingDay || !workday.endsAt ? null : new Date(workday.endsAt)
-  // An approved early leave inside the shift becomes this day's scheduled end.
-  const earlyLeaveTime =
-    scheduledStart && scheduledEnd
-      ? await readApprovedEarlyLeaveTime(tx, subjectUserId, workday.date)
-      : null
-  if (earlyLeaveTime && scheduledStart && scheduledEnd) {
-    const leaveAt = zonedWallTimeInstant(
-      workday.date,
-      earlyLeaveTime,
-      workday.timezone,
-    )
-    if (scheduledStart < leaveAt && leaveAt < scheduledEnd)
-      scheduledEnd = leaveAt
-  }
+  const { scheduledStart, scheduledEnd } = await scheduledInterval(
+    tx,
+    subjectUserId,
+    workday,
+  )
+  const { eveningTime, allowanceMinutes, morningTime } =
+    await automaticCheckoutTimes(tx)
+  // The same early-start grace the session copies decides whether an early arrival is the shift.
+  const { earlyStartGraceMinutes } = await sessionSettingSnapshot(tx)
   const cutoff = automaticCheckoutCutoff({
     startedAt,
     timezone: workday.timezone,
     scheduledStart,
     scheduledEnd,
-    ...(await automaticCheckoutTimes(tx)),
+    eveningTime,
+    allowanceMinutes,
+    morningTime,
+    earlyStartGraceMinutes,
   })
   return {
     workDate: workday.date,
@@ -218,6 +282,10 @@ export async function getAttendanceOverview(
     const lockExempt = hasPermission(actor, 'attendance.correct.all')
     const nightLockFrom =
       open && !lockExempt ? nightLockWindowStart(open) : null
+    // Display only: clock-in rechecks it. An open session can always be finished.
+    const restPeriod = open
+      ? null
+      : await restPeriodFor(tx, actor.id, workday, now)
     const recentRaw = await repository.attendanceDays(tx, employeeId, now)
     const recentDates = recentRaw.map((day) => day.date).sort()
     const gpsByDate = new Map<string, EmployeeGpsZoneVisit[]>()
@@ -260,6 +328,12 @@ export async function getAttendanceOverview(
       // Display only: the scheduled close decides authoritatively from the stored account.
       clockBlockExempt: lockExempt,
       nightLock: nightLock ? nightLockView(nightLock) : null,
+      restPeriod: restPeriod
+        ? {
+            startsAt: restPeriod.startsAt.toISOString(),
+            endsAt: restPeriod.endsAt.toISOString(),
+          }
+        : null,
       openSession: open
         ? {
             ...open,
@@ -419,6 +493,20 @@ export async function checkIn(
         security.intent.targetUserId
           ? `თანამშრომელმა სამუშაო ღამით დაასრულა, ამიტომ ხელახლა დაწყება ${until}-მდე შეზღუდულია. საჭიროების შემთხვევაში ჯერ მოხსენით შეზღუდვა მის დასწრების გვერდზე.`
           : `სამუშაო ღამით დაასრულეთ, ამიტომ ხელახლა დაწყება შესაძლებელია ${until}-დან.`,
+      )
+    }
+    // The evening rest period applies to everyone, HR-assisted punches included. It depends only
+    // on the clock and the schedule, so it is rechecked here at the punch instant.
+    const restPeriod = await restPeriodFor(tx, subjectUserId, workday, now)
+    if (restPeriod) {
+      const until = formatAttendanceTime(
+        restPeriod.endsAt.toISOString(),
+        workday.timezone,
+      )
+      throw new AttendanceWorkflowError(
+        security.intent.targetUserId
+          ? `ახლა დასვენების პერიოდია, ამიტომ თანამშრომლის სამუშაოს დაწყება შესაძლებელია ${until}-დან.`
+          : `ახლა დასვენების პერიოდია. სამუშაოს დაწყება შესაძლებელია ${until}-დან.`,
       )
     }
     const nonWorkingDay = workday.kind === 'day_off'

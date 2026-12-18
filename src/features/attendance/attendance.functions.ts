@@ -1,4 +1,5 @@
 import { createManualAttendance } from './server/manual-attendance.service.server'
+import { readAttendanceAttention } from './server/attendance-attention.service.server'
 import { z } from 'zod'
 import { recordIdSchema } from '#/lib/route-schemas'
 import { createServerFn } from '@tanstack/react-start'
@@ -128,6 +129,12 @@ export const readCompanyAttendanceUsers = createServerFn({ method: 'GET' })
   .validator(companyAttendanceListSchema)
   .handler(({ context, data }) =>
     safely(() => listCompanyAttendanceUsers(context.actor, data)),
+  )
+/** Blocked employees and sessions awaiting review, for the HR dashboard cards. */
+export const readAttendanceAttentionSummary = createServerFn({ method: 'GET' })
+  .middleware([authenticatedMiddleware])
+  .handler(({ context }) =>
+    safely(() => readAttendanceAttention(context.actor)),
   )
 export const readCompanyUserAttendance = createServerFn({ method: 'GET' })
   .middleware([authenticatedMiddleware])

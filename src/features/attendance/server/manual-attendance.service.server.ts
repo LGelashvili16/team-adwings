@@ -22,6 +22,7 @@ import {
   recordAttendanceAudit,
 } from './attendance-review.repository.server'
 import { AttendanceWorkflowError } from './attendance.service.server'
+import { sessionMetrics } from '../attendance.rules'
 
 /** Administrative entry is audited separately from device-verified employee punches. */
 export async function createManualAttendance(
@@ -36,6 +37,15 @@ export async function createManualAttendance(
       !access.company ||
       (data.userId === access.actor.id &&
         !hasPermission(access.actor, 'attendance.correct.self'))
+    )
+      throw new AuthorizationError()
+    // Approving on save is the review decision, so it needs the reviewer's authority, as on HR's
+    // employee page (canReview): this entry already requires company access, and nobody may
+    // approve their own record.
+    if (
+      data.approve &&
+      (data.userId === access.actor.id ||
+        !hasPermission(access.actor, 'attendance.review.team'))
     )
       throw new AuthorizationError()
     const person = (
@@ -119,6 +129,24 @@ export async function createManualAttendance(
       throw new AttendanceWorkflowError(
         `ერთი სამუშაო სესიის უწყვეტი ხანგრძლივობა ვერ გადააჭარბებს ${hours} საათს.`,
       )
+    const expectedStartAt = workday.startsAt
+      ? new Date(workday.startsAt)
+      : start
+    const expectedEndAt = workday.endsAt ? new Date(workday.endsAt) : start
+    // The schema allows approve only with an end; the time outside the schedule is measured as
+    // the review form measures it, from the schedule copied onto this record.
+    const approved = data.approve && end !== null
+    const approvedOutsideSeconds =
+      approved && data.approveOutside
+        ? sessionMetrics(
+            start.toISOString(),
+            end.toISOString(),
+            expectedStartAt.toISOString(),
+            expectedEndAt.toISOString(),
+            end.toISOString(),
+            snapshot,
+          ).outsideSeconds
+        : 0
     const createdRows = await tx
       .insert(attendanceSession)
       .values({
@@ -127,13 +155,15 @@ export async function createManualAttendance(
         workDate: workday.date,
         timezone: workday.timezone,
         scheduleEffectiveFrom: workday.effectiveFrom,
-        expectedStartAt: workday.startsAt ? new Date(workday.startsAt) : start,
-        expectedEndAt: workday.endsAt ? new Date(workday.endsAt) : start,
+        expectedStartAt,
+        expectedEndAt,
         startedAt: start,
         endedAt: end,
         originalStartedAt: start,
         originalEndedAt: end,
         ...snapshot,
+        reviewState: approved ? 'approved' : 'pending',
+        approvedOutsideSeconds,
       })
       .returning({ id: attendanceSession.id })
     const created = createdRows.at(0)
@@ -148,12 +178,25 @@ export async function createManualAttendance(
       {},
       { startedAt: start.toISOString(), endedAt: end?.toISOString() ?? null },
     )
+    // A separate entry keeps the decision visible in the history, like a review would.
+    if (approved)
+      await recordAttendanceAudit(
+        tx,
+        access.actor.id,
+        created.id,
+        'attendance.approved',
+        data.reason,
+        { reviewState: 'pending', approvedOutsideSeconds: 0 },
+        { reviewState: 'approved', approvedOutsideSeconds },
+      )
     await deliverNotifications(tx, {
       eventKey: `attendance:manual:${created.id}`,
       recipientIds: [data.userId],
       actorId: access.actor.id,
       title: 'დასწრება ხელით აღირიცხა',
-      body: `თქვენს დასწრების ისტორიას ${formatGeorgianDate(workday.date)} სამუშაო დღის ჩანაწერი დაემატა.`,
+      body: approved
+        ? `თქვენს დასწრების ისტორიას ${formatGeorgianDate(workday.date)} სამუშაო დღის დადასტურებული ჩანაწერი დაემატა.`
+        : `თქვენს დასწრების ისტორიას ${formatGeorgianDate(workday.date)} სამუშაო დღის ჩანაწერი დაემატა.`,
       destination: {
         kind: 'attendance',
         userId: data.userId,

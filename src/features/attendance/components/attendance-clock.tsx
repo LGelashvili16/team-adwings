@@ -45,6 +45,7 @@ import { AttendanceGpsZonePanel } from './attendance-gps-zone-panel'
 import { workDuringLeaveTitles } from '#/features/leave/leave.presentation'
 import { ownCurrentBusinessTripQuery } from '#/features/business-trips/business-trips.queries'
 import { BusinessTripClockBanner } from '#/features/business-trips/components/business-trip-clock-banner'
+import { RestPeriodNotice } from './rest-period-notice'
 
 const digitFormat = { minimumIntegerDigits: 2, maximumFractionDigits: 0 }
 
@@ -86,6 +87,8 @@ export function AttendanceClock({
   // The server rejects clock-in too; the disabled button and notice explain why up front.
   const clockBlock = open ? null : overview.clockBlock
   const nightLock = open ? null : overview.nightLock
+  // The evening rest period replaces the start button until it ends; the server refuses too.
+  const restPeriod = open ? null : overview.restPeriod
   const restDayBlocked =
     !open &&
     overview.workday.kind === 'day_off' &&
@@ -210,7 +213,16 @@ export function AttendanceClock({
             workLog={workLog}
             showWorkTarget={!overview.approvedLeave && !overview.businessTrip}
           />
-          {trip ? null : (
+          {trip ? null : restPeriod ? (
+            <RestPeriodNotice
+              restPeriod={restPeriod}
+              timezone={overview.workday.timezone}
+              className={cn(
+                'relative w-full sm:max-w-md',
+                workLog && 'order-3 lg:justify-self-end',
+              )}
+            />
+          ) : (
             <Button
               depth="raised"
               className={cn(

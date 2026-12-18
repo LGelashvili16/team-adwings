@@ -115,7 +115,7 @@ async function transition(id: string, status: string, by = worker, note = '') {
 }
 
 describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
-  it('lists only low trackers on the crew member or claimant own open jobs', async () => {
+  it('lists every tracker on the crew member or claimant own open jobs, most depleted first', async () => {
     const gps =
       await import('#/features/gps/server/gps-management.service.server')
     const devices = (
@@ -169,11 +169,13 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     await addJob('96000005', 'pending', null, [worker.id])
     await addJob('96000006', 'pending', null, [worker.id])
 
-    const own = await gps.readOwnJobGpsLowBatteryDevices(worker)
-    expect(own.total).toBe(2)
+    const own = await gps.readOwnJobGpsBatteryLevels(worker)
+    // Charged trackers are listed too; completed jobs and disabled trackers are not.
+    expect(own.total).toBe(3)
     expect(own.devices.map((row) => [row.name, row.batteryPercent])).toEqual([
       ['ეკიპაჟის GPS', 10],
       ['აღებული სამუშაოს GPS', 15],
+      ['დამუხტული GPS', 80],
     ])
     // Crew members never receive the reported tracker identifier or location.
     expect(Object.keys(own.devices[0]).sort()).toEqual([
@@ -184,12 +186,12 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       'name',
     ])
     expect(
-      (await gps.readOwnJobGpsLowBatteryDevices(other)).devices.map(
+      (await gps.readOwnJobGpsBatteryLevels(other)).devices.map(
         (row) => row.name,
       ),
     ).toEqual(['სხვისი GPS'])
     expect(
-      (await gps.readOwnJobGpsLowBatteryDevices(ordinaryEmployee)).total,
+      (await gps.readOwnJobGpsBatteryLevels(ordinaryEmployee)).total,
     ).toBe(0)
   })
 
@@ -588,7 +590,8 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       await service.saveCompanyJobAssignments(manager, draft)
       const added = await notices(2)
       expect(added.map((item) => item.recipient_id)).toEqual(
-        [worker.id, other.id, ...(roles.length ? [production.id] : [])].sort(),
+        // Policy roles hear only about available work, never about crew changes.
+        [worker.id, other.id].sort(),
       )
       for (const recipient of [worker.id, other.id]) {
         const notification = added.find(
@@ -635,7 +638,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         removed.length,
       )
       expect(removed.map((item) => item.recipient_id)).toEqual(
-        [worker.id, ...(roles.length ? [other.id, production.id] : [])].sort(),
+        [worker.id, other.id].sort(),
       )
       await expect(
         service.saveCompanyJobAssignments(manager, {
@@ -2204,7 +2207,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       await repository.reserveLocationRequest('outage-provider', 0),
     ).toBeNull()
   })
-  it('notifies selected roles for status changes and applies changes to the policy immediately', async () => {
+  it('notifies the people on a job about status changes and policy roles only when work becomes available', async () => {
     const settings =
       await import('#/features/notifications/server/notification-settings.service.server')
     await settings.saveNotificationSettings(platformAdmin, {
@@ -2212,6 +2215,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     })
     const { id } = await createPin()
     await transition(id, 'en_route')
+    // The creator hears about the claim; the claimant is the actor and other supervisors are not involved.
     expect(
       (await sql().query('SELECT recipient_id FROM notification')).rows,
     ).toEqual([{ recipient_id: manager.id }])
@@ -2219,20 +2223,28 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       jobNotificationRoles: ['production_specialist'],
     })
     await transition(id, 'on_site', manager)
-    const recipients = (
-      await sql().query(
-        "SELECT recipient_id FROM notification WHERE title='თანამშრომელი ადგილზე მივიდა' ORDER BY recipient_id",
-      )
-    ).rows.map((row) => row.recipient_id)
-    expect(recipients).toEqual([other.id, production.id, worker.id].sort())
+    const recipients = async (title: string) =>
+      (
+        await sql().query(
+          'SELECT recipient_id FROM notification WHERE title=$1 ORDER BY recipient_id',
+          [title],
+        )
+      ).rows.map((row) => row.recipient_id)
+    expect(await recipients('თანამშრომელი ადგილზე მივიდა')).toEqual([worker.id])
+    // Reopening makes the job claimable again: the former assignee and the policy roles hear about it.
+    await transition(id, 'pending', manager, 'ხელახლა დაგეგმვა')
+    expect(await recipients('სამუშაო თავიდან დაიგეგმა')).toEqual(
+      [other.id, production.id, worker.id].sort(),
+    )
     await settings.saveNotificationSettings(platformAdmin, {
       jobNotificationRoles: [],
     })
-    const count = (await sql().query('SELECT id FROM notification')).rows.length
-    await transition(id, 'pending', manager, 'ხელახლა დაგეგმვა')
+    await transition(id, 'en_route', other)
+    await sql().query('DELETE FROM notification')
+    await transition(id, 'pending', manager, 'კიდევ ერთხელ')
     expect(
-      (await sql().query('SELECT id FROM notification')).rows,
-    ).toHaveLength(count)
+      (await sql().query('SELECT recipient_id FROM notification')).rows,
+    ).toEqual([{ recipient_id: other.id }])
   })
   it('defaults creation alerts on, excludes the creator and readers, and deduplicates retries', async () => {
     const requestId = randomUUID()
@@ -2246,8 +2258,9 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         'SELECT recipient_id, event_key, destination, body FROM notification ORDER BY recipient_id',
       )
     ).rows
+    // Default policy roles are claimers and dispatchers; administrators opt in.
     expect(notices.map((row) => row.recipient_id)).toEqual(
-      [platformAdmin.id, other.id, production.id, worker.id].sort(),
+      [other.id, production.id, worker.id].sort(),
     )
     expect(
       notices.every(
@@ -2280,7 +2293,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       await import('#/lib/realtime/event-stream.server')
     const { notificationRealtimeHandler } =
       await import('#/features/notifications/server/notifications-stream.server')
-    const recipients = [manager, platformAdmin, worker, other, production]
+    const recipients = [manager, worker, other, production]
     const readers: Array<ReadableStreamDefaultReader<Uint8Array>> = []
     const ready: Array<Promise<void>> = []
     try {
@@ -2369,7 +2382,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
             'SELECT recipient_id FROM notification ORDER BY recipient_id',
           )
         ).rows.map((row) => row.recipient_id),
-      ).toEqual([platformAdmin.id, other.id].sort())
+      ).toEqual([other.id])
     } finally {
       await sql().query(
         `UPDATE "user" SET permission_overrides='{"allow":[],"deny":[]}', access_state='active' WHERE id=ANY($1::text[])`,
@@ -2435,7 +2448,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       (await sql().query('SELECT id FROM notification')).rows.length,
     ).toBeGreaterThan(0)
   })
-  it('does not notify unchanged edits and broadcasts edits to selected roles only', async () => {
+  it('notifies material edits only to the people on the job', async () => {
     const settings =
       await import('#/features/notifications/server/notification-settings.service.server')
     await settings.saveNotificationSettings(platformAdmin, {
@@ -2465,18 +2478,25 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         .rows,
     ).toEqual([
       {
-        recipient_id: ordinaryEmployee.id,
+        recipient_id: worker.id,
         destination: { kind: 'job', jobId: id },
       },
     ])
     await expect(
       service.editCompanyJob(manager, { ...edit, notes: 'სხვა' }),
     ).rejects.toThrow()
+    // A new title refreshes open views but is not a detail the crew acts on.
+    await service.editCompanyJob(manager, {
+      ...edit,
+      version: (await detail(id)).version,
+      notes: 'შეცვლილი ინსტრუქცია',
+      title: 'ახალი სათაური',
+    })
     expect(
       (await sql().query('SELECT id FROM notification')).rows,
     ).toHaveLength(1)
   })
-  it('delivers every job event once for overlapping selected roles without granting mutation access', async () => {
+  it('delivers availability once for overlapping selected roles without granting mutation access', async () => {
     const settings =
       await import('#/features/notifications/server/notification-settings.service.server')
     await settings.saveNotificationSettings(platformAdmin, {
@@ -2494,17 +2514,19 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         latitude: null,
         id,
         version: 1,
-        title: 'განახლებული სათაური',
+        notes: 'განახლებული ინსტრუქცია',
       })
       await transition(id, 'en_route')
+      await transition(id, 'pending', manager, 'ხელახლა დაგეგმვა')
       const notices = (
         await sql().query(
           'SELECT event_key FROM notification WHERE recipient_id=$1',
           [ordinaryEmployee.id],
         )
       ).rows
-      expect(notices).toHaveLength(3)
-      expect(new Set(notices.map((row) => row.event_key)).size).toBe(3)
+      // Creation and reopening only; the edit and the claim concern other people.
+      expect(notices).toHaveLength(2)
+      expect(new Set(notices.map((row) => row.event_key)).size).toBe(2)
     } finally {
       await sql().query(`UPDATE "user" SET roles='employee' WHERE id=$1`, [
         ordinaryEmployee.id,
@@ -2521,7 +2543,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     ).rejects.toThrow()
   })
   it.each(['admin', 'owner'] as const)(
-    'includes %s own actions in the inbox when selected, without duplicate action toasts',
+    'never sends %s an inbox entry for their own job actions',
     async (role) => {
       const settings =
         await import('#/features/notifications/server/notification-settings.service.server')
@@ -2534,14 +2556,12 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
         await settings.saveNotificationSettings(current, {
           jobNotificationRoles: [role],
         })
-        const input = {
+        const { id } = await service.createCompanyJob(current, {
           ...fields,
           longitude: null,
           latitude: null,
           requestId: randomUUID(),
-        }
-        const { id } = await service.createCompanyJob(current, input)
-        await service.createCompanyJob(current, input)
+        })
         await service.editCompanyJob(current, {
           ...fields,
           longitude: null,
@@ -2551,26 +2571,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
           notes: 'შეცვლილი ინსტრუქცია',
         })
         await transition(id, 'en_route', current)
-        const notices = (
-          await sql().query(
-            'SELECT event_key, live_toast FROM notification WHERE recipient_id=$1',
-            [current.id],
-          )
-        ).rows
-        expect(notices).toHaveLength(3)
-        expect(new Set(notices.map((row) => row.event_key)).size).toBe(3)
-        expect(notices.every((row) => row.live_toast === false)).toBe(true)
-        await settings.saveNotificationSettings(current, {
-          jobNotificationRoles: ['employee'],
-        })
-        await service.editCompanyJob(current, {
-          ...fields,
-          longitude: null,
-          latitude: null,
-          id,
-          version: 3,
-          notes: 'შემდგომი ცვლილება',
-        })
+        await transition(id, 'pending', current, 'ხელახლა დაგეგმვა')
         expect(
           (
             await sql().query(
@@ -2578,7 +2579,7 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
               [current.id],
             )
           ).rows,
-        ).toHaveLength(3)
+        ).toHaveLength(0)
       } finally {
         await sql().query(
           `UPDATE "user" SET roles='admin', permission_overrides='{"allow":[],"deny":[]}' WHERE id=$1`,
@@ -2604,6 +2605,39 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     expect(record.history).toHaveLength(1)
   })
 
+  it('reminds the crew on the deadline morning and the creator once after a missed deadline', async () => {
+    const { id } = await createPin()
+    await transition(id, 'en_route')
+    const unclaimed = await createPin({ title: 'აუღებელი სამუშაო' })
+    await sql().query('DELETE FROM notification')
+    const remind = (instant: string) =>
+      service.runJobDeadlineReminders(new Date(instant))
+    // 08:59 in Tbilisi: nothing yet.
+    expect(await remind('2026-11-20T04:59:00Z')).toBe(0)
+    expect(await remind('2026-11-20T05:00:00Z')).toBe(2)
+    expect(await remind('2026-11-20T05:10:00Z')).toBe(0)
+    const notices = async (title: string) =>
+      (
+        await sql().query(
+          "SELECT recipient_id, destination->>'jobId' AS job FROM notification WHERE title=$1 ORDER BY job",
+          [title],
+        )
+      ).rows
+    expect(await notices('სამუშაოს ვადა დღეს იწურება')).toEqual(
+      [
+        { recipient_id: worker.id, job: id },
+        // Nobody has taken this job, so its creator is reminded instead.
+        { recipient_id: manager.id, job: unclaimed.id },
+      ].sort((a, b) => a.job.localeCompare(b.job)),
+    )
+    // A closed job is no longer overdue.
+    await transition(unclaimed.id, 'rejected', manager, 'აღარ არის საჭირო')
+    expect(await remind('2026-11-21T06:00:00Z')).toBe(1)
+    expect(await notices('სამუშაოს ვადა გავიდა')).toEqual([
+      { recipient_id: manager.id, job: id },
+    ])
+    expect(await remind('2026-11-21T06:10:00Z')).toBe(0)
+  })
   it('accepts a full-length rejection reason and stores a bounded safe notification preview', async () => {
     const { id } = await createPin()
     await transition(id, 'en_route')

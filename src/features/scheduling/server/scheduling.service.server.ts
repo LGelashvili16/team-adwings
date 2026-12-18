@@ -4,6 +4,7 @@ import '@tanstack/react-start/server-only'
 import { assertPermission } from '#/lib/authorization/access'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { formatGeorgianDate } from '#/lib/date-format'
+import { weekdayLabels, workLocationLabel } from '../scheduling.content'
 import {
   hasPermission,
   currentAuthorization,
@@ -47,6 +48,8 @@ export async function updateEmployeeWorkLocations(
     override?: z.infer<typeof workLocationOverrideSchema>
   },
   tx: repository.ScheduleTransaction,
+  /** Tell the employee; initial provisioning stays silent like the initial week. */
+  { notify = false }: { notify?: boolean } = {},
 ) {
   await requireScheduleAdministrator(tx, actorId)
   const now = new Date()
@@ -92,6 +95,40 @@ export async function updateEmployeeWorkLocations(
       override.date,
       override.remote,
     ))
+  const lines = [
+    ...(recurringChanged
+      ? [
+          remoteWeekdays.length
+            ? `დისტანციური სამუშაო დღეები: ${[...remoteWeekdays]
+                .sort((first, second) => first - second)
+                .map((weekday) => weekdayLabels[weekday - 1])
+                .join(', ')}.`
+            : 'ყველა სამუშაო დღეს მუშაობთ ადგილზე.',
+        ]
+      : []),
+    ...(dateChanged
+      ? [
+          `${formatGeorgianDate(override.date)}: ${
+            override.remote === null
+              ? 'ჩვეულებრივი განრიგის მიხედვით'
+              : workLocationLabel(override.remote)
+          }.`,
+        ]
+      : []),
+  ]
+  // Where someone works decides where their clock-in is accepted, so they need to know.
+  if (notify && lines.length) {
+    const person = await repository.employeeNotificationContext(tx, employeeId)
+    if (person)
+      await deliverNotifications(tx, {
+        eventKey: `work-location:${employeeId}:${randomUUID()}`,
+        recipientIds: [person.userId],
+        actorId,
+        title: 'სამუშაო ადგილი შეიცვალა',
+        body: lines.join(' '),
+        destination: { kind: 'schedule' },
+      })
+  }
   return { recurringChanged, dateChanged }
 }
 

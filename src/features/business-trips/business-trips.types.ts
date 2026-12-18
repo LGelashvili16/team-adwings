@@ -138,6 +138,10 @@ export type BusinessTripPayPreviewPerson = {
   days: number
   /** Trip days with employment and a salary agreement; only these are paid. */
   paidDays: number
+  /** Trip days outside a confirmed employment period: unpaid until employment is recorded. */
+  daysWithoutEmployment: number
+  /** Employed trip days without a salary agreement: unpaid until one is added. */
+  daysWithoutSalary: number
   /** Paid days that are rest days in the person's schedule. */
   restDays: number
   /** Hourly salary: the 8 hour trip days, part of the salary. */

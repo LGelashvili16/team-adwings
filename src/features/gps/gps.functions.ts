@@ -5,6 +5,7 @@ import {
   permissionsMiddleware,
 } from '#/lib/auth/auth.middleware'
 import { enforcePolicy } from '#/lib/authorization/guards.server'
+import { gpsFleetBatteryPermissions } from './gps.rules'
 import {
   gpsDeviceParams,
   gpsHistoryInput,
@@ -14,9 +15,9 @@ import {
 import {
   readGpsDiagnostics,
   readGpsHistory,
-  readGpsLowBatteryDevices,
+  readGpsBatteryLevels,
   readGpsMapDevices,
-  readOwnJobGpsLowBatteryDevices,
+  readOwnJobGpsBatteryLevels,
   saveGpsDevice,
 } from './server/gps-management.service.server'
 
@@ -45,19 +46,19 @@ export const getGpsMapDevices = createServerFn({ method: 'GET' })
   })
 
 /** Takes no input; scope is the caller's GPS read grant, re-checked in the service. */
-export const getGpsLowBatteryDevices = createServerFn({ method: 'GET' })
-  .middleware([permissionsMiddleware('manage.access', 'gps.read')])
+export const getGpsBatteryLevels = createServerFn({ method: 'GET' })
+  .middleware([permissionsMiddleware(...gpsFleetBatteryPermissions)])
   .handler(({ context }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    return enforcePolicy(() => readGpsLowBatteryDevices(context.actor))
+    return enforcePolicy(() => readGpsBatteryLevels(context.actor))
   })
 
 /** Takes no input; scope is derived from the session actor's own open jobs, never from the client. */
-export const getOwnJobGpsLowBatteryDevices = createServerFn({ method: 'GET' })
+export const getOwnJobGpsBatteryLevels = createServerFn({ method: 'GET' })
   .middleware([authenticatedMiddleware])
   .handler(({ context }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    return readOwnJobGpsLowBatteryDevices(context.actor)
+    return readOwnJobGpsBatteryLevels(context.actor)
   })
 
 export const updateGpsDevice = createServerFn({ method: 'POST' })
