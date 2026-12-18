@@ -394,6 +394,89 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       })
     })
 
+    it('decides several waiting items together with one reason, all or nothing', async () => {
+      await restDayService.saveEmployeeRestDayPolicy(hrActor, {
+        userId: 'ap-fixed',
+        expectedVersion: 0,
+        effectiveFrom: '2026-11-01',
+        restDayClockInAllowed: true,
+        autoRestDayBonusEnabled: true,
+      })
+      // Saturday and Sunday sessions: two waiting rest-day bonus suggestions.
+      await seedSession(
+        'ap-fixed',
+        '2026-11-21',
+        '2026-11-21T10:00:00+04:00',
+        '2026-11-21T12:00:00+04:00',
+      )
+      await seedSession(
+        'ap-fixed',
+        '2026-11-22',
+        '2026-11-22T10:00:00+04:00',
+        '2026-11-22T12:00:00+04:00',
+      )
+      const read = () =>
+        reviewService.readEmployeeAttendancePayrollDetail(hrActor, {
+          month: '2026-11',
+          userId: 'ap-fixed',
+        })
+      const bonuses = (await read()).items.filter(
+        (item) => item.itemKind === 'fixed_rest_day_bonus',
+      )
+      expect(bonuses).toHaveLength(2)
+      const items = bonuses.map((item) => ({
+        itemKey: item.itemKey,
+        itemKind: item.itemKind,
+        expectedVersion: 0,
+        sourceHash: item.sourceHash,
+        requestId: randomUUID(),
+      }))
+      const bulk = (choice: 'confirm' | 'decline') =>
+        reviewService.saveAttendancePayrollBulkDecision(hrActor, {
+          month: '2026-11',
+          userId: 'ap-fixed',
+          choice,
+          reason: 'დასვენების დღეებში მოკლე ვიზიტები',
+          items,
+        })
+
+      // A fixed-salary extra is paid only with an amount, so it cannot be confirmed in bulk, and
+      // the failed batch leaves both items waiting.
+      await expect(bulk('confirm')).rejects.toThrow('ცალკე გადაწყვეტილება')
+      expect(
+        (await read()).items
+          .filter((item) => item.itemKind === 'fixed_rest_day_bonus')
+          .every((item) => item.reviewStatus === 'needs_review'),
+      ).toBe(true)
+
+      await expect(bulk('decline')).resolves.toEqual({ decided: 2 })
+      // The same batch sent again is recognised and records nothing twice.
+      await expect(bulk('decline')).resolves.toEqual({ decided: 2 })
+
+      const decided = (await read()).items.filter(
+        (item) => item.itemKind === 'fixed_rest_day_bonus',
+      )
+      for (const item of decided) {
+        expect(item.reviewStatus).toBe('voided')
+        expect(item.decision).toMatchObject({
+          action: 'voided',
+          version: 1,
+          reason: 'დასვენების დღეებში მოკლე ვიზიტები',
+        })
+      }
+
+      // Nobody decides their own pay, in bulk either.
+      await expect(
+        reviewService.saveAttendancePayrollBulkDecision(employeeActor, {
+          month: '2026-11',
+          userId: 'ap-fixed',
+          choice: 'decline',
+          reason: 'საკუთარი ჩანაწერები',
+          items: items.map((item) => ({ ...item, requestId: randomUUID() })),
+        }),
+      ).rejects.toThrow()
+    })
+
     it('prices an hour-based rest-day bonus from stored rules and pays it once HR converts it', async () => {
       // A saved company rule switches November to per-hour rest-day pricing. It keeps the stored
       // shape used before 2026-12-10, with a flat GPS percent, which must still read correctly.

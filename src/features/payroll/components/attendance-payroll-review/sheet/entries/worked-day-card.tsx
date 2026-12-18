@@ -32,10 +32,13 @@ export function WorkedDayCard({
   salaryKind,
   autoRestDayBonusEnabled,
   personal = false,
+  title,
   sessionSpans,
   headerActions,
 }: {
   day: AttendancePayrollDailySummary
+  /** Heading in place of the date, for a card listed under its day. */
+  title?: string
   rates: RateRules
   salaryKind: SalaryKind
   autoRestDayBonusEnabled: boolean
@@ -66,6 +69,7 @@ export function WorkedDayCard({
     >
       <ReviewEntryCardHeader
         date={day.date}
+        title={title}
         actions={headerActions}
         meta={
           <>

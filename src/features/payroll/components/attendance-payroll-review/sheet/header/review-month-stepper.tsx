@@ -10,8 +10,9 @@ export function shiftPayrollMonth(month: string, delta: number): string {
 }
 
 /**
- * Previous and next month arrows around the shared payroll month picker, so a reviewer can step
- * through months or jump to any month without closing the sheet.
+ * The shared payroll month picker with previous and next arrows, laid out as a calendar title:
+ * the month on the start side, the arrows together on the end side. A reviewer can step through
+ * months or jump to any month without closing the sheet.
  */
 export function ReviewMonthStepper({
   month,
@@ -29,6 +30,14 @@ export function ReviewMonthStepper({
       aria-label="თვის არჩევა"
       className="flex min-w-0 items-center gap-1.5"
     >
+      <div className="min-w-0 flex-1">
+        <PayrollMonthControl
+          id="payroll-review-sheet-month"
+          month={month}
+          onChange={onChange}
+          disabled={disabled}
+        />
+      </div>
       <Button
         type="button"
         variant="outline"
@@ -41,14 +50,6 @@ export function ReviewMonthStepper({
       >
         <IconChevronLeft aria-hidden="true" />
       </Button>
-      <div className="min-w-0 flex-1 sm:flex-none">
-        <PayrollMonthControl
-          id="payroll-review-sheet-month"
-          month={month}
-          onChange={onChange}
-          disabled={disabled}
-        />
-      </div>
       <Button
         type="button"
         variant="outline"

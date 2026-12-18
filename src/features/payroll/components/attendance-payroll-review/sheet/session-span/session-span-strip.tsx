@@ -1,35 +1,20 @@
 import { IconArrowDown, IconArrowRight, IconArrowUp } from '@tabler/icons-react'
 import { cn } from 'cn'
 import { Button } from '#/components/ui/button'
-import { SESSION_ANCHOR_ATTRIBUTE } from '../entries/session-chain'
 import { formatSpanDate } from './session-span.presentation'
 import type { SessionSpanView } from './session-span.presentation'
-
-/** Moves to the first card of another day in the review sheet; it may be in another week group. */
-function focusReviewDate(date: string) {
-  const card = document.querySelector<HTMLElement>(
-    `[data-review-date="${date}"]`,
-  )
-  if (!card) return
-  const reduceMotion = window.matchMedia(
-    '(prefers-reduced-motion: reduce)',
-  ).matches
-  card.scrollIntoView({
-    block: 'center',
-    behavior: reduceMotion ? 'auto' : 'smooth',
-  })
-  card.focus({ preventScroll: true })
-}
 
 function PartLink({
   date,
   direction,
   reachable,
+  onReveal,
 }: {
   date: string
   direction: 'previous' | 'next'
   /** False when the other part is filtered out or belongs to another month. */
   reachable: boolean
+  onReveal: (date: string) => void
 }) {
   const label =
     direction === 'previous'
@@ -45,7 +30,7 @@ function PartLink({
       variant="link"
       size="xs"
       className="h-auto p-0 text-muted-foreground hover:text-foreground"
-      onClick={() => focusReviewDate(date)}
+      onClick={() => onReveal(date)}
     >
       <Icon data-icon="inline-start" aria-hidden="true" />
       {label}
@@ -62,20 +47,14 @@ function PartLink({
 export function SessionSpanStrip({
   view,
   isDateVisible,
-  isDateChained = () => false,
+  onRevealDate,
 }: {
   view: SessionSpanView
   isDateVisible: (date: string) => boolean
-  /** True when the card for that date sits right next to this one in a session chain. */
-  isDateChained?: (date: string) => boolean
+  /** Opens the other part's day in the review sheet; it may sit in another week. */
+  onRevealDate: (date: string) => void
 }) {
-  // A chained neighbour is already joined to this card, so a link to it would only repeat that.
-  const previousDate =
-    view.previousDate && !isDateChained(view.previousDate)
-      ? view.previousDate
-      : null
-  const nextDate =
-    view.nextDate && !isDateChained(view.nextDate) ? view.nextDate : null
+  const { previousDate, nextDate } = view
   return (
     <div className="flex flex-col gap-1.5 px-2.5 py-2.5">
       <div className="flex items-baseline justify-between gap-3 text-xs tabular-nums">
@@ -89,11 +68,7 @@ export function SessionSpanStrip({
           {view.totalLabel}
         </span>
       </div>
-      <div
-        aria-hidden="true"
-        {...{ [SESSION_ANCHOR_ATTRIBUTE]: view.sessionId }}
-        className="flex h-1.5 gap-0.5"
-      >
+      <div aria-hidden="true" className="flex h-1.5 gap-0.5">
         {view.segments.map((segment) => (
           <span
             key={segment.date}
@@ -134,6 +109,7 @@ export function SessionSpanStrip({
               date={previousDate}
               direction="previous"
               reachable={isDateVisible(previousDate)}
+              onReveal={onRevealDate}
             />
           ) : null}
           {nextDate ? (
@@ -141,6 +117,7 @@ export function SessionSpanStrip({
               date={nextDate}
               direction="next"
               reachable={isDateVisible(nextDate)}
+              onReveal={onRevealDate}
             />
           ) : null}
         </div>

@@ -12,7 +12,7 @@ type ReviewSheetFilterAction =
   | { type: 'toggleDate'; date: string }
   | { type: 'clearDate' }
   | { type: 'changeMonth' }
-  | { type: 'setStatus'; status: ReviewSheetStatusFilter }
+  | { type: 'setStatus'; status: ReviewSheetStatusFilter | null }
   | { type: 'setCategory'; category: ReviewSheetCategoryFilter }
   | { type: 'reset' }
 
@@ -20,7 +20,8 @@ const defaultFilters: ReviewSheetFilterState = {
   period: 'all',
   week: null,
   selectedDate: null,
-  status: 'all',
+  // Chosen from the loaded month: waiting items first, everything once nothing waits.
+  status: null,
   category: 'all',
 }
 
@@ -81,7 +82,7 @@ export function useReviewSheetFilters({
   )
 
   const hasActiveFilters =
-    filters.status !== 'all' ||
+    filters.status !== null ||
     filters.category !== 'all' ||
     filters.period !== 'all' ||
     filters.week !== null ||
@@ -97,7 +98,8 @@ export function useReviewSheetFilters({
     clearDate: () => dispatch({ type: 'clearDate' }),
     /** Call before navigating the sheet to another month. */
     changeMonth: () => dispatch({ type: 'changeMonth' }),
-    setStatus: (status: ReviewSheetStatusFilter) =>
+    /** `null` returns to the automatic choice. */
+    setStatus: (status: ReviewSheetStatusFilter | null) =>
       dispatch({ type: 'setStatus', status }),
     setCategory: (category: ReviewSheetCategoryFilter) =>
       dispatch({ type: 'setCategory', category }),

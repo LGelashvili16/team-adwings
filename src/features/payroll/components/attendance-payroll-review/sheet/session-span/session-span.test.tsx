@@ -52,29 +52,22 @@ describe('buildSessionSpanView', () => {
 })
 
 describe('SessionSpanStrip', () => {
-  it('moves focus to the card of the other part', async () => {
+  it('opens the day of the other part', async () => {
     const user = userEvent.setup()
-    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    const onRevealDate = vi.fn()
     render(
-      <>
-        <SessionSpanStrip
-          view={viewFor('2026-12-01')}
-          isDateVisible={() => true}
-        />
-        <article data-review-date="2026-12-02" tabIndex={-1}>
-          მეორე დღე
-        </article>
-      </>,
+      <SessionSpanStrip
+        view={viewFor('2026-12-01')}
+        isDateVisible={() => true}
+        onRevealDate={onRevealDate}
+      />,
     )
-    const target = screen.getByText('მეორე დღე')
-    target.scrollIntoView = vi.fn()
 
     await user.click(
       screen.getByRole('button', { name: 'სესიის გაგრძელება: 2 დეკ' }),
     )
 
-    expect(target).toHaveFocus()
-    vi.unstubAllGlobals()
+    expect(onRevealDate).toHaveBeenCalledWith('2026-12-02')
   })
 
   it('shows plain text when the other part has no card on screen', () => {
@@ -82,6 +75,7 @@ describe('SessionSpanStrip', () => {
       <SessionSpanStrip
         view={viewFor('2026-12-02')}
         isDateVisible={() => false}
+        onRevealDate={vi.fn()}
       />,
     )
     expect(screen.getByText('სესიის დასაწყისი: 1 დეკ')).toBeInTheDocument()

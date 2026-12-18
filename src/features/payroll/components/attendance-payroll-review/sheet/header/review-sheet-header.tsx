@@ -8,31 +8,29 @@ import {
 } from '#/components/ui/sheet'
 import { accountInitials } from '#/features/access/access.presentation'
 import { formatGeorgianMonth } from '#/lib/date-format'
-import { ReviewMonthStepper } from './review-month-stepper'
 
 /**
- * Fixed sheet header: who is being reviewed, their pay term, and the month. The month stays
- * here rather than in the scrolling body so it remains reachable while a month loads or fails.
+ * Fixed sheet header: who is being reviewed and their pay term. The month is chosen in the
+ * calendar card in the body, next to the days it changes.
  */
 export function ReviewSheetHeader({
   employeeName,
   month,
   salaryDescription,
   busy,
-  onMonthChange,
   onClose,
 }: {
   employeeName: string
+  /** Read out with the title, so the dialog names the month it shows. */
   month: string
   /** Null until the employee detail loads. */
   salaryDescription: string | null
-  /** A decision is saving: the sheet can neither close nor change month. */
+  /** A decision is saving: the sheet cannot close. */
   busy: boolean
-  onMonthChange: (month: string) => void
   onClose: () => void
 }) {
   return (
-    <SheetHeader className="shrink-0 gap-3 border-b border-border/60 p-4 pr-14 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pr-16">
+    <SheetHeader className="shrink-0 gap-3 border-b border-border/60 p-4 pr-14 sm:px-6 sm:pr-16">
       <div className="flex min-w-0 items-center gap-3">
         <Avatar
           aria-hidden="true"
@@ -55,11 +53,6 @@ export function ReviewSheetHeader({
           </SheetDescription>
         </div>
       </div>
-      <ReviewMonthStepper
-        month={month}
-        onChange={onMonthChange}
-        disabled={busy}
-      />
       <Button
         variant="ghost"
         size="icon-sm"
