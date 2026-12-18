@@ -18,6 +18,7 @@ export function AssistedClockSheet({
   timezone,
   serverNow,
   restPeriod,
+  canApprove,
 }: {
   userId: string
   employeeName: string
@@ -25,6 +26,8 @@ export function AssistedClockSheet({
   serverNow: string
   /** The employee's rest period window today, so the form explains it before saving. */
   restPeriod: RestPeriod | null
+  /** The actor may approve the record on save; the server checks it again. */
+  canApprove: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -78,6 +81,7 @@ export function AssistedClockSheet({
               timezone={timezone}
               serverNow={serverNow}
               restPeriod={restPeriod}
+              canApprove={canApprove}
               onPending={setBusy}
               close={() => setOpen(false)}
             />

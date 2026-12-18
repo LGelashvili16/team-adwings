@@ -7,7 +7,7 @@ import { automaticCheckoutTimes } from './attendance-session-settings.server'
 /**
  * Applies an approved early leave to the employee's undecided sessions on that work date. The
  * approved time becomes the scheduled end, so leaving then is not an early finish and a clock-out
- * more than OUTSIDE_SCHEDULE_CHECK_MINUTES later needs a check. An open session's evening cutoff
+ * more than AFTER_SCHEDULE_CHECK_MINUTES later needs a check. An open session's evening cutoff
  * moves to the approved time plus the allowance when that is still ahead, so a forgotten
  * clock-out is not paid until the original schedule end. A cutoff already passed is never moved
  * back, because the session would then end retroactively. Decided sessions are left as decided.

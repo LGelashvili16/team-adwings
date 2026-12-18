@@ -216,6 +216,10 @@ function EmployeeAttendanceWorkspace() {
                     timezone={result.companyTimezone}
                     serverNow={result.serverNow}
                     restPeriod={result.restPeriod}
+                    canApprove={
+                      actor.id !== userId &&
+                      hasPermission(actor, 'attendance.review.team')
+                    }
                   />
                 ) : null}
               </div>

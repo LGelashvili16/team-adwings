@@ -77,12 +77,28 @@ export const manualAttendanceSchema = z
     includeEnd: z.boolean({ error: 'მიუთითეთ დასრულების არჩევანი.' }),
     end: z.union([localTime, z.literal('')]),
     reason: optionalAttendanceReasonSchema,
+    /** Approve the finished record in the same save, for an entry HR has already verified. */
+    approve: z
+      .boolean({ error: 'მიუთითეთ დადასტურების არჩევანი.' })
+      .default(false),
+    /** With approve: also approve the time outside the schedule, as in the review form. */
+    approveOutside: z
+      .boolean({ error: 'მიუთითეთ ზეგანაკვეთურის არჩევანი.' })
+      .default(false),
   })
   .refine(
     (value) =>
       !value.includeEnd || (value.end !== '' && value.end > value.start),
     { path: ['end'], message: 'დასრულება უნდა იყოს დაწყების შემდეგ.' },
   )
+  .refine((value) => !value.approve || value.includeEnd, {
+    path: ['approve'],
+    message: 'დადასტურება შესაძლებელია მხოლოდ გასვლის დროით.',
+  })
+  .refine((value) => value.approve || !value.approveOutside, {
+    path: ['approveOutside'],
+    message: 'ზეგანაკვეთური დამტკიცდება მხოლოდ ჩანაწერთან ერთად.',
+  })
 export const attendanceListSchema = z.object({
   userId: recordIdSchema.optional(),
   page: z

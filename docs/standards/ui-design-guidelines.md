@@ -654,7 +654,7 @@ Employee attendance uses one page for period totals and detailed sessions, with 
 
 The seven-column attendance activity grid runs Monday through Sunday. Offset the first day of a month to its weekday column, leaving preceding cells blank without inventing out-of-month records. Compact narrow-screen lists retain chronological order.
 
-Correction reasons and attendance decision notes are optional; blank ones still retain the full actor/timestamp/before-and-after audit. Manual attendance entry uses a separate attendance.record.manage permission for administrators, owners and HR, and stays separate from device-verified punches. Its Sheet shows employee identity, check-in date/time, an off-by-default checkout Switch and optional note. Enabled checkout requires a valid later time. Reject future times, overlaps and daily-limit violations; mark entries as ხელით აღრიცხული and leave them pending review.
+Correction reasons and attendance decision notes are optional; blank ones still retain the full actor/timestamp/before-and-after audit. Manual attendance entry uses a separate attendance.record.manage permission for administrators, owners and HR, and stays separate from device-verified punches. Its Sheet shows employee identity, check-in date/time, an off-by-default checkout Switch and optional note. Enabled checkout requires a valid later time. Reject future times, overlaps and daily-limit violations; mark entries as ხელით აღრიცხული and leave them pending review unless a reviewer of that employee turns on დადასტურება შენახვისას for a finished entry.
 
 ## Account code issuance
 

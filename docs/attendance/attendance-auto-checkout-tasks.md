@@ -28,9 +28,9 @@ Statements marked **Superseded** or **Changed** below were replaced by the overt
 
 ### "გადასამოწმებელი" (needs check)
 
-- [x] Mark every evening automatic checkout as needs check (no block), because the real departure time is unknown. Verified by unit and directory integration tests.
+- [x] Mark every evening automatic checkout as needs check (no block), because the real departure time is unknown. Verified by unit and directory integration tests. Superseded on 2026-12-18: after the evening rest period was added it is no longer flagged by itself; see [attendance review](attendance-review.md).
 - [x] Payroll treats evening automatic checkouts like other automatic closes: the day item needs review. Verified by `month-context.rules.test.ts`.
-- [x] Mark sessions with more than 15 minutes outside the schedule (beyond the early-start grace before the start, plus any time after the end) as needs check. Verified by unit tests (18:15 not flagged, 18:16 flagged, early and combined cases).
+- [x] Mark sessions with more than 15 minutes outside the schedule (beyond the early-start grace before the start, plus any time after the end) as needs check. Verified by unit tests (18:15 not flagged, 18:16 flagged, early and combined cases). Superseded on 2026-12-18: early arrival is checked on its own beyond 35 minutes and late time beyond 15 minutes, no longer added up.
 - [x] Keep the directory SQL filter and the TypeScript rule in step, with tests. Verified by the directory integration test (16 vs 10 minutes, evening close, decided session).
 
 ### Night shifts

@@ -377,7 +377,11 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         (await service.getAttendanceOverview(actor)).businessTrip,
       ).toMatchObject({ title: 'ქუთაისის ობიექტი' })
       // The directory lists the trip day under "on a trip", never as a missing day.
-      const administrator: Actor = { ...actor, id: 'review-admin', roles: ['admin'] }
+      const administrator: Actor = {
+        ...actor,
+        id: 'review-admin',
+        roles: ['admin'],
+      }
       const listedUnder = async (
         attendance: 'business-trip' | 'not-recorded',
       ) =>
@@ -1401,7 +1405,8 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       revision: 0,
     })
     time('2026-11-04T16:10:00Z')
-    await expect(service.checkIn(actor, request())).rejects.toThrow(
+    // The HR record above is now the last session, so the punch names it to reach the rest check.
+    await expect(service.checkIn(actor, request(recorded.id))).rejects.toThrow(
       'შესაძლებელია 20:30-დან',
     )
     time('2026-11-04T16:30:00Z')
@@ -1410,6 +1415,63 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     await expect(
       service.checkIn(actor, request(overview.lastSessionId)),
     ).resolves.toMatchObject({ id: expect.any(String) })
+  })
+  it('approves a verified manual record on save, never an open or own record', async () => {
+    const { createManualAttendance } =
+      await import('./manual-attendance.service.server')
+    time('2026-11-04T17:00:00Z')
+    // 19:15 to 19:45 Tbilisi after the 10:00-19:00 schedule: 30 minutes outside it.
+    const input = {
+      userId: actor.id,
+      requestId: randomUUID(),
+      start: '2026-11-04T19:15',
+      includeEnd: true,
+      end: '2026-11-04T19:45',
+      reason: 'ობიექტზე დარჩა',
+      approve: true,
+      approveOutside: true,
+    }
+    // An open record cannot be approved, and nobody approves their own record.
+    await expect(
+      createManualAttendance(administrator, {
+        ...input,
+        includeEnd: false,
+        end: '',
+      }),
+    ).rejects.toThrow()
+    await expect(
+      createManualAttendance(administrator, {
+        ...input,
+        userId: administrator.id,
+      }),
+    ).rejects.toThrow()
+    const approvedRecord = await createManualAttendance(administrator, input)
+    const detail = await companyAttendance.readCompanyAttendanceUser(
+      administrator,
+      { userId: actor.id },
+    )
+    expect(
+      detail?.sessions.find((session) => session.id === approvedRecord.id),
+    ).toMatchObject({ reviewState: 'approved', approvedOutsideSeconds: 1800 })
+    expect(
+      (
+        await sql().query(
+          'SELECT action FROM attendance_audit WHERE target_id = $1',
+          [approvedRecord.id],
+        )
+      ).rows
+        .map((row) => row.action)
+        .sort(),
+    ).toEqual(['attendance.approved', 'attendance.created'])
+    // Approved, so it is no longer in the needs-check list.
+    expect(
+      (
+        await companyAttendance.listCompanyAttendanceUsers(administrator, {
+          attendance: 'needs-check',
+          date: '2026-11-04',
+        })
+      ).items.map((item) => item.userId),
+    ).not.toContain(actor.id)
   })
   it('creates audited manual attendance with optional checkout, rejects overlaps, and enforces permissions', async () => {
     const { createManualAttendance } =
@@ -3045,11 +3107,22 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         .sort()
     // 16 minutes after the scheduled end is flagged, 10 minutes is not.
     expect(await flagged()).toEqual(['attendance-a'])
-    // An evening automatic checkout is always flagged: the real departure is unknown.
+    // An evening automatic checkout is not flagged by itself since 2026-12-18.
     await sql().query(
       "UPDATE attendance_session SET schedule_cutoff_at = ended_at, cutoff_kind = 'evening', schedule_closed_at = ended_at WHERE id = $1",
       [tenMinutesLate.rows[0].id],
     )
+    expect(await flagged()).toEqual(['attendance-a'])
+    // Arriving 35 minutes early is not flagged, 36 minutes is (09:25 and 09:24 on a 10:00 start).
+    // The 10 minutes after the end are checked on their own, not added to the early time.
+    const arrive = (startedAt: string) =>
+      sql().query(
+        'UPDATE attendance_session SET started_at = $2 WHERE id = $1',
+        [tenMinutesLate.rows[0].id, startedAt],
+      )
+    await arrive('2026-11-04T05:25:00Z')
+    expect(await flagged()).toEqual(['attendance-a'])
+    await arrive('2026-11-04T05:24:00Z')
     expect(await flagged()).toEqual(['attendance-a', 'attendance-b'])
     // A decided session no longer needs a check.
     await sql().query(

@@ -15,6 +15,7 @@ it('keeps the assisted form behind a sheet and restores focus after Escape', asy
       timezone="Asia/Tbilisi"
       serverNow="2026-11-17T08:00:00Z"
       restPeriod={null}
+      canApprove={false}
     />,
   )
   expect(

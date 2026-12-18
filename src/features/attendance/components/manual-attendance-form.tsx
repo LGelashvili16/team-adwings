@@ -24,6 +24,7 @@ import { Switch } from '#/components/ui/switch'
 import { Textarea } from '#/components/ui/textarea'
 import { Spinner } from '#/components/ui/spinner'
 import { AttendanceDateTimeField } from './attendance-date-time-field'
+import { ManualAttendanceApproval } from './manual-attendance-approval'
 import { manualAttendanceSchema } from '../attendance.schemas'
 import { recordManualAttendance } from '../attendance.functions'
 import {
@@ -38,6 +39,7 @@ export function ManualAttendanceForm({
   timezone,
   serverNow,
   restPeriod,
+  canApprove,
   onPending,
   close,
 }: {
@@ -47,6 +49,8 @@ export function ManualAttendanceForm({
   serverNow: string
   /** The employee's rest period window today; an open record cannot start inside it. */
   restPeriod: RestPeriod | null
+  /** The actor may review this employee (never their own record), so may approve on save. */
+  canApprove: boolean
   onPending: (busy: boolean) => void
   close: () => void
 }) {
@@ -62,6 +66,8 @@ export function ManualAttendanceForm({
     includeEnd: false,
     end: '',
     reason: '',
+    approve: false,
+    approveOutside: false,
   }
   const form = useForm({
     defaultValues,
@@ -78,9 +84,14 @@ export function ManualAttendanceForm({
           toast.error(result.message)
           return
         }
-        toast.success('დასწრების ჩანაწერი შენახულია.')
+        toast.success(
+          value.approve
+            ? 'დასწრების ჩანაწერი შენახულია და დადასტურდა.'
+            : 'დასწრების ჩანაწერი შენახულია.',
+        )
         await Promise.all(
           [
+            'team-attendance',
             'company-attendance-user',
             'company-attendance-users',
             'company-timesheets',
@@ -184,6 +195,11 @@ export function ManualAttendanceForm({
                     field.handleChange(checked)
                     if (checked && !form.state.values.end)
                       form.setFieldValue('end', initial)
+                    // An open record cannot be approved, so its approval choice resets.
+                    if (!checked) {
+                      form.setFieldValue('approve', false)
+                      form.setFieldValue('approveOutside', false)
+                    }
                   }}
                   disabled={pending}
                 />
@@ -251,6 +267,34 @@ export function ManualAttendanceForm({
           </FieldGroup>
         </CardContent>
       </Card>
+
+      {canApprove ? (
+        <form.Subscribe
+          selector={(state) => ({
+            includeEnd: state.values.includeEnd,
+            approve: state.values.approve ?? false,
+            approveOutside: state.values.approveOutside ?? false,
+            busy: state.isSubmitting,
+          })}
+        >
+          {({ includeEnd, approve, approveOutside, busy }) =>
+            includeEnd ? (
+              <ManualAttendanceApproval
+                approve={approve}
+                approveOutside={approveOutside}
+                disabled={busy}
+                onApproveChange={(checked) => {
+                  form.setFieldValue('approve', checked)
+                  if (!checked) form.setFieldValue('approveOutside', false)
+                }}
+                onApproveOutsideChange={(checked) =>
+                  form.setFieldValue('approveOutside', checked)
+                }
+              />
+            ) : null
+          }
+        </form.Subscribe>
+      ) : null}
 
       {startsInRest && restPeriod ? (
         <Alert variant="info" role="status">

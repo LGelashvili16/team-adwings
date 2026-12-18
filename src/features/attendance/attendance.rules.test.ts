@@ -253,16 +253,16 @@ describe('sessionNeedsCheck', () => {
     lateStartGraceMinutes: 15,
     earlyStartGraceMinutes: 5,
   }
-  it('flags an evening automatic checkout, because the real departure is unknown', () => {
-    expect(
-      sessionNeedsCheck({
-        ...session,
-        endedAt: '2026-11-05T15:00:00Z',
-        scheduleClosedAt: '2026-11-05T15:00:00Z',
-      }),
-    ).toBe(true)
+  it('does not flag an evening automatic checkout by itself', () => {
+    // Closed at 18:15, the scheduled end plus the 15-minute allowance; the rest period follows.
+    const eveningClose = {
+      ...session,
+      endedAt: '2026-11-05T14:15:00Z',
+      scheduleClosedAt: '2026-11-05T14:15:00Z',
+    }
+    expect(sessionNeedsCheck(eveningClose)).toBe(false)
   })
-  it('flags more than 15 minutes outside the schedule, but not a few minutes', () => {
+  it('flags more than 15 minutes after the scheduled end, but not a few minutes', () => {
     // Stayed until 18:15 and 18:16.
     expect(
       sessionNeedsCheck({ ...session, endedAt: '2026-11-05T14:15:00Z' }),
@@ -270,22 +270,32 @@ describe('sessionNeedsCheck', () => {
     expect(
       sessionNeedsCheck({ ...session, endedAt: '2026-11-05T14:16:00Z' }),
     ).toBe(true)
-    // Early starts count only beyond the 5-minute early grace: 08:56 is within it,
-    // 08:40 adds 20 minutes before the schedule.
+  })
+  it('flags only an arrival more than 35 minutes before the scheduled start', () => {
+    // 08:56 is within the 5-minute early grace; 08:40 is 20 minutes early, a common arrival.
     expect(
       sessionNeedsCheck({ ...session, startedAt: '2026-11-05T04:56:00Z' }),
     ).toBe(false)
     expect(
       sessionNeedsCheck({ ...session, startedAt: '2026-11-05T04:40:00Z' }),
+    ).toBe(false)
+    // 08:25 is exactly 35 minutes early, 08:24 is 36.
+    expect(
+      sessionNeedsCheck({ ...session, startedAt: '2026-11-05T04:25:00Z' }),
+    ).toBe(false)
+    expect(
+      sessionNeedsCheck({ ...session, startedAt: '2026-11-05T04:24:00Z' }),
     ).toBe(true)
-    // 10 minutes early plus 10 minutes late adds up past the tolerance.
+  })
+  it('checks early and late time separately instead of adding them up', () => {
+    // 30 minutes early and 10 minutes late: each is within its own limit.
     expect(
       sessionNeedsCheck({
         ...session,
-        startedAt: '2026-11-05T04:50:00Z',
+        startedAt: '2026-11-05T04:30:00Z',
         endedAt: '2026-11-05T14:10:00Z',
       }),
-    ).toBe(true)
+    ).toBe(false)
   })
   it('ignores open sessions; they are handled by the long-session notice', () => {
     expect(

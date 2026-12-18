@@ -246,28 +246,45 @@ export function restPeriodAt({
 }
 
 /**
- * Time outside the schedule a finished session may have before it needs a check. Before the
- * start the early-start grace already applies (see sessionMetrics); this tolerance covers the
- * whole session, so a few minutes after the scheduled end never floods the review list.
+ * Time after the scheduled end a finished session may have before it needs a check, so a few
+ * minutes after the end never floods the review list. With the default 15-minute checkout
+ * allowance a punched session cannot pass it (the evening cutoff closes it at the end plus the
+ * allowance and the rest period follows); it is reached by manual entries, corrections, or a
+ * longer allowance.
  */
-export const OUTSIDE_SCHEDULE_CHECK_MINUTES = 15
+export const AFTER_SCHEDULE_CHECK_MINUTES = 15
+
+/**
+ * Time before the scheduled start a finished session may have before it needs a check (decided
+ * on 2026-12-18). Coming in early is common and already shows as the early-start label, so only
+ * an arrival more than 35 minutes early asks a reviewer. It counts like the early-start label:
+ * nothing within the early-start grace, beyond it the full time from the actual clock-in. There
+ * is no company setting for it.
+ */
+export const EARLY_ARRIVAL_CHECK_MINUTES = 35
 
 /**
  * A finished session a reviewer should check, until it is decided:
  * - an after-hours session, even when the employee clocked out on time (for example at 09:50
  *   before the 10:00 block);
- * - an evening automatic checkout, because the real departure time is unknown;
- * - a session on a day without scheduled hours;
- * - more than OUTSIDE_SCHEDULE_CHECK_MINUTES outside the schedule, such as an early start or
- *   staying past the scheduled end.
- * The company directory's `needs-check` SQL filter mirrors this rule.
+ * - a session on a day without scheduled hours (a day off; clock-in is refused on an
+ *   unconfigured day);
+ * - more than EARLY_ARRIVAL_CHECK_MINUTES before the scheduled start;
+ * - more than AFTER_SCHEDULE_CHECK_MINUTES after the scheduled end.
+ * Early and late time are checked separately, not added up. An evening automatic checkout is not
+ * flagged since 2026-12-18: it ends the day at the scheduled end plus the allowance, the rest
+ * period follows, and work after it needs a manual entry. Payroll still treats that close as
+ * incomplete attendance for its own review (isIncompleteSession). Automatically closed
+ * after-hours sessions are handled by sessionAwaitsReview. The company directory's
+ * `needs-check` filter and the review digest mirror this rule in SQL (needsCheckSql in
+ * company-attendance.repository.server.ts, digestNeedsCheck in
+ * attendance-reminder.repository.server.ts).
  */
 export function sessionNeedsCheck(
   session: {
     startedAt: string
     endedAt: string | null
     cutoffKind: string | null
-    scheduleClosedAt: string | null
     expectedStartAt: string
     expectedEndAt: string
     reviewState: string
@@ -276,11 +293,10 @@ export function sessionNeedsCheck(
   if (session.reviewState !== 'pending' || !session.endedAt) return false
   if (
     session.cutoffKind === 'after_hours' ||
-    session.scheduleClosedAt ||
     session.expectedStartAt === session.expectedEndAt
   )
     return true
-  const { outsideSeconds } = sessionMetrics(
+  const { outsideSeconds, afterScheduleSeconds } = sessionMetrics(
     session.startedAt,
     session.endedAt,
     session.expectedStartAt,
@@ -288,7 +304,12 @@ export function sessionNeedsCheck(
     session.endedAt,
     session,
   )
-  return outsideSeconds > OUTSIDE_SCHEDULE_CHECK_MINUTES * 60
+  // outsideSeconds is the early part (beyond the grace) plus the part after the scheduled end.
+  const beforeScheduleSeconds = outsideSeconds - afterScheduleSeconds
+  return (
+    beforeScheduleSeconds > EARLY_ARRIVAL_CHECK_MINUTES * 60 ||
+    afterScheduleSeconds > AFTER_SCHEDULE_CHECK_MINUTES * 60
+  )
 }
 
 /**
@@ -373,8 +394,9 @@ export function needsSessionReview(
 }
 
 /**
- * A session waits for a reviewer when the system closed it automatically and nobody has decided
- * it yet, when it was finished outside the schedule (see sessionNeedsCheck), or while it stays
+ * A session waits for a reviewer when the system closed it at the morning cutoff (autoClosedAt)
+ * and nobody has decided it yet, when it was finished outside the schedule (see
+ * sessionNeedsCheck; an evening automatic checkout alone does not count), or while it stays
  * open beyond its long-session threshold. Ordinary sessions also start as `pending`, so the
  * review state alone does not mean anything needs attention.
  */
@@ -386,7 +408,6 @@ export function sessionAwaitsReview(
     reviewState: string
     maxOpenHours: number
     cutoffKind: string | null
-    scheduleClosedAt: string | null
     expectedStartAt: string
     expectedEndAt: string
   } & StartGrace,

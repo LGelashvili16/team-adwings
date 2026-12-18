@@ -11,7 +11,7 @@ vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }))
 beforeEach(() =>
   call.mockReset().mockResolvedValue({ ok: true, value: { id: 'created' } }),
 )
-function mount(restPeriod: RestPeriod | null = null) {
+function mount(restPeriod: RestPeriod | null = null, canApprove = false) {
   return render(
     <QueryClientProvider
       client={
@@ -24,6 +24,7 @@ function mount(restPeriod: RestPeriod | null = null) {
         timezone="Asia/Tbilisi"
         serverNow="2026-11-17T08:00:00Z"
         restPeriod={restPeriod}
+        canApprove={canApprove}
         onPending={vi.fn()}
         close={vi.fn()}
       />
@@ -95,4 +96,58 @@ it('tells HR about the rest period but still saves an open record inside it', as
       }),
     }),
   )
+})
+it('offers approval on save only to a reviewer and only with a checkout', async () => {
+  const user = userEvent.setup()
+  mount(null, true)
+  expect(
+    screen.queryByRole('switch', { name: 'დადასტურება შენახვისას' }),
+  ).not.toBeInTheDocument()
+  await user.click(screen.getByRole('switch', { name: 'გასვლის დამატება' }))
+  await user.click(
+    screen.getByRole('switch', { name: 'დადასტურება შენახვისას' }),
+  )
+  await user.click(
+    screen.getByRole('checkbox', { name: 'ზეგანაკვეთურის დამტკიცება' }),
+  )
+  await user.clear(screen.getByLabelText(/^შესვლის დრო/))
+  await user.type(screen.getByLabelText(/^შესვლის დრო/), '10:00')
+  await user.click(screen.getByRole('button', { name: 'ჩანაწერის შენახვა' }))
+  await waitFor(() =>
+    expect(call).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        includeEnd: true,
+        approve: true,
+        approveOutside: true,
+      }),
+    }),
+  )
+})
+it('drops the approval when the checkout is switched off again', async () => {
+  const user = userEvent.setup()
+  mount(null, true)
+  const checkout = screen.getByRole('switch', { name: 'გასვლის დამატება' })
+  await user.click(checkout)
+  await user.click(
+    screen.getByRole('switch', { name: 'დადასტურება შენახვისას' }),
+  )
+  await user.click(checkout)
+  await user.click(screen.getByRole('button', { name: 'ჩანაწერის შენახვა' }))
+  await waitFor(() =>
+    expect(call).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        includeEnd: false,
+        approve: false,
+        approveOutside: false,
+      }),
+    }),
+  )
+})
+it('never offers approval without review authority', async () => {
+  const user = userEvent.setup()
+  mount()
+  await user.click(screen.getByRole('switch', { name: 'გასვლის დამატება' }))
+  expect(
+    screen.queryByRole('switch', { name: 'დადასტურება შენახვისას' }),
+  ).not.toBeInTheDocument()
 })
