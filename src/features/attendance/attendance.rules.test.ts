@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  attentionMonthStart,
   automaticCheckoutCutoff,
   zonedWallTimeInstant,
   sessionNeedsCheck,
@@ -454,5 +455,12 @@ describe('restPeriodAt', () => {
 
   it('never blocks the morning before the shift ends', () => {
     expect(at('2026-11-05T05:00:00Z', '2026-11-05T14:00:00Z')).toBeNull()
+  })
+})
+
+describe('attentionMonthStart', () => {
+  it('starts the dashboard attention window on the first day of the current month', () => {
+    expect(attentionMonthStart('2026-12-18')).toBe('2026-12-01')
+    expect(attentionMonthStart('2027-01-01')).toBe('2027-01-01')
   })
 })

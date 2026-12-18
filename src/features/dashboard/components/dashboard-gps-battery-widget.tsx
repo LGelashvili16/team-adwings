@@ -23,11 +23,8 @@ import { gpsBatteryState } from '#/features/gps/gps.rules'
 import type { GpsBatteryState } from '#/features/gps/gps.rules'
 import { useGpsNow } from '#/features/gps/hooks/use-gps-now'
 import { cn } from '#/lib/utils'
-import {
-  BatteryDeviceTile,
-  fittedCountVisibility,
-  tileVisibility,
-} from './dashboard-gps-battery-tile'
+import { BatteryDeviceTile } from './dashboard-gps-battery-tile'
+import { useDragScroll } from '../hooks/use-drag-scroll'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { BatteryTileDevice } from './dashboard-gps-battery-tile'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
@@ -85,46 +82,27 @@ function BatteryRetry({
   )
 }
 
-/**
- * One note per possible row size, each shown only while that many tiles fit, so the count of
- * trackers left out always matches what is on screen. GPS readers can open the full registry.
- */
-function HiddenDevicesNotes({
-  total,
-  listed,
+/** Trackers beyond the listed ones; GPS readers can open the full registry. */
+function HiddenDevicesNote({
+  hidden,
   linked,
 }: {
-  total: number
-  listed: number
+  hidden: number
   linked: boolean
 }) {
-  return fittedCountVisibility.map((visibility, index) => {
-    // Index 0 is the phone swipe row, where every listed tile is reachable.
-    const shown = index === 0 ? listed : Math.min(index + 1, listed)
-    const hidden = total - shown
-    if (hidden <= 0) return null
-    const text = `და კიდევ ${hidden} მოწყობილობა`
-    return linked ? (
-      <Link
-        key={visibility}
-        to="/manage/gps"
-        search={{ q: '' }}
-        className={cn(
-          'self-start text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-          visibility,
-        )}
-      >
-        {text}
-      </Link>
-    ) : (
-      <span
-        key={visibility}
-        className={cn('text-xs text-muted-foreground', visibility)}
-      >
-        {text}
-      </span>
-    )
-  })
+  if (hidden <= 0) return null
+  const text = `და კიდევ ${hidden} მოწყობილობა`
+  return linked ? (
+    <Link
+      to="/manage/gps"
+      search={{ q: '' }}
+      className="self-start text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      {text}
+    </Link>
+  ) : (
+    <span className="text-xs text-muted-foreground">{text}</span>
+  )
 }
 
 function HeaderLink({ audience }: { audience: GpsBatteryAudience }) {
@@ -148,7 +126,7 @@ function HeaderLink({ audience }: { audience: GpsBatteryAudience }) {
   )
 }
 
-/** Placeholder row matching the loaded tiles, using the same fitted-row visibility rules. */
+/** Placeholder row matching the loaded tiles; extra placeholders are clipped at the card edge. */
 function BatteryTilesSkeleton() {
   return (
     <div
@@ -157,14 +135,11 @@ function BatteryTilesSkeleton() {
       aria-label="GPS მოწყობილობების ბატარეა იტვირთება"
       className="flex items-stretch gap-3 overflow-hidden"
     >
-      {tileVisibility.map((visibility, index) => (
+      {[0, 1, 2, 3, 4, 5].map((index) => (
         <Skeleton
           key={index}
           aria-hidden="true"
-          className={cn(
-            'h-36 w-56 max-w-full shrink-0 rounded-xl @max-[28.75rem]/gps-battery:w-[85%]',
-            visibility,
-          )}
+          className="h-36 w-56 max-w-full shrink-0 rounded-xl @max-[28.75rem]/gps-battery:w-[85%]"
         />
       ))}
     </div>
@@ -201,6 +176,7 @@ function BatteryCard({
 }) {
   const now = useGpsNow(60_000)
   const fleet = audience === 'fleet'
+  const dragScroll = useDragScroll<HTMLUListElement>()
 
   if (!fleet && (query.isPending || query.data?.total === 0)) return null
 
@@ -215,7 +191,8 @@ function BatteryCard({
   const HeaderIcon = tone.icon
 
   return (
-    <Card size="sm" className="rounded-2xl">
+    // h-full fills the attention row's right column when it is shorter than the review card.
+    <Card size="sm" className="h-full rounded-2xl">
       <CardHeader>
         <div className="flex items-center justify-between gap-control-gap">
           <CardTitle className="text-card-title flex min-w-0 items-center gap-control-gap">
@@ -251,11 +228,13 @@ function BatteryCard({
               aria-label="GPS მოწყობილობების ბატარეის დონე"
               // Static crew tiles hold no focusable element, so the swipe row itself takes focus.
               tabIndex={fleet ? undefined : 0}
+              {...dragScroll}
               className={cn(
-                'flex items-stretch gap-3',
-                // Phones: native swipe with momentum, snapping each tile to the card's inner edge.
-                // The row bleeds to the card edges so the next tile visibly peeks in.
-                '@max-[28.75rem]/gps-battery:-mx-(--card-spacing) @max-[28.75rem]/gps-battery:-my-1 @max-[28.75rem]/gps-battery:snap-x @max-[28.75rem]/gps-battery:snap-mandatory @max-[28.75rem]/gps-battery:scroll-px-(--card-spacing) @max-[28.75rem]/gps-battery:overflow-x-auto @max-[28.75rem]/gps-battery:overscroll-x-contain @max-[28.75rem]/gps-battery:px-(--card-spacing) @max-[28.75rem]/gps-battery:py-1 @max-[28.75rem]/gps-battery:[scrollbar-width:none] @max-[28.75rem]/gps-battery:[&::-webkit-scrollbar]:hidden',
+                // One swipe row at every width: native swipe with momentum on touch, mouse drag
+                // on desktop, snapping each tile to the card's inner edge. The row bleeds to the
+                // card edges so the next tile visibly peeks in. Snapping pauses while dragging.
+                '-mx-(--card-spacing) -my-1 flex snap-x snap-mandatory scroll-px-(--card-spacing) items-stretch gap-3 overflow-x-auto overscroll-x-contain px-(--card-spacing) py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+                'data-dragging:cursor-grabbing data-dragging:snap-none data-dragging:select-none',
                 'rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
               )}
             >
@@ -266,13 +245,11 @@ function BatteryCard({
                   linkToHistory={fleet}
                   now={now}
                   delay={index * 0.08}
-                  className={tileVisibility[index] ?? 'hidden'}
                 />
               ))}
             </ul>
-            <HiddenDevicesNotes
-              total={summary.total}
-              listed={summary.devices.length}
+            <HiddenDevicesNote
+              hidden={summary.total - summary.devices.length}
               linked={fleet}
             />
           </>

@@ -1,6 +1,6 @@
 # Team Adwings UI and design guidelines
 
-Status: required project instructions. Version: 119. Last updated: 2026-12-14.
+Status: required project instructions. Version: 120. Last updated: 2026-12-18.
 
 Read this guide before designing, implementing, changing, or reviewing application UI. Apply it alongside `AGENTS.md`, feature rules, and the installed library versions. This is a living standard, not a claim that every existing screen already complies.
 
@@ -112,6 +112,8 @@ Use the responsive spacing tokens in `src/styles.css` (stepping up at `md:` 768p
 Keep `თანამდებობა` as employee profile data, separate from permission-bearing account roles. Creation defaults to ordinary employee access. Put `სისტემაში წვდომა` in a closed-by-default Accordion in creation and employee editing, with selected presets visible in its summary. Explain the distinction inside and expand on validation errors. Explicit access administration remains expanded. Position edits never infer or change access.
 
 Group weekly work-location switches under the employee schedule and show the selected location beside each working day. Use ადგილზე as the default. Put date-specific changes in a separate field group on the employee edit sheet, with the date before the work location. Show saved upcoming changes beside the recurring week on the employee profile and personal schedule.
+
+HR, administrators and owners see two attention cards on the dashboard, every active block and this month's records awaiting review: დაწყება დაბლოკილია (red lock tile) and გადასამოწმებელი ჩანაწერები (yellow clipboard tile). Each shows one `text-metric` number with a quiet caption and a grouped inset list of up to five people on one muted surface with hairline dividers, each row a full-width link with the name, a caption and a chevron; review rows add a yellow count badge. The accent tile colour appears only while something waits: a clear card turns its tile neutral and shows one muted line with a green check. The row reuses the summary grid's four columns: the review card under the clock card, and the blocked card with the GPS card below it on the right, and both columns end on one line: the shorter side's last card stretches, with lists kept at the top and the footer link pinned to the bottom. The GPS card alone takes the full width. The GPS card is one scroll-snap row at every width, swiped on touch and dragged with the mouse on desktop, with the next tile peeking in. Stack everything on phones.
 
 Show a blue დისტანციურად badge immediately before the status badge in the dashboard timer header, and immediately after the today's attendance status badge in the `/manage/attendance` directory, when today's effective working day is remote.
 
@@ -740,3 +742,5 @@ Version 117 (2026-12-11): The banner's დაწვრილებით opens t
 Version 118 (2026-12-11): File exports use a raised outline **ექსპორტი** dropdown at the end of the filter row. When a file can cover different periods, the menu starts with a radio group preselected from the page's own period, then one item per format. The button shows a Spinner while the file is prepared, and one toast names the downloaded file or gives the server's Georgian reason.
 
 Version 119 (2026-12-14): Filters whose values can sensibly combine use a multi-choice pill: a shadcn Select with `multiple` and `SelectItem indicator="checkbox"` rows, a leading **ყველა ...** row that selects everything, and at least one value always kept. The filled checkbox alone marks a chosen row; these rows skip the accent row tint used for single-choice selected options. The trigger summarizes the choice (all, a named default such as **აქტიური სამუშაოები**, one label, or a count). Jobs use it for status and type; status defaults to open work so completed and rejected jobs leave the map and list, and the map's completed-jobs tool toggles the same URL filter. Nested or exclusive choices such as scope, deadline and sort stay single-choice.
+
+Version 120 (2026-12-18): The dashboard gains HR attention cards for every blocked employee and this month's records awaiting review: a large number, a grouped inset list of linked rows and an accent that appears only while something waits. They share the summary grid's columns with the GPS battery card, which becomes a swipe and mouse-drag row at every width. The dashboard drops the recent-attendance table; the weekly card links to `/attendance`, where it stays.

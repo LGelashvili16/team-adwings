@@ -4,7 +4,7 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table'
-import { IconCalendarCheck, IconHistory } from '@tabler/icons-react'
+import { IconCalendarCheck } from '@tabler/icons-react'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import {
   Table,
@@ -34,14 +34,12 @@ const columns = helper.columns([
   helper.display({ id: 'status', header: 'სტატუსი' }),
 ])
 
+/** The attendance page's work log of recent days. */
 export function RecentAttendance({
   overview,
-  workLog = false,
 }: {
   overview: AttendanceOverview
-  workLog?: boolean
 }) {
-  const TitleIcon = workLog ? IconCalendarCheck : IconHistory
   const table = useTable({
     features,
     columns,
@@ -53,18 +51,18 @@ export function RecentAttendance({
       <CardHeader>
         <CardTitle className="text-card-title flex items-center gap-control-gap">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground md:size-9 md:rounded-xl">
-            <TitleIcon
+            <IconCalendarCheck
               className="size-icon-md md:size-icon-lg"
               aria-hidden="true"
             />
           </span>
-          {workLog ? <h2>ბოლო დასწრებები</h2> : 'ბოლო დასწრებები'}
+          <h2>ბოლო დასწრებები</h2>
         </CardTitle>
       </CardHeader>
       {!overview.recent.length ? (
         <CardContent className="pb-6">
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-4 py-10 text-center">
-            <TitleIcon
+            <IconCalendarCheck
               className="size-icon-xl text-muted-foreground"
               aria-hidden="true"
             />

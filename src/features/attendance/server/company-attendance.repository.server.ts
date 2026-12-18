@@ -27,10 +27,6 @@ import {
 import { effectiveEmploymentStatus } from '#/features/employees/server/employment-status.server'
 import type { z } from 'zod'
 import { DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE } from '../company-attendance.schemas'
-import {
-  AFTER_SCHEDULE_CHECK_MINUTES,
-  EARLY_ARRIVAL_CHECK_MINUTES,
-} from '../attendance.rules'
 import type {
   companyAttendanceListSchema,
   companyAttendanceUserSchema,
@@ -41,6 +37,7 @@ import {
   countedSessionSecondsSql,
   gpsDepartureSql,
 } from './attendance-counted-time.server'
+import { sessionNeedsCheckSql } from './attendance-review-sql.server'
 
 export const COMPANY_ATTENDANCE_PAGE_SIZE = DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE
 
@@ -98,16 +95,9 @@ export async function companyAttendanceUsers(
   const hasPendingAutoClosedSql = sql<boolean>`exists (select 1 from ${attendanceSession} where ${attendanceSession.employeeId} = ${employee.id} and ${attendanceSession.workDate} = ${summary.date}::date and ${attendanceSession.autoClosedAt} is not null and ${attendanceSession.reviewState} = 'pending' and ${attendanceSession.startedAt} <= ${summary.now}::timestamptz)`
   // A block is current state, not tied to the selected date, so HR sees everyone blocked at once.
   const clockBlockedSql = sql<boolean>`exists (select 1 from ${attendanceClockBlock} where ${attendanceClockBlock.employeeId} = ${employee.id} and ${attendanceClockBlock.liftedAt} is null)`
-  // Mirrors sessionNeedsCheck on the selected date: a finished, undecided session that is after
-  // hours, on a day without scheduled hours, more than EARLY_ARRIVAL_CHECK_MINUTES before the
-  // scheduled start (early time counts only beyond the session's early-start grace, as in
-  // sessionMetrics), or more than AFTER_SCHEDULE_CHECK_MINUTES after the scheduled end. An
-  // evening automatic checkout alone is not flagged.
+  // sessionNeedsCheck on the selected date (see attendance-review-sql.server.ts).
   const s = attendanceSession
-  const beforeScheduleSecondsSql = sql`(case when floor(extract(epoch from ${s.expectedStartAt} - ${s.startedAt})) > ${s.earlyStartGraceMinutes} * 60
-      then greatest(0, floor(extract(epoch from least(${s.endedAt}, ${s.expectedStartAt}) - ${s.startedAt}))) else 0 end)`
-  const afterScheduleSecondsSql = sql`greatest(0, floor(extract(epoch from ${s.endedAt} - greatest(${s.startedAt}, ${s.expectedEndAt}))))`
-  const needsCheckSql = sql<boolean>`exists (select 1 from ${s} where ${s.employeeId} = ${employee.id} and ${s.workDate} = ${summary.date}::date and ${s.endedAt} is not null and ${s.reviewState} = 'pending' and (${s.cutoffKind} = 'after_hours' or ${s.expectedStartAt} = ${s.expectedEndAt} or ${beforeScheduleSecondsSql} > ${EARLY_ARRIVAL_CHECK_MINUTES * 60} or ${afterScheduleSecondsSql} > ${AFTER_SCHEDULE_CHECK_MINUTES * 60}))`
+  const needsCheckSql = sql<boolean>`exists (select 1 from ${s} where ${s.employeeId} = ${employee.id} and ${s.workDate} = ${summary.date}::date and ${sessionNeedsCheckSql('attendance_session')})`
   // Today means a counted, still-open GPS job visit (crew is inside a zone now); a past day means
   // a counted visit on that work date. Independent of clock-in, like the directory badge.
   const inGpsZoneSql = sql<boolean>`exists (select 1 from ${gpsJobVisitCrew} join ${gpsJobVisit} on ${gpsJobVisit.id} = ${gpsJobVisitCrew.visitId} where ${gpsJobVisitCrew.employeeId} = ${employee.id} and ${gpsJobVisitCrew.outcome} = 'recorded' and ${summary.isToday ? sql`${gpsJobVisit.confirmedExitAt} is null` : sql`${gpsJobVisit.workDate} = ${summary.date}::date`})`

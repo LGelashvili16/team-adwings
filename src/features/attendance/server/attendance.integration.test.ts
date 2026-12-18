@@ -3131,6 +3131,111 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     )
     expect(await flagged()).toEqual(['attendance-b'])
   })
+  it('summarises blocked employees and records awaiting review for HR on the dashboard', async () => {
+    const { readAttendanceAttention } =
+      await import('./attendance-attention.service.server')
+    const employeeOf = async (userId: string) =>
+      (await sql().query('select id from employee where user_id=$1', [userId]))
+        .rows[0].id as string
+    const otherEmployeeId = await employeeOf('attendance-b')
+    const managerEmployeeId = await employeeOf('review-manager')
+    // The fixture schedule is 10:00-19:00 Tbilisi (06:00Z-15:00Z).
+    const session = (employee: string, workDate: string, end: string) =>
+      sql().query(
+        `INSERT INTO attendance_session (employee_id, request_id, work_date, timezone, schedule_effective_from, expected_start_at, expected_end_at, started_at, ended_at)
+         VALUES ($1, $2, $3::date, 'Asia/Tbilisi', '2026-01-01', ($3::date + time '06:00') at time zone 'UTC', ($3::date + time '15:00') at time zone 'UTC', ($3::date + time '06:00') at time zone 'UTC', $4) RETURNING id`,
+        [employee, randomUUID(), workDate, end],
+      )
+    // Ordinary in-schedule days start pending too, but do not need a decision.
+    await session(employeeId, '2026-11-03', '2026-11-03T15:00:00Z')
+    // 20 minutes after the end needs a check; October is before the current month.
+    await session(employeeId, '2026-11-02', '2026-11-02T15:20:00Z')
+    await session(employeeId, '2026-10-05', '2026-10-05T15:20:00Z')
+    // The HR actor's own flagged record is left out: nobody approves their own.
+    await session(managerEmployeeId, '2026-11-02', '2026-11-02T15:30:00Z')
+    // A morning cutoff closed this one and blocked the employee: counted once, as blocked.
+    const forgotten = await session(
+      otherEmployeeId,
+      '2026-11-03',
+      '2026-11-04T06:00:00Z',
+    )
+    await sql().query(
+      "UPDATE attendance_session SET auto_closed_at = ended_at, schedule_cutoff_at = ended_at, cutoff_kind = 'after_hours' WHERE id = $1",
+      [forgotten.rows[0].id],
+    )
+    const block = (sessionId: string) =>
+      sql().query(
+        'INSERT INTO attendance_clock_block (employee_id, session_id, blocked_at) SELECT employee_id, id, ended_at FROM attendance_session WHERE id=$1',
+        [sessionId],
+      )
+    await block(forgotten.rows[0].id)
+    // A block still in force from a last-month session is listed too: it still stops the employee.
+    const lastMonth = await session(
+      employeeId,
+      '2026-10-30',
+      '2026-10-31T06:00:00Z',
+    )
+    await sql().query(
+      "UPDATE attendance_session SET auto_closed_at = ended_at, schedule_cutoff_at = ended_at, cutoff_kind = 'after_hours' WHERE id = $1",
+      [lastMonth.rows[0].id],
+    )
+    await block(lastMonth.rows[0].id)
+
+    // Ordinary employees, the unauthenticated and a reviewer limited to assigned employees (the
+    // fixture's HR user, whose company-wide grants are denied) are refused on the server.
+    for (const denied of [null, actor, manager])
+      await expect(readAttendanceAttention(denied)).rejects.toThrow()
+    await sql().query(
+      `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":[]}' WHERE id = 'review-manager'`,
+    )
+
+    const summary = await readAttendanceAttention(manager)
+    expect(summary.since).toBe('2026-11-01')
+    expect(summary.blocked).toEqual({
+      total: 2,
+      employees: [
+        // Longest blocked first.
+        {
+          userId: 'attendance-a',
+          name: 'ანა',
+          blockedAt: '2026-10-31T06:00:00.000Z',
+          workDate: '2026-10-30',
+          timezone: 'Asia/Tbilisi',
+          startedAt: '2026-10-30T06:00:00.000Z',
+        },
+        {
+          userId: 'attendance-b',
+          name: 'ბექა',
+          blockedAt: '2026-11-04T06:00:00.000Z',
+          workDate: '2026-11-03',
+          timezone: 'Asia/Tbilisi',
+          startedAt: '2026-11-03T06:00:00.000Z',
+        },
+      ],
+    })
+    expect(summary.review).toEqual({
+      sessions: 1,
+      employeeTotal: 1,
+      employees: [
+        {
+          userId: 'attendance-a',
+          name: 'ანა',
+          sessions: 1,
+          oldestDate: '2026-11-02',
+        },
+      ],
+    })
+
+    // Lifting the block leaves its session pending, so it moves to the review card.
+    await sql().query(
+      "UPDATE attendance_clock_block SET lifted_at = now(), lifted_by_id = 'review-admin', lift_reason = 'ტესტის შემოწმება' WHERE session_id = $1",
+      [forgotten.rows[0].id],
+    )
+    // An administrator also sees the HR actor's flagged record.
+    const lifted = await readAttendanceAttention(administrator)
+    expect(lifted.blocked.total).toBe(1)
+    expect(lifted.review).toMatchObject({ sessions: 3, employeeTotal: 3 })
+  })
   it('shows the evening premium from 21:00 to hourly employees and in the directory', async () => {
     const otherEmployeeId = (
       await sql().query("select id from employee where user_id='attendance-b'")

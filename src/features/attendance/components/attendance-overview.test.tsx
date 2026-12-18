@@ -41,6 +41,22 @@ const calls = vi.hoisted(() => ({
 function emitRealtime(topic: string, data: unknown) {
   for (const listener of calls.realtime.get(topic) ?? []) listener(data)
 }
+// The dashboard's weekly card links to the attendance page.
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({
+    to,
+    children,
+    ...props
+  }: {
+    to: string
+    children: ReactNode
+    [key: string]: unknown
+  }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+}))
 vi.mock('#/hooks/use-realtime-events', () => ({
   useRealtimeEvents: (topic: string, onEvent: (data: unknown) => void) => {
     useEffect(() => {
@@ -1068,6 +1084,13 @@ describe('persisted attendance dashboard', () => {
     ).toBeVisible()
     expect(screen.getByText('დღევანდელი თარიღი')).toBeVisible()
     expect(screen.getByRole('grid', { name: 'ნოემბერი 2026' })).toBeVisible()
+    // The dashboard drops the recent-attendance table; the weekly card links to the history.
+    expect(
+      screen.queryByRole('table', { name: 'ბოლო დასწრებები' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'დასწრების ისტორიის გახსნა' }),
+    ).toHaveAttribute('href', '/attendance')
     expect(
       screen.getByRole('timer', { name: 'ნამუშევარი დრო' }),
     ).toHaveTextContent('00:00:00')

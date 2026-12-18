@@ -9,10 +9,7 @@ import {
 import type { Permission } from '#/lib/authorization/permissions'
 import type { AttendanceTransaction } from './attendance.repository.server'
 import { dedicatedRoles } from '#/features/notifications/notification-recipients'
-import {
-  AFTER_SCHEDULE_CHECK_MINUTES,
-  EARLY_ARRIVAL_CHECK_MINUTES,
-} from '../attendance.rules'
+import { sessionNeedsCheckSql } from './attendance-review-sql.server'
 import type { AutomaticCheckoutKind } from '../attendance.rules'
 
 type Candidate = {
@@ -255,16 +252,12 @@ export async function automaticCloseWarnings(
 
 /**
  * Every finished session starts pending, so a digest for each of them would reach reviewers for
- * every ordinary working day. Only sessions that need a check (sessionNeedsCheck in
- * attendance.rules.ts, mirrored by the company directory filter) or that the morning cutoff
- * closed (auto_closed_at) are announced; ordinary in-schedule days and evening automatic
+ * every ordinary working day. Only sessions that need a check (sessionNeedsCheck, through its SQL
+ * twin in attendance-review-sql.server.ts) or that the morning cutoff closed (auto_closed_at) are
+ * announced; ordinary in-schedule days and evening automatic
  * checkouts stay in the review list without an inbox entry.
  */
-const digestNeedsCheck = sql`(s.cutoff_kind='after_hours' or s.auto_closed_at is not null
-  or s.expected_start_at=s.expected_end_at
-  or (case when floor(extract(epoch from s.expected_start_at-s.started_at)) > s.early_start_grace_minutes*60
-      then greatest(0, floor(extract(epoch from least(s.ended_at, s.expected_start_at)-s.started_at))) else 0 end) > ${EARLY_ARRIVAL_CHECK_MINUTES * 60}
-  or greatest(0, floor(extract(epoch from s.ended_at-greatest(s.started_at, s.expected_end_at)))) > ${AFTER_SCHEDULE_CHECK_MINUTES * 60})`
+const digestNeedsCheck = sql`(s.auto_closed_at is not null or ${sessionNeedsCheckSql('s')})`
 export async function digestCandidates(
   tx: AttendanceTransaction,
   instant: string,

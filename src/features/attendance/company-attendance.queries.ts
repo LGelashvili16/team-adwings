@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import {
+  readAttendanceAttentionSummary,
   readCompanyAttendanceUsers,
   readCompanyUserAttendance,
 } from './attendance.functions'
@@ -50,3 +51,17 @@ export const companyAttendanceUserQuery = (
     refetchIntervalInBackground: false,
   })
 }
+/** HR dashboard summary; useAttendanceRealtime invalidates it on live attendance changes. */
+export const attendanceAttentionQuery = (actorId: string) =>
+  queryOptions({
+    queryKey: ['company-attendance-attention', actorId],
+    queryFn: async () => {
+      const result = await readAttendanceAttentionSummary()
+      if (!result.ok) throw new Error(result.message)
+      return result.value
+    },
+    retry: false,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  })

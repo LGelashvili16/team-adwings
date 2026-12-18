@@ -94,6 +94,7 @@ export function ManualAttendanceForm({
             'team-attendance',
             'company-attendance-user',
             'company-attendance-users',
+            'company-attendance-attention',
             'company-timesheets',
             'attendance',
           ].map((key) => client.invalidateQueries({ queryKey: [key] })),

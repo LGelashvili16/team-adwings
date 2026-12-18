@@ -351,17 +351,10 @@ describe('DashboardGpsBatteryWidget', () => {
         name: 'ფურგონი 1: ბატარეა 7%, მდებარეობის ისტორიის ნახვა',
       }),
     ).toHaveAttribute('href', '/manage/gps/$deviceId')
-    // One link per possible row size; CSS container queries show the one matching the fitted
-    // tiles. The phone swipe row reaches all three listed tiles and the two-tile row leaves one
-    // more out, so the remaining four variants count 5 here.
+    // Every listed tile is in the swipe row; only trackers beyond the list are counted.
     expect(
-      screen.getAllByRole('link', { name: 'და კიდევ 6 მოწყობილობა' }),
-    ).toHaveLength(1)
-    const more = screen.getAllByRole('link', {
-      name: 'და კიდევ 5 მოწყობილობა',
-    })
-    expect(more).toHaveLength(5)
-    expect(more[0]).toHaveAttribute('href', '/manage/gps')
+      screen.getByRole('link', { name: 'და კიდევ 5 მოწყობილობა' }),
+    ).toHaveAttribute('href', '/manage/gps')
   })
 
   it('stays visible with an empty state when no tracker has reported a battery level', async () => {
@@ -428,7 +421,7 @@ describe('DashboardCrewGpsBatteryWidget', () => {
     const links = screen.getAllByRole('link')
     expect(links).toHaveLength(1)
     expect(links[0]).toHaveAttribute('href', '/jobs')
-    expect(screen.getAllByText('და კიდევ 2 მოწყობილობა')).toHaveLength(6)
+    expect(screen.getByText('და კიდევ 2 მოწყობილობა')).toBeInTheDocument()
     expect(mocks.batteryLevels).not.toHaveBeenCalled()
   })
 

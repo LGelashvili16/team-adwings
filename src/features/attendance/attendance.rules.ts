@@ -1,4 +1,5 @@
 import { formatGeorgianDateTime } from '#/lib/date-format'
+import type { Permission } from '#/lib/authorization/permissions'
 
 export function elapsedSeconds(start: string, end: string) {
   return Math.max(0, Math.floor((Date.parse(end) - Date.parse(start)) / 1000))
@@ -275,10 +276,9 @@ export const EARLY_ARRIVAL_CHECK_MINUTES = 35
  * flagged since 2026-12-18: it ends the day at the scheduled end plus the allowance, the rest
  * period follows, and work after it needs a manual entry. Payroll still treats that close as
  * incomplete attendance for its own review (isIncompleteSession). Automatically closed
- * after-hours sessions are handled by sessionAwaitsReview. The company directory's
- * `needs-check` filter and the review digest mirror this rule in SQL (needsCheckSql in
- * company-attendance.repository.server.ts, digestNeedsCheck in
- * attendance-reminder.repository.server.ts).
+ * after-hours sessions are handled by sessionAwaitsReview. sessionNeedsCheckSql in
+ * server/attendance-review-sql.server.ts is the one SQL copy, used by the directory `needs-check`
+ * filter, the review digest and the dashboard count; change it together with this rule.
  */
 export function sessionNeedsCheck(
   session: {
@@ -398,7 +398,8 @@ export function needsSessionReview(
  * and nobody has decided it yet, when it was finished outside the schedule (see
  * sessionNeedsCheck; an evening automatic checkout alone does not count), or while it stays
  * open beyond its long-session threshold. Ordinary sessions also start as `pending`, so the
- * review state alone does not mean anything needs attention.
+ * review state alone does not mean anything needs attention. sessionAwaitsReviewSql is its SQL
+ * copy for the dashboard count.
  */
 export function sessionAwaitsReview(
   session: {
@@ -469,4 +470,26 @@ export function nightLockEndsAt(
   const windowStart = nightLockWindowStart(session)
   if (!windowStart || clockOutAt < windowStart) return null
   return new Date(clockOutAt.getTime() + NIGHT_CLOCK_OUT_LOCK_HOURS * 3_600_000)
+}
+
+/**
+ * Grants for the dashboard's blocked and awaiting-review cards: company-wide readers who may
+ * also correct and unblock anyone's attendance, which are HR, administrators and owners.
+ */
+export const attendanceAttentionPermissions = [
+  'manage.access',
+  'attendance.read.all',
+  'attendance.correct.all',
+] as const satisfies ReadonlyArray<Permission>
+
+/** Employees listed on each dashboard attention card; the totals still count everyone. */
+export const ATTENTION_PREVIEW_LIMIT = 5
+
+/**
+ * First work date the dashboard's awaiting-review card counts: the first day of the company's
+ * current month. Older undecided records stay in the attendance directory and payroll. The
+ * blocked card has no window, because a block stops the employee whatever its month.
+ */
+export function attentionMonthStart(today: string) {
+  return `${today.slice(0, 7)}-01`
 }
