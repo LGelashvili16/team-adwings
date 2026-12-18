@@ -1,4 +1,8 @@
-import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
+import {
+  deliverNotifications,
+  settleNotifications,
+} from '#/features/notifications/server/notifications.service.server'
+import { preferDedicatedRecipients } from '#/features/notifications/notification-recipients'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
 import '@tanstack/react-start/server-only'
 import { businessTripTitleInRange } from '#/features/business-trips/server/business-trip-presence.server'
@@ -431,6 +435,9 @@ async function notifyLeave(
 ) {
   // Every connected account recomputes its own indicator state once this transaction commits.
   await signalRealtime(tx, { topic: 'leave', subjectId: saved.id })
+  // Earlier reviewer copies (the submission, a cancellation) are handled by this change, so they
+  // no longer wait unread for every other reviewer. The requester's own entries stay as they are.
+  await settleNotifications(tx, `leave:${saved.id}:`, saved.requesterId)
   const input = {
     eventKey: `leave:${saved.id}:${saved.revision}:${action}`,
     actorId,
@@ -447,8 +454,22 @@ async function notifyLeave(
     subjectUserId: saved.requesterId,
   }
   if (review) {
-    for await (const recipientIds of repository.notificationReviewerPages(tx))
-      await deliverNotifications(tx, { ...input, recipientIds })
+    // Reviewers are a handful of accounts, so collect them to prefer HR over administrators.
+    // The actor and requester are left out first, so HR's own request falls back to others.
+    const reviewers = []
+    for await (const page of repository.notificationReviewerPages(tx))
+      reviewers.push(
+        ...page.filter(
+          (account) =>
+            account.id !== actorId && account.id !== saved.requesterId,
+        ),
+      )
+    await deliverNotifications(tx, {
+      ...input,
+      recipientIds: preferDedicatedRecipients(reviewers, 'leave.review').map(
+        (account) => account.id,
+      ),
+    })
   } else
     await deliverNotifications(tx, {
       ...input,

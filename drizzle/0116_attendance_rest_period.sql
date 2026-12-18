@@ -1,0 +1,2 @@
+ALTER TABLE "attendance_setting" ADD COLUMN "rest_period_end_time" time DEFAULT '20:00' NOT NULL;--> statement-breakpoint
+ALTER TABLE "attendance_setting" ADD CONSTRAINT "attendance_setting_rest_period_valid" CHECK ("attendance_setting"."rest_period_end_time" between time '12:00' and time '23:59');

@@ -1,33 +1,41 @@
 import type { ReactNode } from 'react'
+import { Accordion } from '#/components/ui/accordion'
 import { formatWorkedTime } from '#/features/attendance/attendance.rules'
 import { formatCalendarWeekHeading } from '#/features/payroll/attendance-payroll.calendar'
 import { formatSalary } from '#/features/payroll/salary.presentation'
-import type { ReviewWeekEntry, ReviewWeekGroup } from '../review-sheet.filters'
-import type { SessionChainRun } from './session-chain'
-import { SessionChainRunView } from './session-chain-run'
+import type { ReviewDayGroup, ReviewWeekDays } from '../review-sheet.days'
+import { ReviewDayRow } from './review-day-row'
 
-/** One calendar week of entries: heading and counts on the left, the week's totals on the right. */
+/**
+ * One calendar week: heading and counts above one grouped list of day rows. Every week has
+ * its own accordion, but they share the open day, so only one day in the month is open.
+ */
 export function ReviewWeekGroupSection({
-  group,
-  runs,
-  renderEntry,
+  week: { group, days },
+  expandedDate,
+  onExpandedDateChange,
+  renderDay,
 }: {
-  group: ReviewWeekGroup
-  /** The week's entries in order, with cards of one overnight session in the same run. */
-  runs: readonly SessionChainRun<ReviewWeekEntry>[]
-  renderEntry: (entry: ReviewWeekEntry) => ReactNode
+  week: ReviewWeekDays
+  expandedDate: string | null
+  onExpandedDateChange: (date: string | null) => void
+  renderDay: (day: ReviewDayGroup) => ReactNode
 }) {
   const heading = formatCalendarWeekHeading(group.week)
+  const openValue =
+    expandedDate && days.some((day) => day.date === expandedDate)
+      ? [expandedDate]
+      : []
 
   return (
-    <section aria-label={heading} className="flex flex-col gap-2.5">
+    <section aria-label={heading} className="flex flex-col gap-2">
       <header className="flex items-end justify-between gap-3 px-1">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h3 className="text-label font-semibold text-foreground">
             {heading}
           </h3>
           <p className="text-caption flex flex-wrap items-center gap-x-1.5 tabular-nums">
-            <span>{group.entries.length} ჩანაწერი</span>
+            <span>{days.length} დღე</span>
             {group.needsReviewCount > 0 ? (
               <>
                 <span aria-hidden="true">·</span>
@@ -57,20 +65,20 @@ export function ReviewWeekGroupSection({
           </div>
         ) : null}
       </header>
-      <div className="flex flex-col gap-3">
-        {runs.map((run) => (
-          <SessionChainRunView
-            key={run.entries.map(entryKey).join(',')}
-            run={run}
-            entryKey={entryKey}
-            renderEntry={renderEntry}
-          />
+      <Accordion
+        value={openValue}
+        onValueChange={(value: unknown[]) => {
+          const [date] = value
+          onExpandedDateChange(typeof date === 'string' ? date : null)
+        }}
+        className="overflow-hidden rounded-2xl border bg-card shadow-card"
+      >
+        {days.map((day) => (
+          <ReviewDayRow key={day.date} day={day}>
+            {renderDay(day)}
+          </ReviewDayRow>
         ))}
-      </div>
+      </Accordion>
     </section>
   )
-}
-
-function entryKey(entry: ReviewWeekEntry) {
-  return entry.kind === 'item' ? entry.item.itemKey : `worked:${entry.date}`
 }

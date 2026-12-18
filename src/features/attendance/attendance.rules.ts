@@ -1,4 +1,5 @@
 import { formatGeorgianDateTime } from '#/lib/date-format'
+import type { Permission } from '#/lib/authorization/permissions'
 
 export function elapsedSeconds(start: string, end: string) {
   return Math.max(0, Math.floor((Date.parse(end) - Date.parse(start)) / 1000))
@@ -126,7 +127,10 @@ function nextCalendarDate(date: string) {
  *   already running when the shift ended: a clock-in at 19:13 after a 19:00 end would otherwise
  *   get the 19:15 cutoff and be closed two minutes later.
  * - A session that starts inside the day's scheduled hours is never after-hours, so a shift
- *   scheduled to start between 00:00 and 05:00 is an ordinary working session.
+ *   scheduled to start between 00:00 and 05:00 is an ordinary working session. Since 2026-12-18
+ *   an arrival within the early-start grace before the scheduled start counts as inside too, so
+ *   coming in five minutes early for a 01:00 shift is that shift, not night work closing at the
+ *   morning time with a possible night lock.
  */
 export function automaticCheckoutCutoff({
   startedAt,
@@ -136,6 +140,7 @@ export function automaticCheckoutCutoff({
   eveningTime,
   allowanceMinutes,
   morningTime,
+  earlyStartGraceMinutes,
 }: {
   startedAt: Date
   timezone: string
@@ -149,6 +154,8 @@ export function automaticCheckoutCutoff({
   allowanceMinutes: number
   /** Company-local HH:MM morning clock-out time, after the 05:00 window. */
   morningTime: string
+  /** Minutes before the scheduled start during which an arrival belongs to the shift. */
+  earlyStartGraceMinutes: number
 }): { at: Date; kind: AutomaticCheckoutKind } {
   const local = formatAttendanceLocalInput(startedAt.toISOString(), timezone)
   const localDate = local.slice(0, 10)
@@ -159,7 +166,8 @@ export function automaticCheckoutCutoff({
   const insideSchedule =
     scheduledStart !== null &&
     scheduledEnd !== null &&
-    scheduledStart <= startedAt &&
+    scheduledStart.getTime() - earlyStartGraceMinutes * 60_000 <=
+      startedAt.getTime() &&
     startedAt < scheduledEnd
   if (insideSchedule) return { at: evening, kind: 'evening' }
   if (local.slice(11, 16) < AFTER_HOURS_EARLY_MORNING_END)
@@ -179,29 +187,104 @@ export function automaticCheckoutCutoff({
   }
 }
 
+/** Default company-local end of the evening rest period; HR changes it in the attendance rules. */
+export const DEFAULT_REST_PERIOD_END_TIME = '20:00'
+
+type RestPeriodInput = {
+  /** Company-local workday the employee would clock in on. */
+  workDate: string
+  timezone: string
+  /** Scheduled end of the workday; null on a day without scheduled hours. */
+  scheduledEnd: Date | null
+  /** Company-local HH:MM evening clock-out time, used on days without scheduled hours. */
+  eveningTime: string
+  /** Minutes after a scheduled end before the evening cutoff. */
+  allowanceMinutes: number
+  /** Company-local HH:MM end of the rest period (setting, default 20:00). */
+  restEndTime: string
+}
+
 /**
- * Time outside the schedule a finished session may have before it needs a check. Before the
- * start the early-start grace already applies (see sessionMetrics); this tolerance covers the
- * whole session, so a few minutes after the scheduled end never floods the review list.
+ * Evening rest period of a workday during which nobody can start work (decided on 2026-12-18),
+ * or null when the day has none. It begins where a session running at the end of the day closes
+ * automatically, so it shares that cutoff: the scheduled end (already shortened by an approved
+ * early leave) plus the allowance, or the evening clock-out time on a day without scheduled hours.
+ * It lasts until the rest end time on the same workday. A shift ending so late that its cutoff is
+ * at or after that time has no rest period, and clock-in then starts an after-hours session.
  */
-export const OUTSIDE_SCHEDULE_CHECK_MINUTES = 15
+export function restPeriodWindow({
+  workDate,
+  timezone,
+  scheduledEnd,
+  eveningTime,
+  allowanceMinutes,
+  restEndTime,
+}: RestPeriodInput): { startsAt: Date; endsAt: Date } | null {
+  const startsAt = scheduledEnd
+    ? new Date(scheduledEnd.getTime() + allowanceMinutes * 60_000)
+    : zonedWallTimeInstant(workDate, eveningTime, timezone)
+  const endsAt = zonedWallTimeInstant(workDate, restEndTime, timezone)
+  return startsAt < endsAt ? { startsAt, endsAt } : null
+}
+
+/** True when `instant` falls inside the rest period window (start included, end excluded). */
+export function insideRestPeriod(
+  window: { startsAt: Date; endsAt: Date } | null,
+  instant: Date,
+) {
+  return (
+    window !== null && window.startsAt <= instant && instant < window.endsAt
+  )
+}
+
+/** The rest period in force at `now`, or null outside it. */
+export function restPeriodAt({
+  now,
+  ...input
+}: RestPeriodInput & { now: Date }) {
+  const window = restPeriodWindow(input)
+  return insideRestPeriod(window, now) ? window : null
+}
+
+/**
+ * Time after the scheduled end a finished session may have before it needs a check, so a few
+ * minutes after the end never floods the review list. With the default 15-minute checkout
+ * allowance a punched session cannot pass it (the evening cutoff closes it at the end plus the
+ * allowance and the rest period follows); it is reached by manual entries, corrections, or a
+ * longer allowance.
+ */
+export const AFTER_SCHEDULE_CHECK_MINUTES = 15
+
+/**
+ * Time before the scheduled start a finished session may have before it needs a check (decided
+ * on 2026-12-18). Coming in early is common and already shows as the early-start label, so only
+ * an arrival more than 35 minutes early asks a reviewer. It counts like the early-start label:
+ * nothing within the early-start grace, beyond it the full time from the actual clock-in. There
+ * is no company setting for it.
+ */
+export const EARLY_ARRIVAL_CHECK_MINUTES = 35
 
 /**
  * A finished session a reviewer should check, until it is decided:
  * - an after-hours session, even when the employee clocked out on time (for example at 09:50
  *   before the 10:00 block);
- * - an evening automatic checkout, because the real departure time is unknown;
- * - a session on a day without scheduled hours;
- * - more than OUTSIDE_SCHEDULE_CHECK_MINUTES outside the schedule, such as an early start or
- *   staying past the scheduled end.
- * The company directory's `needs-check` SQL filter mirrors this rule.
+ * - a session on a day without scheduled hours (a day off; clock-in is refused on an
+ *   unconfigured day);
+ * - more than EARLY_ARRIVAL_CHECK_MINUTES before the scheduled start;
+ * - more than AFTER_SCHEDULE_CHECK_MINUTES after the scheduled end.
+ * Early and late time are checked separately, not added up. An evening automatic checkout is not
+ * flagged since 2026-12-18: it ends the day at the scheduled end plus the allowance, the rest
+ * period follows, and work after it needs a manual entry. Payroll still treats that close as
+ * incomplete attendance for its own review (isIncompleteSession). Automatically closed
+ * after-hours sessions are handled by sessionAwaitsReview. sessionNeedsCheckSql in
+ * server/attendance-review-sql.server.ts is the one SQL copy, used by the directory `needs-check`
+ * filter, the review digest and the dashboard count; change it together with this rule.
  */
 export function sessionNeedsCheck(
   session: {
     startedAt: string
     endedAt: string | null
     cutoffKind: string | null
-    scheduleClosedAt: string | null
     expectedStartAt: string
     expectedEndAt: string
     reviewState: string
@@ -210,11 +293,10 @@ export function sessionNeedsCheck(
   if (session.reviewState !== 'pending' || !session.endedAt) return false
   if (
     session.cutoffKind === 'after_hours' ||
-    session.scheduleClosedAt ||
     session.expectedStartAt === session.expectedEndAt
   )
     return true
-  const { outsideSeconds } = sessionMetrics(
+  const { outsideSeconds, afterScheduleSeconds } = sessionMetrics(
     session.startedAt,
     session.endedAt,
     session.expectedStartAt,
@@ -222,7 +304,12 @@ export function sessionNeedsCheck(
     session.endedAt,
     session,
   )
-  return outsideSeconds > OUTSIDE_SCHEDULE_CHECK_MINUTES * 60
+  // outsideSeconds is the early part (beyond the grace) plus the part after the scheduled end.
+  const beforeScheduleSeconds = outsideSeconds - afterScheduleSeconds
+  return (
+    beforeScheduleSeconds > EARLY_ARRIVAL_CHECK_MINUTES * 60 ||
+    afterScheduleSeconds > AFTER_SCHEDULE_CHECK_MINUTES * 60
+  )
 }
 
 /**
@@ -307,10 +394,12 @@ export function needsSessionReview(
 }
 
 /**
- * A session waits for a reviewer when the system closed it automatically and nobody has decided
- * it yet, when it was finished outside the schedule (see sessionNeedsCheck), or while it stays
+ * A session waits for a reviewer when the system closed it at the morning cutoff (autoClosedAt)
+ * and nobody has decided it yet, when it was finished outside the schedule (see
+ * sessionNeedsCheck; an evening automatic checkout alone does not count), or while it stays
  * open beyond its long-session threshold. Ordinary sessions also start as `pending`, so the
- * review state alone does not mean anything needs attention.
+ * review state alone does not mean anything needs attention. sessionAwaitsReviewSql is its SQL
+ * copy for the dashboard count.
  */
 export function sessionAwaitsReview(
   session: {
@@ -320,7 +409,6 @@ export function sessionAwaitsReview(
     reviewState: string
     maxOpenHours: number
     cutoffKind: string | null
-    scheduleClosedAt: string | null
     expectedStartAt: string
     expectedEndAt: string
   } & StartGrace,
@@ -382,4 +470,26 @@ export function nightLockEndsAt(
   const windowStart = nightLockWindowStart(session)
   if (!windowStart || clockOutAt < windowStart) return null
   return new Date(clockOutAt.getTime() + NIGHT_CLOCK_OUT_LOCK_HOURS * 3_600_000)
+}
+
+/**
+ * Grants for the dashboard's blocked and awaiting-review cards: company-wide readers who may
+ * also correct and unblock anyone's attendance, which are HR, administrators and owners.
+ */
+export const attendanceAttentionPermissions = [
+  'manage.access',
+  'attendance.read.all',
+  'attendance.correct.all',
+] as const satisfies ReadonlyArray<Permission>
+
+/** Employees listed on each dashboard attention card; the totals still count everyone. */
+export const ATTENTION_PREVIEW_LIMIT = 5
+
+/**
+ * First work date the dashboard's awaiting-review card counts: the first day of the company's
+ * current month. Older undecided records stay in the attendance directory and payroll. The
+ * blocked card has no window, because a block stops the employee whatever its month.
+ */
+export function attentionMonthStart(today: string) {
+  return `${today.slice(0, 7)}-01`
 }

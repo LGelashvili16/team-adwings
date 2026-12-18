@@ -203,6 +203,36 @@ describe('trip days replace other pay', () => {
     expect(missing).toContain('2027-01-07')
   })
 
+  it('pays a one-day trip its day, daily money and both drives', () => {
+    // Out to Gori and back on Friday 8 January: both drives fall on the one trip day.
+    const gori: BusinessTripPayrollInput = {
+      ...batumi,
+      startDate: '2027-01-08',
+      endDate: '2027-01-08',
+      drives: [
+        { ...batumi.drives[0], date: '2027-01-08', seconds: 3480 },
+        { ...batumi.drives[1], date: '2027-01-08', seconds: 3480 },
+      ],
+    }
+    const result = evaluate({ term: hourly, trips: [gori] })
+    // 8 hours at 12 GEL.
+    expect(amountsByKind(result, 'business_trip_day')).toEqual([
+      ['2027-01-08', 9600],
+    ])
+    // 30 GEL plus 1 h 56 min of driving at 12 GEL (23.20).
+    expect(amountsByKind(result, 'business_trip_pay')).toEqual([
+      ['2027-01-08', 3000 + 2320],
+    ])
+
+    // A fixed salary already pays the working day; it gets the daily money and the drives at
+    // its hourly equivalent (2,100 / 168 hours = 12.50 GEL), each drive rounded on its own.
+    const fixedDay = evaluate({ term: fixed, trips: [gori] })
+    expect(amountsByKind(fixedDay, 'business_trip_day')).toEqual([])
+    expect(amountsByKind(fixedDay, 'business_trip_pay')).toEqual([
+      ['2027-01-08', 3000 + 2 * 1208],
+    ])
+  })
+
   it('pays only the trip days within the employment, and the drives on them', () => {
     // Employed from Saturday 9 January: Friday's day, daily money and drive out are not paid.
     const result = evaluate({

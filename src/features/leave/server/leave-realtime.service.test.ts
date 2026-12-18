@@ -16,6 +16,7 @@ vi.mock('./leave.repository.server', () => repository)
 vi.mock('#/lib/realtime/postgres-events.server', () => ({ signalRealtime }))
 vi.mock('#/features/notifications/server/notifications.service.server', () => ({
   deliverNotifications: vi.fn(),
+  settleNotifications: vi.fn(),
 }))
 vi.mock('#/features/scheduling/server/scheduling.service.server', () => ({
   getCompanyWorkday: vi.fn(),

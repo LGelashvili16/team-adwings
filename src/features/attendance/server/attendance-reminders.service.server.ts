@@ -15,6 +15,18 @@ import {
   openCandidates,
   saveDigestReceipts,
 } from './attendance-reminder.repository.server'
+import { automaticCheckoutTimes } from './attendance-session-settings.server'
+
+/**
+ * What an evening automatic close means for clocking in again. A close before the end of the
+ * rest period starts it (see restPeriodWindow), so the employee cannot clock in again until
+ * `restEndTime`. Both are company-local HH:MM values, so string order is time order.
+ */
+function eveningRestNotice(time: string, restEndTime: string) {
+  return time < restEndTime
+    ? `${restEndTime}-მდე დასვენების პერიოდია: სამუშაოს ხელახლა დაწყება შესაძლებელია ${restEndTime}-დან.`
+    : 'თუ კვლავ მუშაობთ, ხელახლა დააფიქსირეთ შესვლა.'
+}
 
 /**
  * A forgotten checkout on the final day remains provisional and reviewable. It ends no later
@@ -83,6 +95,7 @@ export function runAttendanceReminders(now = new Date()) {
           subjectUserId: row.subject,
         })
       }
+      const { restEndTime } = await automaticCheckoutTimes(tx)
       const closed = await automaticCloseSessions(tx, instant)
       for (const row of closed) {
         const date = formatGeorgianDate(row.date)
@@ -90,7 +103,7 @@ export function runAttendanceReminders(now = new Date()) {
           notify(
             row,
             'სამუშაო სესია ავტომატურად დასრულდა',
-            `სამუშაო დღე: ${date}. სესია ავტომატურად ${row.time}-ზე დასრულდა. თუ კვლავ მუშაობთ, ხელახლა დააფიქსირეთ შესვლა.`,
+            `სამუშაო დღე: ${date}. სესია ავტომატურად ${row.time}-ზე დასრულდა. ${eveningRestNotice(row.time, restEndTime)}`,
             { clockReminder: true },
           )
         else if (!row.blocked)
@@ -125,7 +138,7 @@ export function runAttendanceReminders(now = new Date()) {
           row,
           'სამუშაო სესია მალე დასრულდება',
           row.kind === 'evening'
-            ? `სამუშაო სესია ${row.time}-ზე ავტომატურად დასრულდება. თუ კვლავ მუშაობთ, დასრულების შემდეგ ხელახლა დააფიქსირეთ შესვლა.`
+            ? `სამუშაო სესია ${row.time}-ზე ავტომატურად დასრულდება. ${eveningRestNotice(row.time, restEndTime)}`
             : row.blocked
               ? `სამუშაო საათების შემდეგ დაწყებული სესია ${row.time}-ზე ავტომატურად დასრულდება და სამუშაოს დაწყება დაიბლოკება. თუ სამუშაო დაასრულეთ, ახლავე დააფიქსირეთ გასვლა.`
               : `სამუშაო საათების შემდეგ დაწყებული სესია ${row.time}-ზე ავტომატურად დასრულდება და გადასამოწმებლად მოინიშნება. თუ სამუშაო დაასრულეთ, ახლავე დააფიქსირეთ გასვლა.`,

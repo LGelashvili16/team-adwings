@@ -1,8 +1,5 @@
 import type { PayrollAttendanceDecisionAction } from '#/db/schema/payroll/payroll-attendance.schema'
-import {
-  fixedExtraActions,
-  isFixedExtraItemKind,
-} from '#/features/payroll/attendance-payroll/held-fixed-items.rules'
+import { isFixedExtraItemKind } from '#/features/payroll/attendance-payroll/held-fixed-items.rules'
 import {
   attendancePayrollActionLabels,
   attendancePayrollKindLabels,
@@ -10,20 +7,8 @@ import {
 import type { AttendancePayrollItem } from '#/features/payroll/attendance-payroll.types'
 import { formatGeorgianDate } from '#/lib/date-format'
 
-/**
- * Actions a reviewer may pick for an item. Missing scheduled days and salary start checks carry
- * no money, so they can only be resolved. Automatic fixed-salary extras are paid only as a manual
- * bonus or premium line, or declined; the server enforces the same rule.
- */
-export function allowedDecisionActions(
-  item: AttendancePayrollItem,
-): readonly PayrollAttendanceDecisionAction[] {
-  if (isFixedExtraItemKind(item.itemKind)) return fixedExtraActions(item)
-  return item.itemKind === 'missing_scheduled_day' ||
-    item.itemKind === 'salary_start_check'
-    ? ['resolved']
-    : ['approved', 'overridden', 'voided']
-}
+// Shared with the server, which enforces the same choices for single and bulk decisions.
+export { allowedDecisionActions } from '#/features/payroll/attendance-payroll/decision-actions.rules'
 
 /** Declining a fixed-salary extra keeps its hours on record, so it reads as "not paid" rather than "cancelled". */
 export function decisionActionLabel(

@@ -268,6 +268,7 @@ describe('session review warning', () => {
       eveningCheckoutTime: '19:00',
       morningCheckoutTime: '10:00',
       checkoutAllowanceMinutes: 30,
+      restPeriodEndTime: '20:00',
       revision: 0,
     }
     expect(attendanceAutoCheckoutSchema.safeParse(times).success).toBe(true)
@@ -280,6 +281,9 @@ describe('session review warning', () => {
       { eveningCheckoutTime: '7pm' },
       { morningCheckoutTime: '05:59' },
       { morningCheckoutTime: '14:01' },
+      { restPeriodEndTime: '11:59' },
+      { restPeriodEndTime: '24:00' },
+      { restPeriodEndTime: undefined },
     ])
       expect(
         attendanceAutoCheckoutSchema.safeParse({ ...times, ...invalid })

@@ -47,7 +47,7 @@ export function AttendanceOverview({
   greetingName?: string
   topRightWidget?: ReactNode
   bottomRightWidget?: ReactNode
-  /** Full-width dashboard slot between the summary grid and recent attendance. */
+  /** Full-width dashboard slot below the summary grid. */
   alertWidget?: ReactNode
 }) {
   // Keep this employee cache scoped to the mounted private page, including across account changes.
@@ -191,8 +191,13 @@ function OverviewContent({
             </>
           ) : null}
         </div>
-        {dashboardLayout ? alertWidget : null}
-        <RecentAttendance overview={result.value} workLog={!dashboardLayout} />
+        {/* The dashboard's weekly card covers the recent days and links to the full history, so
+            the recent-attendance table stays on the attendance page only. */}
+        {dashboardLayout ? (
+          alertWidget
+        ) : (
+          <RecentAttendance overview={result.value} />
+        )}
       </motion.div>
     </MotionConfig>
   )

@@ -2,7 +2,10 @@ import { IconRotate } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
 import type { CalendarWeek } from '#/features/payroll/attendance-payroll.calendar'
 import type { ReviewSheetFilterControls } from '../hooks/use-review-sheet-filters'
-import type { ReviewSheetStatusCounts } from '../review-sheet.filters'
+import type {
+  ReviewSheetStatusCounts,
+  ReviewSheetStatusFilter,
+} from '../review-sheet.filters'
 import { CategorySelect } from './category-select'
 import { ReviewScopeSelect } from './review-scope-select'
 import { StatusFilterPills } from './status-filter-pills'
@@ -16,11 +19,14 @@ export function ReviewFilterBar({
   controls,
   monthWeeks,
   activeWeek,
+  status,
   statusCounts,
 }: {
   controls: ReviewSheetFilterControls
   monthWeeks: readonly CalendarWeek[]
   activeWeek: CalendarWeek | null
+  /** The status in effect, including the automatic choice made before the reviewer picks one. */
+  status: ReviewSheetStatusFilter
   statusCounts: ReviewSheetStatusCounts
 }) {
   const { filters } = controls
@@ -32,7 +38,7 @@ export function ReviewFilterBar({
       className="z-10 flex flex-col gap-2 border-b bg-background/95 px-4 py-3 backdrop-blur-xs sm:sticky sm:top-0 sm:px-6"
     >
       <StatusFilterPills
-        value={filters.status}
+        value={status}
         counts={statusCounts}
         onChange={controls.setStatus}
       />

@@ -1,9 +1,9 @@
 import { queryOptions } from '@tanstack/react-query'
 import {
   getGpsHistory,
-  getGpsLowBatteryDevices,
+  getGpsBatteryLevels,
   getGpsMapDevices,
-  getOwnJobGpsLowBatteryDevices,
+  getOwnJobGpsBatteryLevels,
 } from './gps.functions'
 import { gpsTodayInTbilisi } from './gps.schemas'
 import type { GpsHistorySearch } from './gps.schemas'
@@ -54,23 +54,21 @@ export const gpsHistoryQuery = (
 export type GpsHistory = NonNullable<Awaited<ReturnType<typeof getGpsHistory>>>
 
 /** Battery levels change slowly; a 5-minute refresh keeps the dashboard current without polling the tracker table hard. */
-export const gpsLowBatteryQuery = (actorId: string) =>
+export const gpsBatteryLevelsQuery = (actorId: string) =>
   queryOptions({
-    queryKey: [...gpsKey(actorId), 'low-battery'] as const,
-    queryFn: () => getGpsLowBatteryDevices(),
+    queryKey: [...gpsKey(actorId), 'battery-levels'] as const,
+    queryFn: () => getGpsBatteryLevels(),
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   })
-export type GpsLowBatteryDevices = Awaited<
-  ReturnType<typeof getGpsLowBatteryDevices>
->
-export type GpsLowBatteryDevice = GpsLowBatteryDevices['devices'][number]
+export type GpsBatteryLevels = Awaited<ReturnType<typeof getGpsBatteryLevels>>
+export type GpsBatteryLevelDevice = GpsBatteryLevels['devices'][number]
 
 /** Same cadence as the company list; scoped server-side to trackers on the actor's open jobs. */
-export const gpsOwnJobLowBatteryQuery = (actorId: string) =>
+export const gpsOwnJobBatteryLevelsQuery = (actorId: string) =>
   queryOptions({
-    queryKey: [...gpsKey(actorId), 'own-job-low-battery'] as const,
-    queryFn: () => getOwnJobGpsLowBatteryDevices(),
+    queryKey: [...gpsKey(actorId), 'own-job-battery-levels'] as const,
+    queryFn: () => getOwnJobGpsBatteryLevels(),
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   })

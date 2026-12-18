@@ -26,6 +26,12 @@ it.each([true, false])(
       expect(nitro.options.tasks['gps:geofence-presence'].handler).toMatch(
         /gps-geofence-presence\.ts$/,
       )
+      expect(nitro.options.scheduledTasks['*/10 * * * *']).toEqual([
+        'jobs:deadline-reminders',
+      ])
+      expect(nitro.options.tasks['jobs:deadline-reminders'].handler).toMatch(
+        /job-deadline-reminders\.ts$/,
+      )
       expect(
         nitro.options.handlers.some((handler) =>
           handler.route.startsWith('/_nitro/tasks'),

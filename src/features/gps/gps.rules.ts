@@ -1,3 +1,16 @@
+import type { Permission } from '#/lib/authorization/permissions'
+
+/**
+ * Grants for the company-wide battery card: GPS readers who also put trackers on jobs, which are
+ * administrators, owners and production supervisors. HR can read GPS but does not dispatch
+ * trackers, so it gets the crew view of its own open jobs instead.
+ */
+export const gpsFleetBatteryPermissions = [
+  'manage.access',
+  'gps.read',
+  'jobs.assign',
+] as const satisfies ReadonlyArray<Permission>
+
 // A tracker normally reports every few minutes; an older fix is shown as stale.
 export const gpsStaleAfterMs = 30 * 60_000
 
@@ -22,8 +35,17 @@ export const gpsCriticalBatteryPercent = 10
  * The dashboard reads at most this many of the most depleted trackers and shows as many as fit in
  * one row. Keep in step with the row breakpoints in the dashboard battery widget.
  */
-export const gpsLowBatteryListLimit = 6
+export const gpsBatteryListLimit = 6
 
 export function isGpsBatteryCritical(percent: number) {
   return percent < gpsCriticalBatteryPercent
+}
+
+export type GpsBatteryState = 'critical' | 'low' | 'charged'
+
+/** Dashboard state for a reported charge: critical below 10%, low up to 20%, otherwise charged. */
+export function gpsBatteryState(percent: number): GpsBatteryState {
+  if (isGpsBatteryCritical(percent)) return 'critical'
+  if (percent <= gpsLowBatteryPercent) return 'low'
+  return 'charged'
 }

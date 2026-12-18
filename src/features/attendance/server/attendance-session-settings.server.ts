@@ -8,6 +8,7 @@ import {
   DEFAULT_EVENING_CHECKOUT_TIME,
   DEFAULT_LATE_START_GRACE_MINUTES,
   DEFAULT_MORNING_CHECKOUT_TIME,
+  DEFAULT_REST_PERIOD_END_TIME,
 } from '../attendance.rules'
 
 type SettingReader = Pick<
@@ -45,7 +46,10 @@ export function wallClockTime(value: string) {
   return value.slice(0, 5)
 }
 
-/** Company-local evening and morning clock-out times and the allowance after a scheduled end, used when a session starts. */
+/**
+ * Company-local evening and morning clock-out times, the allowance after a scheduled end (copied
+ * when a session starts) and the end of the evening rest period (read live at each clock-in).
+ */
 export async function automaticCheckoutTimes(tx: SettingReader) {
   const setting = (
     await tx
@@ -53,6 +57,7 @@ export async function automaticCheckoutTimes(tx: SettingReader) {
         evening: attendanceSetting.eveningCheckoutTime,
         morning: attendanceSetting.morningCheckoutTime,
         allowance: attendanceSetting.checkoutAllowanceMinutes,
+        restEnd: attendanceSetting.restPeriodEndTime,
       })
       .from(attendanceSetting)
       .limit(1)
@@ -65,5 +70,8 @@ export async function automaticCheckoutTimes(tx: SettingReader) {
       setting?.morning ?? DEFAULT_MORNING_CHECKOUT_TIME,
     ),
     allowanceMinutes: setting?.allowance ?? DEFAULT_CHECKOUT_ALLOWANCE_MINUTES,
+    restEndTime: wallClockTime(
+      setting?.restEnd ?? DEFAULT_REST_PERIOD_END_TIME,
+    ),
   }
 }

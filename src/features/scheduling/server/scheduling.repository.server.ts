@@ -618,7 +618,11 @@ export async function employeeNotificationContext(
   return { ...person, week: await readEmployeeWeekByUser(tx, person.userId) }
 }
 
-export async function* inheritingEmployeePages(tx: ScheduleTransaction) {
+/** Active employees with active accounts in bounded pages; `inheritingOnly` keeps those without their own week. */
+export async function* inheritingEmployeePages(
+  tx: ScheduleTransaction,
+  inheritingOnly = true,
+) {
   let cursor = ''
   for (;;) {
     const people = await tx
@@ -634,7 +638,7 @@ export async function* inheritingEmployeePages(tx: ScheduleTransaction) {
           gt(employee.userId, cursor),
           eq(employee.status, 'active'),
           eq(user.accessState, 'active'),
-          isNull(employeeWorkSchedule.employeeId),
+          inheritingOnly ? isNull(employeeWorkSchedule.employeeId) : undefined,
         ),
       )
       .orderBy(asc(employee.userId))

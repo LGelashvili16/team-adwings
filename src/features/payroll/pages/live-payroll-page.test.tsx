@@ -807,8 +807,12 @@ describe('LivePayrollPage', () => {
       await screen.findByRole('button', { name: 'Demetrius Boyle' }),
     )
 
+    // The sheet opens on the waiting day; the settled one shows under "all".
+    expect(await screen.findByText(/ხუთშაბათი, 12/)).toBeInTheDocument()
+    expect(screen.queryByText(/ხუთშაბათი, 5/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /ყველა\s*\(2\)/ }))
     // Clean Georgian weekday headings instead of duplicate ISO titles
-    expect(await screen.findByText(/ხუთშაბათი, 5/)).toBeInTheDocument()
+    expect(screen.getByText(/ხუთშაბათი, 5/)).toBeInTheDocument()
     expect(screen.getByText(/ხუთშაბათი, 12/)).toBeInTheDocument()
     // Weekly grouping headers present
     expect(screen.getByText(/კვირა 2 · 2-8/)).toBeInTheDocument()

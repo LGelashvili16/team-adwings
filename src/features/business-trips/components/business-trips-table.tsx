@@ -1,11 +1,16 @@
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   createColumnHelper,
   tableFeatures,
   useTable,
 } from '@tanstack/react-table'
-import { IconChevronRight, IconMapPin, IconUsers } from '@tabler/icons-react'
+import {
+  IconArrowRight,
+  IconChevronRight,
+  IconMapPin,
+  IconUsers,
+} from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import {
   Table,
@@ -53,7 +58,22 @@ export function BusinessTripsTable({
                   className="mt-0.5 size-icon-xs shrink-0"
                   aria-hidden="true"
                 />
-                {info.row.original.stopLabels.join(' → ')}
+                <span className="flex min-w-0 flex-wrap items-center gap-x-1">
+                  {info.row.original.stopLabels.map((label, index) => (
+                    <Fragment key={index}>
+                      {index > 0 ? (
+                        <>
+                          <IconArrowRight
+                            className="size-icon-xs shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="sr-only">-</span>
+                        </>
+                      ) : null}
+                      <span>{label}</span>
+                    </Fragment>
+                  ))}
+                </span>
               </span>
             </div>
           ),

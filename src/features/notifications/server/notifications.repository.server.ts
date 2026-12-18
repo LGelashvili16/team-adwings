@@ -206,6 +206,39 @@ export async function acknowledgeRelated(
     await signalRealtime(tx, { topic: 'notifications', recipientId: actorId })
 }
 
+/**
+ * Marks every still-unread entry of one business item as seen once someone has handled it, such
+ * as the other reviewers' copies of a leave request that was just decided. Event keys of one item
+ * share a prefix. The 30-day retention keeps this scan small; it uses no index on purpose.
+ */
+export async function settleEvents(
+  tx: NotificationTransaction,
+  eventKeyPrefix: string,
+  exceptRecipientId?: string,
+) {
+  const settled = await tx
+    .update(notification)
+    .set({ seenAt: sql`now()` })
+    .where(
+      and(
+        sql`starts_with(${notification.eventKey}, ${eventKeyPrefix})`,
+        isNull(notification.deletedAt),
+        isNull(notification.seenAt),
+        exceptRecipientId
+          ? sql`${notification.recipientId} <> ${exceptRecipientId}`
+          : undefined,
+      ),
+    )
+    .returning({ recipientId: notification.recipientId })
+  await signalRealtimeBatch(
+    tx,
+    [...new Set(settled.map((row) => row.recipientId))].map((recipientId) => ({
+      topic: 'notifications' as const,
+      recipientId,
+    })),
+  )
+}
+
 export async function liveNotification(recipientId: string, id: string) {
   const subjectUser = alias(user, 'notification_subject_user')
   const subjectEmployee = alias(employee, 'notification_subject_employee')

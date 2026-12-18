@@ -22,11 +22,9 @@ it('allows all known roles and an empty list, but rejects unknown and duplicate 
       notificationSettingsSchema.safeParse({ jobNotificationRoles }).success,
     ).toBe(false)
   }
+  // Claimers and dispatchers; administrators and owners opt in explicitly.
   expect(defaultJobNotificationRoles).toEqual([
     'production_specialist',
     'supervisor',
-    'sales_manager',
-    'admin',
-    'owner',
   ])
 })

@@ -8,6 +8,8 @@ import {
 } from '#/lib/authorization/permissions'
 import type { Permission } from '#/lib/authorization/permissions'
 import type { AttendanceTransaction } from './attendance.repository.server'
+import { dedicatedRoles } from '#/features/notifications/notification-recipients'
+import { sessionNeedsCheckSql } from './attendance-review-sql.server'
 import type { AutomaticCheckoutKind } from '../attendance.rules'
 
 type Candidate = {
@@ -58,7 +60,10 @@ const validOverrides = sql`jsonb_array_length(p.allow)<=${permissionSchema.optio
       and not exists (select 1 from jsonb_array_elements_text(p.allow) g(value) where p.deny ? g.value)`
 // Mirror the current policy, including fail-closed handling of malformed persisted overrides.
 // Active HR, admin, and owner reviewers automatically receive company-wide alerts (excluding self).
-const reviewers = sql`select e.id as employee_id, u.id as recipient from employee e
+// Whether the reviewer holds company-wide attendance access through a dedicated role (HR) or an
+// individual grant, rather than only as an administrator or owner; see preferDedicatedRecipients.
+const dedicatedReviewer = sql`(not (p.deny ? 'attendance.read.all') and (p.roles && ${array(dedicatedRoles('attendance.read.all'))} or p.allow ? 'attendance.read.all'))`
+const reviewers = sql`select e.id as employee_id, u.id as recipient, ${dedicatedReviewer} as dedicated from employee e
   join "user" u on u.access_state='active' and u.id<>e.user_id
   left join employee re on re.user_id=u.id
   ${userPolicy}
@@ -74,6 +79,25 @@ const reviewers = sql`select e.id as employee_id, u.id as recipient from employe
         )
       )
     else false end`
+/**
+ * Reviewers who act on an employee's attendance alerts: the assigned reviewers and company-wide
+ * HR. Administrators and owners hold the same access but receive the alert only when no dedicated
+ * reviewer exists for that employee (for example the HR manager's own session).
+ */
+const preferredReviewers = sql`select r.employee_id, r.recipient from (${reviewers}) r
+  where r.dedicated
+    or exists (select 1 from attendance_reviewer a where a.employee_id=r.employee_id and a.reviewer_id=r.recipient)
+    or not exists (select 1 from (${reviewers}) other where other.employee_id=r.employee_id and other.dedicated)`
+/**
+ * Reviewers for routine attendance alerts (review digests, long open sessions). An employee's
+ * assigned reviewers handle them; company-wide reviewers receive them only for an employee
+ * without an eligible assigned reviewer, so the same alert does not reach every manager.
+ */
+const focusedReviewers = sql`select r.employee_id, r.recipient from (${preferredReviewers}) r
+  where exists (select 1 from attendance_reviewer a where a.employee_id=r.employee_id and a.reviewer_id=r.recipient)
+    or not exists (select 1 from (${reviewers}) assigned
+      join attendance_reviewer a on a.employee_id=assigned.employee_id and a.reviewer_id=assigned.recipient
+      where assigned.employee_id=r.employee_id)`
 /**
  * Employees whose account may unblock others (HR, admin and owner by default, through
  * attendance.correct.all). They are never blocked: nobody can lift their own block, and a sole
@@ -121,7 +145,9 @@ export async function checkinCandidates(
       and t.start at time zone cfg.timezone=d.day+h.start and t.finish at time zone cfg.timezone=d.day+h.finish
       and not exists (select 1 from company_non_working_day n where n.date=d.day and n.removed_at is null)
       and not exists (select 1 from attendance_session s where s.employee_id=e.id and (s.ended_at is null or s.work_date=d.day))
-      and not exists (select 1 from leave_request l where l.requester_id=e.user_id and l.status='approved' and l.start_date<=d.day and (l.end_date is null or d.day<=l.end_date))
+      -- An approved early leave keeps the day a working day (the employee still comes in and leaves
+      -- early), so only real absences suppress the start reminder.
+      and not exists (select 1 from leave_request l where l.requester_id=e.user_id and l.status='approved' and l.kind<>'early_leave' and l.start_date<=d.day and (l.end_date is null or d.day<=l.end_date))
       -- A trip day is paid as 8 hours and clock-in is refused on it (business trips, decision 18),
       -- so the person is not told to clock in.
       and not exists (select 1 from business_trip_member m join business_trip bt on bt.id=m.trip_id
@@ -136,7 +162,7 @@ export async function openCandidates(
   excessive: boolean,
 ) {
   const recipients = excessive
-    ? sql`select active.user_id as recipient from (${activeEmployees}) active where active.id=e.id union all select r.recipient from (${reviewers}) r where r.employee_id=e.id`
+    ? sql`select active.user_id as recipient from (${activeEmployees}) active where active.id=e.id union all select r.recipient from (${focusedReviewers}) r where r.employee_id=e.id`
     : sql`select active.user_id as recipient from (${activeEmployees}) active where active.id=e.id`
   const due = excessive
     ? sql`s.started_at+make_interval(hours=>s.max_open_hours)`
@@ -198,7 +224,7 @@ export async function automaticCloseSessions(
       from outcome c join employee e on e.id=c.employee_id
       cross join lateral (
         select e.user_id recipient
-        union select reviewer.recipient from (${reviewers}) reviewer
+        union select reviewer.recipient from (${preferredReviewers}) reviewer
           where c.kind='after_hours' and reviewer.employee_id=e.id
       ) r`)
   ).rows
@@ -224,6 +250,14 @@ export async function automaticCloseWarnings(
   ).rows
 }
 
+/**
+ * Every finished session starts pending, so a digest for each of them would reach reviewers for
+ * every ordinary working day. Only sessions that need a check (sessionNeedsCheck, through its SQL
+ * twin in attendance-review-sql.server.ts) or that the morning cutoff closed (auto_closed_at) are
+ * announced; ordinary in-schedule days and evening automatic
+ * checkouts stay in the review list without an inbox entry.
+ */
+const digestNeedsCheck = sql`(s.auto_closed_at is not null or ${sessionNeedsCheckSql('s')})`
 export async function digestCandidates(
   tx: AttendanceTransaction,
   instant: string,
@@ -231,9 +265,10 @@ export async function digestCandidates(
   return (
     await tx.execute<DigestCandidate>(sql`with c as (select e.user_id subject, r.recipient, s.work_date::text date, s.id session,s.revision,
     'review-digest:'||e.id||':'||s.work_date||':'||floor(extract(epoch from ${instant}::timestamptz)/3600)::bigint as key
-    from attendance_session s join employee e on e.id=s.employee_id join (${reviewers}) r on r.employee_id=e.id
+    from attendance_session s join employee e on e.id=s.employee_id join (${focusedReviewers}) r on r.employee_id=e.id
     left join attendance_digest_receipt seen on seen.reviewer_id=r.recipient and seen.session_id=s.id
     where s.ended_at is not null and s.review_state='pending' and (seen.revision is null or seen.revision<s.revision)
+    and ${digestNeedsCheck}
     and (s.work_date<(${instant}::timestamptz at time zone s.timezone)::date or s.expected_end_at<=${instant}::timestamptz)
     ) select * from c where ${undelivered} order by date,subject,recipient,session limit ${limit}`)
   ).rows

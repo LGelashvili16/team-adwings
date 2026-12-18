@@ -13,5 +13,8 @@ export function useAttendanceRealtime(actorId: string) {
     void client.invalidateQueries({
       queryKey: ['company-attendance-user', actorId],
     })
+    void client.invalidateQueries({
+      queryKey: ['company-attendance-attention', actorId],
+    })
   })
 }

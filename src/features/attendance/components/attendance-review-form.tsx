@@ -81,6 +81,9 @@ export function AttendanceReviewForm({
       await Promise.all([
         client.invalidateQueries({ queryKey: ['team-attendance'] }),
         client.invalidateQueries({ queryKey: ['company-attendance-user'] }),
+        client.invalidateQueries({
+          queryKey: ['company-attendance-attention'],
+        }),
         client.invalidateQueries({ queryKey: ['company-timesheets'] }),
       ])
     },

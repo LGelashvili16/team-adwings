@@ -13,6 +13,8 @@ import { planTravelLeg } from '#/features/gps/gps-travel.rules'
 import { resolveRatesForMonth } from '#/features/payroll/rates/server/payroll-rates.timeline.server'
 import { currentAccount } from '#/features/payroll/server/payroll-settings.repository.server'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
+import { deliverNotificationBatch } from '#/features/notifications/server/notifications.service.server'
+import { formatGeorgianDate } from '#/lib/date-format'
 import { assertPermissions } from '#/lib/authorization/access'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import {
@@ -701,6 +703,14 @@ export async function saveBusinessTrip(actor: Actor | null, input: unknown) {
       })),
     )
 
+    await notifyTripMembers(tx, {
+      tripId,
+      revision: editedTripId ? expectedRevision + 1 : 0,
+      title: form.title,
+      actorId: actor.id,
+      before: before?.members ?? [],
+      after: form.members,
+    })
     await writeEvent(tx, {
       tripId,
       actorId: actor.id,
@@ -796,6 +806,93 @@ export async function previewBusinessTripPay(
 }
 
 /** Locks an active trip and checks the revision the page was loaded with. */
+type TripMemberDates = {
+  employeeId: string
+  startDate: string
+  endDate: string
+}
+/**
+ * Tells each person what a trip save or cancellation changed for them: added, taken off, their
+ * own dates moved, or the whole trip cancelled. People whose part is unchanged hear nothing, so
+ * an HR edit to stops or the allowance does not notify the whole crew. The clock card shows the
+ * trip on its days, so these notices carry dates instead of a link.
+ */
+async function notifyTripMembers(
+  tx: BusinessTripTransaction,
+  change: {
+    tripId: string
+    revision: number
+    title: string
+    actorId: string
+    before: readonly TripMemberDates[]
+    after: readonly TripMemberDates[]
+    /** Present when the trip is cancelled; empty when HR gave no reason. */
+    cancelReason?: string
+  },
+) {
+  const accounts = new Map(
+    (
+      await repository.employeeAccounts(tx, [
+        ...new Set(
+          [...change.before, ...change.after].map((item) => item.employeeId),
+        ),
+      ])
+    ).map((row) => [row.id, row.userId]),
+  )
+  const dates = (member: TripMemberDates) =>
+    `${formatGeorgianDate(member.startDate)} - ${formatGeorgianDate(member.endDate)}`
+  const messages = []
+  for (const member of change.after) {
+    const previous = change.before.find(
+      (item) => item.employeeId === member.employeeId,
+    )
+    if (
+      previous &&
+      previous.startDate === member.startDate &&
+      previous.endDate === member.endDate
+    )
+      continue
+    messages.push({
+      employeeId: member.employeeId,
+      kind: previous ? 'dates' : 'added',
+      title: previous
+        ? 'მივლინების თარიღები შეიცვალა'
+        : 'მივლინებაში დაგამატეს',
+      body: `${change.title}. ${dates(member)}. მივლინების დღეებში სამუშაოს დაწყება არ არის საჭირო.`,
+    })
+  }
+  for (const member of change.before) {
+    if (change.after.some((item) => item.employeeId === member.employeeId))
+      continue
+    const cancelled = change.cancelReason !== undefined
+    messages.push({
+      employeeId: member.employeeId,
+      kind: cancelled ? 'cancelled' : 'removed',
+      title: cancelled ? 'მივლინება გაუქმდა' : 'მივლინებიდან ამოგიღეს',
+      body: `${change.title}. ${dates(member)}. ამ დღეებში სამუშაოს დაწყებას ჩვეულებრივ აღრიცხავთ.${
+        change.cancelReason ? ` ${change.cancelReason}` : ''
+      }`,
+    })
+  }
+  await deliverNotificationBatch(
+    tx,
+    messages.flatMap((message) => {
+      const userId = accounts.get(message.employeeId)
+      return userId
+        ? [
+            {
+              eventKey: `business-trip:${change.tripId}:${change.revision}:${message.kind}`,
+              recipientIds: [userId],
+              actorId: change.actorId,
+              title: message.title,
+              body: message.body.slice(0, 2000),
+            },
+          ]
+        : []
+    }),
+  )
+}
+
 async function lockActiveTrip(
   tx: BusinessTripTransaction,
   tripId: string,
@@ -809,16 +906,18 @@ async function lockActiveTrip(
   return trip
 }
 
-/** Cancels a trip with a reason (decision 15); it then pays nothing and cannot be edited. */
 /**
- * Recorded when HR cancels without a reason: the trip and its history both need a 5 to 500
- * character reason in the database, and this note says plainly that none was given.
+ * Recorded when HR cancels a trip or corrects a drive without a reason: the database needs a 5 to
+ * 500 character reason on a cancelled trip, a manual drive and their history rows, and this note
+ * says plainly that none was given.
  */
-const NO_CANCEL_REASON = 'მიზეზი არ მიუთითებია.'
+const NO_REASON_NOTE = 'მიზეზი არ მიუთითებია.'
+
+/** Cancels a trip, with an optional reason (decision 15); it then pays nothing and cannot be edited. */
 
 export async function cancelBusinessTrip(actor: Actor | null, input: unknown) {
   const data = cancelBusinessTripSchema.parse(input)
-  const reason = data.reason || NO_CANCEL_REASON
+  const reason = data.reason || NO_REASON_NOTE
   return db.transaction(async (tx) => {
     const authorized = await authorize(tx, actor)
     const trip = await lockActiveTrip(tx, data.tripId, data.revision)
@@ -831,6 +930,15 @@ export async function cancelBusinessTrip(actor: Actor | null, input: unknown) {
         revision: trip.revision + 1,
       })
       .where(eq(businessTrip.id, trip.id))
+    await notifyTripMembers(tx, {
+      tripId: trip.id,
+      revision: trip.revision + 1,
+      title: trip.title,
+      actorId: authorized.id,
+      before: await repository.readMembers(tx, trip.id),
+      after: [],
+      cancelReason: data.reason,
+    })
     await writeEvent(tx, {
       tripId: trip.id,
       actorId: authorized.id,
@@ -949,12 +1057,13 @@ export async function recalculateBusinessTrip(
   })
 }
 
-/** HR's own distance and drive time for one drive, with a reason (decision 14). */
+/** HR's own distance and drive time for one drive, with an optional reason (decision 14). */
 export async function correctBusinessTripDrive(
   actor: Actor | null,
   input: unknown,
 ) {
   const data = correctTripDriveSchema.parse(input)
+  const reason = data.reason || NO_REASON_NOTE
   return db.transaction(async (tx) => {
     const authorized = await authorize(tx, actor)
     const trip = await lockActiveTrip(tx, data.tripId, data.revision)
@@ -971,7 +1080,7 @@ export async function correctBusinessTripDrive(
         routeSeconds: seconds,
         routeSource: 'manual',
         routeCheckedAt: new Date(),
-        manualReason: data.reason,
+        manualReason: reason,
       })
       .where(eq(businessTripDrive.id, drive.id))
     await tx
@@ -982,7 +1091,7 @@ export async function correctBusinessTripDrive(
       tripId: trip.id,
       actorId: authorized.id,
       action: 'drive_corrected',
-      reason: data.reason,
+      reason,
       before: {
         driveId: drive.id,
         meters: drive.routeMeters,

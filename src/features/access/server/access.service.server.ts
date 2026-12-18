@@ -557,6 +557,7 @@ export async function editEmployeeDetails(
           manager.id,
           { remoteWeekdays: input.remoteWeekdays, override },
           tx,
+          { notify: true },
         )
         if (result.recurringChanged) {
           const days = [...(input.remoteWeekdays ?? [])].sort().join(', ')

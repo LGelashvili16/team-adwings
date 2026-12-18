@@ -13,6 +13,7 @@ import {
   DEFAULT_EVENING_CHECKOUT_TIME,
   DEFAULT_LATE_START_GRACE_MINUTES,
   DEFAULT_MORNING_CHECKOUT_TIME,
+  DEFAULT_REST_PERIOD_END_TIME,
 } from '../attendance.rules'
 import { AttendanceWorkflowError } from './attendance.service.server'
 import { transactAttendance } from './attendance.repository.server'
@@ -35,6 +36,7 @@ async function readSetting(
       eveningCheckoutTime: DEFAULT_EVENING_CHECKOUT_TIME,
       morningCheckoutTime: DEFAULT_MORNING_CHECKOUT_TIME,
       checkoutAllowanceMinutes: DEFAULT_CHECKOUT_ALLOWANCE_MINUTES,
+      restPeriodEndTime: DEFAULT_REST_PERIOD_END_TIME,
       lateStartGraceMinutes: DEFAULT_LATE_START_GRACE_MINUTES,
       earlyStartGraceMinutes: DEFAULT_EARLY_START_GRACE_MINUTES,
       revision: 0,
@@ -43,6 +45,7 @@ async function readSetting(
     ...setting,
     eveningCheckoutTime: wallClockTime(setting.eveningCheckoutTime),
     morningCheckoutTime: wallClockTime(setting.morningCheckoutTime),
+    restPeriodEndTime: wallClockTime(setting.restPeriodEndTime),
   }
 }
 
@@ -63,6 +66,7 @@ async function updateSetting(
       | 'eveningCheckoutTime'
       | 'morningCheckoutTime'
       | 'checkoutAllowanceMinutes'
+      | 'restPeriodEndTime'
       | 'lateStartGraceMinutes'
       | 'earlyStartGraceMinutes'
     >
@@ -95,7 +99,10 @@ async function updateSetting(
   })
 }
 
-/** New clock-out times apply to sessions started afterwards; open sessions keep the cutoff they captured. */
+/**
+ * New clock-out times apply to sessions started afterwards; open sessions keep the cutoff they
+ * captured. The rest period end applies from the next clock-in, because it is never copied.
+ */
 export async function saveAttendanceAutoCheckout(
   actor: Actor | null,
   input: unknown,
@@ -108,6 +115,7 @@ export async function saveAttendanceAutoCheckout(
       eveningCheckoutTime: data.eveningCheckoutTime,
       morningCheckoutTime: data.morningCheckoutTime,
       checkoutAllowanceMinutes: data.checkoutAllowanceMinutes,
+      restPeriodEndTime: data.restPeriodEndTime,
     },
     {
       action: 'attendance.limit_changed',

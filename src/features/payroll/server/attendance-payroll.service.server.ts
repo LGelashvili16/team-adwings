@@ -23,8 +23,10 @@ import {
 } from '../attendance-payroll/effective-terms.rules'
 import {
   attendancePayrollDetailSchema,
+  saveAttendancePayrollBulkDecisionSchema,
   saveAttendancePayrollDecisionSchema,
 } from '../attendance-payroll.schemas'
+import { bulkDecisionAction } from '../attendance-payroll/decision-actions.rules'
 import { resolveRatesForMonth } from '../rates/server/payroll-rates.timeline.server'
 import { currentAccount } from './payroll-settings.repository.server'
 import * as salaries from './salary.repository.server'
@@ -384,6 +386,76 @@ function assertActionFits(
     )
 }
 
+/**
+ * Checks one requested decision against the month as it is now, for single and bulk decisions:
+ * the item still exists with the source the reviewer saw, the actor holds the item's review grant,
+ * the action fits the item, nobody decided it meanwhile and its payment stage is not paid yet.
+ */
+async function checkDecisionItem(
+  tx: PayrollTransaction,
+  {
+    actor,
+    employeeId,
+    month,
+    items,
+    paidStages,
+    request,
+    action,
+  }: {
+    actor: Parameters<typeof assertPermission>[0]
+    employeeId: string
+    month: string
+    items: readonly AttendancePayrollItem[]
+    // Stages that already have a recorded payment for this employee and month.
+    paidStages: ReadonlySet<string>
+    request: {
+      itemKey: string
+      itemKind: string
+      sourceHash: string
+      expectedVersion: number
+    }
+    action: PayrollAttendanceDecisionAction
+  },
+) {
+  const item = items.find(
+    (entry) =>
+      entry.itemKey === request.itemKey && entry.itemKind === request.itemKind,
+  )
+  if (!item)
+    throw new AttendancePayrollError(
+      'გამოთვლილი ჩანაწერი აღარ არსებობს. განაახლეთ გვერდი.',
+    )
+  // GPS approval moves money into salary, so it has its own grant.
+  assertPermission(
+    actor,
+    isGpsItemKind(item.itemKind)
+      ? 'payroll.gps.review'
+      : 'payroll.attendance.review',
+  )
+  if (item.sourceHash !== request.sourceHash)
+    throw new AttendancePayrollError(
+      'წყარო მონაცემები შეიცვალა. განაახლეთ და ხელახლა გადაამოწმეთ ჩანაწერი.',
+    )
+  assertActionFits(item, action)
+  const latestVersion = await repository.latestDecisionVersion(
+    tx,
+    employeeId,
+    month,
+    request.itemKey,
+  )
+  if (latestVersion !== request.expectedVersion)
+    throw new AttendancePayrollError(
+      'ეს ჩანაწერი უკვე გადაამოწმა სხვა მომხმარებელმა. განაახლეთ გვერდი.',
+    )
+  // Protect already-published payment stages from silent retroactive overrides. Approved GPS
+  // moves money into salary, so a paid stage locks GPS items too.
+  if (paidStages.has(item.stage))
+    throw new AttendancePayrollError(
+      'ამ ეტაპის თანხა უკვე გაცემულია და ვერ შეიცვლება. გაცემის შემდეგ კორექტირება უნდა აისახოს მომდევნო ეტაპზე.',
+    )
+  return { item, latestVersion }
+}
+
 export async function saveAttendancePayrollDecision(
   actor: Actor | null,
   input: unknown,
@@ -423,49 +495,20 @@ export async function saveAttendancePayrollDecision(
       today: workday.date,
       timezone: workday.timezone,
     })
-    const item = evaluation.items.find(
-      (entry) =>
-        entry.itemKey === data.itemKey && entry.itemKind === data.itemKind,
-    )
-    if (!item)
-      throw new AttendancePayrollError(
-        'გამოთვლილი ჩანაწერი აღარ არსებობს. განაახლეთ გვერდი.',
-      )
-    // GPS approval moves money into salary, so it has its own grant.
-    assertPermission(
-      currentActor,
-      isGpsItemKind(item.itemKind)
-        ? 'payroll.gps.review'
-        : 'payroll.attendance.review',
-    )
-    if (item.sourceHash !== data.sourceHash)
-      throw new AttendancePayrollError(
-        'წყარო მონაცემები შეიცვალა. განაახლეთ და ხელახლა გადაამოწმეთ ჩანაწერი.',
-      )
-    assertActionFits(item, data.action)
-    const latestVersion = await repository.latestDecisionVersion(
-      tx,
-      target.id,
-      data.month,
-      data.itemKey,
-    )
-    if (latestVersion !== data.expectedVersion)
-      throw new AttendancePayrollError(
-        'ეს ჩანაწერი უკვე გადაამოწმა სხვა მომხმარებელმა. განაახლეთ გვერდი.',
-      )
-    // Protect already-published payment stages from silent retroactive overrides. GPS items are a
-    // reference that no payment contains, so their review stays open.
     const payments = await monthlyRepository.employeePayments(
       tx,
       target.id,
       data.month,
     )
-    // Approved GPS moves money into salary, so a paid stage locks GPS items too.
-    if (payments.some((payment) => payment.stage === item.stage)) {
-      throw new AttendancePayrollError(
-        'ამ ეტაპის თანხა უკვე გაცემულია და ვერ შეიცვლება. გაცემის შემდეგ კორექტირება უნდა აისახოს მომდევნო ეტაპზე.',
-      )
-    }
+    const { item, latestVersion } = await checkDecisionItem(tx, {
+      actor: currentActor,
+      employeeId: target.id,
+      month: data.month,
+      items: evaluation.items,
+      paidStages: new Set(payments.map((payment) => payment.stage)),
+      request: data,
+      action: data.action,
+    })
 
     if (data.action === 'converted') {
       if (
@@ -516,5 +559,125 @@ export async function saveAttendancePayrollDecision(
       commandHash,
     })
     return { version: nextVersion }
+  })
+}
+
+/**
+ * Records one reviewer choice on several waiting items of one employee and month, for example
+ * confirming every day whose session closed automatically. The whole batch is one transaction:
+ * each item passes the same checks as a single decision and gets its own audit row with the
+ * shared reason, and if any item fails, nothing is saved.
+ */
+export async function saveAttendancePayrollBulkDecision(
+  actor: Actor | null,
+  input: unknown,
+) {
+  const data = saveAttendancePayrollBulkDecisionSchema.parse(input)
+  const commandHashFor = (itemKey: string) =>
+    fingerprint({
+      operation: 'attendance-bulk-decision',
+      month: data.month,
+      userId: data.userId,
+      choice: data.choice,
+      reason: data.reason,
+      item: data.items.find((item) => item.itemKey === itemKey),
+    })
+  return repository.transactAttendancePayroll(async (tx) => {
+    const currentActor = await authorize(tx, actor, true)
+    if (currentActor.id === data.userId)
+      throw new AttendancePayrollError(
+        'საკუთარი გამოთვლების გადამოწმება ან შეცვლა დაუშვებელია.',
+      )
+    // Locks are taken in a fixed order so two overlapping retries cannot deadlock.
+    const requestIds = data.items.map((item) => item.requestId).sort()
+    for (const requestId of requestIds)
+      await repository.lockDecisionCommand(tx, currentActor.id, requestId)
+
+    // The batch commits as a whole, so either every request ID is new or this is a retry.
+    const priors = await Promise.all(
+      data.items.map(async (item) => ({
+        item,
+        prior: (
+          await repository.decisionRetry(tx, currentActor.id, item.requestId)
+        ).at(0),
+      })),
+    )
+    if (priors.some(({ prior }) => prior)) {
+      const sameCommand = priors.every(
+        ({ item, prior }) =>
+          prior && prior.commandHash === commandHashFor(item.itemKey),
+      )
+      if (!sameCommand)
+        throw new AttendancePayrollError(
+          'ეს მოთხოვნა უკვე გამოყენებულია სხვა მონაცემებით. განაახლეთ გვერდი.',
+        )
+      return { decided: data.items.length }
+    }
+
+    const target = await salaries.person(tx, data.userId, 'update')
+    if (!target)
+      throw new AttendancePayrollError('თანამშრომლის ჩანაწერი ვერ მოიძებნა.')
+    const workday = await getCompanyWorkday(new Date(), tx)
+    const { evaluation } = await evaluateEmployeeAttendancePayroll(tx, {
+      employeeId: target.id,
+      userId: target.userId,
+      employeeName: target.name,
+      month: data.month,
+      today: workday.date,
+      timezone: workday.timezone,
+    })
+    const payments = await monthlyRepository.employeePayments(
+      tx,
+      target.id,
+      data.month,
+    )
+    const paidStages = new Set(payments.map((payment) => payment.stage))
+
+    for (const request of data.items) {
+      const current = evaluation.items.find(
+        (entry) =>
+          entry.itemKey === request.itemKey &&
+          entry.itemKind === request.itemKind,
+      )
+      if (!current)
+        throw new AttendancePayrollError(
+          'გამოთვლილი ჩანაწერი აღარ არსებობს. განაახლეთ გვერდი.',
+        )
+      // The action comes from the item as it is now, never from the client: a bulk choice can
+      // only approve, resolve or void, and only items still waiting for a decision.
+      const action = bulkDecisionAction(current, data.choice)
+      if (!action)
+        throw new AttendancePayrollError(
+          'ერთ-ერთ ჩანაწერს ცალკე გადაწყვეტილება სჭირდება. განაახლეთ გვერდი.',
+        )
+      const { item, latestVersion } = await checkDecisionItem(tx, {
+        actor: currentActor,
+        employeeId: target.id,
+        month: data.month,
+        items: evaluation.items,
+        paidStages,
+        request,
+        action,
+      })
+      await repository.insertAttendancePayrollDecision(tx, {
+        employeeId: target.id,
+        month: `${data.month}-01`,
+        itemKey: request.itemKey,
+        itemKind: request.itemKind,
+        version: latestVersion + 1,
+        action,
+        sourceHash: request.sourceHash,
+        calculatedSeconds: item.calculatedSeconds,
+        overrideSeconds: null,
+        calculatedAmountMinor: item.calculatedAmountMinor,
+        overrideAmountMinor: null,
+        note: item.note,
+        reason: data.reason,
+        actorId: currentActor.id,
+        requestId: request.requestId,
+        commandHash: commandHashFor(request.itemKey),
+      })
+    }
+    return { decided: data.items.length }
   })
 }

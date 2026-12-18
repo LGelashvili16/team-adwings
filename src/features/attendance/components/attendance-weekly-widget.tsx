@@ -1,4 +1,10 @@
-import { IconCalendarCheck, IconChartBar, IconClock } from '@tabler/icons-react'
+import { Link } from '@tanstack/react-router'
+import {
+  IconArrowUpRight,
+  IconCalendarCheck,
+  IconChartBar,
+  IconClock,
+} from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import {
   Card,
@@ -69,10 +75,18 @@ export function AttendanceWeeklyWidget({
           </span>
           ამ კვირაში
         </CardTitle>
-        <CardAction className="self-center">
+        <CardAction className="flex items-center gap-1 self-center">
           <span className="text-caption tabular-nums">
             {formatWeekRange(week.start, week.end)}
           </span>
+          {/* The dashboard has no recent-attendance table; the full history is one click away. */}
+          <Link
+            to="/attendance"
+            aria-label="დასწრების ისტორიის გახსნა"
+            className="inline-flex size-control-sm shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            <IconArrowUpRight className="size-icon-md" aria-hidden="true" />
+          </Link>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col justify-between gap-3">

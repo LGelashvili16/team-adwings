@@ -52,7 +52,7 @@ export function AttendanceOverviewSkeleton({
             </>
           ) : null}
         </div>
-        <Skeleton className="h-52 rounded-2xl" />
+        {dashboardLayout ? null : <Skeleton className="h-52 rounded-2xl" />}
       </div>
     </div>
   )

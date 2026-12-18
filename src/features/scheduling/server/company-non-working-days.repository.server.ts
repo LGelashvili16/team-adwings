@@ -44,15 +44,20 @@ export async function insertDays(
   days: Array<{ date: string; name: string }>,
   actorId: string,
 ) {
-  await tx
+  return tx
     .insert(companyNonWorkingDay)
     .values(days.map((day) => ({ ...day, addedBy: actorId })))
+    .returning({ id: companyNonWorkingDay.id })
 }
 
 export async function findActive(tx: ScheduleTransaction, id: string) {
   return (
     await tx
-      .select({ id: companyNonWorkingDay.id, date: companyNonWorkingDay.date })
+      .select({
+        id: companyNonWorkingDay.id,
+        date: companyNonWorkingDay.date,
+        name: companyNonWorkingDay.name,
+      })
       .from(companyNonWorkingDay)
       .where(
         and(

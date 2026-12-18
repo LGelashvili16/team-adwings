@@ -167,9 +167,11 @@ export function isIncompleteSession(session: AttendanceSessionInput) {
 }
 
 /**
- * The session is one attendance marks "გადასამოწმებელი" (after hours, an automatic evening
- * close, a day without schedule, or more than 15 minutes outside the schedule) and nobody has
- * decided it yet. Payroll holds hourly pay for that day until a reviewer decides it.
+ * The session is one attendance marks "გადასამოწმებელი" (after hours, a day without schedule,
+ * more than 35 minutes before the start or more than 15 minutes after the end; see
+ * sessionNeedsCheck) and nobody has decided it yet. Payroll holds hourly pay for that day until
+ * a reviewer decides it. An evening automatic close is not part of it; isIncompleteSession still
+ * flags that day as incomplete attendance.
  */
 export function attendanceNeedsCheck(session: AttendanceSessionInput) {
   const check = session.attendanceCheck
@@ -178,7 +180,6 @@ export function attendanceNeedsCheck(session: AttendanceSessionInput) {
     startedAt: session.startedAt.toISOString(),
     endedAt: session.endedAt.toISOString(),
     cutoffKind: check.cutoffKind,
-    scheduleClosedAt: session.scheduleClosedAt?.toISOString() ?? null,
     expectedStartAt: check.expectedStartAt.toISOString(),
     expectedEndAt: check.expectedEndAt.toISOString(),
     reviewState: session.reviewState,

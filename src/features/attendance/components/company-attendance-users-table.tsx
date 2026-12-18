@@ -377,12 +377,12 @@ export function CompanyAttendanceUsersTable({
                       {status === 'working'
                         ? 'სამუშაოზეა'
                         : status === 'recorded'
-                          ? 'დაფიქსირებულია'
+                          ? 'სამუშაო დაასრულა'
                           : status === 'unavailable'
                             ? 'წვდომა შეზღუდულია'
                             : status === 'former'
                               ? 'ყოფილი თანამშრომელი'
-                              : 'არ დაფიქსირებულა'}
+                              : 'არ დაუწყია მუშაობა'}
                     </Badge>
                   )}
                   {row.original.remoteWorkday ? (

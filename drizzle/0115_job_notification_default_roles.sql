@@ -1,0 +1,1 @@
+ALTER TABLE "notification_policy" ALTER COLUMN "job_notification_roles" SET DEFAULT '{"production_specialist","supervisor"}';
