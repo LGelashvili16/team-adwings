@@ -8,7 +8,6 @@ import {
   ilike,
   inArray,
   isNotNull,
-  lte,
   or,
   sql,
 } from 'drizzle-orm'
@@ -23,7 +22,7 @@ import { job } from '#/db/schema/jobs/job.schema'
 import { jobEmployee } from '#/db/schema/jobs/job-employee.schema'
 import { assertPermissions } from '#/lib/authorization/access'
 import { gpsMapLimit, gpsTimeZone } from '../gps.schemas'
-import { gpsLowBatteryListLimit, gpsLowBatteryPercent } from '../gps.rules'
+import { gpsBatteryListLimit, gpsFleetBatteryPermissions } from '../gps.rules'
 import type {
   gpsHistoryInput,
   gpsMapSchema,
@@ -279,12 +278,13 @@ export async function readGpsMapDevices(
 }
 
 /**
- * Enabled trackers whose most recent battery report is below the low-battery threshold,
- * most depleted first, optionally narrowed by `scope`. A later report without a battery reading
- * does not hide an earlier low one, because the reading stays the best known charge level.
+ * Enabled trackers with their most recent battery report, most depleted first, optionally narrowed
+ * by `scope`. Charged trackers are included so the dashboard always shows the fleet's charge.
+ * A later report without a battery reading does not hide an earlier one, because that reading
+ * stays the best known charge level. Trackers that never reported a battery level are left out.
  * `total` counts every match beyond the list limit. Callers authorize before calling.
  */
-async function queryLowBatteryDevices(scope?: SQL) {
+async function queryDeviceBatteryLevels(scope?: SQL) {
   const battery = db
     .select({
       percent: gpsPosition.batteryPercent,
@@ -314,25 +314,21 @@ async function queryLowBatteryDevices(scope?: SQL) {
     .from(gpsDevice)
     .innerJoinLateral(battery, sql`true`)
     .where(
-      and(
-        eq(gpsDevice.enabled, true),
-        lte(battery.percent, gpsLowBatteryPercent),
-        scope,
-      ),
+and(eq(gpsDevice.enabled, true), scope),
     )
     .orderBy(
       asc(battery.percent),
       sql`${gpsDevice.lastContactAt} desc nulls last`,
       asc(gpsDevice.id),
     )
-    .limit(gpsLowBatteryListLimit)
+    .limit(gpsBatteryListLimit)
   return { rows, total: rows.at(0)?.total ?? 0 }
 }
 
-/** Company-wide list for GPS readers, with the reported identifier for disambiguation. */
-export async function readGpsLowBatteryDevices(actor: Actor) {
-  assertPermissions(actor, ['manage.access', 'gps.read'])
-  const { rows, total } = await queryLowBatteryDevices()
+/** Company-wide list for tracker dispatchers, with the reported identifier for disambiguation. */
+export async function readGpsBatteryLevels(actor: Actor) {
+  assertPermissions(actor, gpsFleetBatteryPermissions)
+  const { rows, total } = await queryDeviceBatteryLevels()
   return {
     devices: rows.map((row) => ({
       id: row.id,
@@ -354,12 +350,12 @@ const openJobStatuses = [
 ] as const satisfies ReadonlyArray<JobStatus>
 
 /**
- * Low trackers the actor is expected to carry: those on open jobs where the actor is in the planned
+ * Trackers the actor is expected to carry, at any charge level: those on open jobs where the actor is in the planned
  * crew or has claimed the job. Jobs have no scheduled day, so every open job counts. Scope comes only
  * from the session actor, so this needs no GPS grant, and it returns charge level and contact time
  * only: no location, history or reported identifier, keeping crew assignment separate from telemetry.
  */
-export async function readOwnJobGpsLowBatteryDevices(actor: Actor) {
+export async function readOwnJobGpsBatteryLevels(actor: Actor) {
   const ownOpenJob = exists(
     db
       .select({ id: job.id })
@@ -385,7 +381,7 @@ export async function readOwnJobGpsLowBatteryDevices(actor: Actor) {
         ),
       ),
   )
-  const { rows, total } = await queryLowBatteryDevices(ownOpenJob)
+  const { rows, total } = await queryDeviceBatteryLevels(ownOpenJob)
   return {
     devices: rows.map((row) => ({
       id: row.id,

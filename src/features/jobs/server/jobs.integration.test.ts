@@ -115,7 +115,7 @@ async function transition(id: string, status: string, by = worker, note = '') {
 }
 
 describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
-  it('lists only low trackers on the crew member or claimant own open jobs', async () => {
+  it('lists every tracker on the crew member or claimant own open jobs, most depleted first', async () => {
     const gps =
       await import('#/features/gps/server/gps-management.service.server')
     const devices = (
@@ -169,11 +169,13 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
     await addJob('96000005', 'pending', null, [worker.id])
     await addJob('96000006', 'pending', null, [worker.id])
 
-    const own = await gps.readOwnJobGpsLowBatteryDevices(worker)
-    expect(own.total).toBe(2)
+    const own = await gps.readOwnJobGpsBatteryLevels(worker)
+    // Charged trackers are listed too; completed jobs and disabled trackers are not.
+    expect(own.total).toBe(3)
     expect(own.devices.map((row) => [row.name, row.batteryPercent])).toEqual([
       ['ეკიპაჟის GPS', 10],
       ['აღებული სამუშაოს GPS', 15],
+      ['დამუხტული GPS', 80],
     ])
     // Crew members never receive the reported tracker identifier or location.
     expect(Object.keys(own.devices[0]).sort()).toEqual([
@@ -184,12 +186,12 @@ describe.runIf(enabled)('jobs map against isolated PostgreSQL', () => {
       'name',
     ])
     expect(
-      (await gps.readOwnJobGpsLowBatteryDevices(other)).devices.map(
+      (await gps.readOwnJobGpsBatteryLevels(other)).devices.map(
         (row) => row.name,
       ),
     ).toEqual(['სხვისი GPS'])
     expect(
-      (await gps.readOwnJobGpsLowBatteryDevices(ordinaryEmployee)).total,
+      (await gps.readOwnJobGpsBatteryLevels(ordinaryEmployee)).total,
     ).toBe(0)
   })
 

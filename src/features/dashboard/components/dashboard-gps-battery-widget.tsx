@@ -1,25 +1,39 @@
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { IconArrowUpRight, IconBattery1 } from '@tabler/icons-react'
+import {
+  IconArrowUpRight,
+  IconBattery,
+  IconBattery1,
+  IconBattery2,
+  IconBattery4,
+} from '@tabler/icons-react'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import {
-  gpsLowBatteryQuery,
-  gpsOwnJobLowBatteryQuery,
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '#/components/ui/empty'
+import { Skeleton } from '#/components/ui/skeleton'
+import {
+  gpsBatteryLevelsQuery,
+  gpsOwnJobBatteryLevelsQuery,
 } from '#/features/gps/gps.queries'
-import { gpsLowBatteryPercent } from '#/features/gps/gps.rules'
+import { gpsBatteryState } from '#/features/gps/gps.rules'
+import type { GpsBatteryState } from '#/features/gps/gps.rules'
 import { useGpsNow } from '#/features/gps/hooks/use-gps-now'
 import { cn } from '#/lib/utils'
 import {
-  LowBatteryDeviceTile,
+  BatteryDeviceTile,
   fittedCountVisibility,
   tileVisibility,
 } from './dashboard-gps-battery-tile'
 import type { UseQueryResult } from '@tanstack/react-query'
-import type { LowBatteryTileDevice } from './dashboard-gps-battery-tile'
+import type { BatteryTileDevice } from './dashboard-gps-battery-tile'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
-type LowBatterySummary = {
-  devices: ReadonlyArray<LowBatteryTileDevice>
+type BatterySummary = {
+  devices: ReadonlyArray<BatteryTileDevice>
   total: number
 }
 
@@ -28,16 +42,36 @@ export type GpsBatteryAudience = 'fleet' | 'crew'
 
 const audienceCopy = {
   fleet: {
-    title: 'დასამუხტი GPS მოწყობილობები',
+    title: 'GPS მოწყობილობების ბატარეა',
     headerLinkLabel: 'GPS მოწყობილობების გვერდზე გადასვლა',
   },
   crew: {
-    title: 'დაამუხტეთ თქვენი GPS მოწყობილობა',
+    title: 'თქვენი GPS მოწყობილობების ბატარეა',
     headerLinkLabel: 'სამუშაოების გვერდზე გადასვლა',
   },
 } as const
 
-function LowBatteryRetry({
+// The header icon follows the most depleted tracker, which the server lists first.
+const headerTone = {
+  critical: {
+    icon: IconBattery1,
+    className: 'bg-badge-red text-badge-red-foreground',
+  },
+  low: {
+    icon: IconBattery2,
+    className: 'bg-badge-orange text-badge-orange-foreground',
+  },
+  charged: {
+    icon: IconBattery4,
+    className: 'bg-badge-green text-badge-green-foreground',
+  },
+  unknown: { icon: IconBattery, className: 'bg-muted text-muted-foreground' },
+} as const satisfies Record<
+  GpsBatteryState | 'unknown',
+  { icon: typeof IconBattery; className: string }
+>
+
+function BatteryRetry({
   fetching,
   onRetry,
 }: {
@@ -114,57 +148,107 @@ function HeaderLink({ audience }: { audience: GpsBatteryAudience }) {
   )
 }
 
+/** Placeholder row matching the loaded tiles, using the same fitted-row visibility rules. */
+function BatteryTilesSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="GPS მოწყობილობების ბატარეა იტვირთება"
+      className="flex items-stretch gap-3 overflow-hidden"
+    >
+      {tileVisibility.map((visibility, index) => (
+        <Skeleton
+          key={index}
+          aria-hidden="true"
+          className={cn(
+            'h-36 w-56 max-w-full shrink-0 rounded-xl @max-[28.75rem]/gps-battery:w-[85%]',
+            visibility,
+          )}
+        />
+      ))}
+    </div>
+  )
+}
+
+function NoBatteryReports() {
+  return (
+    <Empty className="rounded-xl border border-dashed bg-muted/20 px-4 py-6 md:py-6">
+      <EmptyHeader>
+        <EmptyMedia>
+          <IconBattery aria-hidden="true" />
+        </EmptyMedia>
+        <EmptyTitle>
+          GPS მოწყობილობებს ბატარეის მონაცემი ჯერ არ გამოუგზავნიათ
+        </EmptyTitle>
+      </EmptyHeader>
+    </Empty>
+  )
+}
+
 /**
- * Shared card for both audiences. It renders nothing while loading and when no tracker in scope
- * is below the threshold, so the dashboard only grows when charging is actually needed.
+ * Shared card for both audiences, listing every enabled tracker in scope with its charge, most
+ * depleted first. The company card always renders, with loading and empty states. The crew card
+ * stays hidden while loading and when the actor has no tracker on an open job, so employees who
+ * never carry one do not get an empty GPS card on their dashboard.
  */
-function LowBatteryCard({
+function BatteryCard({
   audience,
   query,
 }: {
   audience: GpsBatteryAudience
-  query: UseQueryResult<LowBatterySummary>
+  query: UseQueryResult<BatterySummary>
 }) {
   const now = useGpsNow(60_000)
+  const fleet = audience === 'fleet'
 
-  if (query.isPending) return null
-  if (query.data && query.data.total === 0) return null
+  if (!fleet && (query.isPending || query.data?.total === 0)) return null
 
   const summary = query.data
-  const fleet = audience === 'fleet'
+  const firstDevice = summary?.devices.at(0)
+  const tone =
+    headerTone[
+      firstDevice
+        ? gpsBatteryState(Math.round(firstDevice.batteryPercent))
+        : 'unknown'
+    ]
+  const HeaderIcon = tone.icon
 
   return (
     <Card size="sm" className="rounded-2xl">
       <CardHeader>
         <div className="flex items-center justify-between gap-control-gap">
           <CardTitle className="text-card-title flex min-w-0 items-center gap-control-gap">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-badge-red text-badge-red-foreground md:size-9 md:rounded-xl">
-              <IconBattery1
+            <span
+              className={cn(
+                'flex size-8 shrink-0 items-center justify-center rounded-lg md:size-9 md:rounded-xl',
+                tone.className,
+              )}
+            >
+              <HeaderIcon
                 className="size-icon-md md:size-icon-lg"
                 aria-hidden="true"
               />
             </span>
-            <span className="min-w-0">
-              {audienceCopy[audience].title}
-              <span className="sr-only">
-                {' '}
-                (ბატარეა {gpsLowBatteryPercent}% ან ნაკლებია)
-              </span>
-            </span>
+            <span className="min-w-0">{audienceCopy[audience].title}</span>
           </CardTitle>
           <HeaderLink audience={audience} />
         </div>
       </CardHeader>
       <CardContent className="@container/gps-battery flex flex-col gap-3">
-        {!summary ? (
-          <LowBatteryRetry
+        {query.isPending ? (
+          <BatteryTilesSkeleton />
+        ) : !summary ? (
+          <BatteryRetry
             fetching={query.isFetching}
             onRetry={() => query.refetch()}
           />
+        ) : summary.total === 0 ? (
+          <NoBatteryReports />
         ) : (
           <>
             <ul
-              aria-label="დაბალი ბატარეის მქონე GPS მოწყობილობები"
+              aria-label="GPS მოწყობილობების ბატარეის დონე"
               // Static crew tiles hold no focusable element, so the swipe row itself takes focus.
               tabIndex={fleet ? undefined : 0}
               className={cn(
@@ -176,7 +260,7 @@ function LowBatteryCard({
               )}
             >
               {summary.devices.map((device, index) => (
-                <LowBatteryDeviceTile
+                <BatteryDeviceTile
                   key={device.id}
                   device={device}
                   linkToHistory={fleet}
@@ -198,18 +282,18 @@ function LowBatteryCard({
   )
 }
 
-/** Company-wide low trackers for accounts with GPS read access. */
+/** Every enabled tracker's charge, for accounts with GPS read access. */
 export function DashboardGpsBatteryWidget({ actorId }: { actorId: string }) {
-  const query = useQuery(gpsLowBatteryQuery(actorId))
-  return <LowBatteryCard audience="fleet" query={query} />
+  const query = useQuery(gpsBatteryLevelsQuery(actorId))
+  return <BatteryCard audience="fleet" query={query} />
 }
 
-/** Low trackers on the actor's own open jobs, for crew members without GPS access. */
+/** Charge of the trackers on the actor's own open jobs, for crew members without GPS access. */
 export function DashboardCrewGpsBatteryWidget({
   actorId,
 }: {
   actorId: string
 }) {
-  const query = useQuery(gpsOwnJobLowBatteryQuery(actorId))
-  return <LowBatteryCard audience="crew" query={query} />
+  const query = useQuery(gpsOwnJobBatteryLevelsQuery(actorId))
+  return <BatteryCard audience="crew" query={query} />
 }

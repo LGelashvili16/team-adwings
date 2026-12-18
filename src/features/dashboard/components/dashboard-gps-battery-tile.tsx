@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { Badge } from '#/components/ui/badge'
-import { formatGpsFixAge, isGpsBatteryCritical } from '#/features/gps/gps.rules'
+import { formatGpsFixAge, gpsBatteryState } from '#/features/gps/gps.rules'
+import type { GpsBatteryState } from '#/features/gps/gps.rules'
 import { cn } from '#/lib/utils'
 
 /** Fields both audiences receive; only GPS readers also get the reported identifier. */
-export type LowBatteryTileDevice = {
+export type BatteryTileDevice = {
   id: string
   name: string
   reportedId?: string
@@ -20,7 +21,7 @@ export type LowBatteryTileDevice = {
  * 28.75rem, i.e. phones), every tile stays visible in a native scroll-snap row instead, so people
  * swipe through them. Container queries decide this in CSS, which keeps SSR stable and removes
  * hidden tiles from the tab order. Literal class names let Tailwind see them. Index i holds the
- * classes for the tile at position i, up to gpsLowBatteryListLimit tiles.
+ * classes for the tile at position i, up to gpsBatteryListLimit tiles.
  */
 export const tileVisibility = [
   '',
@@ -44,18 +45,46 @@ export const fittedCountVisibility = [
 // A nearly empty tracker still shows a visible sliver instead of an invisible fill.
 const minimumVisibleFill = 6
 
+/*
+ * Badge text colors are too deep for a fill, so critical uses the brighter destructive red, low the
+ * vivid orange used by the calendar tile, and charged the emerald of the GPS registry gauge.
+ */
+const batteryTone = {
+  critical: {
+    badge: 'red',
+    label: 'კრიტიკული',
+    fill: 'from-destructive/80 to-destructive dark:from-badge-red-foreground/80 dark:to-badge-red-foreground',
+    glow: 'bg-destructive/15 dark:bg-badge-red-foreground/15',
+  },
+  low: {
+    badge: 'orange',
+    label: 'დასამუხტი',
+    fill: 'from-badge-orange-vivid/85 to-badge-orange-vivid',
+    glow: 'bg-badge-orange-foreground/15',
+  },
+  charged: {
+    badge: 'green',
+    label: 'დამუხტული',
+    fill: 'from-emerald-500/85 to-emerald-500 dark:from-badge-green-foreground/80 dark:to-badge-green-foreground',
+    glow: 'bg-emerald-500/10 dark:bg-badge-green-foreground/10',
+  },
+} as const satisfies Record<
+  GpsBatteryState,
+  { badge: string; label: string; fill: string; glow: string }
+>
+
 /**
  * Battery indicator: a rounded battery body with a terminal cap and one continuous fill that
  * follows the reported charge. The meter role carries the exact value for assistive technology.
  */
 function GpsBatteryIndicator({
   percent,
-  critical,
+  state,
   label,
   delay,
 }: {
   percent: number
-  critical: boolean
+  state: GpsBatteryState
   label: string
   delay: number
 }) {
@@ -85,10 +114,7 @@ function GpsBatteryIndicator({
             style={{ width: `${visibleFill}%` }}
             className={cn(
               'absolute inset-y-0 left-0 origin-left rounded-[inherit] bg-linear-to-b',
-              // Badge text colors are too deep for a fill, so use the brighter destructive red and the vivid orange used by the calendar tile.
-              critical
-                ? 'from-destructive/80 to-destructive dark:from-badge-red-foreground/80 dark:to-badge-red-foreground'
-                : 'from-badge-orange-vivid/85 to-badge-orange-vivid',
+              batteryTone[state].fill,
             )}
           />
         </div>
@@ -108,16 +134,17 @@ const tileSurface =
 function TileBody({
   device,
   percent,
-  critical,
+  state,
   now,
   delay,
 }: {
-  device: LowBatteryTileDevice
+  device: BatteryTileDevice
   percent: number
-  critical: boolean
+  state: GpsBatteryState
   now: number
   delay: number
 }) {
+  const tone = batteryTone[state]
   // Fall back to the battery report itself when the registry has no contact time yet.
   const contactAt = device.lastContactAt ?? device.batteryReportedAt
   return (
@@ -127,9 +154,7 @@ function TileBody({
         aria-hidden="true"
         className={cn(
           'pointer-events-none absolute -top-10 -right-10 -z-10 size-32 rounded-full blur-2xl',
-          critical
-            ? 'bg-destructive/15 dark:bg-badge-red-foreground/15'
-            : 'bg-badge-orange-foreground/15',
+          tone.glow,
         )}
       />
       <div className="flex items-start justify-between gap-3">
@@ -143,8 +168,8 @@ function TileBody({
             </span>
           ) : null}
         </div>
-        <Badge variant={critical ? 'red' : 'orange'} className="shrink-0">
-          {critical ? 'კრიტიკული' : 'დასამუხტი'}
+        <Badge variant={tone.badge} className="shrink-0">
+          {tone.label}
         </Badge>
       </div>
 
@@ -160,7 +185,7 @@ function TileBody({
         </span>
         <GpsBatteryIndicator
           percent={percent}
-          critical={critical}
+          state={state}
           label={`${device.name}: ბატარეის დონე`}
           delay={delay}
         />
@@ -177,26 +202,26 @@ function TileBody({
  * GPS readers get a tile linking to the tracker's history, with instant press feedback.
  * Crew members get a static tile: they may not open GPS telemetry.
  */
-export function LowBatteryDeviceTile({
+export function BatteryDeviceTile({
   device,
   linkToHistory,
   now,
   delay,
   className,
 }: {
-  device: LowBatteryTileDevice
+  device: BatteryTileDevice
   linkToHistory: boolean
   now: number
   delay: number
   className: string
 }) {
   const percent = Math.min(100, Math.max(0, Math.round(device.batteryPercent)))
-  const critical = isGpsBatteryCritical(percent)
+  const state = gpsBatteryState(percent)
   const body = (
     <TileBody
       device={device}
       percent={percent}
-      critical={critical}
+      state={state}
       now={now}
       delay={delay}
     />

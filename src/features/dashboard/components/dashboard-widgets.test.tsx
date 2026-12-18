@@ -15,8 +15,8 @@ import type { MyLivePayroll } from '#/features/payroll/live-payroll.types'
 const mocks = vi.hoisted(() => ({
   balance: vi.fn(),
   livePayroll: vi.fn(),
-  lowBattery: vi.fn(),
-  crewLowBattery: vi.fn(),
+  batteryLevels: vi.fn(),
+  crewBatteryLevels: vi.fn(),
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -44,8 +44,8 @@ vi.mock('#/features/payroll/attendance-payroll.functions', () => ({
 }))
 
 vi.mock('#/features/gps/gps.functions', () => ({
-  getGpsLowBatteryDevices: mocks.lowBattery,
-  getOwnJobGpsLowBatteryDevices: mocks.crewLowBattery,
+  getGpsBatteryLevels: mocks.batteryLevels,
+  getOwnJobGpsBatteryLevels: mocks.crewBatteryLevels,
 }))
 
 function renderWidget(ui: ReactNode) {
@@ -300,8 +300,8 @@ describe('DashboardSalaryWidget', () => {
 describe('DashboardGpsBatteryWidget', () => {
   const recent = new Date(Date.now() - 5 * 60_000)
 
-  it('lists low-battery trackers with critical and low states and links to history', async () => {
-    mocks.lowBattery.mockResolvedValue({
+  it('lists trackers with critical, low and charged states and links to history', async () => {
+    mocks.batteryLevels.mockResolvedValue({
       total: 8,
       devices: [
         {
@@ -320,6 +320,14 @@ describe('DashboardGpsBatteryWidget', () => {
           batteryPercent: 18,
           batteryReportedAt: recent,
         },
+        {
+          id: 'gps-3',
+          name: 'ფურგონი 3',
+          reportedId: '009590038496',
+          lastContactAt: recent,
+          batteryPercent: 86,
+          batteryReportedAt: recent,
+        },
       ],
     })
 
@@ -332,47 +340,52 @@ describe('DashboardGpsBatteryWidget', () => {
     expect(
       screen.getByRole('meter', { name: 'ფურგონი 2: ბატარეის დონე' }),
     ).toHaveAttribute('aria-valuenow', '18')
-    expect(screen.getByText('დასამუხტი GPS მოწყობილობები')).toBeVisible()
-    // Below 10% is red and critical; 10-20% is orange and needs charging.
+    expect(screen.getByText('GPS მოწყობილობების ბატარეა')).toBeVisible()
+    // Below 10% is red and critical; 10-20% is orange and needs charging; above is charged.
     expect(screen.getByText('კრიტიკული')).toBeVisible()
     expect(screen.getByText('დასამუხტი')).toBeVisible()
-    expect(screen.getAllByText('ბოლო კავშირი: 5 წუთის წინ')).toHaveLength(2)
+    expect(screen.getByText('დამუხტული')).toBeInTheDocument()
+    expect(screen.getAllByText('ბოლო კავშირი: 5 წუთის წინ')).toHaveLength(3)
     expect(
       screen.getByRole('link', {
         name: 'ფურგონი 1: ბატარეა 7%, მდებარეობის ისტორიის ნახვა',
       }),
     ).toHaveAttribute('href', '/manage/gps/$deviceId')
     // One link per possible row size; CSS container queries show the one matching the fitted
-    // tiles. The phone swipe row reaches both listed tiles, so every variant counts 6 here.
+    // tiles. The phone swipe row reaches all three listed tiles and the two-tile row leaves one
+    // more out, so the remaining four variants count 5 here.
+    expect(
+      screen.getAllByRole('link', { name: 'და კიდევ 6 მოწყობილობა' }),
+    ).toHaveLength(1)
     const more = screen.getAllByRole('link', {
-      name: 'და კიდევ 6 მოწყობილობა',
+      name: 'და კიდევ 5 მოწყობილობა',
     })
-    expect(more).toHaveLength(6)
+    expect(more).toHaveLength(5)
     expect(more[0]).toHaveAttribute('href', '/manage/gps')
   })
 
-  it('renders nothing when every tracker is charged', async () => {
-    mocks.lowBattery.mockResolvedValue({
+  it('stays visible with an empty state when no tracker has reported a battery level', async () => {
+    mocks.batteryLevels.mockResolvedValue({
       total: 0,
       devices: [],
     })
 
-    const { container } = renderWidget(
-      <DashboardGpsBatteryWidget actorId="admin-1" />,
-    )
+    renderWidget(<DashboardGpsBatteryWidget actorId="admin-1" />)
 
-    await waitFor(() => expect(mocks.lowBattery).toHaveBeenCalled())
-    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    expect(
+      await screen.findByText(
+        'GPS მოწყობილობებს ბატარეის მონაცემი ჯერ არ გამოუგზავნიათ',
+      ),
+    ).toBeVisible()
+    expect(screen.getByText('GPS მოწყობილობების ბატარეა')).toBeVisible()
   })
 
   it('shows an error alert and retries on click', async () => {
-    mocks.lowBattery
+    mocks.batteryLevels
       .mockRejectedValueOnce(new Error('network'))
       .mockResolvedValueOnce({ total: 0, devices: [] })
 
-    const { container } = renderWidget(
-      <DashboardGpsBatteryWidget actorId="admin-1" />,
-    )
+    renderWidget(<DashboardGpsBatteryWidget actorId="admin-1" />)
 
     expect(
       await screen.findByText(
@@ -380,14 +393,18 @@ describe('DashboardGpsBatteryWidget', () => {
       ),
     ).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'ხელახლა ცდა' }))
-    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    expect(
+      await screen.findByText(
+        'GPS მოწყობილობებს ბატარეის მონაცემი ჯერ არ გამოუგზავნიათ',
+      ),
+    ).toBeVisible()
   })
 })
 
 describe('DashboardCrewGpsBatteryWidget', () => {
   it('shows own-job trackers as static tiles without telemetry links or identifiers', async () => {
     const recent = new Date(Date.now() - 5 * 60_000)
-    mocks.crewLowBattery.mockResolvedValue({
+    mocks.crewBatteryLevels.mockResolvedValue({
       total: 3,
       devices: [
         {
@@ -405,24 +422,24 @@ describe('DashboardCrewGpsBatteryWidget', () => {
     expect(
       await screen.findByRole('meter', { name: 'ეკიპაჟის GPS: ბატარეის დონე' }),
     ).toHaveAttribute('aria-valuenow', '8')
-    expect(screen.getByText('დაამუხტეთ თქვენი GPS მოწყობილობა')).toBeVisible()
+    expect(screen.getByText('თქვენი GPS მოწყობილობების ბატარეა')).toBeVisible()
     expect(screen.getByText('კრიტიკული')).toBeVisible()
     expect(screen.queryByText(/^ID:/)).not.toBeInTheDocument()
     const links = screen.getAllByRole('link')
     expect(links).toHaveLength(1)
     expect(links[0]).toHaveAttribute('href', '/jobs')
     expect(screen.getAllByText('და კიდევ 2 მოწყობილობა')).toHaveLength(6)
-    expect(mocks.lowBattery).not.toHaveBeenCalled()
+    expect(mocks.batteryLevels).not.toHaveBeenCalled()
   })
 
-  it('renders nothing when the crew trackers are charged', async () => {
-    mocks.crewLowBattery.mockResolvedValue({ total: 0, devices: [] })
+  it('renders nothing when no tracker is on the crew member open jobs', async () => {
+    mocks.crewBatteryLevels.mockResolvedValue({ total: 0, devices: [] })
 
     const { container } = renderWidget(
       <DashboardCrewGpsBatteryWidget actorId="worker-1" />,
     )
 
-    await waitFor(() => expect(mocks.crewLowBattery).toHaveBeenCalled())
+    await waitFor(() => expect(mocks.crewBatteryLevels).toHaveBeenCalled())
     await waitFor(() => expect(container).toBeEmptyDOMElement())
   })
 })
