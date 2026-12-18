@@ -52,6 +52,8 @@ export const attendanceSetting = pgTable(
     checkoutAllowanceMinutes: integer('checkout_allowance_minutes')
       .notNull()
       .default(15),
+    /** Company-local wall time (HH:MM) at which the evening rest period ends, default 20:00. From the evening automatic clock-out (scheduled end plus checkoutAllowanceMinutes, or eveningCheckoutTime on a day without scheduled hours) until this time nobody can start work. Not copied to sessions: clock-in reads the current value, so a change applies immediately. */
+    restPeriodEndTime: time('rest_period_end_time').notNull().default('20:00'),
     /** Whole minutes after the scheduled start during which a first arrival is not labelled late; 0 disables the grace. Applies to sessions started after it is saved. */
     lateStartGraceMinutes: integer('late_start_grace_minutes')
       .notNull()
@@ -72,6 +74,11 @@ export const attendanceSetting = pgTable(
     check(
       'attendance_setting_checkout_times_valid',
       sql`${table.eveningCheckoutTime} between time '12:00' and time '23:59' and ${table.morningCheckoutTime} between time '06:00' and time '14:00' and ${table.checkoutAllowanceMinutes} between 0 and 240`,
+    ),
+    // Mirrors attendanceAutoCheckoutSchema: the rest period ends in the afternoon or evening of the same workday.
+    check(
+      'attendance_setting_rest_period_valid',
+      sql`${table.restPeriodEndTime} between time '12:00' and time '23:59'`,
     ),
   ],
 )

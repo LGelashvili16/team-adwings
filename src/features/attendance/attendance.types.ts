@@ -58,6 +58,11 @@ export type NightLock = {
   clockedOutAt: string
   endsAt: string
 }
+/** Evening rest period in force now: nobody can start work until `endsAt` (company-local 20:00). */
+export type RestPeriod = {
+  startsAt: string
+  endsAt: string
+}
 export type AttendanceDay = {
   date: string
   timezone: string
@@ -123,6 +128,8 @@ export type AttendanceOverview = {
   clockBlockExempt: boolean
   /** Night clock-out lock in force; the clock button stays disabled until it ends or HR lifts it. */
   nightLock: NightLock | null
+  /** Evening rest period in force now; null while a session is open. The clock button returns at its end. */
+  restPeriod: RestPeriod | null
   today: AttendanceDay | null
   recent: Array<AttendanceDay>
   /** Salary agreement in effect on the work date; null when none is configured. */

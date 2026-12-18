@@ -3,9 +3,14 @@ import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import type { z } from 'zod'
-import { IconDeviceFloppy, IconLogin2, IconLogout2 } from '@tabler/icons-react'
+import {
+  IconDeviceFloppy,
+  IconLogin2,
+  IconLogout2,
+  IconMoonStars,
+} from '@tabler/icons-react'
 import { toast } from 'sonner'
-import { Alert, AlertDescription } from '#/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Card, CardContent, CardHeader } from '#/components/ui/card'
 import {
   Field,
@@ -21,13 +26,18 @@ import { Spinner } from '#/components/ui/spinner'
 import { AttendanceDateTimeField } from './attendance-date-time-field'
 import { manualAttendanceSchema } from '../attendance.schemas'
 import { recordManualAttendance } from '../attendance.functions'
-import { formatAttendanceLocalInput } from '../attendance.rules'
+import {
+  formatAttendanceLocalInput,
+  formatAttendanceTime,
+} from '../attendance.rules'
+import type { RestPeriod } from '../attendance.types'
 
 export function ManualAttendanceForm({
   userId,
   employeeName,
   timezone,
   serverNow,
+  restPeriod,
   onPending,
   close,
 }: {
@@ -35,6 +45,8 @@ export function ManualAttendanceForm({
   employeeName: string
   timezone: string
   serverNow: string
+  /** The employee's rest period window today; an open record cannot start inside it. */
+  restPeriod: RestPeriod | null
   onPending: (busy: boolean) => void
   close: () => void
 }) {
@@ -87,6 +99,22 @@ export function ManualAttendanceForm({
     },
   })
   const pending = useStore(form.store, (state) => state.isSubmitting)
+  // HR may record work inside the rest period (decided on 2026-12-18): the employee may really
+  // have worked then. The note only tells HR that the employee could not have clocked in
+  // themselves. Local inputs share one format, so string order is time order.
+  const restLocal = restPeriod
+    ? {
+        from: formatAttendanceLocalInput(restPeriod.startsAt, timezone),
+        until: formatAttendanceLocalInput(restPeriod.endsAt, timezone),
+      }
+    : null
+  const startsInRest = useStore(
+    form.store,
+    (state) =>
+      restLocal !== null &&
+      restLocal.from <= state.values.start &&
+      state.values.start < restLocal.until,
+  )
   return (
     <form
       noValidate
@@ -223,6 +251,19 @@ export function ManualAttendanceForm({
           </FieldGroup>
         </CardContent>
       </Card>
+
+      {startsInRest && restPeriod ? (
+        <Alert variant="info" role="status">
+          <IconMoonStars aria-hidden="true" />
+          <AlertTitle>შესვლის დრო დასვენების პერიოდშია</AlertTitle>
+          <AlertDescription>
+            {formatAttendanceTime(restPeriod.startsAt, timezone)}-დან{' '}
+            {formatAttendanceTime(restPeriod.endsAt, timezone)}-მდე თანამშრომელი
+            სამუშაოს თავად ვერ დაიწყებს. თუ ამ დროს რეალურად მუშაობდა, ჩანაწერი
+            მაინც შეინახება.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       {error ? (
         <Alert variant="destructive">

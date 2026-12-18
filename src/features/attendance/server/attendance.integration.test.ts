@@ -1176,6 +1176,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         eveningCheckoutTime: '20:00',
         morningCheckoutTime: '09:30',
         checkoutAllowanceMinutes: 45,
+        restPeriodEndTime: '21:00',
         revision: 0,
       })
       expect(
@@ -1183,6 +1184,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       ).toMatchObject({
         eveningCheckoutTime: '20:00',
         morningCheckoutTime: '09:30',
+        restPeriodEndTime: '21:00',
       })
       const limitAudit = await sql().query(
         "select actor_id, reason, before, after from attendance_audit where target_id='attendance-setting' and action='attendance.limit_changed' order by created_at desc limit 1",
@@ -1191,7 +1193,11 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         actor_id: hr.id,
         reason: 'სამუშაოს ავტომატური დასრულების დროის ცვლილება',
         before: { eveningCheckoutTime: '19:00', morningCheckoutTime: '10:00' },
-        after: { eveningCheckoutTime: '20:00', morningCheckoutTime: '09:30' },
+        after: {
+          eveningCheckoutTime: '20:00',
+          morningCheckoutTime: '09:30',
+          restPeriodEndTime: '21:00',
+        },
       })
       await expect(
         review.saveAttendanceStartGrace(hr, {
@@ -1359,6 +1365,52 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ).rejects.toThrow()
   })
 
+  it('refuses clock-in but allows HR records during the evening rest period until its saved end', async () => {
+    const { createManualAttendance } =
+      await import('./manual-attendance.service.server')
+    // 10:00 to 19:00 with the default 15 minutes: rest from 19:15 to 20:00 Tbilisi.
+    time('2026-11-04T15:30:00Z')
+    expect((await service.getAttendanceOverview(actor)).restPeriod).toEqual({
+      startsAt: '2026-11-04T15:15:00.000Z',
+      endsAt: '2026-11-04T16:00:00.000Z',
+    })
+    await expect(service.checkIn(actor, request())).rejects.toThrow(
+      'დასვენების პერიოდია',
+    )
+    const open = {
+      userId: actor.id,
+      requestId: randomUUID(),
+      start: '2026-11-04T19:20',
+      includeEnd: false,
+      end: '',
+      reason: '',
+    }
+    // HR may record work inside the rest period: the employee may really have worked then.
+    const recorded = await createManualAttendance(administrator, {
+      ...open,
+      includeEnd: true,
+      end: '2026-11-04T19:25',
+    })
+    expect(recorded.id).toEqual(expect.any(String))
+    // A later saved end extends the window at once; it is not copied to sessions.
+    await review.saveAttendanceAutoCheckout(administrator, {
+      eveningCheckoutTime: '19:00',
+      morningCheckoutTime: '10:00',
+      checkoutAllowanceMinutes: 15,
+      restPeriodEndTime: '20:30',
+      revision: 0,
+    })
+    time('2026-11-04T16:10:00Z')
+    await expect(service.checkIn(actor, request())).rejects.toThrow(
+      'შესაძლებელია 20:30-დან',
+    )
+    time('2026-11-04T16:30:00Z')
+    const overview = await service.getAttendanceOverview(actor)
+    expect(overview.restPeriod).toBeNull()
+    await expect(
+      service.checkIn(actor, request(overview.lastSessionId)),
+    ).resolves.toMatchObject({ id: expect.any(String) })
+  })
   it('creates audited manual attendance with optional checkout, rejects overlaps, and enforces permissions', async () => {
     const { createManualAttendance } =
       await import('./manual-attendance.service.server')
@@ -2507,6 +2559,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       eveningCheckoutTime: '19:00',
       morningCheckoutTime: '09:00',
       checkoutAllowanceMinutes: 60,
+      restPeriodEndTime: '20:00',
       revision: 0,
     })
     // 19:30 Tbilisi is inside the 60-minute allowance but after the 19:00 end. A clock-in after
@@ -2567,7 +2620,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     })
   })
   it('blocks self and assisted clock-in until HR verifies the hours and unblocks', async () => {
-    time('2026-11-04T15:30:00Z')
+    time('2026-11-04T16:30:00Z')
     const late = await service.checkIn(actor, request())
     // The scheduled task closes it at 10:00 and records the block in one statement.
     await sql().query(
@@ -2649,11 +2702,11 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ).resolves.toMatchObject({})
   })
   it('counts a forgotten session as 0 until HR unblocks, and records the real arrival that morning', async () => {
-    // 10:05 to 19:00 Tbilisi worked, then 19:30 again and forgotten until the 10:00 close.
+    // 10:05 to 19:00 Tbilisi worked, then 20:30 again (after the 19:15 to 20:00 rest period) and forgotten until the 10:00 close.
     const shift = await service.checkIn(actor, request())
     time('2026-11-04T15:00:00Z')
     await service.checkOut(actor, { sessionId: shift.id, confirmEarly: false })
-    time('2026-11-04T15:30:00Z')
+    time('2026-11-04T16:30:00Z')
     const late = await service.checkIn(actor, request(shift.id))
     await sql().query(
       'UPDATE attendance_session SET ended_at=schedule_cutoff_at, auto_closed_at=schedule_cutoff_at, revision=1 WHERE id=$1',
@@ -2668,7 +2721,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       (await service.getAttendanceOverview(actor)).recent.find(
         (day) => day.date === '2026-11-04',
       )
-    // Only the 8 h 55 min shift counts; the 14.5 hour forgotten session is left out.
+    // Only the 8 h 55 min shift counts; the 13.5 hour forgotten session is left out.
     expect(await dayOf()).toMatchObject({
       seconds: 8 * 3600 + 55 * 60,
       uncounted: true,
@@ -2696,9 +2749,9 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ).not.toBeNull()
     const result = await unblockClockIn(administrator, input)
     expect(result.arrivalSessionId).toEqual(expect.any(String))
-    // The forgotten session now counts with HR's end: 3 hours from 19:30 to 22:30.
+    // The forgotten session now counts with HR's end: 2 hours from 20:30 to 22:30.
     expect(await dayOf()).toMatchObject({
-      seconds: 8 * 3600 + 55 * 60 + 3 * 3600,
+      seconds: 8 * 3600 + 55 * 60 + 2 * 3600,
       uncounted: false,
     })
     // The arrival is an open, HR-created session with the normal evening close at 19:15.
@@ -2729,7 +2782,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ).resolves.toMatchObject({ nightLockEndsAt: null })
   })
   it('refuses an arrival that overlaps another session and keeps the block', async () => {
-    time('2026-11-04T15:30:00Z')
+    time('2026-11-04T16:30:00Z')
     const late = await service.checkIn(actor, request())
     await sql().query(
       'UPDATE attendance_session SET ended_at=schedule_cutoff_at, auto_closed_at=schedule_cutoff_at, revision=1 WHERE id=$1',
@@ -2792,9 +2845,9 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         },
       })
     }
-    // 19:30 Tbilisi after the 19:00 end: an after-hours session. Ending it at 23:50, before
+    // 20:30 Tbilisi, after the 19:00 end and the rest period: an after-hours session. Ending it at 23:50, before
     // midnight, starts no lock, so a new after-hours session may start right away.
-    time('2026-11-04T15:30:00Z')
+    time('2026-11-04T16:30:00Z')
     const evening = await service.checkIn(actor, request())
     time('2026-11-04T19:50:00Z')
     expect(
@@ -2883,7 +2936,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
           .rows[0].count,
       )
     // An administrator's own after-hours session ended at 00:10 locks nothing.
-    time('2026-11-04T15:30:00Z')
+    time('2026-11-04T16:30:00Z')
     const own = await service.checkIn(administrator, request())
     time('2026-11-04T20:10:00Z')
     await service.checkOut(administrator, {
@@ -2891,7 +2944,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       confirmEarly: false,
     })
     // HR ending the employee's after-hours session at 00:10 is HR's decision: no lock.
-    time('2026-11-04T15:40:00Z')
+    time('2026-11-04T16:40:00Z')
     const late = await service.checkIn(actor, request())
     time('2026-11-04T20:10:00Z')
     const out = { sessionId: late.id, confirmEarly: false }
@@ -2930,6 +2983,40 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     time('2026-11-05T22:00:00Z')
     await service.checkOut(actor, { sessionId: shift.id, confirmEarly: true })
     expect(await lockCount()).toBe(0)
+  })
+  it('treats an arrival within the early-start grace as the night shift, so it never locks', async () => {
+    await sql().query(
+      'INSERT INTO employee_work_schedule (employee_id, days, assigned_by) VALUES ($1, $2::jsonb, $3)',
+      [
+        employeeId,
+        JSON.stringify(
+          Array.from({ length: 7 }, (_, index) => ({
+            weekday: index + 1,
+            hours: { start: '01:00', end: '09:00' },
+          })),
+        ),
+        'review-admin',
+      ],
+    )
+    // 00:57 Tbilisi, three minutes before a 01:00 shift and within the default 5 minute grace.
+    time('2026-11-05T20:57:00Z')
+    const shift = await service.checkIn(actor, request())
+    expect(
+      (
+        await sql().query(
+          'select schedule_cutoff_at, cutoff_kind from attendance_session where id=$1',
+          [shift.id],
+        )
+      ).rows[0],
+    ).toEqual({
+      schedule_cutoff_at: new Date('2026-11-06T05:15:00Z'),
+      cutoff_kind: 'evening',
+    })
+    // Ending it at 09:00 is the end of a shift, not night work: no three hour lock.
+    time('2026-11-06T05:00:00Z')
+    await expect(
+      service.checkOut(actor, { sessionId: shift.id, confirmEarly: false }),
+    ).resolves.toMatchObject({ nightLockEndsAt: null })
   })
   it('lists needs-check sessions by the same rule as the session badge', async () => {
     const otherEmployeeId = (

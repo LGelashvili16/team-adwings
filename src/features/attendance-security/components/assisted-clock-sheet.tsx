@@ -10,17 +10,21 @@ import {
   SheetTrigger,
 } from '#/components/ui/sheet'
 import { ManualAttendanceForm } from '#/features/attendance/components/manual-attendance-form'
+import type { RestPeriod } from '#/features/attendance/attendance.types'
 
 export function AssistedClockSheet({
   userId,
   employeeName,
   timezone,
   serverNow,
+  restPeriod,
 }: {
   userId: string
   employeeName: string
   timezone: string
   serverNow: string
+  /** The employee's rest period window today, so the form explains it before saving. */
+  restPeriod: RestPeriod | null
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -73,6 +77,7 @@ export function AssistedClockSheet({
               employeeName={employeeName}
               timezone={timezone}
               serverNow={serverNow}
+              restPeriod={restPeriod}
               onPending={setBusy}
               close={() => setOpen(false)}
             />

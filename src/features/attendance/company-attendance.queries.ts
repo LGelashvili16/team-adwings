@@ -7,6 +7,7 @@ import {
   companyAttendanceListSchema,
   companyAttendanceUserSchema,
 } from './company-attendance.schemas'
+import { untilClockInUnlocks } from './attendance.queries'
 import type { z } from 'zod'
 
 export const companyAttendanceUsersQuery = (
@@ -40,7 +41,12 @@ export const companyAttendanceUserQuery = (
       return result.value
     },
     retry: false,
-    refetchInterval: 60_000,
+    // Also refetch right after the employee's rest period or night lock ends, so the notices clear on time.
+    refetchInterval: (query) =>
+      untilClockInUnlocks(
+        query.state.data ?? undefined,
+        query.state.dataUpdatedAt,
+      ),
     refetchIntervalInBackground: false,
   })
 }

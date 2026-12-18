@@ -21,7 +21,7 @@ import { attendanceAutoCheckoutSchema } from '../attendance.schemas'
 
 type AutoCheckoutValues = z.infer<typeof attendanceAutoCheckoutSchema>
 
-/** One field per automatic clock-out time; both apply to every salary kind. */
+/** One field per automatic clock-out time and the rest period end; all apply to every salary kind. */
 const checkoutFields = [
   {
     name: 'eveningCheckoutTime',
@@ -36,6 +36,13 @@ const checkoutFields = [
     label: 'დილის ავტომატური გასვლა',
     description:
       'საღამოს გასვლის შემდეგ ან 00:00-დან 05:00-მდე დაწყებული სესია ამ დროს სრულდება. თუ სისტემამ დაასრულა, სამუშაოს დაწყება იბლოკება, სანამ HR არ გადაამოწმებს საათებს და არ განბლოკავს.',
+  },
+  {
+    name: 'restPeriodEndTime',
+    id: 'attendance-rest-period-end',
+    label: 'დასვენების პერიოდის დასრულება',
+    description:
+      'საღამოს ავტომატური გასვლიდან ამ დრომდე სამუშაოს დაწყება ყველასთვის შეუძლებელია. მაგალითად, 18:00-მდე განრიგით, 15 წუთით და 20:00-ით სამუშაოს დაწყება 18:15-დან 20:00-მდე შეუძლებელია. ცვლილება მაშინვე მოქმედებს.',
   },
 ] as const
 
@@ -55,6 +62,7 @@ export function AttendanceAutoCheckoutForm({
       eveningCheckoutTime: setting.eveningCheckoutTime,
       morningCheckoutTime: setting.morningCheckoutTime,
       checkoutAllowanceMinutes: setting.checkoutAllowanceMinutes,
+      restPeriodEndTime: setting.restPeriodEndTime,
       revision: setting.revision,
     },
     validators: { onSubmit: attendanceAutoCheckoutSchema },
@@ -64,7 +72,7 @@ export function AttendanceAutoCheckoutForm({
         toast.error(result?.message ?? 'პარამეტრი ვერ შეინახა.')
         return
       }
-      toast.success('ავტომატური გასვლის დრო შენახულია.')
+      toast.success('ავტომატური გასვლისა და დასვენების დრო შენახულია.')
       await client.invalidateQueries({ queryKey: ['attendance-configuration'] })
     },
   })
@@ -151,9 +159,9 @@ export function AttendanceAutoCheckoutForm({
           <IconInfoCircle aria-hidden="true" />
           <AlertDescription>
             წესი ყველა თანამშრომელზე ერთნაირად ვრცელდება, ხელფასის ტიპის
-            მიუხედავად. ავტომატურად დასრულებული სესია გადასამოწმებლად მოინიშნება
-            და თანამშრომელს შეუძლია ხელახლა დაიწყოს მუშაობა. ცვლილება ახალ
-            სესიებზე ვრცელდება.
+            მიუხედავად. ავტომატურად დასრულებული სესია გადასამოწმებლად
+            მოინიშნება, ხელახლა დაწყება კი დასვენების პერიოდის შემდეგ შეიძლება.
+            გასვლის დროების ცვლილება ახალ სესიებზე ვრცელდება.
           </AlertDescription>
         </Alert>
         <form.Subscribe selector={(state) => state.isSubmitting}>

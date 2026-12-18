@@ -126,7 +126,10 @@ function nextCalendarDate(date: string) {
  *   already running when the shift ended: a clock-in at 19:13 after a 19:00 end would otherwise
  *   get the 19:15 cutoff and be closed two minutes later.
  * - A session that starts inside the day's scheduled hours is never after-hours, so a shift
- *   scheduled to start between 00:00 and 05:00 is an ordinary working session.
+ *   scheduled to start between 00:00 and 05:00 is an ordinary working session. Since 2026-12-18
+ *   an arrival within the early-start grace before the scheduled start counts as inside too, so
+ *   coming in five minutes early for a 01:00 shift is that shift, not night work closing at the
+ *   morning time with a possible night lock.
  */
 export function automaticCheckoutCutoff({
   startedAt,
@@ -136,6 +139,7 @@ export function automaticCheckoutCutoff({
   eveningTime,
   allowanceMinutes,
   morningTime,
+  earlyStartGraceMinutes,
 }: {
   startedAt: Date
   timezone: string
@@ -149,6 +153,8 @@ export function automaticCheckoutCutoff({
   allowanceMinutes: number
   /** Company-local HH:MM morning clock-out time, after the 05:00 window. */
   morningTime: string
+  /** Minutes before the scheduled start during which an arrival belongs to the shift. */
+  earlyStartGraceMinutes: number
 }): { at: Date; kind: AutomaticCheckoutKind } {
   const local = formatAttendanceLocalInput(startedAt.toISOString(), timezone)
   const localDate = local.slice(0, 10)
@@ -159,7 +165,8 @@ export function automaticCheckoutCutoff({
   const insideSchedule =
     scheduledStart !== null &&
     scheduledEnd !== null &&
-    scheduledStart <= startedAt &&
+    scheduledStart.getTime() - earlyStartGraceMinutes * 60_000 <=
+      startedAt.getTime() &&
     startedAt < scheduledEnd
   if (insideSchedule) return { at: evening, kind: 'evening' }
   if (local.slice(11, 16) < AFTER_HOURS_EARLY_MORNING_END)
@@ -177,6 +184,65 @@ export function automaticCheckoutCutoff({
     ),
     kind: 'after_hours',
   }
+}
+
+/** Default company-local end of the evening rest period; HR changes it in the attendance rules. */
+export const DEFAULT_REST_PERIOD_END_TIME = '20:00'
+
+type RestPeriodInput = {
+  /** Company-local workday the employee would clock in on. */
+  workDate: string
+  timezone: string
+  /** Scheduled end of the workday; null on a day without scheduled hours. */
+  scheduledEnd: Date | null
+  /** Company-local HH:MM evening clock-out time, used on days without scheduled hours. */
+  eveningTime: string
+  /** Minutes after a scheduled end before the evening cutoff. */
+  allowanceMinutes: number
+  /** Company-local HH:MM end of the rest period (setting, default 20:00). */
+  restEndTime: string
+}
+
+/**
+ * Evening rest period of a workday during which nobody can start work (decided on 2026-12-18),
+ * or null when the day has none. It begins where a session running at the end of the day closes
+ * automatically, so it shares that cutoff: the scheduled end (already shortened by an approved
+ * early leave) plus the allowance, or the evening clock-out time on a day without scheduled hours.
+ * It lasts until the rest end time on the same workday. A shift ending so late that its cutoff is
+ * at or after that time has no rest period, and clock-in then starts an after-hours session.
+ */
+export function restPeriodWindow({
+  workDate,
+  timezone,
+  scheduledEnd,
+  eveningTime,
+  allowanceMinutes,
+  restEndTime,
+}: RestPeriodInput): { startsAt: Date; endsAt: Date } | null {
+  const startsAt = scheduledEnd
+    ? new Date(scheduledEnd.getTime() + allowanceMinutes * 60_000)
+    : zonedWallTimeInstant(workDate, eveningTime, timezone)
+  const endsAt = zonedWallTimeInstant(workDate, restEndTime, timezone)
+  return startsAt < endsAt ? { startsAt, endsAt } : null
+}
+
+/** True when `instant` falls inside the rest period window (start included, end excluded). */
+export function insideRestPeriod(
+  window: { startsAt: Date; endsAt: Date } | null,
+  instant: Date,
+) {
+  return (
+    window !== null && window.startsAt <= instant && instant < window.endsAt
+  )
+}
+
+/** The rest period in force at `now`, or null outside it. */
+export function restPeriodAt({
+  now,
+  ...input
+}: RestPeriodInput & { now: Date }) {
+  const window = restPeriodWindow(input)
+  return insideRestPeriod(window, now) ? window : null
 }
 
 /**

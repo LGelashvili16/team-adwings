@@ -129,6 +129,7 @@ function overview(): Overview {
     clockBlock: null,
     clockBlockExempt: false,
     nightLock: null,
+    restPeriod: null,
     workday: {
       date: '2026-11-04',
       timezone: 'Asia/Tbilisi',
@@ -1781,6 +1782,30 @@ describe('persisted attendance dashboard', () => {
     expect(
       screen.getByText('სამუშაოს ხელახლა დაწყება შესაძლებელია 03:10-დან'),
     ).toBeVisible()
+  })
+  it('replaces clock-in with the rest period notice until 20:00', async () => {
+    calls.read.mockResolvedValue({
+      ok: true,
+      value: {
+        ...overview(),
+        serverNow: '2026-11-04T15:30:00.000Z',
+        restPeriod: {
+          startsAt: '2026-11-04T15:15:00.000Z',
+          endsAt: '2026-11-04T16:00:00.000Z',
+        },
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    expect(
+      await screen.findByText(/სამუშაოს დაწყება შესაძლებელი იქნება/),
+    ).toHaveTextContent('სამუშაოს დაწყება შესაძლებელი იქნება 20:00-დან')
+    expect(
+      screen.queryByRole('button', { name: 'სამუშაოს დაწყება' }),
+    ).not.toBeInTheDocument()
   })
   it('tells a blocked employee that the forgotten session was not counted', async () => {
     const initial = overview()

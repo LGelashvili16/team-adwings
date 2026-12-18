@@ -136,6 +136,11 @@ export const attendanceAutoCheckoutSchema = z.object({
     .int('მიუთითეთ მთელი წუთები.')
     .min(0, 'დამატებითი დრო უნდა იყოს 0-დან 240 წუთამდე.')
     .max(240, 'დამატებითი დრო უნდა იყოს 0-დან 240 წუთამდე.'),
+  // End of the evening rest period; matches attendance_setting_rest_period_valid.
+  restPeriodEndTime: clockTime.refine(
+    (value) => value >= '12:00',
+    'დასვენების პერიოდის დასრულება უნდა იყოს 12:00-დან 23:59-მდე.',
+  ),
   revision,
 })
 /** HR lifts a night clock-out lock before it ends by itself. */

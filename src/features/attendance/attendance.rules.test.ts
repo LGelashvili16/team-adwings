@@ -13,6 +13,7 @@ import {
   sessionAwaitsReview,
   nightLockEndsAt,
   nightLockWindowStart,
+  restPeriodAt,
 } from './attendance.rules'
 
 describe('attendance time display and calendar rules', () => {
@@ -71,6 +72,7 @@ describe('automaticCheckoutCutoff', () => {
     eveningTime: '19:00',
     morningTime: '10:00',
     allowanceMinutes: 15,
+    earlyStartGraceMinutes: 5,
   }
   const cutoff = (
     startedAt: string,
@@ -79,10 +81,12 @@ describe('automaticCheckoutCutoff', () => {
       ? '2026-11-05T06:00:00Z'
       : null,
     allowanceMinutes = 15,
+    earlyStartGraceMinutes = 5,
   ) => {
     const result = automaticCheckoutCutoff({
       ...defaults,
       allowanceMinutes,
+      earlyStartGraceMinutes,
       startedAt: new Date(startedAt),
       scheduledStart: scheduledStart ? new Date(scheduledStart) : null,
       scheduledEnd: scheduledEnd ? new Date(scheduledEnd) : null,
@@ -186,7 +190,7 @@ describe('automaticCheckoutCutoff', () => {
         '2026-11-05T20:00:00Z',
       ),
     ).toEqual({ at: '2026-11-06T04:15:00.000Z', kind: 'evening' })
-    // Arriving before that shift starts is still the early-morning after-hours window.
+    // Arriving an hour before that shift starts is beyond the 5 minute grace: night work.
     expect(
       cutoff(
         '2026-11-05T20:00:00Z',
@@ -195,6 +199,23 @@ describe('automaticCheckoutCutoff', () => {
       ).kind,
     ).toBe('after_hours')
   })
+  it('counts an arrival within the early-start grace as the night shift', () => {
+    // Shift 01:00-09:00 Tbilisi (21:00Z-05:00Z the evening before in UTC).
+    const shift = ['2026-11-06T05:00:00Z', '2026-11-05T21:00:00Z'] as const
+    // 00:55 is within the 5 minute grace: the shift, closing at 09:15 with no night lock.
+    expect(cutoff('2026-11-05T20:55:00Z', ...shift)).toEqual({
+      at: '2026-11-06T05:15:00.000Z',
+      kind: 'evening',
+    })
+    // 00:54 is beyond it, and with no grace even 00:59 is night work closing at 10:00.
+    expect(cutoff('2026-11-05T20:54:00Z', ...shift)).toEqual({
+      at: '2026-11-06T06:00:00.000Z',
+      kind: 'after_hours',
+    })
+    expect(cutoff('2026-11-05T20:59:00Z', ...shift, 15, 0).kind).toBe(
+      'after_hours',
+    )
+  })
   it('uses the configured times', () => {
     expect(
       automaticCheckoutCutoff({
@@ -202,6 +223,7 @@ describe('automaticCheckoutCutoff', () => {
         eveningTime: '20:30',
         morningTime: '09:00',
         allowanceMinutes: 30,
+        earlyStartGraceMinutes: 5,
         startedAt: new Date('2026-11-05T16:45:00Z'),
         scheduledStart: null,
         scheduledEnd: null,
@@ -362,5 +384,65 @@ describe('night clock-out lock', () => {
     expect(
       nightLockWindowStart({ ...afterHours, scheduleCutoffAt: null }),
     ).toBeNull()
+  })
+})
+
+describe('restPeriodAt', () => {
+  // Tbilisi is UTC+4 all year: 18:00 local is 14:00Z, 19:00 is 15:00Z, 20:00 is 16:00Z.
+  const timezone = 'Asia/Tbilisi'
+  const at = (
+    now: string,
+    scheduledEnd: string | null,
+    restEndTime = '20:00',
+  ) =>
+    restPeriodAt({
+      now: new Date(now),
+      workDate: '2026-11-05',
+      timezone,
+      scheduledEnd: scheduledEnd ? new Date(scheduledEnd) : null,
+      eveningTime: '19:00',
+      allowanceMinutes: 15,
+      restEndTime,
+    })
+
+  it('ends at the configured rest end time', () => {
+    // With 21:00 saved, 20:30 is still rest and 21:00 is open again.
+    expect(at('2026-11-05T16:30:00Z', '2026-11-05T14:00:00Z', '21:00')).toEqual(
+      {
+        startsAt: new Date('2026-11-05T14:15:00Z'),
+        endsAt: new Date('2026-11-05T17:00:00Z'),
+      },
+    )
+    expect(
+      at('2026-11-05T17:00:00Z', '2026-11-05T14:00:00Z', '21:00'),
+    ).toBeNull()
+  })
+
+  it('starts at the scheduled end plus the allowance and lasts until 20:00', () => {
+    // An 18:00 end with a 15 minute allowance: 18:14 is still open, 18:15 to 19:59 is rest.
+    expect(at('2026-11-05T14:14:59Z', '2026-11-05T14:00:00Z')).toBeNull()
+    expect(at('2026-11-05T14:15:00Z', '2026-11-05T14:00:00Z')).toEqual({
+      startsAt: new Date('2026-11-05T14:15:00Z'),
+      endsAt: new Date('2026-11-05T16:00:00Z'),
+    })
+    expect(at('2026-11-05T15:59:59Z', '2026-11-05T14:00:00Z')).not.toBeNull()
+    expect(at('2026-11-05T16:00:00Z', '2026-11-05T14:00:00Z')).toBeNull()
+  })
+
+  it('starts at the evening clock-out time on a day without scheduled hours', () => {
+    expect(at('2026-11-05T14:59:00Z', null)).toBeNull()
+    expect(at('2026-11-05T15:00:00Z', null)?.startsAt).toEqual(
+      new Date('2026-11-05T15:00:00Z'),
+    )
+  })
+
+  it('has no rest period when the shift cutoff is at or after 20:00', () => {
+    // A 19:45 end is cut off at 20:00, and a 21:00 end at 21:15.
+    expect(at('2026-11-05T15:59:00Z', '2026-11-05T15:45:00Z')).toBeNull()
+    expect(at('2026-11-05T16:30:00Z', '2026-11-05T17:00:00Z')).toBeNull()
+  })
+
+  it('never blocks the morning before the shift ends', () => {
+    expect(at('2026-11-05T05:00:00Z', '2026-11-05T14:00:00Z')).toBeNull()
   })
 })
