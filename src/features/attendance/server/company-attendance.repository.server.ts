@@ -16,6 +16,8 @@ import {
   attendanceClockBlock,
   attendanceReviewer,
   attendanceSession,
+  businessTrip,
+  businessTripMember,
   employee,
   employeeSalaryTerm,
   gpsJobVisit,
@@ -105,6 +107,9 @@ export async function companyAttendanceUsers(
   // Today means a counted, still-open GPS job visit (crew is inside a zone now); a past day means
   // a counted visit on that work date. Independent of clock-in, like the directory badge.
   const inGpsZoneSql = sql<boolean>`exists (select 1 from ${gpsJobVisitCrew} join ${gpsJobVisit} on ${gpsJobVisit.id} = ${gpsJobVisitCrew.visitId} where ${gpsJobVisitCrew.employeeId} = ${employee.id} and ${gpsJobVisitCrew.outcome} = 'recorded' and ${summary.isToday ? sql`${gpsJobVisit.confirmedExitAt} is null` : sql`${gpsJobVisit.workDate} = ${summary.date}::date`})`
+  // Same rule as readTripRangesOfEmployees, which draws the row's trip badge: an active trip whose
+  // member dates include the selected day.
+  const onBusinessTripSql = sql<boolean>`exists (select 1 from ${businessTripMember} join ${businessTrip} on ${businessTrip.id} = ${businessTripMember.tripId} where ${businessTripMember.employeeId} = ${employee.id} and ${businessTrip.status} = 'active' and ${businessTripMember.startDate} <= ${summary.date}::date and ${businessTripMember.endDate} >= ${summary.date}::date)`
   const attendanceFilter =
     !input.attendance || input.attendance === 'all'
       ? undefined
@@ -112,22 +117,22 @@ export async function companyAttendanceUsers(
         ? sql`false`
         : input.attendance === 'working'
           ? hasOpenSessionSql
-          : input.attendance === 'inactive'
-            ? sql`not (${hasOpenSessionSql})`
-            : input.attendance === 'recorded'
-              ? and(sql`not (${hasOpenSessionSql})`, hasDaySessionSql)
-              : input.attendance === 'auto-closed'
-                ? hasAutoClosedSql
-                : input.attendance === 'blocked'
-                  ? clockBlockedSql
-                  : input.attendance === 'in-gps-zone'
-                    ? inGpsZoneSql
-                    : input.attendance === 'needs-check'
-                      ? needsCheckSql
-                      : and(
-                          sql`not (${hasOpenSessionSql})`,
-                          sql`not (${hasDaySessionSql})`,
-                        )
+          : input.attendance === 'recorded'
+            ? and(sql`not (${hasOpenSessionSql})`, hasDaySessionSql)
+            : input.attendance === 'business-trip'
+              ? onBusinessTripSql
+              : input.attendance === 'blocked'
+                ? clockBlockedSql
+                : input.attendance === 'in-gps-zone'
+                  ? inGpsZoneSql
+                  : input.attendance === 'needs-check'
+                    ? needsCheckSql
+                    : // A trip day is paid without a clock-in (decision 16), so it is not missing.
+                      and(
+                        sql`not (${hasOpenSessionSql})`,
+                        sql`not (${hasDaySessionSql})`,
+                        sql`not (${onBusinessTripSql})`,
+                      )
   const where = and(
     reviewerId ? assignedEmployee(reviewerId) : undefined,
     input.q ? or(ilike(name, pattern), ilike(username, pattern)) : undefined,

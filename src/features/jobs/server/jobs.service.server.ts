@@ -35,7 +35,11 @@ import {
 import * as repository from './jobs.repository.server'
 import * as assignments from './job-assignments.repository.server'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
-import { parseRoles } from '#/lib/authorization/permissions'
+import {
+  currentAuthorization,
+  hasPermission,
+  parseRoles,
+} from '#/lib/authorization/permissions'
 import { canJoinProductionTeam } from '#/features/teams/teams.rules'
 import type { Actor } from '#/lib/authorization/actor'
 import type {
@@ -44,7 +48,7 @@ import type {
   JobsWorkspace,
   JobAssignments,
 } from '../jobs.types'
-import { formatJobDay } from '../jobs.dates'
+import { formatJobDay, jobsTimeZone, jobsToday } from '../jobs.dates'
 
 function validateInput<T>(
   schema: {
@@ -405,6 +409,7 @@ export async function createCompanyJob(actor: Actor | null, input: unknown) {
       title: 'ახალი სამუშაო დაემატა',
       body: 'ახალი სამუშაო ხელმისაწვდომია. დეტალების სანახავად გახსენით სამუშაო.',
       assignmentChange,
+      availability: true,
     })
     return { id: record.id }
   })
@@ -463,12 +468,14 @@ export async function editCompanyJob(actor: Actor | null, input: unknown) {
       status: record.status,
     })
     await signalRealtime(tx, { topic: 'jobs', subjectId: record.id })
-    await notifyJobEvent(tx, current, {
-      eventKey: `job:${record.id}:${record.version + 1}:edited`,
-      jobId: record.id,
-      title: 'სამუშაოს დეტალები შეიცვალა',
-      body: 'გადაამოწმეთ სამუშაოს მისამართი, ვადა და ინსტრუქცია.',
-    })
+    // A new title or kind refreshes open job views; only details the crew acts on notify.
+    if (materialChange)
+      await notifyJobEvent(tx, current, {
+        eventKey: `job:${record.id}:${record.version + 1}:edited`,
+        jobId: record.id,
+        title: 'სამუშაოს დეტალები შეიცვალა',
+        body: 'გადაამოწმეთ სამუშაოს მისამართი, ვადა და ინსტრუქცია.',
+      })
     return { id: record.id }
   })
 }
@@ -513,6 +520,9 @@ export async function transitionCompanyJob(
       jobId: record.id,
       eventKey: `job:${record.id}:${record.version + 1}:${data.status}`,
       title: jobStatusNotificationTitles[data.status],
+      // A reopened job can be claimed again; the previous assignee still hears about it.
+      availability: data.status === 'pending',
+      formerIds: [record.assigneeId],
       body: `${record.title}${data.note ? `. ${data.note}` : ''}`.slice(
         0,
         2000,
@@ -530,7 +540,13 @@ const jobStatusNotificationTitles = {
   rejected: 'სამუშაო უარყოფილია',
 }
 
-/** Personal assignment alerts and configured broadcasts share one transaction and event identity. */
+/**
+ * Job notices go to the people a job concerns: its creator while they may still manage jobs, the
+ * assignee, the crew and anyone the event removed. Roles chosen in the company notification policy
+ * additionally hear only about work that becomes available (a new or reopened job), not every
+ * claim, arrival or edit on jobs they have nothing to do with. The actor never notifies
+ * themself; their action toast already confirms the write.
+ */
 async function notifyJobEvent(
   tx: repository.JobsTransaction,
   actor: Actor,
@@ -539,11 +555,13 @@ async function notifyJobEvent(
     eventKey: string
     title: string
     body: string
+    /** Announce to the policy roles because the job is open to claim. */
+    availability?: boolean
+    /** People affected by the event who are no longer on the job, such as a prior assignee. */
+    formerIds?: Array<string | null>
     assignmentChange?: { before: JobAssignments; after: JobAssignments }
   },
 ) {
-  const roles = await readJobNotificationRoles(tx)
-  if (!roles.length && !event.assignmentChange) return
   const job = await repository.jobNotificationDetails(tx, event.jobId)
   if (!job) throw new JobWorkflowError('სამუშაო ვერ მოიძებნა.')
   const details = [
@@ -579,33 +597,91 @@ async function notifyJobEvent(
       },
     ])
   }
-  if (!roles.length) return
-  const body = [...details, event.body].join('\n').slice(0, 2000)
-  const includeOwn = actor.roles.some(
-    (role) => role === 'admin' || role === 'owner',
+  const creatorManagesJobs = hasPermission(
+    currentAuthorization({
+      roles: job.creatorRoles,
+      permissionOverrides: job.creatorOverrides,
+    }),
+    'jobs.manage',
   )
+  const concerned = [
+    ...(creatorManagesJobs ? [job.creatorId] : []),
+    ...(job.assigneeId ? [job.assigneeId] : []),
+    ...job.crewIds,
+    ...(event.formerIds ?? []).filter((id): id is string => Boolean(id)),
+  ]
+  const delivery = {
+    eventKey: event.eventKey,
+    title: event.title,
+    body: [...details, event.body].join('\n').slice(0, 2000),
+    destination,
+    actorId: actor.id,
+  }
+  await deliverNotifications(tx, { ...delivery, recipientIds: concerned })
+  if (!event.availability) return
+  const roles = await readJobNotificationRoles(tx)
+  if (!roles.length) return
   let afterId: string | undefined
   do {
     const page = await repository.jobNotificationCandidates(tx, roles, afterId)
-    const delivery = {
-      eventKey: event.eventKey,
-      title: event.title,
-      body,
-      destination,
-    }
     await deliverNotifications(tx, {
       ...delivery,
       recipientIds: page.recipientIds,
-      actorId: actor.id,
     })
-    if (includeOwn && page.recipientIds.includes(actor.id)) {
-      // The existing action toast confirms the write; keep the administrator's own inbox entry without a second toast.
-      await deliverNotifications(tx, {
-        ...delivery,
-        recipientIds: [actor.id],
-        liveToast: false,
-      })
-    }
     afterId = page.afterId
   } while (afterId)
+}
+
+/** Company-local hour from which the day's deadline reminders go out, so nobody is woken at night. */
+const deadlineReminderHour = 9
+const jobsHourFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: jobsTimeZone,
+  hour: '2-digit',
+  hourCycle: 'h23',
+})
+
+/**
+ * Called only by the scheduled task. In the morning of a job's deadline, the people doing it (the
+ * assignee and crew) are reminded; an unclaimed job reminds its creator instead. The day after a
+ * missed deadline the creator is told once. Event keys make every reminder single-use across
+ * retries and replicas.
+ */
+export async function runJobDeadlineReminders(now = new Date()) {
+  if (Number(jobsHourFormat.format(now)) < deadlineReminderHour) return 0
+  const today = jobsToday(now)
+  return repository.transactJobs(async (tx) => {
+    const candidates = await repository.deadlineReminderCandidates(
+      tx,
+      today,
+      200,
+    )
+    const messages = candidates.map((item) => {
+      const creatorManagesJobs = hasPermission(
+        currentAuthorization({
+          roles: item.creatorRoles,
+          permissionOverrides: item.creatorOverrides,
+        }),
+        'jobs.manage',
+      )
+      const creator = creatorManagesJobs ? [item.creatorId] : []
+      const workers = [
+        ...(item.assigneeId ? [item.assigneeId] : []),
+        ...item.crewIds,
+      ]
+      const due = item.reminder === 'due'
+      return {
+        eventKey: `job-deadline:${item.id}:${item.deadline}:${item.reminder}`,
+        recipientIds: due ? (workers.length ? workers : creator) : creator,
+        title: due ? 'სამუშაოს ვადა დღეს იწურება' : 'სამუშაოს ვადა გავიდა',
+        body: [
+          `სამუშაო: ${item.title}`,
+          `მისამართი: ${item.address || 'არ არის მითითებული'}`,
+          `ვადა: ${formatJobDay(item.deadline)}`,
+          ...(due && !workers.length ? ['სამუშაო ჯერ არავის აუღია.'] : []),
+        ].join('\n'),
+        destination: { kind: 'job' as const, jobId: item.id },
+      }
+    })
+    return (await deliverNotificationBatch(tx, messages)).length
+  })
 }

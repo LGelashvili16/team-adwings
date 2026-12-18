@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { formatGeorgianDate } from '#/lib/date-format'
+import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
 import {
   addNonWorkingDaysSchema,
   nonWorkingDaysYearSchema,
@@ -46,6 +47,29 @@ function assertFuture(date: string, today: string) {
     )
 }
 
+function describeDays(days: ReadonlyArray<{ date: string; name: string }>) {
+  return days
+    .map((day) => `${formatGeorgianDate(day.date)} (${day.name})`)
+    .join(', ')
+    .slice(0, 1800)
+}
+
+/**
+ * A company rest day changes every employee's working days, including those with their own
+ * week, so everyone active is told. Only future dates can change, which leaves time to plan.
+ */
+async function notifyNonWorkingDays(
+  tx: schedules.ScheduleTransaction,
+  notice: { eventKey: string; actorId: string; title: string; body: string },
+) {
+  for await (const recipientIds of schedules.inheritingEmployeePages(tx, false))
+    await deliverNotifications(tx, {
+      ...notice,
+      recipientIds,
+      destination: { kind: 'schedule' },
+    })
+}
+
 export async function addCompanyNonWorkingDays(
   actor: Actor | null,
   input: unknown,
@@ -66,7 +90,20 @@ export async function addCompanyNonWorkingDays(
       throw new ScheduleWorkflowError(
         `${formatGeorgianDate(first)} უკვე დასვენების დღეა.`,
       )
-    await repository.insertDays(tx, data.days, administrator.id)
+    const inserted = await repository.insertDays(
+      tx,
+      data.days,
+      administrator.id,
+    )
+    await notifyNonWorkingDays(tx, {
+      eventKey: `non-working-day:${inserted[0].id}:added`,
+      actorId: administrator.id,
+      title:
+        data.days.length === 1
+          ? 'დაემატა დასვენების დღე'
+          : 'დაემატა დასვენების დღეები',
+      body: `${describeDays(data.days)}. ამ დღეებში სამუშაოს დაწყება საჭირო არ არის.`,
+    })
     return { added: data.days.length }
   })
 }
@@ -87,6 +124,12 @@ export async function removeCompanyNonWorkingDay(
     const today = (await schedules.companyWorkdayAt(new Date(), tx)).date
     assertFuture(row.date, today)
     await repository.markRemoved(tx, id, administrator.id)
+    await notifyNonWorkingDays(tx, {
+      eventKey: `non-working-day:${row.id}:removed`,
+      actorId: administrator.id,
+      title: 'დასვენების დღე გაუქმდა',
+      body: `${describeDays([row])} ჩვეულებრივი სამუშაო დღეა თქვენი განრიგის მიხედვით.`,
+    })
     return { date: row.date }
   })
 }

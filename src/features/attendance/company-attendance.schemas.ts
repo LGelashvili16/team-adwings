@@ -14,10 +14,9 @@ export const companyAttendanceStatusFilterSchema = z.enum(
   [
     'all',
     'working',
-    'inactive',
     'recorded',
     'not-recorded',
-    'auto-closed',
+    'business-trip',
     'needs-check',
     'blocked',
     'in-gps-zone',
@@ -64,12 +63,15 @@ export const companyAttendanceSearchSchema =
     userId: recordIdSchema.optional(),
     date: attendanceDaySchema.optional(),
     employment: employmentDirectoryStatusSchema.optional(),
-    attendance: companyAttendanceStatusFilterSchema.optional(),
+    // Bookmarks may still carry a removed filter (inactive, auto-closed); show everyone instead of
+    // an error page. The server schema below stays strict.
+    attendance: companyAttendanceStatusFilterSchema.optional().catch(undefined),
     pageSize: pageSize.optional(),
   })
 export const companyAttendanceListSchema = companyAttendanceSearchSchema
   .omit({ userId: true })
   .extend({
+    attendance: companyAttendanceStatusFilterSchema.optional(),
     page: page.default(1),
     q: companyAttendanceSearchSchema.shape.q.default(''),
     sort: companyAttendanceSortSchema.default('name-asc'),

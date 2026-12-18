@@ -376,6 +376,18 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       expect(
         (await service.getAttendanceOverview(actor)).businessTrip,
       ).toMatchObject({ title: 'ქუთაისის ობიექტი' })
+      // The directory lists the trip day under "on a trip", never as a missing day.
+      const administrator: Actor = { ...actor, id: 'review-admin', roles: ['admin'] }
+      const listedUnder = async (
+        attendance: 'business-trip' | 'not-recorded',
+      ) =>
+        (
+          await companyAttendance.listCompanyAttendanceUsers(administrator, {
+            attendance,
+          })
+        ).items.some((item) => item.userId === actor.id)
+      expect(await listedUnder('business-trip')).toBe(true)
+      expect(await listedUnder('not-recorded')).toBe(false)
       await expect(service.checkIn(actor, request())).rejects.toThrow(
         'დღეს მივლინებაში ხართ: სამუშაო საათები ავტომატურად ჩაითვლება.',
       )
@@ -391,6 +403,8 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       expect((await service.getAttendanceOverview(actor)).businessTrip).toBe(
         null,
       )
+      expect(await listedUnder('business-trip')).toBe(false)
+      expect(await listedUnder('not-recorded')).toBe(true)
       await service.checkIn(actor, request())
       expect(
         (await sql().query('SELECT 1 FROM attendance_session')).rowCount,
@@ -3151,6 +3165,24 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     expect(body).toContain('ჩანაწერი დამტკიცდა.')
     expect(body).toContain('განხილულია')
     expect(body.includes('არასამუშაო საათები არ დამტკიცდა.')).toBe(outside)
+  })
+  it('sends no notice for a plain approval without a note or outside time', async () => {
+    await lateEveningCutoff()
+    await sql().query('DELETE FROM notification')
+    const record = await service.checkIn(actor, request())
+    time('2026-11-04T15:00:00Z')
+    await service.checkOut(actor, { sessionId: record.id, confirmEarly: false })
+    await assign()
+    await review.reviewAttendance(manager, {
+      sessionId: record.id,
+      revision: 1,
+      decision: 'approve',
+      approveOutside: false,
+      reason: '',
+    })
+    expect(
+      (await sql().query('SELECT id FROM notification')).rows,
+    ).toHaveLength(0)
   })
   it('notifies effective schedule changes while excluding custom weeks and structural no-ops', async () => {
     await sql().query('DELETE FROM notification')

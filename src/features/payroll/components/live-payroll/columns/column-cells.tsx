@@ -48,14 +48,18 @@ export function RowFixButton({
     <Button
       variant="link"
       size="xs"
-      className="h-auto justify-start p-0 text-left whitespace-normal"
+      className="h-auto w-fit justify-start p-0 text-left"
       disabled={pending}
       aria-busy={pending}
       aria-label={accessibleName}
       onClick={onClick}
     >
-      {pending ? <Spinner data-icon="inline-start" aria-hidden="true" /> : null}
       {label}
+      {/* The table sizes columns from their content, so a spinner that appeared only while
+          pending would widen this cell and shift every column. Its slot is always reserved. */}
+      <span aria-hidden="true" className="inline-flex size-3.5 shrink-0">
+        {pending ? <Spinner aria-hidden="true" className="size-3.5" /> : null}
+      </span>
     </Button>
   )
 }

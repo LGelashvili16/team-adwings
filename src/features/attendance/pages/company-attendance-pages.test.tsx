@@ -13,11 +13,11 @@ import { CompanyAttendanceUsersTable } from '../components/company-attendance-us
 import { CompanyAttendancePage } from './company-attendance-page'
 import { CompanyAttendanceUserPage } from './company-attendance-user-page'
 import type { z } from 'zod'
-import type {
+import type { companyAttendanceUserSearchSchema } from '../company-attendance.schemas'
+import {
+  companyAttendanceListSchema,
   companyAttendanceSearchSchema,
-  companyAttendanceUserSearchSchema,
 } from '../company-attendance.schemas'
-import { companyAttendanceListSchema } from '../company-attendance.schemas'
 import type { Role, PermissionOverrides } from '#/lib/authorization/permissions'
 
 const calls = vi.hoisted(() => {
@@ -668,8 +668,8 @@ describe('company attendance navigation', () => {
 
 it.each([
   ['working', 'სამუშაოზეა', 'active'],
-  ['recorded', 'დაფიქსირებულია', 'inactive'],
-  ['not-recorded', 'არ დაფიქსირებულა', 'inactive'],
+  ['recorded', 'სამუშაო დაასრულა', 'inactive'],
+  ['not-recorded', 'არ დაუწყია მუშაობა', 'inactive'],
   ['unavailable', 'წვდომა შეზღუდულია', null],
 ] as const)(
   'shows %s without inventing absence or a check-in and renders the avatar status dot',
@@ -739,7 +739,7 @@ it('filters by attendance status, changes page size across 10-50, and resets to 
   ).not.toBeInTheDocument()
   await user.click(screen.getByRole('combobox', { name: 'დასწრების სტატუსი' }))
   await user.click(
-    await screen.findByRole('option', { name: 'არ არის სამუშაოზე' }),
+    await screen.findByRole('option', { name: 'არ დაუწყია მუშაობა' }),
   )
   const attendanceUpdater = calls.navigate.mock.calls.at(-1)?.[0]?.search
   expect(typeof attendanceUpdater).toBe('function')
@@ -748,7 +748,7 @@ it('filters by attendance status, changes page size across 10-50, and resets to 
     q: 'ანა',
     sort: 'name-asc',
     pageSize: 30,
-    attendance: 'inactive',
+    attendance: 'not-recorded',
   })
 
   await user.click(screen.getByRole('combobox', { name: 'გვერდზე:' }))
@@ -777,8 +777,18 @@ it('validates allowed attendance page sizes and defaults to 20', () => {
     false,
   )
   expect(
-    companyAttendanceListSchema.safeParse({ attendance: 'inactive' }).success,
+    companyAttendanceListSchema.safeParse({ attendance: 'not-recorded' })
+      .success,
   ).toBe(true)
+  // Removed filters are rejected by the server but dropped from old bookmarked URLs.
+  for (const removed of ['inactive', 'auto-closed']) {
+    expect(
+      companyAttendanceListSchema.safeParse({ attendance: removed }).success,
+    ).toBe(false)
+    expect(
+      companyAttendanceSearchSchema.parse({ attendance: removed }).attendance,
+    ).toBeUndefined()
+  }
   expect(
     companyAttendanceListSchema.safeParse({ attendance: 'bogus' }).success,
   ).toBe(false)
@@ -954,7 +964,7 @@ it('shows live GPS zone presence with its job and entry time for an employee who
     />,
   )
   const [field, office] = screen.getAllByRole('row').slice(1)
-  expect(within(field).getByText('არ დაფიქსირებულა')).toBeInTheDocument()
+  expect(within(field).getByText('არ დაუწყია მუშაობა')).toBeInTheDocument()
   expect(within(field).getByText('GPS ზონაში')).toBeInTheDocument()
   expect(within(field).getByText('ვაკის ობიექტი')).toBeInTheDocument()
   expect(within(field).getByText('09:15-დან')).toHaveAttribute(
@@ -1017,10 +1027,10 @@ it('shows a trip day as a trip instead of a missing record, and beside a session
     expect.stringContaining('ბათუმის ობიექტი'),
   )
   expect(
-    within(traveler).queryByText('არ დაფიქსირებულა'),
+    within(traveler).queryByText('არ დაუწყია მუშაობა'),
   ).not.toBeInTheDocument()
   expect(within(early).getByText('მივლინება')).toBeInTheDocument()
-  expect(within(early).getByText('დაფიქსირებულია')).toBeInTheDocument()
+  expect(within(early).getByText('სამუშაო დაასრულა')).toBeInTheDocument()
 })
 
 it('marks trip days in the employee week instead of showing no record', async () => {
@@ -1181,15 +1191,15 @@ it.each([
   },
 )
 
-it('validates date and auto-closed directory filters in companyAttendanceListSchema', () => {
+it('validates date and business trip directory filters in companyAttendanceListSchema', () => {
   expect(
     companyAttendanceListSchema.parse({
       date: '2026-11-15',
-      attendance: 'auto-closed',
+      attendance: 'business-trip',
     }),
   ).toMatchObject({
     date: '2026-11-15',
-    attendance: 'auto-closed',
+    attendance: 'business-trip',
     page: 1,
   })
   expect(
@@ -1200,7 +1210,7 @@ it('validates date and auto-closed directory filters in companyAttendanceListSch
   ).toBe(false)
 })
 
-it('filters directory attendance by calendar day and auto clock-out status', async () => {
+it('filters directory attendance by calendar day and business trip status', async () => {
   const user = userEvent.setup()
   calls.usersSearch = { page: 2, q: 'ანა', sort: 'name-asc' }
   mount('users')
@@ -1232,16 +1242,19 @@ it('filters directory attendance by calendar day and auto clock-out status', asy
   })
 
   await user.click(screen.getByRole('combobox', { name: 'დასწრების სტატუსი' }))
-  await user.click(
-    await screen.findByRole('option', { name: 'ავტომატური გასვლა' }),
+  const statusOptions = (await screen.findAllByRole('option')).map(
+    (option) => option.textContent,
   )
-  const autoClosedUpdater = calls.navigate.mock.calls.at(-1)?.[0]?.search
-  expect(typeof autoClosedUpdater).toBe('function')
-  expect(autoClosedUpdater(calls.usersSearch)).toEqual({
+  expect(statusOptions).not.toContain('არ არის სამუშაოზე')
+  expect(statusOptions).not.toContain('ავტომატური გასვლა')
+  await user.click(await screen.findByRole('option', { name: 'მივლინებაში' }))
+  const tripUpdater = calls.navigate.mock.calls.at(-1)?.[0]?.search
+  expect(typeof tripUpdater).toBe('function')
+  expect(tripUpdater(calls.usersSearch)).toEqual({
     page: 1,
     q: 'ანა',
     sort: 'name-asc',
-    attendance: 'auto-closed',
+    attendance: 'business-trip',
   })
 })
 
@@ -1296,7 +1309,7 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
       timezone="Asia/Tbilisi"
       selectedDate="2026-11-14"
       today="2026-11-17"
-      search={{ page: 1, date: '2026-11-14', attendance: 'auto-closed' }}
+      search={{ page: 1, date: '2026-11-14', attendance: 'needs-check' }}
     />,
   )
 
@@ -1335,7 +1348,7 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
   expect(
     screen.getByRole('link', { name: 'სესიების ნახვა: ანა' }),
   ).toHaveAttribute('href', '/manage/attendance/worker?date=2026-11-14')
-  const status = screen.getAllByText('დაფიქსირებულია')[0]
+  const status = screen.getAllByText('სამუშაო დაასრულა')[0]
   expect(status.nextElementSibling).toHaveTextContent('დისტანციურად')
   expect(
     screen.getByText('ავტომატური გასვლა, გადასამოწმებელია'),

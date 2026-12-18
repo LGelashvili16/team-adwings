@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { IconPencil } from '@tabler/icons-react'
+import { IconArrowRight, IconPencil } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { Button } from '#/components/ui/button'
@@ -38,7 +38,7 @@ const formSchema = z.object({
   reason: correctTripDriveSchema.shape.reason,
 })
 
-/** HR's own distance and drive time for one drive, with a reason (decision 14). */
+/** HR's own distance and drive time for one drive, with an optional reason (decision 14). */
 export function CorrectDriveDialog({
   tripId,
   revision,
@@ -89,7 +89,8 @@ export function CorrectDriveDialog({
       }
     },
   })
-  const title = `${drivePointLabel(drive.fromLabel)} → ${drivePointLabel(drive.toLabel)}`
+  const from = drivePointLabel(drive.fromLabel)
+  const to = drivePointLabel(drive.toLabel)
 
   return (
     <Dialog
@@ -102,7 +103,7 @@ export function CorrectDriveDialog({
             type="button"
             size="icon-sm"
             variant="ghost"
-            aria-label={`${title}: შესწორება`}
+            aria-label={`${from} - ${to}: შესწორება`}
             title="შესწორება"
           />
         }
@@ -114,7 +115,15 @@ export function CorrectDriveDialog({
         className="rounded-2xl sm:max-w-md"
       >
         <DialogHeader>
-          <DialogTitle className="text-card-title">{title}</DialogTitle>
+          <DialogTitle className="flex flex-wrap items-center gap-1.5 text-card-title">
+            {from}
+            <IconArrowRight
+              className="size-icon-sm shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <span className="sr-only">-</span>
+            {to}
+          </DialogTitle>
         </DialogHeader>
         <form
           noValidate
@@ -170,14 +179,10 @@ export function CorrectDriveDialog({
             {(field) => (
               <Field data-invalid={!field.state.meta.isValid}>
                 <FieldLabel htmlFor="drive-reason">
-                  მიზეზი
-                  <span aria-hidden="true" className="text-destructive">
-                    *
-                  </span>
+                  მიზეზი (არასავალდებულო)
                 </FieldLabel>
                 <Textarea
                   id="drive-reason"
-                  required
                   maxLength={500}
                   placeholder="მაგალითად: გზა რემონტზეა, შემოვლითი გზით 40 კმ-ით მეტია."
                   value={field.state.value}

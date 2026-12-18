@@ -35,10 +35,9 @@ import { LoadErrorAlert } from '#/components/common/load-error-alert'
 const attendanceStatuses = [
   { value: 'all', label: 'ყველა დასწრება' },
   { value: 'working', label: 'სამუშაოზეა' },
-  { value: 'inactive', label: 'არ არის სამუშაოზე' },
-  { value: 'recorded', label: 'დაფიქსირებულია' },
-  { value: 'not-recorded', label: 'არ დაფიქსირებულა' },
-  { value: 'auto-closed', label: 'ავტომატური გასვლა' },
+  { value: 'recorded', label: 'სამუშაო დაასრულა' },
+  { value: 'not-recorded', label: 'არ დაუწყია მუშაობა' },
+  { value: 'business-trip', label: 'მივლინებაში' },
   { value: 'needs-check', label: 'გადასამოწმებელი' },
   { value: 'blocked', label: 'შესვლა დაბლოკილია' },
   { value: 'in-gps-zone', label: 'GPS ზონაში' },

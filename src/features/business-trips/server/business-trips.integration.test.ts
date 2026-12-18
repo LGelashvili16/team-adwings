@@ -588,9 +588,29 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       expect(newBack.toLabel).toBeNull()
       expect(newBetween.toLabel).toBe('ქობულეთი')
 
-      await trips.cancelBusinessTrip(hr, {
+      // The reason is optional: a blank one stores the fixed note on the drive and its history.
+      await trips.correctBusinessTripDrive(hr, {
         tripId,
         revision: moved.revision,
+        driveId: newBack.id,
+        distanceKm: 180,
+        minutes: 150,
+        reason: '   ',
+      })
+      const noted = await trips.getBusinessTrip(hr, { tripId })
+      expect(driveOf(noted, kobuleti.id, null)).toMatchObject({
+        meters: 180_000,
+        source: 'manual',
+        manualReason: 'მიზეზი არ მიუთითებია.',
+      })
+      expect(noted.history[0]).toMatchObject({
+        action: 'drive_corrected',
+        reason: 'მიზეზი არ მიუთითებია.',
+      })
+
+      await trips.cancelBusinessTrip(hr, {
+        tripId,
+        revision: noted.revision,
         reason: '',
       })
     })

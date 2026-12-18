@@ -26,9 +26,9 @@ import type { BusinessTripDetail } from '../business-trips.types'
 const FAILED = 'მარშრუტი ვერ გადაითვალა. სცადეთ ხელახლა.'
 
 /**
- * The stored drives of a trip (decision 19): distance, drive time and who gave them. OSRM and
- * Geoapify use OpenStreetMap data, credited beside them. HR can route everything again or correct
- * one drive by hand.
+ * The stored drives of a trip (decision 19): the whole journey's distance and drive time on top,
+ * then each drive in order with who gave its numbers. OpenStreetMap is credited by the route map
+ * on the same page. HR can route everything again or correct one drive by hand.
  */
 export function TripRouteCard({ trip }: { trip: BusinessTripDetail }) {
   const client = useQueryClient()
@@ -52,9 +52,6 @@ export function TripRouteCard({ trip }: { trip: BusinessTripDetail }) {
   // The stored drives, corrections included, are what payroll pays; the map's total is a fresh
   // preview and can differ after a correction.
   const total = fullRouteTotal(trip, trip.stops, trip.drives)
-  const usesOpenStreetMap = trip.drives.some(
-    (drive) => drive.source === 'osrm' || drive.source === 'geoapify',
-  )
 
   return (
     <Card className="shadow-card">
@@ -87,72 +84,94 @@ export function TripRouteCard({ trip }: { trip: BusinessTripDetail }) {
           </CardAction>
         ) : null}
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <ul className="flex flex-col divide-y rounded-xl border">
-          {trip.drives.map((drive) => (
-            <li key={drive.id} className="flex flex-col gap-1.5 px-3 py-2.5">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-body">
-                <span className="break-words">
-                  {drivePointLabel(drive.fromLabel)}
+      <CardContent className="flex flex-col gap-4">
+        {total ? (
+          <section
+            aria-label="სულ, დაბრუნების ჩათვლით"
+            className="flex flex-col gap-3 rounded-xl bg-muted/50 p-4"
+          >
+            <span className="text-caption">
+              სულ, დაბრუნების ჩათვლით · {trip.drives.length} მონაკვეთი
+            </span>
+            <dl className="flex flex-wrap gap-x-8 gap-y-3">
+              <div className="flex flex-col gap-0.5">
+                <dt className="text-caption">მანძილი</dt>
+                <dd className="text-metric">
+                  {formatTripDistance(total.meters)}
+                </dd>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <dt className="text-caption">გზაში</dt>
+                <dd className="text-metric">
+                  {formatTripDuration(total.seconds)}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        ) : null}
+        <ol
+          aria-label="მონაკვეთები"
+          className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card"
+        >
+          {trip.drives.map((drive, index) => (
+            <li key={drive.id} className="flex items-center gap-3 px-4 py-3">
+              {/* The drive's place in the journey, like a step in turn-by-turn directions. */}
+              <span
+                aria-hidden="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground tabular-nums"
+              >
+                {index + 1}
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 font-medium">
+                  <span className="break-words">
+                    {drivePointLabel(drive.fromLabel)}
+                  </span>
+                  <IconArrowRight
+                    className="size-icon-sm shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">-</span>
+                  <span className="break-words">
+                    {drivePointLabel(drive.toLabel)}
+                  </span>
                 </span>
-                <IconArrowRight
-                  className="size-icon-sm shrink-0 text-muted-foreground"
-                  aria-label="დან"
-                />
-                <span className="break-words">
-                  {drivePointLabel(drive.toLabel)}
+                <span className="flex min-w-0 items-center gap-2">
+                  <Badge
+                    variant={drive.source === 'manual' ? 'orange' : 'outline'}
+                    className="shrink-0"
+                  >
+                    {routeSourceLabels[drive.source]}
+                  </Badge>
+                  {/* A correction's reason is shown, not hidden in a tooltip, so HR sees why at a glance. */}
+                  {drive.manualReason ? (
+                    <span
+                      className="truncate text-caption"
+                      title={drive.manualReason}
+                    >
+                      {drive.manualReason}
+                    </span>
+                  ) : null}
                 </span>
               </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <span className="tabular-nums">
+              <span className="flex shrink-0 flex-col items-end gap-0.5">
+                <span className="font-semibold tabular-nums">
                   {formatTripDistance(drive.meters)}
                 </span>
-                <span className="tabular-nums text-muted-foreground">
+                <span className="text-caption tabular-nums">
                   {formatTripDuration(drive.seconds)}
                 </span>
-                <Badge
-                  variant={drive.source === 'manual' ? 'orange' : 'outline'}
-                  title={drive.manualReason || undefined}
-                >
-                  {routeSourceLabels[drive.source]}
-                </Badge>
-                {editable ? (
-                  <CorrectDriveDialog
-                    tripId={trip.id}
-                    revision={trip.revision}
-                    drive={drive}
-                  />
-                ) : null}
-              </div>
+              </span>
+              {editable ? (
+                <CorrectDriveDialog
+                  tripId={trip.id}
+                  revision={trip.revision}
+                  drive={drive}
+                />
+              ) : null}
             </li>
           ))}
-          {total ? (
-            <li className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 bg-muted/40 px-3 py-2.5">
-              <span className="text-label">სულ, დაბრუნების ჩათვლით</span>
-              <span className="flex flex-wrap items-baseline gap-2">
-                <span className="font-semibold tabular-nums">
-                  {formatTripDistance(total.meters)}
-                </span>
-                <span className="font-semibold tabular-nums">
-                  {formatTripDuration(total.seconds)}
-                </span>
-              </span>
-            </li>
-          ) : null}
-        </ul>
-        {usesOpenStreetMap ? (
-          <p className="text-caption">
-            გზის მარშრუტი:{' '}
-            <a
-              href="https://www.openstreetmap.org/copyright"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2"
-            >
-              © OpenStreetMap
-            </a>
-          </p>
-        ) : null}
+        </ol>
       </CardContent>
     </Card>
   )

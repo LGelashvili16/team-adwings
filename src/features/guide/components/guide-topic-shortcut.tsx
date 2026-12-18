@@ -121,6 +121,12 @@ function shortcutFor(topic: GuideTopicId): {
         permission: 'complaints.review.all',
         link: <Link to="/manage/complaints" />,
       }
+    case 'notifications':
+      return {
+        label: 'შეტყობინებების გახსნა',
+        permission: null,
+        link: <Link to="/notifications" />,
+      }
     case 'servers':
       return null
   }

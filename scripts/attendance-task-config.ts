@@ -31,6 +31,14 @@ export const attendanceTaskConfig = {
         ),
       ),
     },
+    'jobs:deadline-reminders': {
+      handler: fileURLToPath(
+        new URL(
+          '../src/server/tasks/job-deadline-reminders.ts',
+          import.meta.url,
+        ),
+      ),
+    },
     'gps:retention': {
       handler: fileURLToPath(
         new URL('../src/server/tasks/gps-retention.ts', import.meta.url),
@@ -46,6 +54,9 @@ export const attendanceTaskConfig = {
     // Daily deletion of expired data. Cron uses the process clock, which is UTC in the deployed
     // container, so this runs at 03:00 in Tbilisi (UTC+4, no daylight saving), outside working hours.
     '0 23 * * *': ['notifications:retention', 'gps:retention'],
+    // Deadline reminders wait for 09:00 in Tbilisi and are single-use, so a ten-minute cadence
+    // catches up after a restart without a separate schedule per timezone.
+    '*/10 * * * *': ['jobs:deadline-reminders'],
   },
   modules: [
     (nitro) => {

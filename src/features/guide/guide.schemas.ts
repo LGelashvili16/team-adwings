@@ -18,6 +18,7 @@ export const guideTopicIds = [
   'teams',
   'announcements',
   'complaints',
+  'notifications',
   'servers',
 ] as const
 export const guideTopicIdSchema = z.enum(guideTopicIds, {

@@ -806,6 +806,13 @@
       "when": 1797514915487,
       "tag": "0114_business_trip_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797584396080,
+      "tag": "0115_job_notification_default_roles",
+      "breakpoints": true
     }
   ]
 }

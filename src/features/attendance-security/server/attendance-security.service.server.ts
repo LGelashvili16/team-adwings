@@ -30,7 +30,11 @@ import {
   currentAuthorization,
   hasPermission,
 } from '#/lib/authorization/permissions'
-import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
+import {
+  deliverNotifications,
+  settleNotifications,
+} from '#/features/notifications/server/notifications.service.server'
+import { preferDedicatedRecipients } from '#/features/notifications/notification-recipients'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import {
   clockIntentSchema,
@@ -209,13 +213,14 @@ async function notifyReviewers(
     })
     .from(user)
     .where(eq(user.accessState, 'active'))
-  const recipients = accounts
-    .filter(
+  const recipients = preferDedicatedRecipients(
+    accounts.filter(
       (row) =>
         row.id !== actorId &&
         hasPermission(currentAuthorization(row), 'attendance.devices.manage'),
-    )
-    .map((row) => row.id)
+    ),
+    'attendance.devices.manage',
+  ).map((row) => row.id)
   if (recipients.length)
     await deliverNotifications(tx, {
       eventKey: `device:${deviceId}:${revision}`,
@@ -931,6 +936,8 @@ export async function decideDevice(actor: Actor, input: unknown) {
         ...(selfApproval ? { selfApproval: true } : {}),
       },
     )
+    // Other device managers no longer need to act on this request.
+    await settleNotifications(tx, `device:${device.id}:`)
     await deliverNotifications(tx, {
       eventKey: `device-decision:${device.id}:${device.revision + 1}`,
       recipientIds: [device.userId],

@@ -8,5 +8,15 @@ export const schedulingContent = {
     description: 'კომპანიის სამუშაო განრიგი, დასწრების წესები და შეხსენებები.',
   },
 } as const
+/** ISO weekday names, Monday first (index = weekday - 1). */
+export const weekdayLabels = [
+  'ორშაბათი',
+  'სამშაბათი',
+  'ოთხშაბათი',
+  'ხუთშაბათი',
+  'პარასკევი',
+  'შაბათი',
+  'კვირა',
+]
 export const workLocationLabel = (remote: boolean) =>
   remote ? 'დისტანციურად' : 'ადგილზე'

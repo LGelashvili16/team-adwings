@@ -213,6 +213,18 @@ export async function currentOffice(reader: Reader) {
  * Two saves that share a person then run one after the other, so the overlap check below sees
  * the other trip and a person cannot be booked twice (decision 12).
  */
+/** Account of each employee, for notifying people taken off a trip. */
+export async function employeeAccounts(
+  reader: Reader,
+  employeeIds: readonly string[],
+) {
+  if (employeeIds.length === 0) return []
+  return reader
+    .select({ id: employee.id, userId: employee.userId })
+    .from(employee)
+    .where(inArray(employee.id, [...employeeIds]))
+}
+
 export async function lockEmployees(
   tx: BusinessTripTransaction,
   employeeIds: readonly string[],

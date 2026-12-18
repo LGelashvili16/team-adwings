@@ -408,13 +408,11 @@ export async function* notificationReviewerPages(tx: LeaveTransaction) {
       .orderBy(asc(user.id))
       .limit(500)
     if (!accounts.length) return
-    yield accounts
-      .filter(
-        (account) =>
-          hasPermission(currentAuthorization(account), 'leave.review') &&
-          hasPermission(currentAuthorization(account), 'manage.access'),
-      )
-      .map((account) => account.id)
+    yield accounts.filter(
+      (account) =>
+        hasPermission(currentAuthorization(account), 'leave.review') &&
+        hasPermission(currentAuthorization(account), 'manage.access'),
+    )
     cursor = accounts[accounts.length - 1].id
   }
 }

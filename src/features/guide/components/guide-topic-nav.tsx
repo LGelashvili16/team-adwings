@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import {
+  IconBellRinging,
   IconCalendarCog,
   IconCalendarOff,
   IconLuggage,
@@ -39,6 +40,7 @@ export const guideTopicIcons: Record<GuideTopicId, typeof IconClock> = {
   teams: IconUsers,
   announcements: IconSpeakerphone,
   complaints: IconMessageReport,
+  notifications: IconBellRinging,
   servers: IconServer,
 }
 

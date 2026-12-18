@@ -37,6 +37,21 @@ export function deliverNotificationBatch(
   )
 }
 
+/**
+ * Clears the remaining unread copies of a handled item for everyone else, so a request one
+ * reviewer decided does not stay unread for every other reviewer. The prefix must end with the
+ * separator after the item identity (for example `leave:<id>:`).
+ */
+export function settleNotifications(
+  tx: NotificationTransaction,
+  eventKeyPrefix: string,
+  exceptRecipientId?: string,
+) {
+  if (!eventKeyPrefix.endsWith(':'))
+    throw new Error('Notification event prefix must end with a separator.')
+  return repository.settleEvents(tx, eventKeyPrefix, exceptRecipientId)
+}
+
 /** Complaint workflow owns authorization, recipient selection and the transaction. */
 export async function deliverComplaintNotifications(
   tx: NotificationTransaction,
@@ -44,6 +59,8 @@ export async function deliverComplaintNotifications(
     complaintId: string
     activityId: string
     recipientIds: Array<string>
+    /** Kind of change, such as a new reply; never the complaint's topic or a name. */
+    title?: string
   },
 ) {
   const inserted: Array<{ id: string; recipientId: string }> = []
@@ -54,7 +71,7 @@ export async function deliverComplaintNotifications(
         deliverNotificationsSchema.parse({
           eventKey: `complaint:${value.activityId}`,
           recipientIds: value.recipientIds.slice(offset, offset + 1000),
-          title: 'საჩივრის განახლება',
+          title: value.title ?? 'საჩივრის განახლება',
           body: 'საჩივართან დაკავშირებული ახალი ინფორმაცია ხელმისაწვდომია.',
           liveToast: false,
         }),

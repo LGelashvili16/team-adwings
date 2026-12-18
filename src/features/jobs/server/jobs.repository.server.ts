@@ -194,19 +194,33 @@ export async function jobNotificationCandidates(
 const assignee = alias(user, 'job_assignee')
 const creator = alias(user, 'job_creator')
 /** A small authorized notification snapshot, without loading the detail history. */
+/**
+ * Notification copy plus the people a job event personally concerns: its creator (with current
+ * grants, so the service can recheck job management access), the assignee and the crew.
+ */
 export async function jobNotificationDetails(tx: JobsTransaction, id: string) {
-  return (
+  const details = (
     await tx
       .select({
         title: job.title,
         address: job.address,
         deadline: job.deadline,
+        assigneeId: job.assigneeId,
+        creatorId: creator.id,
         creatorName: creator.name,
+        creatorRoles: creator.roles,
+        creatorOverrides: creator.permissionOverrides,
       })
       .from(job)
       .innerJoin(creator, eq(job.createdBy, creator.id))
       .where(eq(job.id, id))
   ).at(0)
+  if (!details) return undefined
+  const crew = await tx
+    .select({ id: jobEmployee.userId })
+    .from(jobEmployee)
+    .where(eq(jobEmployee.jobId, id))
+  return { ...details, crewIds: crew.map((row) => row.id) }
 }
 const currentJobDay = sql`(current_timestamp at time zone ${jobsTimeZone})::date`
 const hasOpenDeadline = notInArray(job.status, ['completed', 'rejected'])
@@ -465,4 +479,48 @@ export async function appendJobEvent(
   values: typeof jobEvent.$inferInsert,
 ) {
   await tx.insert(jobEvent).values(values)
+}
+
+/**
+ * Open jobs whose deadline reminder is still owed: due today (`due`) or missed in the last two
+ * days (`overdue`). The two-day window keeps a deployment or outage from announcing every old
+ * overdue job at once. A reminder is owed until its event key has an inbox entry.
+ */
+export async function deadlineReminderCandidates(
+  tx: JobsTransaction,
+  today: string,
+  limit: number,
+) {
+  const reminder = sql<
+    'due' | 'overdue'
+  >`case when ${job.deadline} = ${today}::date then 'due' else 'overdue' end`
+  const rows = await tx
+    .select({
+      id: job.id,
+      title: job.title,
+      address: job.address,
+      deadline: job.deadline,
+      reminder,
+      assigneeId: job.assigneeId,
+      creatorId: creator.id,
+      creatorRoles: creator.roles,
+      creatorOverrides: creator.permissionOverrides,
+      crewIds: sql<
+        Array<string>
+      >`array(select ${jobEmployee.userId} from ${jobEmployee} where ${jobEmployee.jobId} = ${job.id})`,
+    })
+    .from(job)
+    .innerJoin(creator, eq(job.createdBy, creator.id))
+    .where(
+      and(
+        notInArray(job.status, ['completed', 'rejected']),
+        sql`${job.deadline} between ${today}::date - 2 and ${today}::date`,
+        sql`not exists (select 1 from notification n where n.event_key = 'job-deadline:' || ${job.id} || ':' || ${job.deadline} || ':' || ${reminder})`,
+      ),
+    )
+    .orderBy(asc(job.deadline), asc(job.id))
+    .limit(limit)
+  return rows.flatMap((row) =>
+    row.deadline ? [{ ...row, deadline: row.deadline }] : [],
+  )
 }

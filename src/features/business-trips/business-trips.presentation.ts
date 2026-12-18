@@ -43,6 +43,16 @@ export function formatTripMoney(minor: number) {
   return formatSalary({ amountMinor: minor })
 }
 
+/** Up to two initials for a person's avatar, for example "ნინო ბერიძე" -> "ნბ". */
+export function tripPersonInitials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join('')
+}
+
 /** Road distance, for example 348000 -> "348 კმ" and 12100 -> "12,1 კმ". */
 export function formatTripDistance(meters: number) {
   const km = meters / 1000

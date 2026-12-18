@@ -110,8 +110,9 @@ function NotificationSettingsForm({
         <CardHeader>
           <CardTitle>სამუშაოების შეტყობინებები</CardTitle>
           <CardDescription>
-            აირჩიეთ როლები, რომლებიც მიიღებენ ახალი სამუშაოს, დეტალებისა და
-            სტატუსის ცვლილების შეტყობინებებს.
+            აირჩიეთ როლები, რომლებიც მიიღებენ შეტყობინებას ახალი ან თავიდან
+            დაგეგმილი სამუშაოს შესახებ. სამუშაოს შემქმნელი და შემსრულებლები
+            საკუთარი სამუშაოს ცვლილებებს ყოველთვის იღებენ.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -154,8 +155,8 @@ function NotificationSettingsForm({
                   ))}
                 </div>
                 <FieldDescription id={`${fieldId}-description`}>
-                  თუ არცერთ როლს აირჩევთ, სამუშაოების შეტყობინებები არ
-                  გაიგზავნება.
+                  თუ არცერთ როლს აირჩევთ, ახალი სამუშაოს შეტყობინება არავის
+                  გაეგზავნება.
                 </FieldDescription>
                 <FieldError
                   id={`${fieldId}-error`}

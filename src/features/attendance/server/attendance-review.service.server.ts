@@ -1,4 +1,7 @@
-import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
+import {
+  deliverNotifications,
+  settleNotifications,
+} from '#/features/notifications/server/notifications.service.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import '@tanstack/react-start/server-only'
 import { formatGeorgianDate } from '#/lib/date-format'
@@ -233,22 +236,45 @@ export async function reviewAttendance(actor: Actor | null, input: unknown) {
       auditState(record),
       auditState(updated),
     )
+    // Once the employee's day has nothing left to decide, its review digests are handled for
+    // every reviewer, not only for the one who decided.
+    if (
+      !(await repository.hasPendingSessionsOn(
+        tx,
+        record.employeeId,
+        record.workDate,
+      ))
+    )
+      await settleNotifications(
+        tx,
+        `review-digest:${record.employeeId}:${record.workDate}:`,
+      )
     const recipientId = await repository.notificationSubject(
       tx,
       record.employeeId,
     )
-    if (recipientId)
+    // A plain approval of an ordinary day changes nothing for the employee, and nearly every
+    // session is approved, so it sends no notice. A rejection, a decision on outside-schedule time
+    // or a reviewer's note is something the employee needs to know.
+    const decidedOutside =
+      data.decision === 'approve' && metrics.outsideSeconds > 0
+    const worthNotifying =
+      reviewState === 'rejected' || decidedOutside || Boolean(data.reason)
+    if (recipientId && worthNotifying)
       await deliverNotifications(tx, {
         eventKey: `attendance:${record.id}:${updated.revision}`,
         recipientIds: [recipientId],
         actorId: current.id,
-        title: 'დასწრების ჩანაწერი განხილულია',
+        title:
+          reviewState === 'rejected'
+            ? 'დასწრების ჩანაწერი უარყოფილია'
+            : 'დასწრების ჩანაწერი დამტკიცდა',
         body: [
           `სამუშაო დღე: ${formatGeorgianDate(record.workDate)}.`,
           reviewState === 'approved'
             ? 'ჩანაწერი დამტკიცდა.'
             : 'ჩანაწერი უარყოფილია.',
-          data.decision === 'approve' && metrics.outsideSeconds > 0
+          decidedOutside
             ? data.approveOutside
               ? 'არასამუშაო საათები დამტკიცდა.'
               : 'არასამუშაო საათები არ დამტკიცდა.'
