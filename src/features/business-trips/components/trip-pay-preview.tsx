@@ -71,7 +71,7 @@ export function TripPayPreview({
 
   return (
     <Card className="shadow-card">
-      <CardHeader>
+      <CardHeader className="max-sm:flex max-sm:flex-col max-sm:gap-3">
         <CardTitle className="flex items-center gap-2 text-card-title">
           <IconCalculator
             className="size-icon-md text-muted-foreground"

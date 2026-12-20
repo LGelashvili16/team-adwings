@@ -279,7 +279,7 @@ export function TripStopsSection({
                       </p>
                     ) : (
                       <ol
-                        className="flex flex-col gap-2"
+                        className="@container flex flex-col gap-2"
                         aria-label="მივლინების ადგილები"
                       >
                         {stops.map((stop, index) => (
@@ -288,32 +288,72 @@ export function TripStopsSection({
                               stop.id ??
                               `${index}-${stop.latitude}-${stop.longitude}`
                             }
-                            className="flex flex-col gap-2.5 rounded-xl border bg-background/60 p-3"
+                            className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 rounded-xl border bg-background/60 p-3 @md:grid-cols-[auto_minmax(0,1fr)_auto]"
                           >
-                            <div className="flex items-start gap-3">
-                              <span
-                                aria-hidden="true"
-                                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background"
-                              >
-                                {index + 1}
-                              </span>
-                              <p className="text-label min-w-0 flex-1 pt-1 break-words">
-                                {stop.label}
-                              </p>
-                              <div className="flex shrink-0 gap-0.5">
-                                <Button
-                                  type="button"
-                                  size="icon-sm"
-                                  variant="ghost"
-                                  disabled={disabled}
-                                  aria-label={`${stop.label}: ადგილის შეცვლა`}
-                                  title="ადგილის შეცვლა"
-                                  onClick={() =>
-                                    beginDraft('edit', index, stop, stop.label)
-                                  }
-                                >
-                                  <IconPencil aria-hidden="true" />
-                                </Button>
+                            <span
+                              aria-hidden="true"
+                              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background"
+                            >
+                              {index + 1}
+                            </span>
+                            <p className="text-label min-w-0 self-center break-words">
+                              {stop.label}
+                            </p>
+                            <div className="col-span-2 @md:col-start-2">
+                              <form.Field name={`stops[${index}].arrivalDate`}>
+                                {(field) => (
+                                  <Field
+                                    className="gap-1.5"
+                                    data-invalid={!field.state.meta.isValid}
+                                  >
+                                    <div className="flex flex-col gap-1.5 @md:flex-row @md:items-center @md:gap-3">
+                                      <FieldLabel
+                                        htmlFor={`trip-stop-date-${index}`}
+                                        className="text-caption shrink-0 whitespace-nowrap"
+                                      >
+                                        ჩასვლა
+                                      </FieldLabel>
+                                      <form.Subscribe
+                                        selector={(state) => ({
+                                          first: state.values.startDate,
+                                          end: state.values.endDate,
+                                          previous:
+                                            index > 0
+                                              ? state.values.stops.at(index - 1)
+                                                  ?.arrivalDate
+                                              : undefined,
+                                        })}
+                                      >
+                                        {({ first, end, previous }) => (
+                                          <div className="w-full @md:max-w-56">
+                                            <DatePicker
+                                              required
+                                              id={`trip-stop-date-${index}`}
+                                              value={field.state.value}
+                                              minimum={previous ?? first}
+                                              maximum={end}
+                                              // The first stop is reached on the first trip day.
+                                              disabled={disabled || index === 0}
+                                              invalid={
+                                                !field.state.meta.isValid
+                                              }
+                                              onChange={field.handleChange}
+                                              onBlur={field.handleBlur}
+                                            />
+                                          </div>
+                                        )}
+                                      </form.Subscribe>
+                                    </div>
+                                    <FieldError
+                                      id={`trip-stop-date-${index}-error`}
+                                      errors={field.state.meta.errors}
+                                    />
+                                  </Field>
+                                )}
+                              </form.Field>
+                            </div>
+                            <div className="col-span-2 flex items-center justify-between gap-2 border-t pt-2 @md:col-span-1 @md:col-start-3 @md:row-start-1 @md:justify-end @md:gap-0.5 @md:border-t-0 @md:pt-0">
+                              <div className="flex items-center gap-0.5">
                                 <Button
                                   type="button"
                                   size="icon-sm"
@@ -344,6 +384,21 @@ export function TripStopsSection({
                                 >
                                   <IconArrowDown aria-hidden="true" />
                                 </Button>
+                              </div>
+                              <div className="flex items-center gap-0.5">
+                                <Button
+                                  type="button"
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  disabled={disabled}
+                                  aria-label={`${stop.label}: ადგილის შეცვლა`}
+                                  title="ადგილის შეცვლა"
+                                  onClick={() =>
+                                    beginDraft('edit', index, stop, stop.label)
+                                  }
+                                >
+                                  <IconPencil aria-hidden="true" />
+                                </Button>
                                 <Button
                                   type="button"
                                   size="icon-sm"
@@ -361,54 +416,6 @@ export function TripStopsSection({
                                 </Button>
                               </div>
                             </div>
-                            <form.Field name={`stops[${index}].arrivalDate`}>
-                              {(field) => (
-                                <Field
-                                  orientation="horizontal"
-                                  className="items-center gap-3 pl-10"
-                                  data-invalid={!field.state.meta.isValid}
-                                >
-                                  <FieldLabel
-                                    htmlFor={`trip-stop-date-${index}`}
-                                    className="text-caption shrink-0"
-                                  >
-                                    ჩასვლა
-                                  </FieldLabel>
-                                  <form.Subscribe
-                                    selector={(state) => ({
-                                      first: state.values.startDate,
-                                      end: state.values.endDate,
-                                      previous:
-                                        index > 0
-                                          ? state.values.stops.at(index - 1)
-                                              ?.arrivalDate
-                                          : undefined,
-                                    })}
-                                  >
-                                    {({ first, end, previous }) => (
-                                      <div className="w-full max-w-56">
-                                        <DatePicker
-                                          required
-                                          id={`trip-stop-date-${index}`}
-                                          value={field.state.value}
-                                          minimum={previous ?? first}
-                                          maximum={end}
-                                          // The first stop is reached on the first trip day.
-                                          disabled={disabled || index === 0}
-                                          invalid={!field.state.meta.isValid}
-                                          onChange={field.handleChange}
-                                          onBlur={field.handleBlur}
-                                        />
-                                      </div>
-                                    )}
-                                  </form.Subscribe>
-                                  <FieldError
-                                    id={`trip-stop-date-${index}-error`}
-                                    errors={field.state.meta.errors}
-                                  />
-                                </Field>
-                              )}
-                            </form.Field>
                           </li>
                         ))}
                       </ol>
