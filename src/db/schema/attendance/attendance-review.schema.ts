@@ -14,7 +14,7 @@ import { createdAt, uuidv7PrimaryKey } from '../_shared/columns'
 import { user } from '../auth/auth.schema'
 import { employee } from '../employees/employee.schema'
 
-/** Direct employee-to-reviewer assignments define attendance review scope. Role grants alone do not authorize reviews. */
+/** Direct employee-to-reviewer assignments: the review scope of an account without company-wide attendance access. No screen creates or revokes them since 2026-12-01, and attendance alerts ignore them. */
 export const attendanceReviewer = pgTable(
   'attendance_reviewer',
   {
