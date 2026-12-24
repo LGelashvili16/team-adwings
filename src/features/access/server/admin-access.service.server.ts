@@ -11,6 +11,7 @@ import {
 import { user } from '#/db/schema'
 import { lockAccountManagement } from '#/lib/auth/account-management-lock.server'
 import {
+  accountHistorySchema,
   adminAccountActionSchema,
   adminAccountListSchema,
   updateAccountAuthorizationSchema,
@@ -20,7 +21,10 @@ import { AccountWorkflowError } from './access.service.server'
 import * as repository from './access.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { Role } from '#/lib/authorization/permissions'
-import type { RoleAccountCounts } from '../admin-access.types'
+import type {
+  AccountHistoryPage,
+  RoleAccountCounts,
+} from '../admin-access.types'
 
 async function administrator(tx: repository.AccessTransaction, actor: Actor) {
   // Serialize access changes before taking actor/target locks to avoid cross-admin lock cycles.
@@ -59,6 +63,15 @@ const normalized = (value: unknown) => {
 export async function listAdminAccounts(actor: Actor, input: unknown) {
   assertPermissions(actor, ['admin.access', 'users.manage'])
   return repository.queryAdminAccounts(adminAccountListSchema.parse(input))
+}
+/** Audit entries about one account. Reading is allowed for protected and own accounts too. */
+export async function listAccountHistory(
+  actor: Actor,
+  input: unknown,
+): Promise<AccountHistoryPage> {
+  assertPermissions(actor, ['admin.access', 'users.manage'])
+  const { userId, before } = accountHistorySchema.parse(input)
+  return repository.queryAccountHistory(userId, before)
 }
 /** How many accounts hold each role now. An account counts once under every role it holds. */
 export async function readRoleAccountCounts(

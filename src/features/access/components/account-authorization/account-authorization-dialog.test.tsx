@@ -28,6 +28,7 @@ function open(subject = account) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AccountAuthorizationDialog
+        open
         account={subject}
         owner={false}
         onClose={onClose}

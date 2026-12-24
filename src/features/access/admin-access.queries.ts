@@ -1,5 +1,6 @@
-import { queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import {
+  getAccountHistory,
   getAdminAccounts,
   getRoleAccountCounts,
 } from './admin-access.functions'
@@ -21,6 +22,22 @@ export function adminAccountsQueryOptions(
           sort: search.sort ?? 'name-asc',
         },
       }),
+    retry: false,
+  })
+}
+export function accountHistoryQueryOptions(actorId: string, userId: string) {
+  return infiniteQueryOptions({
+    // Under the shared key, so every account change also refreshes the history.
+    queryKey: [...adminAccountKeys.all, actorId, 'history', userId],
+    queryFn: async ({ pageParam }) => {
+      const result = await getAccountHistory({
+        data: { userId, before: pageParam },
+      })
+      if (!result.ok) throw new Error(result.message)
+      return result.value
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: false,
   })
 }

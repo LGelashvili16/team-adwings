@@ -7,6 +7,7 @@ import {
   eq,
   getTableColumns,
   gt,
+  lt,
   lte,
   ne,
   or,
@@ -313,6 +314,39 @@ export async function auditAccess(
   values: typeof accessAudit.$inferInsert,
 ) {
   await tx.insert(accessAudit).values(values)
+}
+const historyPageSize = 20
+/** Newest entries first. UUIDv7 ids follow creation order, so the id alone orders and pages. */
+export async function queryAccountHistory(userId: string, before?: string) {
+  const rows = await db
+    .select({
+      id: accessAudit.id,
+      action: accessAudit.action,
+      reason: accessAudit.reason,
+      createdAt: accessAudit.createdAt,
+      actorId: accessAudit.actorId,
+      actorName: user.name,
+    })
+    .from(accessAudit)
+    .leftJoin(user, eq(user.id, accessAudit.actorId))
+    .where(
+      and(
+        eq(accessAudit.targetId, userId),
+        before ? lt(accessAudit.id, before) : undefined,
+      ),
+    )
+    .orderBy(desc(accessAudit.id))
+    // One extra row tells whether an older page exists.
+    .limit(historyPageSize + 1)
+  const items = rows.slice(0, historyPageSize)
+  return {
+    items: items.map((item) => ({
+      ...item,
+      createdAt: item.createdAt.toISOString(),
+    })),
+    nextCursor:
+      rows.length > historyPageSize ? items[historyPageSize - 1].id : null,
+  }
 }
 export async function emailInUse(
   tx: AccessTransaction,

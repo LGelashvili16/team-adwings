@@ -28,6 +28,7 @@ function open() {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AdminAccountDialog
+        open
         account={account}
         action="suspend"
         onClose={onClose}

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import {
   IconDots,
   IconDevicesOff,
+  IconHistory,
   IconShieldCog,
   IconUser,
 } from '@tabler/icons-react'
@@ -21,6 +22,9 @@ import { adminActions } from './admin-account-dialog'
 import type { AdminAccountAction } from './admin-account-dialog'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AdminAccount } from '../admin-access.types'
+
+/** What a row menu can open: a confirmed action, the access editor or the change history. */
+export type AdminAccountView = AdminAccountAction | 'authorization' | 'history'
 
 /** Interface guidance only: the server checks the same rules against the stored account. */
 function lockReason(account: AdminAccount, actor: Actor) {
@@ -41,10 +45,7 @@ export function AdminAccountMenu({
   account: AdminAccount
   actor: Actor
   /** `trigger` is the row's menu button, where focus returns after the dialog closes. */
-  onAction: (
-    action: AdminAccountAction | 'authorization',
-    trigger: HTMLElement | null,
-  ) => void
+  onAction: (view: AdminAccountView, trigger: HTMLElement | null) => void
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const locked = lockReason(account, actor)
@@ -89,6 +90,13 @@ export function AdminAccountMenu({
           >
             <IconShieldCog aria-hidden="true" />
             როლები და უფლებები
+          </DropdownMenuItem>
+          {/* Reading is safe for every account, so protected rows keep it. */}
+          <DropdownMenuItem
+            onClick={() => onAction('history', trigger.current)}
+          >
+            <IconHistory aria-hidden="true" />
+            ცვლილებების ისტორია
           </DropdownMenuItem>
           {account.employmentStatus !== null &&
           hasEveryPermission(actor, ['manage.access', 'employees.manage']) ? (

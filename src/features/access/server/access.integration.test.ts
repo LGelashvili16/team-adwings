@@ -1612,6 +1612,75 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     ).rejects.toThrow()
   })
 
+  it('pages one account history newest first and only for account administrators', async () => {
+    const target = await identityForCode(
+      (await provision('ისტორიის თანამშრომელი')).code,
+    )
+    const other = await identityForCode(
+      (await provision('სხვისი ისტორია')).code,
+    )
+    // Awaited one by one: entries written later must have later identifiers.
+    for (let index = 0; index < 21; index++)
+      await testDatabase()
+        .insert(tables.accessAudit)
+        .values({
+          actorId: index === 20 ? null : owner.id,
+          targetId: target.id,
+          action: 'account.suspend',
+          reason: 'ჩანაწერი ' + index,
+        })
+    const first = await administration.listAccountHistory(owner, {
+      userId: target.id,
+    })
+    expect(first.items).toHaveLength(20)
+    expect(first.items[0]).toMatchObject({
+      reason: 'ჩანაწერი 20',
+      actorId: null,
+      actorName: null,
+    })
+    expect(first.items[1].actorName).toBe(owner.name)
+    expect(first.nextCursor).toBe(first.items[19].id)
+    const second = await administration.listAccountHistory(owner, {
+      userId: target.id,
+      before: first.nextCursor,
+    })
+    expect(second.items.map((item) => item.action)).toEqual([
+      'account.suspend',
+      'account.provisioned.employee',
+    ])
+    expect(second.nextCursor).toBeNull()
+    expect(
+      (await administration.listAccountHistory(owner, { userId: other.id }))
+        .items,
+    ).toHaveLength(1)
+    await service.editEmployeeDetails(owner, {
+      userId: other.id,
+      name: other.name,
+      contactEmail: '',
+      roles: ['sales_manager'],
+      expectedRoles: 'employee',
+    })
+    const edited = await administration.listAccountHistory(owner, {
+      userId: other.id,
+    })
+    expect(edited.items[0]).toMatchObject({
+      action: 'account.role_updated',
+      reason: 'როლები: გაყიდვების მენეჯერი (იყო: თანამშრომელი).',
+    })
+    for (const role of ['employee', 'hr_manager', 'supervisor'] as const)
+      await expect(
+        administration.listAccountHistory(
+          { ...owner, roles: [role] },
+          { userId: target.id },
+        ),
+      ).rejects.toMatchObject({ name: 'AuthorizationError' })
+    await expect(
+      administration.listAccountHistory(owner, {
+        userId: target.id,
+        before: 'not-an-id',
+      }),
+    ).rejects.toThrow()
+  })
   it('counts accounts that can sign in under every role they hold', async () => {
     const before = await administration.readRoleAccountCounts(owner)
     const account = (id: string, roles: string, accessState = 'active') => ({

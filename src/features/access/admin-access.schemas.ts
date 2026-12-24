@@ -36,6 +36,11 @@ export const adminAccountActionSchema = z.object({
   }),
   reason: boundedReasonSchema,
 })
+export const accountHistorySchema = z.object({
+  userId: accountIdSchema,
+  /** Id of the oldest entry already shown; absent for the newest page. */
+  before: z.uuid({ error: 'ისტორიის გვერდი არასწორია.' }).optional(),
+})
 export type AdminAccountSearch = z.infer<typeof adminAccountSearchSchema>
 export type AdminAccountList = z.infer<typeof adminAccountListSchema>
 

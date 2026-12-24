@@ -60,6 +60,7 @@ import {
   setupCodeLength,
   setupCodeLifetimeMinutes,
 } from '../access.rules'
+import { describeAuthorizationChange } from '../account-authorization.rules'
 import * as repository from './access.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { z } from 'zod'
@@ -540,12 +541,17 @@ export async function editEmployeeDetails(
         reason: 'თანამშრომლის მომხმარებლის სახელის განახლება.',
       })
     }
-    if (roleChanged) {
+    if (roleChanged && input.roles) {
+      const previous = currentAuthorization(target.identity)
       await repository.auditAccess(tx, {
         actorId: manager.id,
         targetId: input.userId,
         action: 'account.role_updated',
-        reason: 'თანამშრომლის როლების განახლება.',
+        reason: describeAuthorizationChange(
+          previous,
+          { ...previous, roles: input.roles },
+          '',
+        ),
       })
     }
     try {

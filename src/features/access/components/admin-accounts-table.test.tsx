@@ -58,8 +58,14 @@ it('protects owner and self controls while allowing an administrator to manage a
   ] as const) {
     await user.click(within(row).getByRole('button'))
     expect(await screen.findByText(explanation)).toBeVisible()
+    // Protected accounts can still be read; only changes are blocked.
+    const history = screen.getByRole('menuitem', {
+      name: 'ცვლილებების ისტორია',
+    })
+    expect(history).not.toHaveAttribute('aria-disabled', 'true')
     for (const item of screen.getAllByRole('menuitem'))
-      expect(item).toHaveAttribute('aria-disabled', 'true')
+      if (item !== history)
+        expect(item).toHaveAttribute('aria-disabled', 'true')
     await user.keyboard('{Escape}')
     await waitFor(() =>
       expect(screen.queryByRole('menuitem')).not.toBeInTheDocument(),

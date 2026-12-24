@@ -22,7 +22,7 @@ import { parseRoles, roleLabels } from '#/lib/authorization/permissions'
 import { accountInitials, accountStatus } from '../access.presentation'
 import { roleIcons } from '../role-catalog'
 import { AdminAccountMenu } from './admin-account-menu'
-import type { AdminAccountAction } from './admin-account-dialog'
+import type { AdminAccountView } from './admin-account-menu'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AdminAccount } from '../admin-access.types'
 import type { AdminAccountSearch } from '../admin-access.schemas'
@@ -48,7 +48,7 @@ export function AdminAccountsTable({
   search: AdminAccountSearch
   onAction: (
     account: AdminAccount,
-    action: AdminAccountAction | 'authorization',
+    view: AdminAccountView,
     trigger: HTMLElement | null,
   ) => void
 }) {
@@ -127,8 +127,8 @@ export function AdminAccountsTable({
             <AdminAccountMenu
               account={row.original}
               actor={actor}
-              onAction={(action, trigger) =>
-                onAction(row.original, action, trigger)
+              onAction={(view, trigger) =>
+                onAction(row.original, view, trigger)
               }
             />
           ),

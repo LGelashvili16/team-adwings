@@ -10,10 +10,11 @@ import { DataPagination } from '#/components/common/data-pagination'
 import { Skeleton } from '#/components/ui/skeleton'
 import { adminAccountsQueryOptions } from '../admin-access.queries'
 import { AccountAuthorizationDialog } from '../components/account-authorization/account-authorization-dialog'
+import { AccountHistorySheet } from '../components/account-history-sheet'
 import { AdminAccountDialog } from '../components/admin-account-dialog'
 import { AdminAccountsFilters } from '../components/admin-accounts-filters'
 import { AdminAccountsTable } from '../components/admin-accounts-table'
-import type { AdminAccountAction } from '../components/admin-account-dialog'
+import type { AdminAccountView } from '../components/admin-account-menu'
 import type { AdminAccount } from '../admin-access.types'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
@@ -34,16 +35,27 @@ function AdminAccountsWorkspace() {
   const { actor } = route.useRouteContext()
   const search = route.useSearch()
   const navigate = route.useNavigate()
+  // The last opened window stays here after closing, so its content remains while it animates out.
   const [dialog, setDialog] = useState<{
     account: AdminAccount
-    action: AdminAccountAction | 'authorization'
+    view: AdminAccountView
     trigger: HTMLElement | null
   } | null>(null)
+  const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
+  const account = dialog?.account ?? null
+  const action =
+    dialog && dialog.view !== 'history' && dialog.view !== 'authorization'
+      ? dialog.view
+      : null
   // Stable on purpose: the table columns depend on it, and new columns would remount every row,
   // removing the menu button that focus returns to when a dialog closes.
   const openDialog = useCallback<
     ComponentProps<typeof AdminAccountsTable>['onAction']
-  >((account, action, trigger) => setDialog({ account, action, trigger }), [])
+  >((target, view, trigger) => {
+    setDialog({ account: target, view, trigger })
+    setOpen(true)
+  }, [])
   const query = useQuery(adminAccountsQueryOptions(actor.id, search))
   const data = !query.isError && query.data?.ok ? query.data.value : null
   return (
@@ -134,21 +146,27 @@ function AdminAccountsWorkspace() {
           </div>
         </div>
       </div>
-      {!dialog ? null : dialog.action === 'authorization' ? (
-        <AccountAuthorizationDialog
-          account={dialog.account}
-          owner={actor.roles.includes('owner')}
-          returnFocus={dialog.trigger}
-          onClose={() => setDialog(null)}
-        />
-      ) : (
-        <AdminAccountDialog
-          account={dialog.account}
-          action={dialog.action}
-          returnFocus={dialog.trigger}
-          onClose={() => setDialog(null)}
-        />
-      )}
+      <AccountHistorySheet
+        open={open && dialog?.view === 'history'}
+        account={account}
+        actorId={actor.id}
+        returnFocus={dialog?.trigger}
+        onClose={close}
+      />
+      <AccountAuthorizationDialog
+        open={open && dialog?.view === 'authorization'}
+        account={account}
+        owner={actor.roles.includes('owner')}
+        returnFocus={dialog?.trigger}
+        onClose={close}
+      />
+      <AdminAccountDialog
+        open={open && action !== null}
+        account={account}
+        action={action}
+        returnFocus={dialog?.trigger}
+        onClose={close}
+      />
     </section>
   )
 }
