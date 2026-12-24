@@ -13,7 +13,12 @@ import {
 } from '#/features/access/access.rules'
 
 export const auth = betterAuth({
-  advanced: { disableOriginCheck: false, disableCSRFCheck: false },
+  advanced: {
+    // Renaming this prefix signs everyone out because existing cookies are no longer read.
+    cookiePrefix: 'team-adwings',
+    disableOriginCheck: false,
+    disableCSRFCheck: false,
+  },
   // Company identities are administrator-owned, including legacy accounts with no username yet.
   disabledPaths: ['/sign-up/email', '/is-username-available', '/update-user'],
   database: drizzleAdapter(db, {
