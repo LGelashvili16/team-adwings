@@ -252,7 +252,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       expect(record.username).toBeNull()
     },
   )
-  it('lets HR manage employees and non-admin roles while protecting admin/owner grants, privileged targets, and revoked access', async () => {
+  it('lets HR manage employees and field roles while protecting other roles, privileged targets, and revoked access', async () => {
     const issued = await service.provisionEmployee(owner, {
       employmentStartDate: '2026-01-01',
       name: 'HR',
@@ -363,11 +363,87 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
         contactEmail: '',
       }),
     ).rejects.toThrow()
-    const hrSupervisor = await service.provisionEmployee(hr, {
+    const salesCode = await service.provisionEmployee(hr, {
       ...input,
-      roles: ['supervisor'],
+      roles: ['sales_manager'],
     })
-    expect((await identityForCode(hrSupervisor.code)).roles).toBe('supervisor')
+    expect((await identityForCode(salesCode.code)).roles).toBe('sales_manager')
+    // Roles that open management pages are assigned and removed by platform administrators only.
+    for (const role of ['supervisor', 'hr_manager'] as const) {
+      await expect(
+        service.provisionEmployee(hr, { ...input, roles: [role] }),
+      ).rejects.toThrow()
+      await expect(
+        service.editEmployeeDetails(hr, {
+          userId: worker.id,
+          name: 'აკრძალული მინიჭება',
+          contactEmail: '',
+          roles: ['employee', role],
+          expectedRoles: 'employee',
+        }),
+      ).rejects.toThrow()
+    }
+    const colleagueCode = await service.provisionEmployee(owner, {
+      ...input,
+      roles: ['hr_manager'],
+    })
+    const colleague = await identityForCode(colleagueCode.code)
+    await expect(
+      service.editEmployeeDetails(hr, {
+        userId: colleague.id,
+        name: input.name,
+        contactEmail: '',
+        roles: ['employee'],
+        expectedRoles: 'hr_manager',
+      }),
+    ).rejects.toThrow()
+    expect((await identityById(colleague.id)).roles).toBe('hr_manager')
+    // HR edits a colleague's details, but a code for that account would hand over its access.
+    await service.editEmployeeDetails(hr, {
+      userId: colleague.id,
+      name: 'HR კოლეგა',
+      contactEmail: '',
+    })
+    const activation2 = {
+      userId: colleague.id,
+      action: 'issue_activation' as const,
+      reason: 'HR ანგარიშის კოდის შემოწმება.',
+    }
+    await expect(
+      service.manageEmployeeAccount(hr, activation2),
+    ).rejects.toThrow()
+    expect(
+      await service.manageEmployeeAccount(owner, activation2),
+    ).toMatchObject({ purpose: 'activation' })
+    // An individual platform grant protects an ordinary employee like an administrator account.
+    await testDatabase()
+      .update(tables.user)
+      .set({ permissionOverrides: { allow: ['admin.access'], deny: [] } })
+      .where(eq(tables.user.id, worker.id))
+    for (const action of ['issue_reset', 'suspend'] as const)
+      await expect(
+        service.manageEmployeeAccount(hr, {
+          userId: worker.id,
+          action,
+          reason: 'ინდივიდუალური უფლების შემოწმება.',
+        }),
+      ).rejects.toThrow()
+    await expect(
+      service.editEmployeeDetails(hr, {
+        userId: worker.id,
+        code: 'hr-taken-over',
+        name: 'დაუშვებელი ცვლილება',
+        contactEmail: '',
+      }),
+    ).rejects.toThrow()
+    expect(
+      (await service.readEmployeeAccount(hr, { userId: worker.id }))?.record
+        .permissionOverrides,
+    ).toEqual({ allow: ['admin.access'], deny: [] })
+    await testDatabase()
+      .update(tables.user)
+      .set({ permissionOverrides: { allow: [], deny: [] } })
+      .where(eq(tables.user.id, worker.id))
     await expect(
       service.provisionEmployee(hr, {
         ...input,

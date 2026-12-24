@@ -7,8 +7,4 @@ export const leaveContent = {
     title: 'შვებულებისა და ბიულეტენის განხილვა',
     description: 'შვებულების, Day off-ისა და ბიულეტენის განხილვა.',
   },
-  leaveSettings: {
-    title: 'შვებულების წესები',
-    description: 'შვებულების ტიპები და მოთხოვნების განხილვის პარამეტრები.',
-  },
 } as const

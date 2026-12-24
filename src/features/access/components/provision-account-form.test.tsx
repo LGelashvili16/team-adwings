@@ -4,6 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  fieldRoleSchema,
+  provisionableRoleSchema,
+} from '#/lib/authorization/permissions'
 import { ProvisionAccountForm } from './provision-account-form'
 
 const { create, success, error, scheduleRead } = vi.hoisted(() => ({
@@ -51,7 +55,10 @@ describe('administrative account provisioning', () => {
     create.mockResolvedValue({ ok: false, message: 'საცდელი პასუხი.' })
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProvisionAccountForm onCode={vi.fn()} />
+        <ProvisionAccountForm
+          onCode={vi.fn()}
+          availableRoles={fieldRoleSchema.options}
+        />
       </QueryClientProvider>,
     )
     expect(
@@ -75,7 +82,10 @@ describe('administrative account provisioning', () => {
     create.mockResolvedValue({ ok: false, message: 'საცდელი პასუხი.' })
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProvisionAccountForm onCode={vi.fn()} />
+        <ProvisionAccountForm
+          onCode={vi.fn()}
+          availableRoles={fieldRoleSchema.options}
+        />
       </QueryClientProvider>,
     )
     await user.type(
@@ -97,11 +107,14 @@ describe('administrative account provisioning', () => {
     )
   })
 
-  it('offers the five non-admin employee roles for HR without a username field', async () => {
+  it('offers only the field roles HR may assign, without a username field', async () => {
     const user = userEvent.setup()
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProvisionAccountForm onCode={vi.fn()} canAssignAdmin={false} />
+        <ProvisionAccountForm
+          onCode={vi.fn()}
+          availableRoles={fieldRoleSchema.options}
+        />
       </QueryClientProvider>,
     )
     expect(
@@ -109,13 +122,11 @@ describe('administrative account provisioning', () => {
     ).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /სისტემაში წვდომა/ }))
-    expect(screen.getAllByRole('checkbox')).toHaveLength(5)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3)
     for (const name of [
       'თანამშრომელი',
       'წარმოების სპეციალისტი',
-      'წარმოების უფროსი',
       'გაყიდვების მენეჯერი',
-      'HR',
     ])
       expect(screen.getByRole('checkbox', { name })).toBeEnabled()
     await user.click(
@@ -131,7 +142,10 @@ describe('administrative account provisioning', () => {
     create.mockResolvedValue({ ok: false, message: 'საცდელი პასუხი.' })
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProvisionAccountForm onCode={vi.fn()} canAssignAdmin />
+        <ProvisionAccountForm
+          onCode={vi.fn()}
+          availableRoles={provisionableRoleSchema.options}
+        />
       </QueryClientProvider>,
     )
     await user.click(screen.getByRole('button', { name: /სისტემაში წვდომა/ }))
@@ -167,7 +181,10 @@ describe('administrative account provisioning', () => {
     create.mockResolvedValue({ ok: false, message: 'საცდელი პასუხი.' })
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProvisionAccountForm onCode={vi.fn()} canAssignAdmin={false} />
+        <ProvisionAccountForm
+          onCode={vi.fn()}
+          availableRoles={fieldRoleSchema.options}
+        />
       </QueryClientProvider>,
     )
     expect(
@@ -201,7 +218,7 @@ describe('administrative account provisioning', () => {
       <QueryClientProvider client={new QueryClient()}>
         <ProvisionAccountForm
           onCode={vi.fn()}
-          canAssignAdmin={false}
+          availableRoles={fieldRoleSchema.options}
           canConfigureSchedule
         />
       </QueryClientProvider>,
@@ -256,7 +273,10 @@ describe('administrative account provisioning', () => {
     create.mockResolvedValue({ ok: true, value: secret })
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProvisionAccountForm onCode={onCode} canAssignAdmin={false} />
+        <ProvisionAccountForm
+          onCode={onCode}
+          availableRoles={fieldRoleSchema.options}
+        />
       </QueryClientProvider>,
     )
     await user.type(
@@ -296,7 +316,10 @@ describe('administrative account provisioning', () => {
     const user = userEvent.setup()
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProvisionAccountForm onCode={vi.fn()} canAssignAdmin={false} />
+        <ProvisionAccountForm
+          onCode={vi.fn()}
+          availableRoles={fieldRoleSchema.options}
+        />
       </QueryClientProvider>,
     )
     await user.type(
@@ -320,7 +343,10 @@ describe('administrative account provisioning', () => {
     })
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ProvisionAccountForm onCode={onCode} canAssignAdmin={false} />
+        <ProvisionAccountForm
+          onCode={onCode}
+          availableRoles={fieldRoleSchema.options}
+        />
       </QueryClientProvider>,
     )
     await pickEmploymentDate(user)

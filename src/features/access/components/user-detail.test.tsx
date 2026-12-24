@@ -79,6 +79,7 @@ const record: EmployeeAccountRecord = {
   state: 'active',
   employmentStatus: 'active',
   workingWeek: null,
+  permissionOverrides: { allow: [], deny: [] },
 }
 const companyWeek = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
   weekday,
@@ -163,7 +164,7 @@ describe('single account page', () => {
       'reason',
     )
   })
-  it('lets HR edit employees, non-admin roles, and schedules from management', async () => {
+  it('lets HR edit employees, field roles, and schedules from management', async () => {
     const user = userEvent.setup()
     renderDetail({}, { ...actor, roles: ['hr_manager'] })
     await screen.findByRole('heading', { name: 'ანა მაისურაძე' })
@@ -173,14 +174,31 @@ describe('single account page', () => {
     await user.click(await screen.findByRole('button', { name: 'რედაქტირება' }))
     expect(await screen.findByRole('dialog')).toBeVisible()
     await user.click(screen.getByRole('button', { name: /სისტემაში წვდომა/ }))
-    expect(screen.getAllByRole('checkbox')).toHaveLength(5)
-    expect(screen.getByRole('checkbox', { name: 'HR' })).toBeEnabled()
-    expect(
-      screen.queryByRole('checkbox', { name: 'ბუღალტერი' }),
-    ).not.toBeInTheDocument()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+    for (const name of ['HR', 'წარმოების უფროსი', 'ბუღალტერი'])
+      expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument()
     expect(
       screen.getByRole('switch', { name: 'კომპანიის განრიგის გამოყენება' }),
     ).toBeInTheDocument()
+  })
+  it('shows HR a colleague in HR without code actions or role choices', async () => {
+    const user = userEvent.setup()
+    renderDetail({ roles: 'hr_manager' }, { ...actor, roles: ['hr_manager'] })
+    await user.click(await screen.findByRole('button', { name: 'რედაქტირება' }))
+    expect(screen.queryByText('აღდგენის კოდის გაცემა')).not.toBeInTheDocument()
+    expect(await screen.findByRole('dialog')).toBeVisible()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+  it('gives HR no controls over an account with individual platform permissions', async () => {
+    renderDetail(
+      { permissionOverrides: { allow: ['admin.access'], deny: [] } },
+      { ...actor, roles: ['hr_manager'] },
+    )
+    await screen.findByRole('heading', { name: 'ანა მაისურაძე' })
+    expect(
+      screen.queryByRole('button', { name: 'რედაქტირება' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('აღდგენის კოდის გაცემა')).not.toBeInTheDocument()
   })
   it('saves both a weekly remote day and a one-date override for another employee', async () => {
     updateEmployeeDetails.mockClear().mockResolvedValue({ ok: true })

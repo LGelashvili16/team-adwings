@@ -280,6 +280,66 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       ).rejects.toMatchObject(forbidden)
     })
 
+    it('refuses every change to a trip the actor is on', async () => {
+      const own = {
+        name: 'Error',
+        message: expect.stringContaining('საკუთარი'),
+      }
+      await sql().query(
+        `update "user" set roles = 'employee,hr_manager' where id = 'bt-fixed'`,
+      )
+      const member = actor('bt-fixed', ['employee', 'hr_manager'])
+      await expect(
+        trips.saveBusinessTrip(
+          member,
+          await tripInput([{ userId: 'bt-fixed' }]),
+        ),
+      ).rejects.toMatchObject(own)
+      const found = await trips.searchBusinessTripCandidates(member, {
+        q: '',
+        roles: ['employee'],
+      })
+      expect(found.items.map((item) => item.fullName)).toEqual([
+        'დათო საათობრივი',
+      ])
+
+      const input = await tripInput([
+        { userId: 'bt-hourly' },
+        { userId: 'bt-fixed' },
+      ])
+      const { tripId } = await trips.saveBusinessTrip(hr, input)
+      const detail = await trips.getBusinessTrip(member, { tripId })
+      expect(detail.ownTrip).toBe(true)
+      expect((await trips.getBusinessTrip(hr, { tripId })).ownTrip).toBe(false)
+      const { revision } = detail
+      const withoutSelf = await tripInput([{ userId: 'bt-hourly' }])
+      for (const attempt of [
+        () => trips.saveBusinessTrip(member, { ...input, tripId, revision }),
+        // Taking oneself off the trip changes one's own pay as well.
+        () =>
+          trips.saveBusinessTrip(member, { ...withoutSelf, tripId, revision }),
+        () =>
+          trips.cancelBusinessTrip(member, { tripId, revision, reason: '' }),
+        () => trips.recalculateBusinessTrip(member, { tripId, revision }),
+        () =>
+          trips.correctBusinessTripDrive(member, {
+            tripId,
+            revision,
+            driveId: detail.drives[0].id,
+            distanceKm: 900,
+            minutes: 900,
+            reason: '',
+          }),
+      ])
+        await expect(attempt()).rejects.toMatchObject(own)
+      expect(await trips.getBusinessTrip(hr, { tripId })).toMatchObject({
+        revision,
+        status: 'active',
+      })
+      // Someone who is not on the trip still changes it.
+      await trips.saveBusinessTrip(hr, { ...withoutSelf, tripId, revision })
+    })
+
     it('pays trip days, daily money and drives in live salaries and reprices after edits and cancel', async () => {
       const { tripId } = await trips.saveBusinessTrip(
         hr,

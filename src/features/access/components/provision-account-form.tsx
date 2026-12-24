@@ -18,15 +18,12 @@ import {
 } from '#/components/ui/field'
 import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { createEmployeeAccount } from '../access.functions'
-import {
-  employeeRoleSchema,
-  provisionableRoleSchema,
-  provisionAccountSchema,
-} from '../access.schemas'
+import { provisionAccountSchema } from '../access.schemas'
 import { EmployeeScheduleField } from './employee-schedule-field'
 import { RecurringWorkLocationFields } from './employee-work-location-fields'
 import { AccountRoleFields } from './account-authorization-fields'
 import type { z } from 'zod'
+import type { ProvisionableRole } from '#/lib/authorization/permissions'
 import type { IssuedAccountCode } from '../access.types'
 
 const defaults: z.input<typeof provisionAccountSchema> = {
@@ -68,20 +65,18 @@ const textFields = [
 
 export function ProvisionAccountForm({
   onCode,
-  canAssignAdmin = false,
+  availableRoles,
   canConfigureSchedule = false,
   framed = true,
   onPendingChange,
 }: {
   onCode: (value: IssuedAccountCode) => void
-  canAssignAdmin?: boolean
+  /** Roles the current manager may assign or remove (`assignableRoles`). */
+  availableRoles: ReadonlyArray<ProvisionableRole>
   canConfigureSchedule?: boolean
   framed?: boolean
   onPendingChange?: (pending: boolean) => void
 }) {
-  const availableRoles = canAssignAdmin
-    ? provisionableRoleSchema.options
-    : employeeRoleSchema.options
   const settings = useQuery(dayOffSettingsQuery())
   const client = useQueryClient()
   const [error, setError] = useState('')

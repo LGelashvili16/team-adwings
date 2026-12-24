@@ -74,6 +74,8 @@ import type { BusinessTripTransaction } from './business-trips.repository.server
 /** A refused trip change with a safe Georgian message. */
 export class BusinessTripError extends Error {}
 
+const OWN_TRIP_MESSAGE =
+  'საკუთარი მივლინების შექმნა ან შეცვლა დაუშვებელია. მიმართეთ სხვა მენეჯერს.'
 const CHANGED_MESSAGE =
   'მივლინება სხვამ შეცვალა. განაახლეთ გვერდი და სცადეთ ხელახლა.'
 
@@ -97,6 +99,20 @@ async function authorize(
     ...extra,
   ])
   return current
+}
+
+/** Trip days pay hours, a daily allowance and travel, so nobody records or changes their own. */
+async function assertNotOwnTrip(
+  tx: BusinessTripTransaction,
+  actorId: string,
+  members: readonly { employeeId: string }[],
+) {
+  const accounts = await repository.employeeAccounts(
+    tx,
+    members.map((member) => member.employeeId),
+  )
+  if (accounts.some((account) => account.userId === actorId))
+    throw new BusinessTripError(OWN_TRIP_MESSAGE)
 }
 
 export async function listBusinessTrips(
@@ -138,8 +154,8 @@ export async function searchBusinessTripCandidates(
 ): Promise<BusinessTripCandidates> {
   const search = tripCandidateSearchSchema.parse(input)
   return db.transaction(async (tx) => {
-    await authorize(tx, actor)
-    return repository.searchCandidates(tx, search)
+    const { id } = await authorize(tx, actor)
+    return repository.searchCandidates(tx, search, id)
   })
 }
 
@@ -175,12 +191,16 @@ export async function getBusinessTrip(
 ): Promise<BusinessTripDetail> {
   const { tripId } = businessTripIdSchema.parse(input)
   return db.transaction(async (tx) => {
-    await authorize(tx, actor)
+    const { id: actorId } = await authorize(tx, actor)
     const trip = await repository.readTrip(tx, tripId, false)
     if (!trip) throw new BusinessTripError('მივლინება ვერ მოიძებნა.')
     // One after the other: a transaction has a single connection, which runs one query at a time.
     const stops = await repository.readStops(tx, tripId)
     const members = await repository.readMembers(tx, tripId)
+    const accounts = await repository.employeeAccounts(
+      tx,
+      members.map((member) => member.employeeId),
+    )
     const drives = await repository.readDrives(tx, tripId)
     const history = await repository.readHistory(tx, tripId)
     const { timezone } = await getCompanyWorkday(new Date())
@@ -198,6 +218,7 @@ export async function getBusinessTrip(
       cancelReason: trip.cancelReason,
       cancelledAt: trip.cancelledAt?.toISOString() ?? null,
       revision: trip.revision,
+      ownTrip: accounts.some((account) => account.userId === actorId),
       dailyAllowanceMinor: trip.dailyAllowanceMinor,
       origin: {
         kind: trip.originLabel === null ? 'office' : 'custom',
@@ -528,6 +549,11 @@ export async function saveBusinessTrip(actor: Actor | null, input: unknown) {
       )
         throw new BusinessTripError(CHANGED_MESSAGE)
     }
+    // The people before the edit count too: taking oneself off a trip also changes one's own pay.
+    await assertNotOwnTrip(tx, actor.id, [
+      ...(before?.members ?? []),
+      ...form.members,
+    ])
     const issue = tripShapeIssue(form)
     if (issue) throw new BusinessTripError(issue)
 
@@ -805,7 +831,6 @@ export async function previewBusinessTripPay(
   })
 }
 
-/** Locks an active trip and checks the revision the page was loaded with. */
 type TripMemberDates = {
   employeeId: string
   startDate: string
@@ -893,8 +918,10 @@ async function notifyTripMembers(
   )
 }
 
+/** Locks an active trip the actor is not on and checks the revision the page was loaded with. */
 async function lockActiveTrip(
   tx: BusinessTripTransaction,
+  actorId: string,
   tripId: string,
   revision: number,
 ) {
@@ -903,6 +930,7 @@ async function lockActiveTrip(
   if (trip.status !== 'active')
     throw new BusinessTripError('გაუქმებული მივლინება აღარ იცვლება.')
   if (trip.revision !== revision) throw new BusinessTripError(CHANGED_MESSAGE)
+  await assertNotOwnTrip(tx, actorId, await repository.readMembers(tx, trip.id))
   return trip
 }
 
@@ -920,7 +948,12 @@ export async function cancelBusinessTrip(actor: Actor | null, input: unknown) {
   const reason = data.reason || NO_REASON_NOTE
   return db.transaction(async (tx) => {
     const authorized = await authorize(tx, actor)
-    const trip = await lockActiveTrip(tx, data.tripId, data.revision)
+    const trip = await lockActiveTrip(
+      tx,
+      authorized.id,
+      data.tripId,
+      data.revision,
+    )
     await tx
       .update(businessTrip)
       .set({
@@ -962,11 +995,17 @@ export async function recalculateBusinessTrip(
 ) {
   const data = recalculateBusinessTripSchema.parse(input)
   const plan = await db.transaction(async (tx) => {
-    await authorize(tx, actor)
+    const { id: actorId } = await authorize(tx, actor)
     const trip = await repository.readTrip(tx, data.tripId, false)
     if (!trip) throw new BusinessTripError('მივლინება ვერ მოიძებნა.')
     if (trip.revision !== data.revision)
       throw new BusinessTripError(CHANGED_MESSAGE)
+    // Refused before asking the routing service; the write below checks again under the lock.
+    await assertNotOwnTrip(
+      tx,
+      actorId,
+      await repository.readMembers(tx, trip.id),
+    )
     return {
       trip,
       office: await repository.currentOffice(tx),
@@ -1009,7 +1048,12 @@ export async function recalculateBusinessTrip(
 
   return db.transaction(async (tx) => {
     const authorized = await authorize(tx, actor)
-    const trip = await lockActiveTrip(tx, data.tripId, data.revision)
+    const trip = await lockActiveTrip(
+      tx,
+      authorized.id,
+      data.tripId,
+      data.revision,
+    )
     const now = new Date()
     for (const [driveId, route] of rerouted) {
       await tx
@@ -1066,7 +1110,12 @@ export async function correctBusinessTripDrive(
   const reason = data.reason || NO_REASON_NOTE
   return db.transaction(async (tx) => {
     const authorized = await authorize(tx, actor)
-    const trip = await lockActiveTrip(tx, data.tripId, data.revision)
+    const trip = await lockActiveTrip(
+      tx,
+      authorized.id,
+      data.tripId,
+      data.revision,
+    )
     const drive = (await repository.readDrives(tx, trip.id)).find(
       (candidate) => candidate.id === data.driveId,
     )

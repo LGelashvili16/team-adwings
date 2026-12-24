@@ -33,6 +33,8 @@ export function BusinessTripEditPage({
   // The current office, in case HR switches a custom start back to it.
   const defaults = useQuery(businessTripDefaultsQuery(actorId))
   const trip = query.data
+  // The server refuses changes to one's own trip; the page shows it without controls.
+  const editable = trip?.status === 'active' && !trip.ownTrip
 
   return (
     <section className="flex min-w-0 flex-col gap-section-gap">
@@ -65,7 +67,7 @@ export function BusinessTripEditPage({
               </p>
             ) : null}
           </div>
-          {trip?.status === 'active' ? (
+          {trip && editable ? (
             <CancelBusinessTripDialog
               tripId={trip.id}
               revision={trip.revision}
@@ -106,6 +108,14 @@ export function BusinessTripEditPage({
                 <AlertTitle>მივლინება გაუქმებულია</AlertTitle>
                 <AlertDescription>{trip.cancelReason}</AlertDescription>
               </Alert>
+            ) : trip.ownTrip ? (
+              <Alert>
+                <AlertTitle>ეს თქვენი მივლინებაა</AlertTitle>
+                <AlertDescription>
+                  საკუთარი მივლინების შეცვლა ან გაუქმება შეუძლებელია. მიმართეთ
+                  სხვა მენეჯერს.
+                </AlertDescription>
+              </Alert>
             ) : null}
             <BusinessTripForm
               // A saved change bumps the revision and reloads the form from the server.
@@ -113,7 +123,7 @@ export function BusinessTripEditPage({
               actorId={actorId}
               tripId={trip.id}
               revision={trip.revision}
-              readOnly={trip.status !== 'active'}
+              readOnly={!editable}
               canPreviewPay={defaults.data?.canPreviewPay ?? false}
               initial={{
                 title: trip.title,

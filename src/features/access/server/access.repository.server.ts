@@ -114,6 +114,7 @@ export async function queryAccount(userId: string) {
       ...accountSummaryColumns,
       contactEmail: employee.contactEmail,
       phone: employee.phone,
+      permissionOverrides: user.permissionOverrides,
       workingWeek: employeeWorkSchedule.days,
     })
     .from(employee)

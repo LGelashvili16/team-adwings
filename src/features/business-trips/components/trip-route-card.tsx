@@ -33,7 +33,7 @@ const FAILED = 'მარშრუტი ვერ გადაითვალ�
  */
 export function TripRouteCard({ trip }: { trip: BusinessTripDetail }) {
   const client = useQueryClient()
-  const editable = trip.status === 'active'
+  const editable = trip.status === 'active' && !trip.ownTrip
   const recalculate = useMutation({
     mutationFn: () =>
       recalculateBusinessTripFn({

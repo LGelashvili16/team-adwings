@@ -88,10 +88,9 @@ describe('direct server authorization guards', () => {
       'attendance.review.team',
       'attendance.correct.all',
       'timesheets.review.team',
-      'schedule.manage',
       'jobs.manage',
       'complaints.read.confidential',
-      'reports.read',
+      'leave.review',
     ] as const) {
       await expect(requirePermissions(permission)).resolves.toMatchObject({
         id: actor.id,
@@ -100,9 +99,9 @@ describe('direct server authorization guards', () => {
     mocks.readActor.mockResolvedValue({
       ...actor,
       roles: ['admin'],
-      permissionOverrides: { allow: [], deny: ['reports.read'] },
+      permissionOverrides: { allow: [], deny: ['leave.review'] },
     })
-    await expect(requirePermissions('reports.read')).rejects.toThrow(
+    await expect(requirePermissions('leave.review')).rejects.toThrow(
       AuthorizationError,
     )
     expect(mocks.status).toHaveBeenLastCalledWith(403)

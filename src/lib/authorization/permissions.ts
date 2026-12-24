@@ -11,7 +11,6 @@ export const permissionSchema = z.enum(
     'attendance.correct.self',
     'attendance.record.manage',
     'timesheets.review.team',
-    'schedule.manage',
     'teams.manage',
     'jobs.manage',
     'jobs.claim',
@@ -24,23 +23,19 @@ export const permissionSchema = z.enum(
     'complaints.review.all',
     'complaints.review.assigned',
     'complaints.read.confidential',
-    'employees.read',
     'employees.manage',
     'employees.employment.manage',
     'leave.review',
     'business_trips.manage',
-    'reports.read',
     'guide.read',
     'admin.access',
     'users.manage',
-    'invitations.manage',
     'roles.manage',
     'company.configure',
     'attendance.configure',
     'attendance.devices.manage',
     'attendance.devices.approve.self',
     'attendance.clock.assist',
-    'approvals.configure',
     'leave.configure',
     'leave.allowance.manage.self',
     'payroll.configure',
@@ -52,13 +47,22 @@ export const permissionSchema = z.enum(
     'payroll.gps.review',
     'security.configure',
     'notifications.configure',
-    'locations.manage',
-    'integrations.manage',
-    'audit.read',
   ],
   { error: 'წვდომის მოთხოვნა არასწორია.' },
 )
 export type Permission = z.infer<typeof permissionSchema>
+/**
+ * Platform administration. An account holding any of these, by role or individually, is protected
+ * like an administrator account.
+ */
+export const platformPermissions = [
+  'admin.access',
+  'users.manage',
+  'roles.manage',
+  'company.configure',
+  'security.configure',
+  'notifications.configure',
+] as const satisfies ReadonlyArray<Permission>
 export const employeeRoleSchema = z.enum(
   [
     'employee',
@@ -74,6 +78,15 @@ export const provisionableRoleSchema = z.enum(
   { error: 'როლი არასწორია.' },
 )
 export type ProvisionableRole = z.infer<typeof provisionableRoleSchema>
+/**
+ * Field roles HR hands out. Every other role opens management or platform pages, so assigning or
+ * removing one needs platform role administration.
+ */
+export const fieldRoleSchema = employeeRoleSchema.extract([
+  'employee',
+  'production_specialist',
+  'sales_manager',
+])
 export const roleSchema = z.enum(
   [...employeeRoleSchema.options, 'accountant', 'admin', 'owner'],
   { error: 'როლი არასწორია.' },
@@ -137,22 +150,21 @@ const roleRestrictedManagementPermissions: ReadonlySet<Permission> = new Set([
   'attendance.correct.self',
   'attendance.record.manage',
   'timesheets.review.team',
-  'schedule.manage',
   'teams.manage',
+  // Crew assignment also checks these roles (canAssignJobs), so a lone grant would do nothing.
+  'jobs.assign',
   'gps.read',
   'gps.manage',
   'announcements.manage',
   'complaints.review.all',
   'complaints.review.assigned',
   'complaints.read.confidential',
-  'employees.read',
   'employees.manage',
   'employees.employment.manage',
   'leave.review',
   'leave.configure',
   'leave.allowance.manage.self',
   'business_trips.manage',
-  'reports.read',
   'guide.read',
   'attendance.configure',
   'attendance.devices.manage',
@@ -194,7 +206,6 @@ const managementPermissions: Record<
     'attendance.read.team',
     'attendance.review.team',
     'timesheets.review.team',
-    'employees.read',
     'employees.manage',
     'employees.employment.manage',
     'leave.review',
@@ -204,7 +215,6 @@ const managementPermissions: Record<
     ...payrollManagementPermissions,
     'payroll.attendance.review',
     'payroll.gps.review',
-    'reports.read',
     // The operating guide explains HR and administrator workflows, so only they read it.
     'guide.read',
   ],

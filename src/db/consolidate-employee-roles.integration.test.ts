@@ -61,6 +61,10 @@ it.runIf(process.env.RUN_ACCOUNT_DB_TESTS === '1')(
       )
       await client.query(migration)
       await client.query(migration)
+      // A database migrated today also drops the permissions that no longer exist.
+      await client.query(
+        readFileSync('drizzle/0117_remove_unused_permissions.sql', 'utf8'),
+      )
       const result = await client.query<{
         id: string
         roles: string
@@ -103,13 +107,10 @@ it.runIf(process.env.RUN_ACCOUNT_DB_TESTS === '1')(
           const retained = [
             'manage.access',
             'attendance.read.team',
-            'schedule.manage',
             'jobs.manage',
-            'employees.read',
-            'reports.read',
             'jobs.claim',
           ] as const
-          // The migration keeps every former grant on the account.
+          // The migrations keep every former grant that still exists on the account.
           expect(record.permission_overrides).toMatchObject({
             allow: expect.arrayContaining([...retained]),
           })
