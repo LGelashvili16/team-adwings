@@ -1354,6 +1354,15 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     })
     expect(directory.items.map((item) => item.userId)).toEqual(['orphan-admin'])
     expect(directory.items[0].employmentStatus).toBeNull()
+    const holders = async (role: 'admin' | 'supervisor') =>
+      (
+        await administration.listAdminAccounts(adminActor, {
+          q: 'orphan-admin',
+          role,
+        })
+      ).total
+    expect(await holders('admin')).toBe(1)
+    expect(await holders('supervisor')).toBe(0)
     const authorizationChange = {
       userId: 'orphan-admin',
       roles: ['admin', 'supervisor'] as Array<'admin' | 'supervisor'>,
@@ -1388,10 +1397,12 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
         expectedRoles: 'owner',
       }),
     ).rejects.toThrow()
+    // The second role in the stored list is found too.
+    expect(await holders('supervisor')).toBe(1)
     await administration.administerAccount(adminActor, {
       userId: 'orphan-admin',
       action: 'suspend',
-      reason: 'წვდომის დროებით შეჩერება.',
+      reason: '',
     })
     expect((await service.getLoginAccess('orphan-admin')).allowed).toBe(false)
     await administration.administerAccount(adminActor, {
@@ -1437,6 +1448,9 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     expect(audits.map((entry) => entry.action)).toEqual(
       expect.arrayContaining(['account.suspend', 'account.restore']),
     )
+    expect(
+      audits.find((entry) => entry.action === 'account.suspend')?.reason,
+    ).toBe('ადმინისტრატორმა ანგარიშის წვდომა შეაჩერა.')
     await testDatabase()
       .update(tables.user)
       .set({ roles: 'employee' })
@@ -1556,6 +1570,14 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
         ),
       )
     expect(audit).toHaveLength(3)
+    // Every entry states the change itself, so the optional reason is never the only record.
+    expect(
+      audit.some(
+        (entry) =>
+          entry.reason.includes('ყოველთვის ჩართული') &&
+          entry.reason.endsWith('მიზეზი: მხოლოდ დასწრების ნახვის უფლება.'),
+      ),
+    ).toBe(true)
   })
   it('keeps literal directory searches, pagination, and totals server-side', async () => {
     await testDatabase()
@@ -1588,6 +1610,36 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     await expect(
       administration.listAdminAccounts(owner, { page: -1 }),
     ).rejects.toThrow()
+  })
+
+  it('counts accounts that can sign in under every role they hold', async () => {
+    const before = await administration.readRoleAccountCounts(owner)
+    const account = (id: string, roles: string, accessState = 'active') => ({
+      id: 'role-count-' + id,
+      name: 'როლი ' + id,
+      email: 'role-count-' + id + '@access.invalid',
+      username: 'role-count-' + id,
+      roles,
+      accessState,
+    })
+    await testDatabase()
+      .insert(tables.user)
+      .values([
+        account('both', 'accountant,employee'),
+        account('single', 'accountant'),
+        account('suspended', 'accountant', 'suspended'),
+        account('malformed', 'accountant,superadmin'),
+      ])
+    const after = await administration.readRoleAccountCounts(owner)
+    const added = (role: string) =>
+      (after.find((item) => item.role === role)?.accounts ?? 0) -
+      (before.find((item) => item.role === role)?.accounts ?? 0)
+    expect(added('accountant')).toBe(2)
+    expect(added('employee')).toBe(1)
+    expect(added('owner')).toBe(0)
+    await expect(
+      administration.readRoleAccountCounts({ ...owner, roles: ['hr_manager'] }),
+    ).rejects.toThrow('წვდომა')
   })
 
   it('offboards once, revokes login access, and retains dated attendance and payroll eligibility', async () => {

@@ -16,7 +16,7 @@ const everyChoice = 'all'
  * every option; at least one option always stays selected, because an empty
  * filter would show nothing.
  */
-export function JobsChoiceFilter<TChoice extends string>({
+export function MultiChoiceFilter<TChoice extends string>({
   id,
   allLabel,
   summary,

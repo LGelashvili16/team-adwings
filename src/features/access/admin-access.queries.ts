@@ -1,5 +1,8 @@
 import { queryOptions } from '@tanstack/react-query'
-import { getAdminAccounts } from './admin-access.functions'
+import {
+  getAdminAccounts,
+  getRoleAccountCounts,
+} from './admin-access.functions'
 import type { AdminAccountSearch } from './admin-access.schemas'
 
 export const adminAccountKeys = { all: ['admin-accounts'] as const }
@@ -18,6 +21,13 @@ export function adminAccountsQueryOptions(
           sort: search.sort ?? 'name-asc',
         },
       }),
+    retry: false,
+  })
+}
+export function roleAccountCountsQueryOptions(actorId: string) {
+  return queryOptions({
+    queryKey: ['role-account-counts', actorId],
+    queryFn: () => getRoleAccountCounts(),
     retry: false,
   })
 }

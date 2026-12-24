@@ -405,6 +405,24 @@ export async function updateOwnPhone(userId: string, phone: string | null) {
 }
 
 /** Every login identity is included, even accounts without an employee profile. Results and counts share one filtered snapshot. */
+/**
+ * Accounts that can sign in now, counted per stored role set. The caller parses each set with the
+ * same rules as authorization, so a malformed value never counts towards a role.
+ */
+export async function countActiveAccountsByRoleSet() {
+  return db
+    .select({ roles: user.roles, accounts: count() })
+    .from(user)
+    .leftJoin(employee, eq(employee.userId, user.id))
+    .where(
+      and(
+        eq(user.accessState, 'active'),
+        // Platform accounts have no employee profile; only a recorded departure excludes one.
+        sql`${effectiveEmploymentStatus} is distinct from 'inactive'`,
+      ),
+    )
+    .groupBy(user.roles)
+}
 export async function queryAdminAccounts(search: AdminAccountList) {
   const q = search.q.replace(
     /[\\%_]/g,
@@ -416,6 +434,10 @@ export async function queryAdminAccounts(search: AdminAccountList) {
       : undefined,
     search.state && search.state !== 'all'
       ? eq(user.accessState, search.state)
+      : undefined,
+    // Roles are one comma-separated column; compare whole entries, never a substring.
+    search.role
+      ? sql`${search.role} = any(string_to_array(replace(${user.roles}, ' ', ''), ','))`
       : undefined,
   )
   const column = search.sort.startsWith('name') ? user.name : user.username

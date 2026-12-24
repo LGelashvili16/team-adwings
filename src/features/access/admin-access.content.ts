@@ -1,7 +1,7 @@
 import type { Permission } from '#/lib/authorization/permissions'
 
 export const permissionLabels: Record<Permission, string> = {
-  'jobs.complete.manage': 'სამუშაოების დასრულება',
+  'jobs.complete.manage': 'სხვისი ან აუღებელი სამუშაოს დასრულება',
   'jobs.edit.all': 'ყველა სამუშაოს რედაქტირება და თავიდან დაგეგმვა',
   'jobs.assign':
     'სამუშაოზე თანამშრომლების, გუნდისა და GPS მოწყობილობის დანიშვნა',
@@ -28,15 +28,17 @@ export const permissionLabels: Record<Permission, string> = {
   'gps.read': 'GPS მოწყობილობებისა და მდებარეობების ნახვა',
   'gps.manage': 'GPS მოწყობილობების მართვა',
   'employees.manage': 'თანამშრომლებისა და ანგარიშების მართვა',
-  'employees.employment.manage': 'დასაქმების პერიოდების დადასტურება',
+  'employees.employment.manage':
+    'თანამშრომლის დამატება და დასაქმების პერიოდების მართვა',
   'leave.review': 'შვებულების განხილვა',
   'business_trips.manage': 'მივლინებების მართვა',
   'guide.read': 'სისტემის სახელმძღვანელოს ნახვა',
   'admin.access': 'ადმინისტრირების განყოფილების გახსნა',
   'users.manage': 'ყველა ანგარიშის წვდომის მართვა',
   'roles.manage': 'როლებისა და უფლებების მინიჭება',
-  'company.configure': 'კომპანიის პარამეტრების მართვა',
-  'attendance.configure': 'დასწრების წესების მართვა',
+  'company.configure': 'კომპანიის ოფისის მდებარეობის შეცვლა რუკაზე',
+  'attendance.configure':
+    'სამუშაო განრიგის, არასამუშაო დღეებისა და დასწრების წესების მართვა',
   'leave.configure': 'შვებულების წესების მართვა',
   'leave.allowance.manage.self':
     'საკუთარი Day off-ისა და შვებულების ლიმიტების შეცვლა',

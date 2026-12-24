@@ -102,7 +102,7 @@ export const accessAudit = pgTable('access_audit', {
     .references(() => user.id, { onDelete: 'restrict' }),
   /** Stable action identifier such as account.activated or account.suspended. */
   action: text('action').notNull(),
-  /** Required administrative reason or a fixed description of a self-service activation/reset. */
+  /** What changed and the administrative reason when one was given, or a fixed description of the action. Never blank. */
   reason: text('reason').notNull(),
   ...timestamps(),
 })

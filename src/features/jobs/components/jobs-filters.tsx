@@ -10,6 +10,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '#/components/ui/accordion'
+import { MultiChoiceFilter } from '#/components/common/multi-choice-filter'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import {
@@ -44,7 +45,6 @@ import { jobKinds, jobStatuses } from '../jobs.presentation'
 import { jobsMonthRange } from '../jobs.dates'
 import { isActiveJobStatusFilter } from '../jobs.rules'
 import { JobsDateRange } from './jobs-date-range'
-import { JobsChoiceFilter } from './jobs-choice-filter'
 import type { JobKind, JobSearch, JobStatus } from '../jobs.types'
 import type { z } from 'zod'
 
@@ -246,7 +246,7 @@ export function JobsFilters({
             <FieldLabel className="sr-only" htmlFor="jobs-filter-status">
               სამუშაოს სტატუსი
             </FieldLabel>
-            <JobsChoiceFilter
+            <MultiChoiceFilter
               id="jobs-filter-status"
               allLabel="ყველა სტატუსი"
               summary={statusSummary(field.state.value)}
@@ -268,7 +268,7 @@ export function JobsFilters({
             <FieldLabel className="sr-only" htmlFor="jobs-filter-kind">
               სამუშაოს ტიპი
             </FieldLabel>
-            <JobsChoiceFilter
+            <MultiChoiceFilter
               id="jobs-filter-kind"
               allLabel="ყველა ტიპი"
               summary={kindSummary(field.state.value)}

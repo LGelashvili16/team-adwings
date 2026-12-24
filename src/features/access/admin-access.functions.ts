@@ -6,6 +6,7 @@ import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { AccountWorkflowError } from './server/access.service.server'
 import {
   listAdminAccounts,
+  readRoleAccountCounts,
   updateAccountAuthorization,
   administerAccount,
 } from './server/admin-access.service.server'
@@ -52,3 +53,6 @@ export const performAdminAccountAction = createServerFn({ method: 'POST' })
   .handler(({ context, data }) =>
     safe(() => administerAccount(context.actor, data)),
   )
+export const getRoleAccountCounts = createServerFn({ method: 'GET' })
+  .middleware([permissionsMiddleware('admin.access', 'roles.manage')])
+  .handler(({ context }) => safe(() => readRoleAccountCounts(context.actor)))

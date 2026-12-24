@@ -176,6 +176,14 @@ const roleRestrictedManagementPermissions: ReadonlySet<Permission> = new Set([
   ...payrollManagementPermissions,
 ])
 
+/**
+ * Whether only a role can supply the permission. An individual exception cannot add it to an
+ * account whose roles lack it, so interfaces mark it instead of offering a grant without effect.
+ */
+export function isRoleBoundPermission(permission: Permission) {
+  return roleRestrictedManagementPermissions.has(permission)
+}
+
 const managementPermissions: Record<
   'supervisor' | 'hr_manager',
   ReadonlyArray<Permission>

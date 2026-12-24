@@ -1,246 +1,180 @@
 import { useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'sonner'
+import { IconDevicesOff, IconLockOpen, IconUserOff } from '@tabler/icons-react'
+import { cn } from 'cn'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from '#/components/ui/dialog'
-import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-  FieldError,
-} from '#/components/ui/field'
-import { Textarea } from '#/components/ui/textarea'
 import { Spinner } from '#/components/ui/spinner'
-import { Alert, AlertDescription } from '#/components/ui/alert'
-import { parseRoles, roleSchema } from '#/lib/authorization/permissions'
-import { adminAccountKeys } from '../admin-access.queries'
-import {
-  performAdminAccountAction,
-  saveAccountAuthorization,
-} from '../admin-access.functions'
-import type { adminAccountActionSchema } from '../admin-access.schemas'
-import {
-  adminAccountActionFormSchema,
-  updateAccountAuthorizationSchema,
-} from '../admin-access.schemas'
-import {
-  AccountPermissionFields,
-  AccountRoleFields,
-} from './account-authorization-fields'
+import { performAdminAccountAction } from '../admin-access.functions'
+import { adminAccountActionSchema } from '../admin-access.schemas'
+import { useAdminAccountChange } from '../hooks/use-admin-account-change'
+import { AccountReasonField } from './account-reason-field'
 import type { AdminAccount } from '../admin-access.types'
 import type { z } from 'zod'
 
-export type AdminAccountAction = z.infer<
-  typeof adminAccountActionSchema
->['action']
-export const adminActionLabels = {
-  suspend: 'წვდომის შეჩერება',
-  restore: 'წვდომის აღდგენა',
-  revoke_sessions: 'სესიების გაუქმება',
-  authorization: 'როლებისა და უფლებების შეცვლა',
-}
+type ActionInput = z.infer<typeof adminAccountActionSchema>
+export type AdminAccountAction = ActionInput['action']
+export const adminActions = {
+  suspend: {
+    label: 'წვდომის შეჩერება',
+    description:
+      'ანგარიშში შესვლა შეწყდება და ყველა სესია გაუქმდება. დასწრების ისტორია შენარჩუნდება.',
+    confirm: 'შეჩერება',
+    success: 'ანგარიშის წვდომა შეჩერებულია.',
+    icon: IconUserOff,
+    destructive: true,
+  },
+  restore: {
+    label: 'წვდომის აღდგენა',
+    description:
+      'ანგარიშში შესვლა აღდგება. თანამშრომლის დასაქმების სტატუსი უცვლელი რჩება.',
+    confirm: 'აღდგენა',
+    success: 'ანგარიშის წვდომა აღდგენილია.',
+    icon: IconLockOpen,
+    destructive: false,
+  },
+  revoke_sessions: {
+    label: 'ყველა მოწყობილობიდან გამოსვლა',
+    description:
+      'მომხმარებელს ყველა მოწყობილობაზე ხელახლა შესვლა დასჭირდება. გააქტიურებისა და აღდგენის არსებული კოდებიც გაუქმდება.',
+    confirm: 'გამოსვლა',
+    success: 'ანგარიშის სესიები გაუქმებულია.',
+    icon: IconDevicesOff,
+    destructive: true,
+  },
+} as const satisfies Record<AdminAccountAction, unknown>
 
+/** Confirms one immediate account action and names its consequence. */
 export function AdminAccountDialog({
   account,
   action,
-  owner,
+  returnFocus = null,
   onClose,
 }: {
   account: AdminAccount
-  action: AdminAccountAction | 'authorization'
-  owner: boolean
+  action: AdminAccountAction
+  /** Receives focus after closing; the menu item that opened the dialog is gone by then. */
+  returnFocus?: HTMLElement | null
+  /** Called after the closing transition, so the dialog keeps its content until then. */
   onClose: () => void
 }) {
-  const client = useQueryClient()
-  const [error, setError] = useState('')
-  const mutation = useMutation({
-    mutationFn: async (
-      value: z.infer<typeof updateAccountAuthorizationSchema>,
-    ) =>
-      action === 'authorization'
-        ? saveAccountAuthorization({ data: value })
-        : performAdminAccountAction({
-            data: { userId: account.userId, action, reason: value.reason },
-          }),
-    retry: false,
+  const [open, setOpen] = useState(true)
+  const content = adminActions[action]
+  const change = useAdminAccountChange({
+    mutationFn: (data: ActionInput) => performAdminAccountAction({ data }),
+    successMessage: content.success,
+    onSuccess: () => setOpen(false),
   })
+  const defaultValues: ActionInput = {
+    userId: account.userId,
+    action,
+    reason: '',
+  }
   const form = useForm({
-    defaultValues: {
-      userId: account.userId,
-      roles: parseRoles(account.roles),
-      permissionOverrides: account.permissionOverrides,
-      expectedRoles: account.roles,
-      expectedOverrides: account.permissionOverrides,
-      reason: '',
-    },
-    validators: {
-      onSubmit:
-        action === 'authorization'
-          ? updateAccountAuthorizationSchema
-          : adminAccountActionFormSchema,
-    },
-    onSubmit: async ({ value }) => {
-      setError('')
-      try {
-        const result = await mutation.mutateAsync(value)
-        if (!result.ok) {
-          setError(result.message)
-          toast.error(result.message)
-          return
-        }
-        await Promise.all([
-          client.invalidateQueries({ queryKey: adminAccountKeys.all }),
-          client.invalidateQueries({ queryKey: ['employee-accounts'] }),
-        ])
-        toast.success('ანგარიშის წვდომა განახლებულია.')
-        onClose()
-      } catch {
-        const message =
-          'მოქმედება ვერ შესრულდა. გადაამოწმეთ წვდომა და სცადეთ ხელახლა.'
-        setError(message)
-        toast.error(message)
-      }
-    },
+    defaultValues,
+    validators: { onSubmit: adminAccountActionSchema },
+    onSubmit: ({ value }) => change.submit(value),
   })
   const pending = useStore(form.store, (state) => state.isSubmitting)
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !pending) onClose()
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !pending) setOpen(false)
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) onClose()
       }}
     >
       <DialogContent
-        className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl"
-        showCloseButton={!pending}
+        finalFocus={() => (returnFocus?.isConnected ? returnFocus : true)}
+        showCloseButton={false}
+        className="gap-5 rounded-2xl shadow-popover sm:max-w-md"
       >
-        <DialogHeader>
-          <DialogTitle>
-            {adminActionLabels[action]}: {account.name}
-          </DialogTitle>
+        <DialogHeader className="items-center gap-3 pt-2 text-center">
+          <span
+            aria-hidden="true"
+            className={cn(
+              'flex size-12 items-center justify-center rounded-full',
+              content.destructive
+                ? 'bg-destructive/10 text-destructive'
+                : 'bg-primary/10 text-primary',
+            )}
+          >
+            <content.icon className="size-6" />
+          </span>
+          <DialogTitle className="text-card-title">{content.label}</DialogTitle>
+          <DialogDescription className="text-balance">
+            {content.description}
+          </DialogDescription>
         </DialogHeader>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/30 px-4 py-3">
+          <span className="min-w-0 text-sm font-medium wrap-anywhere">
+            {account.name}
+          </span>
+          {account.username ? (
+            <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              {account.username}
+            </span>
+          ) : null}
+        </div>
         <form
           noValidate
+          className="flex flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault()
             void form.handleSubmit()
           }}
         >
-          <FieldGroup>
-            {action === 'authorization' ? (
-              <>
-                <Alert role="note" variant="warning">
-                  <AlertDescription>
-                    ცვლილების შემდეგ სესიები და გააქტიურებისა თუ აღდგენის
-                    არსებული კოდები გაუქმდება.
-                  </AlertDescription>
-                </Alert>
-                <form.Field name="roles">
-                  {(field) => (
-                    <AccountRoleFields
-                      options={roleSchema.options}
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      owner={owner}
-                      disabled={pending}
-                      invalid={!field.state.meta.isValid}
-                      errors={field.state.meta.errors}
-                    />
-                  )}
-                </form.Field>
-                <form.Subscribe selector={(state) => state.values.roles}>
-                  {(roles) => (
-                    <form.Field name="permissionOverrides">
-                      {(field) => (
-                        <>
-                          <AccountPermissionFields
-                            roles={roles}
-                            value={field.state.value}
-                            onChange={field.handleChange}
-                            disabled={pending}
-                            invalid={!field.state.meta.isValid}
-                          />
-                          <FieldError
-                            id="admin-permissions-error"
-                            errors={field.state.meta.errors}
-                          />
-                        </>
-                      )}
-                    </form.Field>
-                  )}
-                </form.Subscribe>
-              </>
-            ) : (
-              <Alert
-                role="note"
-                variant={action === 'restore' ? 'info' : 'warning'}
-              >
-                <AlertDescription>
-                  {action === 'suspend'
-                    ? 'ანგარიშში შესვლა შეწყდება და ყველა სესია გაუქმდება. დასწრების ისტორია შენარჩუნდება.'
-                    : action === 'restore'
-                      ? 'ანგარიშში შესვლა აღდგება. თანამშრომლის დასაქმების სტატუსი უცვლელი რჩება.'
-                      : 'მომხმარებელს ყველა მოწყობილობაზე ხელახლა შესვლა დასჭირდება. გააქტიურებისა და აღდგენის არსებული კოდებიც გაუქმდება.'}
-                </AlertDescription>
-              </Alert>
-            )}
-            <form.Field name="reason">
-              {(field) => (
-                <Field data-invalid={!field.state.meta.isValid}>
-                  <FieldLabel htmlFor="admin-action-reason">
-                    მიზეზი <span aria-hidden="true">*</span>
-                  </FieldLabel>
-                  <Textarea
-                    id="admin-action-reason"
-                    name="reason"
-                    required
-                    value={field.state.value}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    onBlur={field.handleBlur}
-                    aria-invalid={!field.state.meta.isValid}
-                    aria-describedby="admin-reason-error"
-                    disabled={pending}
-                  />
-                  <FieldError
-                    id="admin-reason-error"
-                    errors={field.state.meta.errors}
-                  />
-                </Field>
-              )}
-            </form.Field>
-            {error ? (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            ) : null}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                depth="raised"
+          <form.Field name="reason">
+            {(field) => (
+              <AccountReasonField
+                value={field.state.value}
+                onChange={field.handleChange}
+                onBlur={field.handleBlur}
+                errors={field.state.meta.errors}
                 disabled={pending}
-                onClick={onClose}
-              >
-                გაუქმება
-              </Button>
-              <Button type="submit" disabled={pending} aria-busy={pending}>
-                <span
-                  className="flex size-4 items-center justify-center"
-                  aria-hidden="true"
-                >
-                  {pending ? <Spinner /> : null}
-                </span>
-                დადასტურება
-              </Button>
-            </DialogFooter>
-          </FieldGroup>
+              />
+            )}
+          </form.Field>
+          {change.error ? (
+            <Alert variant="destructive">
+              <AlertDescription>{change.error}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              depth="raised"
+              disabled={pending}
+              onClick={() => setOpen(false)}
+            >
+              გაუქმება
+            </Button>
+            <Button
+              type="submit"
+              depth="raised"
+              variant={content.destructive ? 'destructive' : 'default'}
+              disabled={pending}
+              aria-busy={pending}
+            >
+              {pending ? (
+                <Spinner data-icon="inline-start" aria-hidden="true" />
+              ) : (
+                <content.icon data-icon="inline-start" aria-hidden="true" />
+              )}
+              {content.confirm}
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

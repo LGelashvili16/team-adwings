@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { AdminAccountsTable } from './admin-accounts-table'
@@ -52,9 +52,19 @@ it('protects owner and self controls while allowing an administrator to manage a
     />,
   )
   const rows = screen.getAllByRole('row').slice(1)
-  for (const row of rows.slice(0, 2))
-    expect(within(row).getByRole('button')).toBeDisabled()
-  expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+  for (const [row, explanation] of [
+    [rows[0], 'მფლობელის წვდომას მხოლოდ მფლობელი ცვლის.'],
+    [rows[1], 'საკუთარ წვდომას თავად ვერ შეცვლით.'],
+  ] as const) {
+    await user.click(within(row).getByRole('button'))
+    expect(await screen.findByText(explanation)).toBeVisible()
+    for (const item of screen.getAllByRole('menuitem'))
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem')).not.toBeInTheDocument(),
+    )
+  }
   await user.click(
     within(rows[2]).getByRole('button', {
       name: 'სხვა ადმინისტრატორი: მოქმედებები',
@@ -64,8 +74,47 @@ it('protects owner and self controls while allowing an administrator to manage a
     await screen.findByRole('menuitem', { name: 'წვდომის შეჩერება' }),
   ).toBeVisible()
   expect(
-    screen.getByRole('menuitem', { name: 'სესიების გაუქმება' }),
+    screen.getByRole('menuitem', { name: 'ყველა მოწყობილობიდან გამოსვლა' }),
   ).toBeVisible()
   await user.click(screen.getByRole('menuitem', { name: 'როლები და უფლებები' }))
-  expect(onAction).toHaveBeenCalledWith(base, 'authorization')
+  expect(onAction).toHaveBeenCalledWith(
+    base,
+    'authorization',
+    within(rows[2]).getByRole('button', { hidden: true }),
+  )
+})
+it('shows a former employee as former and explains why access cannot return', async () => {
+  const user = userEvent.setup()
+  render(
+    <AdminAccountsTable
+      items={[
+        {
+          ...base,
+          name: 'ყოფილი თანამშრომელი გიორგი',
+          roles: 'employee',
+          state: 'suspended',
+          employmentStatus: 'inactive',
+          permissionOverrides: { allow: ['jobs.manage'], deny: [] },
+        },
+      ]}
+      actor={{
+        id: 'self',
+        name: 'ჩემი ანგარიში',
+        email: null,
+        emailVerified: false,
+        roles: ['admin'],
+      }}
+      search={{}}
+      onAction={vi.fn()}
+    />,
+  )
+  expect(screen.getAllByText('ყოფილი თანამშრომელი').length).toBeGreaterThan(0)
+  expect(screen.getAllByText('1 ცალკე ჩართული').length).toBeGreaterThan(0)
+  await user.click(screen.getByRole('button', { name: /მოქმედებები/ }))
+  expect(
+    await screen.findByText('ყოფილი თანამშრომლის წვდომა ვერ აღდგება.'),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('menuitem', { name: 'წვდომის აღდგენა' }),
+  ).toHaveAttribute('aria-disabled', 'true')
 })

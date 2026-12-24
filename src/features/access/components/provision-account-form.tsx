@@ -165,7 +165,6 @@ export function ProvisionAccountForm({
         <form.Field name="roles">
           {(field) => (
             <AccountRoleFields
-              collapsible
               options={availableRoles}
               value={field.state.value ?? ['employee']}
               onChange={field.handleChange}

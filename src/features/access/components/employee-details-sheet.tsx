@@ -252,7 +252,6 @@ export function EmployeeDetailsSheet({
                 <form.Field name="roles">
                   {(field) => (
                     <AccountRoleFields
-                      collapsible
                       options={availableRoles}
                       value={field.state.value ?? editableRoles}
                       onChange={field.handleChange}
