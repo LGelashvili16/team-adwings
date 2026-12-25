@@ -228,6 +228,25 @@ describe('shared map work policy', () => {
       }),
     ).toContain('completed')
   })
+  it('lets a sales manager finish only a visit assigned to them', () => {
+    const sales: Actor = { ...employee, id: 'sales', roles: ['sales_manager'] }
+    const visit = { createdBy: sales.id, status: 'on_site' as const }
+    expect(
+      allowedJobTransitions(sales, { ...visit, assigneeId: 'another-worker' }),
+    ).toEqual(['rejected', 'pending'])
+    expect(
+      allowedJobTransitions(sales, { ...visit, assigneeId: sales.id }),
+    ).toEqual(['completed', 'rejected', 'pending'])
+    expect(
+      allowedJobTransitions(
+        {
+          ...sales,
+          permissionOverrides: { allow: ['jobs.complete.manage'], deny: [] },
+        },
+        { ...visit, assigneeId: 'another-worker' },
+      ),
+    ).toEqual(['completed', 'rejected', 'pending'])
+  })
   it('never skips arrival or permits employees to reopen terminal jobs', () => {
     expect(
       allowedJobTransitions(employee, {

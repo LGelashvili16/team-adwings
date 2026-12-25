@@ -59,7 +59,7 @@ const validOverrides = sql`jsonb_array_length(p.allow)<=${permissionSchema.optio
       and p.allow <@ ${JSON.stringify(permissionSchema.options)}::jsonb and p.deny <@ ${JSON.stringify(permissionSchema.options)}::jsonb
       and not exists (select 1 from jsonb_array_elements_text(p.allow) g(value) where p.deny ? g.value)`
 // Mirror the current policy, including fail-closed handling of malformed persisted overrides.
-// Active HR, admin, and owner reviewers automatically receive company-wide alerts (excluding self).
+// Active accounts that can review every employee's attendance, never their own.
 // Whether the reviewer holds company-wide attendance access through a dedicated role (HR) or an
 // individual grant, rather than only as an administrator or owner; see preferDedicatedRecipients.
 const dedicatedReviewer = sql`(not (p.deny ? 'attendance.read.all') and (p.roles && ${array(dedicatedRoles('attendance.read.all'))} or p.allow ? 'attendance.read.all'))`
@@ -70,34 +70,19 @@ const reviewers = sql`select e.id as employee_id, u.id as recipient, ${dedicated
   where (re.id is null or re.status='active')
     and case when jsonb_typeof(p.allow)='array' and jsonb_typeof(p.deny)='array' then
       ${validOverrides}
-      and ${grant('manage.access')} and ${grant('attendance.review.team')}
-      and (
-        ${grant('attendance.read.all')}
-        or (
-          ${grant('attendance.read.team')}
-          and exists (select 1 from attendance_reviewer a where a.employee_id=e.id and a.reviewer_id=u.id)
-        )
-      )
+      and ${grant('manage.access')} and ${grant('attendance.review.team')} and ${grant('attendance.read.all')}
     else false end`
 /**
- * Reviewers who act on an employee's attendance alerts: the assigned reviewers and company-wide
- * HR. Administrators and owners hold the same access but receive the alert only when no dedicated
- * reviewer exists for that employee (for example the HR manager's own session).
+ * Recipients of every reviewer alert (review digests, long open sessions, after-hours closes):
+ * company-wide HR. Administrators and owners hold the same access but receive an alert only when
+ * no dedicated reviewer exists for that employee (for example the HR manager's own session).
+ * Rows in attendance_reviewer are ignored on purpose: the screen that managed them was removed on
+ * 2026-12-01, so a leftover assignment would keep sending an employee's alerts to an
+ * administrator instead of HR, and nobody could revoke it.
  */
-const preferredReviewers = sql`select r.employee_id, r.recipient from (${reviewers}) r
+const alertReviewers = sql`select r.employee_id, r.recipient from (${reviewers}) r
   where r.dedicated
-    or exists (select 1 from attendance_reviewer a where a.employee_id=r.employee_id and a.reviewer_id=r.recipient)
     or not exists (select 1 from (${reviewers}) other where other.employee_id=r.employee_id and other.dedicated)`
-/**
- * Reviewers for routine attendance alerts (review digests, long open sessions). An employee's
- * assigned reviewers handle them; company-wide reviewers receive them only for an employee
- * without an eligible assigned reviewer, so the same alert does not reach every manager.
- */
-const focusedReviewers = sql`select r.employee_id, r.recipient from (${preferredReviewers}) r
-  where exists (select 1 from attendance_reviewer a where a.employee_id=r.employee_id and a.reviewer_id=r.recipient)
-    or not exists (select 1 from (${reviewers}) assigned
-      join attendance_reviewer a on a.employee_id=assigned.employee_id and a.reviewer_id=assigned.recipient
-      where assigned.employee_id=r.employee_id)`
 /**
  * Employees whose account may unblock others (HR, admin and owner by default, through
  * attendance.correct.all). They are never blocked: nobody can lift their own block, and a sole
@@ -162,7 +147,7 @@ export async function openCandidates(
   excessive: boolean,
 ) {
   const recipients = excessive
-    ? sql`select active.user_id as recipient from (${activeEmployees}) active where active.id=e.id union all select r.recipient from (${focusedReviewers}) r where r.employee_id=e.id`
+    ? sql`select active.user_id as recipient from (${activeEmployees}) active where active.id=e.id union all select r.recipient from (${alertReviewers}) r where r.employee_id=e.id`
     : sql`select active.user_id as recipient from (${activeEmployees}) active where active.id=e.id`
   const due = excessive
     ? sql`s.started_at+make_interval(hours=>s.max_open_hours)`
@@ -181,8 +166,8 @@ export async function openCandidates(
  * outage are closed at the cutoff, not later.
  * - An 'evening' cutoff is an expected checkout: no review, and only the employee is notified.
  * - An 'after_hours' cutoff is a second forgotten clock-out: the checkout is provisional and
- *   pending review, the employee is blocked from clocking in until HR unblocks, and the employee,
- *   HR and the assigned reviewers are notified. The block insert is in the same statement, so a
+ *   pending review, the employee is blocked from clocking in until HR unblocks, and the employee
+ *   and HR (see alertReviewers) are notified. The block insert is in the same statement, so a
  *   session can never close at the morning cutoff without its block. Accounts that may unblock
  *   others (see unblockerEmployees) are closed and reviewed the same way but never blocked.
  */
@@ -224,7 +209,7 @@ export async function automaticCloseSessions(
       from outcome c join employee e on e.id=c.employee_id
       cross join lateral (
         select e.user_id recipient
-        union select reviewer.recipient from (${preferredReviewers}) reviewer
+        union select reviewer.recipient from (${alertReviewers}) reviewer
           where c.kind='after_hours' and reviewer.employee_id=e.id
       ) r`)
   ).rows
@@ -265,7 +250,7 @@ export async function digestCandidates(
   return (
     await tx.execute<DigestCandidate>(sql`with c as (select e.user_id subject, r.recipient, s.work_date::text date, s.id session,s.revision,
     'review-digest:'||e.id||':'||s.work_date||':'||floor(extract(epoch from ${instant}::timestamptz)/3600)::bigint as key
-    from attendance_session s join employee e on e.id=s.employee_id join (${focusedReviewers}) r on r.employee_id=e.id
+    from attendance_session s join employee e on e.id=s.employee_id join (${alertReviewers}) r on r.employee_id=e.id
     left join attendance_digest_receipt seen on seen.reviewer_id=r.recipient and seen.session_id=s.id
     where s.ended_at is not null and s.review_state='pending' and (seen.revision is null or seen.revision<s.revision)
     and ${digestNeedsCheck}

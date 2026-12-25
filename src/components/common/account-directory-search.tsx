@@ -2,7 +2,10 @@ import type { ReactNode } from 'react'
 import { useId } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
-import { FilterResetButton } from '#/components/common/filter-reset-button'
+import {
+  FilterResetButton,
+  PILL_FILTER_SELECT_CLASS,
+} from '#/components/common/filter-reset-button'
 import {
   Accordion,
   AccordionContent,
@@ -176,7 +179,10 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
         <form.Field name="state">
           {(field) => (
             <Field
-              className={cn(isMobile ? 'w-full' : 'w-full sm:w-48')}
+              className={cn(
+                'w-full',
+                !isMobile && (pill ? 'md:w-auto' : 'sm:w-48'),
+              )}
               data-invalid={!field.state.meta.isValid}
             >
               <FieldLabel htmlFor={`${id}-state`} className="sr-only">
@@ -195,7 +201,11 @@ export function AccountDirectorySearch<TSearch extends Search = Search>({
               >
                 <SelectTrigger
                   id={`${id}-state`}
-                  className="w-full dark:shadow-control-raised dark:active:shadow-control-pressed"
+                  className={
+                    pill
+                      ? PILL_FILTER_SELECT_CLASS
+                      : 'w-full dark:shadow-control-raised dark:active:shadow-control-pressed'
+                  }
                   aria-label="ანგარიშის სტატუსი"
                   aria-invalid={!field.state.meta.isValid}
                   aria-describedby={`${id}-state-error`}

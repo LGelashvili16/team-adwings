@@ -91,18 +91,27 @@ export const accountSetup = pgTable(
 )
 
 /** Immutable access audit history. Every privileged change is committed together with its audit record; no secrets are stored. */
-export const accessAudit = pgTable('access_audit', {
-  /** PostgreSQL-generated time-ordered audit identifier. */
-  id: uuidv7PrimaryKey(),
-  /** Acting account; null identifies an automated or operator-only action. */
-  actorId: text('actor_id').references(() => user.id, { onDelete: 'restrict' }),
-  /** Account whose access changed; history cannot be cascade-deleted with a user. */
-  targetId: text('target_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'restrict' }),
-  /** Stable action identifier such as account.activated or account.suspended. */
-  action: text('action').notNull(),
-  /** Required administrative reason or a fixed description of a self-service activation/reset. */
-  reason: text('reason').notNull(),
-  ...timestamps(),
-})
+export const accessAudit = pgTable(
+  'access_audit',
+  {
+    /** PostgreSQL-generated time-ordered audit identifier. */
+    id: uuidv7PrimaryKey(),
+    /** Acting account; null identifies an automated or operator-only action. */
+    actorId: text('actor_id').references(() => user.id, {
+      onDelete: 'restrict',
+    }),
+    /** Account whose access changed; history cannot be cascade-deleted with a user. */
+    targetId: text('target_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    /** Stable action identifier such as account.activated or account.suspended. */
+    action: text('action').notNull(),
+    /** What changed and the administrative reason when one was given, or a fixed description of the action. Blank only when a one-time code was issued without a reason. */
+    reason: text('reason').notNull(),
+    ...timestamps(),
+  },
+  (table) => [
+    // One account's history, newest first; the UUIDv7 id is also the paging cursor.
+    index('access_audit_target_id_idx').on(table.targetId, table.id),
+  ],
+)

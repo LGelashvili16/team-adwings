@@ -215,9 +215,9 @@ describe('role and permission boundaries', () => {
       hasPermission(
         {
           roles: ['admin'],
-          permissionOverrides: { allow: [], deny: ['reports.read'] },
+          permissionOverrides: { allow: [], deny: ['leave.review'] },
         },
-        'reports.read',
+        'leave.review',
       ),
     ).toBe(false)
     expect(hasPermission(['supervisor'], 'timesheets.review.team')).toBe(false)
@@ -293,6 +293,8 @@ describe('role and permission boundaries', () => {
       ['supervisor', 'complaints.review.assigned'],
       ['hr_manager', 'teams.manage'],
       ['accountant', 'gps.manage'],
+      ['sales_manager', 'jobs.assign'],
+      ['hr_manager', 'jobs.assign'],
     ] as const)
       expect(
         hasPermission(

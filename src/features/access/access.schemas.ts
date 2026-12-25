@@ -35,7 +35,11 @@ export const employeeCodeSchema = z
     /^[a-z0-9][a-z0-9._-]*$/,
     'გამოიყენეთ ლათინური ასოები, ციფრები, წერტილი, დეფისი ან ქვედა ტირე.',
   )
-const boundedReasonSchema = z.string().trim().max(500, 'მიზეზი ძალიან გრძელია.')
+/** A reason the administrator may leave empty; the audit entry then describes the action itself. */
+export const boundedReasonSchema = z
+  .string({ error: 'მიზეზი არასწორია.' })
+  .trim()
+  .max(500, 'მიზეზი ძალიან გრძელია.')
 export const reasonSchema = boundedReasonSchema.min(
   5,
   'მიუთითეთ მოქმედების მიზეზი, მინიმუმ 5 სიმბოლო.',

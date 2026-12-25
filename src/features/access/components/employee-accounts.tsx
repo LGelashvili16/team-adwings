@@ -12,10 +12,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '#/components/ui/sheet'
-import {
-  hasEveryPermission,
-  hasPermission,
-} from '#/lib/authorization/permissions'
+import { hasPermission } from '#/lib/authorization/permissions'
+import { assignableRoles } from '../access.actions'
 import { employeeAccountsQuery } from '../access.queries'
 import { ProvisionAccountForm } from './provision-account-form'
 import { AccountCodeDialog } from './account-code-dialog'
@@ -87,11 +85,7 @@ export function EmployeeAccounts({
                     setIssuedCode(value)
                   }}
                   onPendingChange={setCreatingBusy}
-                  canAssignAdmin={hasEveryPermission(actor, [
-                    'admin.access',
-                    'users.manage',
-                    'roles.manage',
-                  ])}
+                  availableRoles={assignableRoles(actor)}
                   canConfigureSchedule={hasPermission(
                     actor,
                     'attendance.configure',

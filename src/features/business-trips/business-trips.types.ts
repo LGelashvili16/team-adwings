@@ -72,6 +72,8 @@ export type BusinessTripDetail = {
   cancelReason: string
   cancelledAt: string | null
   revision: number
+  /** The reader is on this trip, so someone else has to change it. */
+  ownTrip: boolean
   dailyAllowanceMinor: number
   /** Where the drives start and end: the office (label null) or a custom place (decision 20). */
   origin: {

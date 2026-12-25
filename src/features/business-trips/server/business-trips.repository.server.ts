@@ -408,14 +408,17 @@ export async function readTripRangesOfEmployees(
  * for the trip's employee picker: at most 50, alphabetically, with the total match count. Roles
  * are the account's stored roles, so HR, administrators and owners never appear.
  */
+/** `actorId` is left out: nobody adds themselves to a trip. */
 export async function searchCandidates(
   reader: Reader,
   search: TripCandidateSearch,
+  actorId: string,
 ) {
   const pattern = search.q ? likePattern(search.q) : null
   const where = and(
     eq(employee.status, 'active'),
     eq(user.accessState, 'active'),
+    ne(user.id, actorId),
     sql`string_to_array(${user.roles}, ',') && ARRAY[${sql.join(
       search.roles.map((role) => sql`${role}`),
       sql`, `,

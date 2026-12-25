@@ -35,6 +35,7 @@ it.each(['issue_activation', 'issue_reset'] as const)(
             state: action === 'issue_activation' ? 'invited' : 'active',
             employmentStatus: 'active',
             workingWeek: null,
+            permissionOverrides: { allow: [], deny: [] },
           }}
           action={action}
           onClose={vi.fn()}

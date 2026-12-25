@@ -1,11 +1,15 @@
 import { useMemo } from 'react'
 import { Link } from '@tanstack/react-router'
-import { IconArrowsSort, IconDots } from '@tabler/icons-react'
+import { IconArrowsSort } from '@tabler/icons-react'
 import {
   createColumnHelper,
   tableFeatures,
   useTable,
 } from '@tanstack/react-table'
+import { cn } from 'cn'
+import { Avatar, AvatarFallback } from '#/components/ui/avatar'
+import { Badge } from '#/components/ui/badge'
+import { Button } from '#/components/ui/button'
 import {
   Table,
   TableBody,
@@ -14,31 +18,25 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { Button } from '#/components/ui/button'
-import { Badge } from '#/components/ui/badge'
-import { Avatar, AvatarFallback } from '#/components/ui/avatar'
-import { accountInitials } from '../access.presentation'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '#/components/ui/dropdown-menu'
-import {
-  hasEveryPermission,
-  parseRoles,
-  roleLabels,
-} from '#/lib/authorization/permissions'
-import { adminActionLabels } from './admin-account-dialog'
-import type { AdminAccountAction } from './admin-account-dialog'
+import { parseRoles, roleLabels } from '#/lib/authorization/permissions'
+import { accountInitials, accountStatus } from '../access.presentation'
+import { roleIcons } from '../role-catalog'
+import { AdminAccountMenu } from './admin-account-menu'
+import type { AdminAccountView } from './admin-account-menu'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AdminAccount } from '../admin-access.types'
 import type { AdminAccountSearch } from '../admin-access.schemas'
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, AdminAccount>()
+/** Phones show the status and roles under the name, so the table fits without sideways scrolling. */
+const columnClasses: Record<string, string> = {
+  name: 'pl-4 md:pl-5 whitespace-normal',
+  roles: 'hidden md:table-cell whitespace-normal',
+  state: 'hidden md:table-cell',
+  actions: 'w-12 pr-4 text-right md:pr-5',
+}
+
 export function AdminAccountsTable({
   items,
   actor,
@@ -50,7 +48,8 @@ export function AdminAccountsTable({
   search: AdminAccountSearch
   onAction: (
     account: AdminAccount,
-    action: AdminAccountAction | 'authorization',
+    view: AdminAccountView,
+    trigger: HTMLElement | null,
   ) => void
 }) {
   const columns = useMemo(
@@ -61,6 +60,7 @@ export function AdminAccountsTable({
             <Button
               variant="link"
               size="sm"
+              className="px-0"
               nativeButton={false}
               role="link"
               render={
@@ -82,124 +82,56 @@ export function AdminAccountsTable({
             </Button>
           ),
           cell: ({ row }) => (
-            <div className="flex min-w-48 items-center gap-3">
+            <div className="flex items-start gap-3 md:items-center">
               <Avatar aria-hidden="true">
-                <AvatarFallback>
+                <AvatarFallback className="text-xs">
                   {accountInitials(row.original.name)}
                 </AvatarFallback>
               </Avatar>
-              <div className="flex min-w-0 flex-col gap-1">
-                <span className="flex flex-wrap items-center gap-2 font-medium">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-2 font-medium wrap-anywhere">
                   {row.original.name}
                   {row.original.userId === actor.id ? (
                     <Badge variant="secondary">თქვენ</Badge>
                   ) : null}
                 </span>
-                <span className="font-mono text-xs text-muted-foreground">
+                <span
+                  className={cn(
+                    'text-xs text-muted-foreground',
+                    row.original.username && 'font-mono',
+                  )}
+                >
                   {row.original.username ??
-                    'მომხმარებლის სახელი არ არის მითითებული'}
+                    'მომხმარებლის სახელი ჯერ არ არის არჩეული'}
                 </span>
+                <div className="flex flex-wrap gap-1.5 pt-1 md:hidden">
+                  <AccountStatusBadge account={row.original} />
+                  <AccountRoles account={row.original} />
+                </div>
               </div>
             </div>
           ),
         }),
         helper.accessor('roles', {
-          header: 'როლები და გამონაკლისები',
-          cell: ({ row }) => (
-            <div className="flex flex-col gap-1">
-              <span>
-                {parseRoles(row.original.roles)
-                  .map((role) => roleLabels[role])
-                  .join(', ') || 'როლი არ არის განსაზღვრული'}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                დაშვებული: {row.original.permissionOverrides.allow.length};
-                აკრძალული: {row.original.permissionOverrides.deny.length}
-              </span>
-            </div>
-          ),
+          header: 'როლები',
+          cell: ({ row }) => <AccountRoles account={row.original} />,
         }),
         helper.accessor('state', {
           header: 'სტატუსი',
-          cell: ({ row }) => (
-            <Badge
-              variant={
-                row.original.state === 'active'
-                  ? 'green'
-                  : row.original.state === 'suspended'
-                    ? 'red'
-                    : 'yellow'
-              }
-            >
-              {row.original.state === 'active'
-                ? 'აქტიური'
-                : row.original.state === 'suspended'
-                  ? 'შეჩერებული'
-                  : 'გასააქტიურებელი'}
-            </Badge>
-          ),
+          cell: ({ row }) => <AccountStatusBadge account={row.original} />,
         }),
         helper.display({
           id: 'actions',
-          header: 'მოქმედებები',
-          cell: ({ row }) => {
-            const record = row.original
-            const protectedAccount =
-              record.userId === actor.id ||
-              (parseRoles(record.roles).includes('owner') &&
-                !actor.roles.includes('owner'))
-            const action: AdminAccountAction =
-              record.state === 'suspended' ? 'restore' : 'suspend'
-            return (
-              <div className="flex justify-end">
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    disabled={protectedAccount}
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="outline"
-                        depth="raised"
-                        aria-label={`${record.name}: მოქმედებები`}
-                      />
-                    }
-                  >
-                    <IconDots aria-hidden="true" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-56">
-                    <DropdownMenuGroup>
-                      <DropdownMenuItem
-                        disabled={!hasEveryPermission(actor, ['roles.manage'])}
-                        onClick={() => onAction(record, 'authorization')}
-                      >
-                        როლები და უფლებები
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        variant={
-                          action === 'suspend' ? 'destructive' : 'default'
-                        }
-                        disabled={
-                          action === 'restore' &&
-                          record.employmentStatus === 'inactive'
-                        }
-                        onClick={() => onAction(record, action)}
-                      >
-                        {adminActionLabels[action]}
-                      </DropdownMenuItem>
-                    </DropdownMenuGroup>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuGroup>
-                      <DropdownMenuItem
-                        onClick={() => onAction(record, 'revoke_sessions')}
-                      >
-                        სესიების გაუქმება
-                      </DropdownMenuItem>
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            )
-          },
+          header: () => <span className="sr-only">მოქმედებები</span>,
+          cell: ({ row }) => (
+            <AdminAccountMenu
+              account={row.original}
+              actor={actor}
+              onAction={(view, trigger) =>
+                onAction(row.original, view, trigger)
+              }
+            />
+          ),
         }),
       ]),
     [actor, search, onAction],
@@ -211,18 +143,14 @@ export function AdminAccountsTable({
     getRowId: (row) => row.userId,
   })
   return (
-    <Table className="min-w-[42rem]">
+    <Table>
       <TableHeader className="bg-muted/40">
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
             {group.headers.map((header) => (
               <TableHead
                 key={header.id}
-                className={
-                  header.column.id === 'actions'
-                    ? 'h-12 w-12 px-4 text-right'
-                    : 'h-12 px-4'
-                }
+                className={cn('h-11', columnClasses[header.column.id])}
                 aria-sort={
                   header.column.id === 'name' &&
                   (!search.sort || search.sort.startsWith('name-'))
@@ -244,11 +172,10 @@ export function AdminAccountsTable({
             {row.getAllCells().map((cell) => (
               <TableCell
                 key={cell.id}
-                className={
-                  cell.column.id === 'actions'
-                    ? 'px-4 py-4 text-right'
-                    : 'px-4 py-4'
-                }
+                className={cn(
+                  'py-3 max-md:align-top',
+                  columnClasses[cell.column.id],
+                )}
               >
                 <table.FlexRender cell={cell} />
               </TableCell>
@@ -257,5 +184,44 @@ export function AdminAccountsTable({
         ))}
       </TableBody>
     </Table>
+  )
+}
+
+function AccountStatusBadge({ account }: { account: AdminAccount }) {
+  const status = accountStatus(account)
+  return <Badge variant={status.variant}>{status.label}</Badge>
+}
+
+function AccountRoles({ account }: { account: AdminAccount }) {
+  const roles = parseRoles(account.roles)
+  const { allow, deny } = account.permissionOverrides
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {roles.length ? (
+        roles.map((role) => {
+          const Icon = roleIcons[role]
+          return (
+            <Badge key={role} variant="secondary">
+              <Icon data-icon="inline-start" aria-hidden="true" />
+              {roleLabels[role]}
+            </Badge>
+          )
+        })
+      ) : (
+        <span className="text-xs text-muted-foreground">
+          როლი არ არის განსაზღვრული
+        </span>
+      )}
+      {allow.length || deny.length ? (
+        <Badge variant="blue" className="tabular-nums">
+          {[
+            allow.length ? `${allow.length} ცალკე ჩართული` : null,
+            deny.length ? `${deny.length} ცალკე გამორთული` : null,
+          ]
+            .filter(Boolean)
+            .join(', ')}
+        </Badge>
+      ) : null}
+    </div>
   )
 }

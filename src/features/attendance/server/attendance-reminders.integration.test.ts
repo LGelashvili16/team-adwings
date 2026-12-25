@@ -437,7 +437,7 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
         user_id: 'after-subject',
       },
     ])
-    // The employee, company HR and the assigned reviewer each hear about the block once.
+    // The employee and company HR each hear about the block once. An old assignment adds nobody.
     expect(
       (
         await sql().query(
@@ -445,7 +445,6 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
         )
       ).rows,
     ).toEqual([
-      { recipient_id: 'after-assigned', kind: 'attendance' },
       // after-hr is company HR too, so it reviews after-subject's block.
       { recipient_id: 'after-hr', kind: 'attendance' },
       { recipient_id: 'after-reviewer', kind: 'attendance' },
@@ -474,6 +473,45 @@ describe.runIf(enabled)('durable reminders against PostgreSQL', () => {
     ).toEqual([
       { recipient_id: 'after-hr' },
       { recipient_id: 'after-reviewer' },
+    ])
+  })
+  it('sends every reviewer alert to HR despite an old administrator assignment, with administrators and owners only as fallback', async () => {
+    await employees(['old-subject', 'old-hr', 'old-admin', 'old-owner'])
+    // Only this test's HR account may review, and earlier sessions must not add digests.
+    await sql().query(`
+      update "user" set roles='employee',permission_overrides='null'::jsonb where id not like 'old-%';
+      update attendance_session set review_state='approved' where review_state='pending';
+      update "user" set roles='hr_manager' where id='old-hr';
+      update "user" set roles='admin' where id='old-admin';
+      update "user" set roles='owner' where id='old-owner';
+      insert into attendance_reviewer(reviewer_id,employee_id)
+        select 'old-admin',id from employee where user_id='old-subject';
+      insert into attendance_session(employee_id,request_id,work_date,timezone,schedule_effective_from,expected_start_at,expected_end_at,started_at,schedule_cutoff_at,cutoff_kind,max_open_hours)
+        select id,uuidv7(),'2031-01-20','Asia/Tbilisi','2031-01-01',
+          '2031-01-20 05:00Z','2031-01-20 13:00Z','2031-01-20 15:30Z','2031-01-21 06:00Z','after_hours',8
+        from employee where user_id in ('old-subject','old-hr')
+    `)
+    await run('2031-01-20T23:31:00Z')
+    await run('2031-01-21T06:01:00Z')
+    const alerts = async (subject: string) =>
+      (
+        await sql().query(
+          `select split_part(event_key,':',1) as kind,array_agg(recipient_id order by recipient_id) as recipients
+          from notification where subject_user_id=$1 and recipient_id<>$1 group by 1 order by 1`,
+          [subject],
+        )
+      ).rows
+    expect(await alerts('old-subject')).toEqual([
+      { kind: 'clock-block', recipients: ['old-hr'] },
+      { kind: 'excessive', recipients: ['old-hr'] },
+      { kind: 'review-digest', recipients: ['old-hr'] },
+    ])
+    // Nobody else in HR can review the HR manager's own session.
+    const fallback = ['old-admin', 'old-owner']
+    expect(await alerts('old-hr')).toEqual([
+      { kind: 'after-hours-checkout', recipients: fallback },
+      { kind: 'excessive', recipients: fallback },
+      { kind: 'review-digest', recipients: fallback },
     ])
   })
 })

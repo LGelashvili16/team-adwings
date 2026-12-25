@@ -820,6 +820,20 @@
       "when": 1797610623196,
       "tag": "0116_attendance_rest_period",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1798145385839,
+      "tag": "0117_remove_unused_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1798148746285,
+      "tag": "0118_access_audit_target_index",
+      "breakpoints": true
     }
   ]
 }

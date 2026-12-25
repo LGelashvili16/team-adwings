@@ -50,7 +50,7 @@ pnpm exec tsx scripts/bootstrap-admin.ts --recover --code admin-code --reason "V
 
 ## Employee management workflow
 
-Employee creation and account management live under the management sidebar group. HR, administrators, and owners can use this workflow. HR can assign employee roles and manage accounts within its scope. Assigning or removing the accountant or administrator role requires platform role-assignment authority. The owner role uses protected platform administration or bootstrap. Company schedule changes require `attendance.configure`. The `$employeeId` route parameter carries the linked auth user ID.
+Employee creation and account management live under the management sidebar group. HR, administrators, and owners can use this workflow. HR can assign the employee, production specialist and sales manager roles and manage accounts within its scope. Assigning or removing the supervisor, HR, accountant or administrator role requires platform role-assignment authority. HR cannot change an account that holds platform permissions through an individual exception. See [protected accounts](authorization.md#protected-accounts). The owner role uses protected platform administration or bootstrap. Company schedule changes require `attendance.configure`. The `$employeeId` route parameter carries the linked auth user ID.
 
 Open `/manage/employees`. The route and every server function independently require
 `manage.access` and `employees.manage`. Creating an account also requires
@@ -98,7 +98,7 @@ rate limited, this keeps hand entry easy while staying protected. The rules live
   never activated still needs a new activation code. Inactive employment independently
   blocks login, activation, and password reset; account restoration cannot override it.
 - An administrator cannot suspend or reset themselves through this administrative
-  interface. Acting on an owner account requires an owner. Platform account administrators may manage other administrators; HR cannot. The operator
+  interface. Acting on an owner account requires an owner. Platform account administrators may manage other administrators; HR cannot. HR may suspend, restore and edit another HR account, but its activation and reset codes are issued by an administrator or owner. The operator
   recovery command is the emergency route for an inaccessible sole owner.
 
 Privileged operations re-read and lock the acting account and target account.

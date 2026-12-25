@@ -9,12 +9,10 @@ import { IconArrowLeft } from '@tabler/icons-react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
-import {
-  hasEveryPermission,
-  hasPermission,
-} from '#/lib/authorization/permissions'
+import { hasPermission } from '#/lib/authorization/permissions'
 import { employeeAccountKeys, employeeAccountQuery } from '../access.queries'
 import {
+  assignableRoles,
   availableAccountActions,
   canEditOwnEmployeeProfile,
   canManageAccount,
@@ -108,12 +106,7 @@ export function UserDetail({
   const manageable = canManageAccount(record, actor)
   const employed = record.employmentStatus === 'active'
   const canEdit = manageable || (isSelf && canEditOwnEmployeeProfile(actor))
-  const actions = manageable ? availableAccountActions(record) : []
-  const canAssignAdmin = hasEveryPermission(actor, [
-    'admin.access',
-    'users.manage',
-    'roles.manage',
-  ])
+  const actions = availableAccountActions(record, actor)
   return (
     <div className="flex w-full flex-col gap-group-gap">
       <BackLink former={!employed} />
@@ -183,7 +176,7 @@ export function UserDetail({
         open={editing && canEdit}
         target={record}
         editingSelf={isSelf}
-        canAssignAdmin={canAssignAdmin}
+        availableRoles={assignableRoles(actor)}
         canConfigureSchedule={
           employed && hasPermission(actor, 'attendance.configure')
         }

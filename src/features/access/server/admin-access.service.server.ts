@@ -6,17 +6,25 @@ import {
   currentAuthorization,
   parsePermissionOverrides,
   parseRoles,
+  roleSchema,
 } from '#/lib/authorization/permissions'
 import { user } from '#/db/schema'
 import { lockAccountManagement } from '#/lib/auth/account-management-lock.server'
 import {
+  accountHistorySchema,
   adminAccountActionSchema,
   adminAccountListSchema,
   updateAccountAuthorizationSchema,
 } from '../admin-access.schemas'
+import { describeAuthorizationChange } from '../account-authorization.rules'
 import { AccountWorkflowError } from './access.service.server'
 import * as repository from './access.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
+import type { Role } from '#/lib/authorization/permissions'
+import type {
+  AccountHistoryPage,
+  RoleAccountCounts,
+} from '../admin-access.types'
 
 async function administrator(tx: repository.AccessTransaction, actor: Actor) {
   // Serialize access changes before taking actor/target locks to avoid cross-admin lock cycles.
@@ -39,6 +47,12 @@ function targetAllowed(actor: Actor, targetId: string, roles: string) {
   )
     throw new AuthorizationError()
 }
+/** Stored when the administrator leaves the reason empty, so no audit entry is blank. */
+const actionNotes = {
+  suspend: 'ადმინისტრატორმა ანგარიშის წვდომა შეაჩერა.',
+  restore: 'ადმინისტრატორმა ანგარიშის წვდომა აღადგინა.',
+  revoke_sessions: 'ადმინისტრატორმა ანგარიშის ყველა სესია გააუქმა.',
+}
 const normalized = (value: unknown) => {
   const parsed = parsePermissionOverrides(value)
   return JSON.stringify({
@@ -49,6 +63,31 @@ const normalized = (value: unknown) => {
 export async function listAdminAccounts(actor: Actor, input: unknown) {
   assertPermissions(actor, ['admin.access', 'users.manage'])
   return repository.queryAdminAccounts(adminAccountListSchema.parse(input))
+}
+/** Audit entries about one account. Reading is allowed for protected and own accounts too. */
+export async function listAccountHistory(
+  actor: Actor,
+  input: unknown,
+): Promise<AccountHistoryPage> {
+  assertPermissions(actor, ['admin.access', 'users.manage'])
+  const { userId, before } = accountHistorySchema.parse(input)
+  return repository.queryAccountHistory(userId, before)
+}
+/** How many accounts hold each role now. An account counts once under every role it holds. */
+export async function readRoleAccountCounts(
+  actor: Actor,
+): Promise<RoleAccountCounts> {
+  assertPermissions(actor, ['admin.access', 'roles.manage'])
+  const sets = (await repository.countActiveAccountsByRoleSet()).map((set) => ({
+    roles: parseRoles(set.roles),
+    accounts: set.accounts,
+  }))
+  const total = (role: Role) =>
+    sets.reduce(
+      (sum, set) => (set.roles.includes(role) ? sum + set.accounts : sum),
+      0,
+    )
+  return roleSchema.options.map((role) => ({ role, accounts: total(role) }))
 }
 export async function updateAccountAuthorization(actor: Actor, input: unknown) {
   const data = updateAccountAuthorizationSchema.parse(input)
@@ -82,7 +121,11 @@ export async function updateAccountAuthorization(actor: Actor, input: unknown) {
       actorId: current.id,
       targetId: data.userId,
       action: 'account.authorization_updated',
-      reason: data.reason,
+      reason: describeAuthorizationChange(
+        currentAuthorization(target.identity),
+        { roles: data.roles, permissionOverrides },
+        data.reason,
+      ),
     })
   })
 }
@@ -118,7 +161,7 @@ export async function administerAccount(actor: Actor, input: unknown) {
       actorId: current.id,
       targetId: data.userId,
       action: `account.${data.action}`,
-      reason: data.reason,
+      reason: data.reason || actionNotes[data.action],
     })
   })
 }

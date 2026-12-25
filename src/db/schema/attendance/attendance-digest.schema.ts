@@ -2,7 +2,7 @@ import { integer, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core'
 import { user } from '../auth/auth.schema'
 import { attendanceSession } from './attendance.schema'
 
-/** Last pending revision included in a committed digest for this assigned reviewer. */
+/** Last pending revision included in a committed digest for this reviewer. */
 export const attendanceDigestReceipt = pgTable(
   'attendance_digest_receipt',
   {

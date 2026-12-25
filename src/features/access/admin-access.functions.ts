@@ -5,11 +5,14 @@ import { enforcePolicy } from '#/lib/authorization/guards.server'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import { AccountWorkflowError } from './server/access.service.server'
 import {
+  listAccountHistory,
   listAdminAccounts,
+  readRoleAccountCounts,
   updateAccountAuthorization,
   administerAccount,
 } from './server/admin-access.service.server'
 import {
+  accountHistorySchema,
   adminAccountActionSchema,
   adminAccountListSchema,
   updateAccountAuthorizationSchema,
@@ -40,6 +43,12 @@ export const getAdminAccounts = createServerFn({ method: 'GET' })
   .handler(({ context, data }) =>
     safe(() => listAdminAccounts(context.actor, data)),
   )
+export const getAccountHistory = createServerFn({ method: 'GET' })
+  .middleware([accessAdministrator])
+  .validator(accountHistorySchema)
+  .handler(({ context, data }) =>
+    safe(() => listAccountHistory(context.actor, data)),
+  )
 export const saveAccountAuthorization = createServerFn({ method: 'POST' })
   .middleware([accessAdministrator])
   .validator(updateAccountAuthorizationSchema)
@@ -52,3 +61,6 @@ export const performAdminAccountAction = createServerFn({ method: 'POST' })
   .handler(({ context, data }) =>
     safe(() => administerAccount(context.actor, data)),
   )
+export const getRoleAccountCounts = createServerFn({ method: 'GET' })
+  .middleware([permissionsMiddleware('admin.access', 'roles.manage')])
+  .handler(({ context }) => safe(() => readRoleAccountCounts(context.actor)))

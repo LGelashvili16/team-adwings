@@ -252,7 +252,7 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
       expect(record.username).toBeNull()
     },
   )
-  it('lets HR manage employees and non-admin roles while protecting admin/owner grants, privileged targets, and revoked access', async () => {
+  it('lets HR manage employees and field roles while protecting other roles, privileged targets, and revoked access', async () => {
     const issued = await service.provisionEmployee(owner, {
       employmentStartDate: '2026-01-01',
       name: 'HR',
@@ -363,11 +363,87 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
         contactEmail: '',
       }),
     ).rejects.toThrow()
-    const hrSupervisor = await service.provisionEmployee(hr, {
+    const salesCode = await service.provisionEmployee(hr, {
       ...input,
-      roles: ['supervisor'],
+      roles: ['sales_manager'],
     })
-    expect((await identityForCode(hrSupervisor.code)).roles).toBe('supervisor')
+    expect((await identityForCode(salesCode.code)).roles).toBe('sales_manager')
+    // Roles that open management pages are assigned and removed by platform administrators only.
+    for (const role of ['supervisor', 'hr_manager'] as const) {
+      await expect(
+        service.provisionEmployee(hr, { ...input, roles: [role] }),
+      ).rejects.toThrow()
+      await expect(
+        service.editEmployeeDetails(hr, {
+          userId: worker.id,
+          name: 'აკრძალული მინიჭება',
+          contactEmail: '',
+          roles: ['employee', role],
+          expectedRoles: 'employee',
+        }),
+      ).rejects.toThrow()
+    }
+    const colleagueCode = await service.provisionEmployee(owner, {
+      ...input,
+      roles: ['hr_manager'],
+    })
+    const colleague = await identityForCode(colleagueCode.code)
+    await expect(
+      service.editEmployeeDetails(hr, {
+        userId: colleague.id,
+        name: input.name,
+        contactEmail: '',
+        roles: ['employee'],
+        expectedRoles: 'hr_manager',
+      }),
+    ).rejects.toThrow()
+    expect((await identityById(colleague.id)).roles).toBe('hr_manager')
+    // HR edits a colleague's details, but a code for that account would hand over its access.
+    await service.editEmployeeDetails(hr, {
+      userId: colleague.id,
+      name: 'HR კოლეგა',
+      contactEmail: '',
+    })
+    const activation2 = {
+      userId: colleague.id,
+      action: 'issue_activation' as const,
+      reason: 'HR ანგარიშის კოდის შემოწმება.',
+    }
+    await expect(
+      service.manageEmployeeAccount(hr, activation2),
+    ).rejects.toThrow()
+    expect(
+      await service.manageEmployeeAccount(owner, activation2),
+    ).toMatchObject({ purpose: 'activation' })
+    // An individual platform grant protects an ordinary employee like an administrator account.
+    await testDatabase()
+      .update(tables.user)
+      .set({ permissionOverrides: { allow: ['admin.access'], deny: [] } })
+      .where(eq(tables.user.id, worker.id))
+    for (const action of ['issue_reset', 'suspend'] as const)
+      await expect(
+        service.manageEmployeeAccount(hr, {
+          userId: worker.id,
+          action,
+          reason: 'ინდივიდუალური უფლების შემოწმება.',
+        }),
+      ).rejects.toThrow()
+    await expect(
+      service.editEmployeeDetails(hr, {
+        userId: worker.id,
+        code: 'hr-taken-over',
+        name: 'დაუშვებელი ცვლილება',
+        contactEmail: '',
+      }),
+    ).rejects.toThrow()
+    expect(
+      (await service.readEmployeeAccount(hr, { userId: worker.id }))?.record
+        .permissionOverrides,
+    ).toEqual({ allow: ['admin.access'], deny: [] })
+    await testDatabase()
+      .update(tables.user)
+      .set({ permissionOverrides: { allow: [], deny: [] } })
+      .where(eq(tables.user.id, worker.id))
     await expect(
       service.provisionEmployee(hr, {
         ...input,
@@ -1278,6 +1354,15 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     })
     expect(directory.items.map((item) => item.userId)).toEqual(['orphan-admin'])
     expect(directory.items[0].employmentStatus).toBeNull()
+    const holders = async (role: 'admin' | 'supervisor') =>
+      (
+        await administration.listAdminAccounts(adminActor, {
+          q: 'orphan-admin',
+          role,
+        })
+      ).total
+    expect(await holders('admin')).toBe(1)
+    expect(await holders('supervisor')).toBe(0)
     const authorizationChange = {
       userId: 'orphan-admin',
       roles: ['admin', 'supervisor'] as Array<'admin' | 'supervisor'>,
@@ -1312,10 +1397,12 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
         expectedRoles: 'owner',
       }),
     ).rejects.toThrow()
+    // The second role in the stored list is found too.
+    expect(await holders('supervisor')).toBe(1)
     await administration.administerAccount(adminActor, {
       userId: 'orphan-admin',
       action: 'suspend',
-      reason: 'წვდომის დროებით შეჩერება.',
+      reason: '',
     })
     expect((await service.getLoginAccess('orphan-admin')).allowed).toBe(false)
     await administration.administerAccount(adminActor, {
@@ -1361,6 +1448,9 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     expect(audits.map((entry) => entry.action)).toEqual(
       expect.arrayContaining(['account.suspend', 'account.restore']),
     )
+    expect(
+      audits.find((entry) => entry.action === 'account.suspend')?.reason,
+    ).toBe('ადმინისტრატორმა ანგარიშის წვდომა შეაჩერა.')
     await testDatabase()
       .update(tables.user)
       .set({ roles: 'employee' })
@@ -1480,6 +1570,14 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
         ),
       )
     expect(audit).toHaveLength(3)
+    // Every entry states the change itself, so the optional reason is never the only record.
+    expect(
+      audit.some(
+        (entry) =>
+          entry.reason.includes('ყოველთვის ჩართული') &&
+          entry.reason.endsWith('მიზეზი: მხოლოდ დასწრების ნახვის უფლება.'),
+      ),
+    ).toBe(true)
   })
   it('keeps literal directory searches, pagination, and totals server-side', async () => {
     await testDatabase()
@@ -1512,6 +1610,105 @@ describe.runIf(enabled)('employee account lifecycle against PostgreSQL', () => {
     await expect(
       administration.listAdminAccounts(owner, { page: -1 }),
     ).rejects.toThrow()
+  })
+
+  it('pages one account history newest first and only for account administrators', async () => {
+    const target = await identityForCode(
+      (await provision('ისტორიის თანამშრომელი')).code,
+    )
+    const other = await identityForCode(
+      (await provision('სხვისი ისტორია')).code,
+    )
+    // Awaited one by one: entries written later must have later identifiers.
+    for (let index = 0; index < 21; index++)
+      await testDatabase()
+        .insert(tables.accessAudit)
+        .values({
+          actorId: index === 20 ? null : owner.id,
+          targetId: target.id,
+          action: 'account.suspend',
+          reason: 'ჩანაწერი ' + index,
+        })
+    const first = await administration.listAccountHistory(owner, {
+      userId: target.id,
+    })
+    expect(first.items).toHaveLength(20)
+    expect(first.items[0]).toMatchObject({
+      reason: 'ჩანაწერი 20',
+      actorId: null,
+      actorName: null,
+    })
+    expect(first.items[1].actorName).toBe(owner.name)
+    expect(first.nextCursor).toBe(first.items[19].id)
+    const second = await administration.listAccountHistory(owner, {
+      userId: target.id,
+      before: first.nextCursor,
+    })
+    expect(second.items.map((item) => item.action)).toEqual([
+      'account.suspend',
+      'account.provisioned.employee',
+    ])
+    expect(second.nextCursor).toBeNull()
+    expect(
+      (await administration.listAccountHistory(owner, { userId: other.id }))
+        .items,
+    ).toHaveLength(1)
+    await service.editEmployeeDetails(owner, {
+      userId: other.id,
+      name: other.name,
+      contactEmail: '',
+      roles: ['sales_manager'],
+      expectedRoles: 'employee',
+    })
+    const edited = await administration.listAccountHistory(owner, {
+      userId: other.id,
+    })
+    expect(edited.items[0]).toMatchObject({
+      action: 'account.role_updated',
+      reason: 'როლები: გაყიდვების მენეჯერი (იყო: თანამშრომელი).',
+    })
+    for (const role of ['employee', 'hr_manager', 'supervisor'] as const)
+      await expect(
+        administration.listAccountHistory(
+          { ...owner, roles: [role] },
+          { userId: target.id },
+        ),
+      ).rejects.toMatchObject({ name: 'AuthorizationError' })
+    await expect(
+      administration.listAccountHistory(owner, {
+        userId: target.id,
+        before: 'not-an-id',
+      }),
+    ).rejects.toThrow()
+  })
+  it('counts accounts that can sign in under every role they hold', async () => {
+    const before = await administration.readRoleAccountCounts(owner)
+    const account = (id: string, roles: string, accessState = 'active') => ({
+      id: 'role-count-' + id,
+      name: 'როლი ' + id,
+      email: 'role-count-' + id + '@access.invalid',
+      username: 'role-count-' + id,
+      roles,
+      accessState,
+    })
+    await testDatabase()
+      .insert(tables.user)
+      .values([
+        account('both', 'accountant,employee'),
+        account('single', 'accountant'),
+        account('suspended', 'accountant', 'suspended'),
+        account('malformed', 'accountant,superadmin'),
+      ])
+    const after = await administration.readRoleAccountCounts(owner)
+    const added = (role: string) =>
+      (after.find((item) => item.role === role)?.accounts ?? 0) -
+      (before.find((item) => item.role === role)?.accounts ?? 0)
+    expect(added('accountant')).toBe(2)
+    expect(added('employee')).toBe(1)
+    expect(added('owner')).toBe(0)
+    await expect(
+      administration.readRoleAccountCounts({ ...owner, roles: ['hr_manager'] }),
+    ).rejects.toThrow('წვდომა')
   })
 
   it('offboards once, revokes login access, and retains dated attendance and payroll eligibility', async () => {

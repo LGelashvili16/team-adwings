@@ -1,7 +1,7 @@
 import type { Permission } from '#/lib/authorization/permissions'
 
 export const permissionLabels: Record<Permission, string> = {
-  'jobs.complete.manage': 'სამუშაოების დასრულება',
+  'jobs.complete.manage': 'სხვისი ან აუღებელი სამუშაოს დასრულება',
   'jobs.edit.all': 'ყველა სამუშაოს რედაქტირება და თავიდან დაგეგმვა',
   'jobs.assign':
     'სამუშაოზე თანამშრომლების, გუნდისა და GPS მოწყობილობის დანიშვნა',
@@ -22,26 +22,23 @@ export const permissionLabels: Record<Permission, string> = {
   'attendance.correct.self': 'საკუთარი დასწრების დროის შესწორება',
   'attendance.correct.all': 'კომპანიის დასწრების დროის შესწორება',
   'timesheets.review.team': 'მინიჭებული თანამშრომლების საათების ნახვა',
-  'schedule.manage': 'თანამშრომლების განრიგის მართვა',
   'teams.manage': 'წარმოების გუნდების მართვა',
   'jobs.manage': 'სამუშაოების მართვა',
   'jobs.claim': 'სამუშაოს აღება',
   'gps.read': 'GPS მოწყობილობებისა და მდებარეობების ნახვა',
   'gps.manage': 'GPS მოწყობილობების მართვა',
-  'employees.read': 'თანამშრომლების ნახვა',
   'employees.manage': 'თანამშრომლებისა და ანგარიშების მართვა',
-  'employees.employment.manage': 'დასაქმების პერიოდების დადასტურება',
+  'employees.employment.manage':
+    'თანამშრომლის დამატება და დასაქმების პერიოდების მართვა',
   'leave.review': 'შვებულების განხილვა',
   'business_trips.manage': 'მივლინებების მართვა',
-  'reports.read': 'რეპორტების ნახვა',
   'guide.read': 'სისტემის სახელმძღვანელოს ნახვა',
   'admin.access': 'ადმინისტრირების განყოფილების გახსნა',
   'users.manage': 'ყველა ანგარიშის წვდომის მართვა',
-  'invitations.manage': 'მოწვევების მართვა',
   'roles.manage': 'როლებისა და უფლებების მინიჭება',
-  'company.configure': 'კომპანიის პარამეტრების მართვა',
-  'attendance.configure': 'დასწრების წესების მართვა',
-  'approvals.configure': 'დადასტურების წესების მართვა',
+  'company.configure': 'კომპანიის ოფისის მდებარეობის შეცვლა რუკაზე',
+  'attendance.configure':
+    'სამუშაო განრიგის, არასამუშაო დღეებისა და დასწრების წესების მართვა',
   'leave.configure': 'შვებულების წესების მართვა',
   'leave.allowance.manage.self':
     'საკუთარი Day off-ისა და შვებულების ლიმიტების შეცვლა',
@@ -55,7 +52,4 @@ export const permissionLabels: Record<Permission, string> = {
   'payroll.gps.review': 'GPS საათების დადასტურება ხელფასში',
   'security.configure': 'უსაფრთხოების პოლიტიკის მართვა',
   'notifications.configure': 'შეტყობინებების პარამეტრების მართვა',
-  'locations.manage': 'სამუშაო ადგილების მართვა',
-  'integrations.manage': 'ინტეგრაციების მართვა',
-  'audit.read': 'მოქმედებების ჟურნალის ნახვა',
 }
