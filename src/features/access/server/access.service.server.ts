@@ -5,9 +5,9 @@ import { user } from '#/db/schema'
 import { assertPermissions } from '#/lib/authorization/access'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import {
+  parsePermissionOverrides,
   parseRoles,
   currentAuthorization,
-  hasEveryPermission,
 } from '#/lib/authorization/permissions'
 import { provisionIdentity } from '#/lib/auth/provisioning.server'
 import { lockAccountManagement } from '#/lib/auth/account-management-lock.server'
@@ -35,7 +35,12 @@ import {
   ScheduleWorkflowError,
   updateEmployeeWorkLocations,
 } from '#/features/scheduling/server/scheduling.service.server'
-import { canEditOwnEmployeeProfile } from '../access.actions'
+import {
+  assignableRoles,
+  canEditOwnEmployeeProfile,
+  mayAdministerAccount,
+  mayIssueAccountCode,
+} from '../access.actions'
 import {
   accountActionSchema,
   accountListSchema,
@@ -55,6 +60,7 @@ import {
   setupCodeLength,
   setupCodeLifetimeMinutes,
 } from '../access.rules'
+import { describeAuthorizationChange } from '../account-authorization.rules'
 import * as repository from './access.repository.server'
 import type { Actor } from '#/lib/authorization/actor'
 import type { z } from 'zod'
@@ -98,19 +104,20 @@ async function currentEmployeeManager(
   return current
 }
 
-function checkTarget(actor: Actor, id: string, roles: Array<Role>) {
-  if (actor.id === id) throw new AuthorizationError()
-  if (
-    (roles.includes('owner') && !actor.roles.includes('owner')) ||
-    ((roles.includes('admin') || roles.includes('accountant')) &&
-      !hasEveryPermission(actor, ['admin.access', 'users.manage']))
-  )
+/** The target's roles and individual exceptions come from its locked row, never from the caller. */
+function checkTarget(
+  actor: Actor,
+  identity: { id: string; roles: string; permissionOverrides?: unknown },
+  allowed = mayAdministerAccount,
+) {
+  if (!allowed(actor, { id: identity.id, ...currentAuthorization(identity) }))
     throw new AuthorizationError()
 }
 
 function assertAssignableRoles(actor: Actor, roles: ReadonlyArray<Role>) {
-  if (roles.includes('admin') || roles.includes('accountant'))
-    assertPermissions(actor, ['admin.access', 'users.manage', 'roles.manage'])
+  const assignable: ReadonlyArray<Role> = assignableRoles(actor)
+  if (!roles.every((role) => assignable.includes(role)))
+    throw new AuthorizationError()
 }
 
 const maxSetupCodeAttempts = 16
@@ -265,7 +272,14 @@ export async function readEmployeeAccount(
     record.workingWeek ? null : readCompanyWeek(),
     readEmployeeWorkLocations(userId),
   ])
-  return { record, companyWeek, workLocations }
+  return {
+    record: {
+      ...record,
+      permissionOverrides: parsePermissionOverrides(record.permissionOverrides),
+    },
+    companyWeek,
+    workLocations,
+  }
 }
 
 export async function manageEmployeeAccount(
@@ -278,9 +292,10 @@ export async function manageEmployeeAccount(
     const target = await repository.lockedAccount(tx, input.userId)
     if (!target?.person)
       throw new AccountWorkflowError('თანამშრომლის ანგარიში ვერ მოიძებნა.')
-    checkTarget(manager, input.userId, parseRoles(target.identity.roles))
+    checkTarget(manager, target.identity)
     let challenge: Awaited<ReturnType<typeof issueChallenge>> | null = null
     if (input.action === 'issue_activation' || input.action === 'issue_reset') {
+      checkTarget(manager, target.identity, mayIssueAccountCode)
       const activation = input.action === 'issue_activation'
       const expected = activation ? 'invited' : 'active'
       if (
@@ -338,7 +353,7 @@ export async function offboardEmployee(
     const target = await repository.lockedAccount(tx, input.userId)
     if (!target?.person)
       throw new AccountWorkflowError('თანამშრომლის ანგარიში ვერ მოიძებნა.')
-    checkTarget(manager, input.userId, parseRoles(target.identity.roles))
+    checkTarget(manager, target.identity)
     if (target.person.effectiveStatus !== 'active')
       throw new AccountWorkflowError(
         'თანამშრომლის დასაქმება უკვე დასრულებულია.',
@@ -452,7 +467,7 @@ export async function editEmployeeDetails(
     if (!target?.person)
       throw new AccountWorkflowError('თანამშრომლის ანგარიში ვერ მოიძებნა.')
     const targetRoles = parseRoles(target.identity.roles)
-    if (!editingSelf) checkTarget(manager, input.userId, targetRoles)
+    if (!editingSelf) checkTarget(manager, target.identity)
     let roleChanged = false
     if (input.roles !== undefined) {
       if (!targetRoles.length || targetRoles.includes('owner'))
@@ -526,12 +541,17 @@ export async function editEmployeeDetails(
         reason: 'თანამშრომლის მომხმარებლის სახელის განახლება.',
       })
     }
-    if (roleChanged) {
+    if (roleChanged && input.roles) {
+      const previous = currentAuthorization(target.identity)
       await repository.auditAccess(tx, {
         actorId: manager.id,
         targetId: input.userId,
         action: 'account.role_updated',
-        reason: 'თანამშრომლის როლების განახლება.',
+        reason: describeAuthorizationChange(
+          previous,
+          { ...previous, roles: input.roles },
+          '',
+        ),
       })
     }
     try {

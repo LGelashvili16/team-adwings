@@ -1,6 +1,6 @@
 # Team Adwings UI and design guidelines
 
-Status: required project instructions. Version: 122. Last updated: 2026-12-19.
+Status: required project instructions. Version: 123. Last updated: 2026-12-25.
 
 Read this guide before designing, implementing, changing, or reviewing application UI. Apply it alongside `AGENTS.md`, feature rules, and the installed library versions. This is a living standard, not a claim that every existing screen already complies.
 
@@ -110,6 +110,8 @@ Use the responsive spacing tokens in `src/styles.css` (stepping up at `md:` 768p
 ## Employee position and system access
 
 Keep `თანამდებობა` as employee profile data, separate from permission-bearing account roles. Creation defaults to ordinary employee access. Put `სისტემაში წვდომა` in a closed-by-default Accordion in creation and employee editing, with selected presets visible in its summary. Explain the distinction inside and expand on validation errors. Explicit access administration remains expanded. Position edits never infer or change access.
+
+The account access editor is one wide dialog with a fixed header and footer. Roles are selectable cards with an icon and a one-line purpose. Permissions sit in the shared areas, one closed row each unless it holds an individual choice. Every permission shows a check or a dash, its source (**როლიდან: HR**, **ცალკე ჩართულია**), and a select with the fixed choices **როლის მიხედვით**, **ყოველთვის ჩართული** and **ყოველთვის გამორთული**, each explained inside the list. When a select's choices are not self-evident, explain them in the list instead of changing their labels by state. The footer counts gained and lost permissions and warns about sign-out only once something changed. Protected accounts keep their row menu, which states why its actions are unavailable.
 
 Group weekly work-location switches under the employee schedule and show the selected location beside each working day. Use ადგილზე as the default. Put date-specific changes in a separate field group on the employee edit sheet, with the date before the work location. Show saved upcoming changes beside the recurring week on the employee profile and personal schedule.
 
@@ -484,6 +486,7 @@ Editors see the rates tab as two columns from `xl`. On the left, one card holds 
 | 51      | 2026-12-08 | Remove ახალი from the reviewer status select for new complaints; a reviewer's first answer always changes the status.                                                                                                  |
 | 121     | 2026-12-18 | Payroll review sheet: open on waiting items, list one accordion row per day with one day open, add a month calendar with status dots, a progress bar and bulk decisions by shared reason.                              |
 | 122     | 2026-12-19 | Payroll review sheet: filters first in the body, the month stepper heads the calendar card and keeps the previous month dimmed while loading, similar cases become smart-list tiles, J/K shortcuts removed.            |
+| 123     | 2026-12-25 | Account access editor: role cards, permission rows that state the result and its source, three fixed self-explained choices, and a footer that counts the effect before saving.                                        |
 
 ## Employee creation and day-off allowance
 

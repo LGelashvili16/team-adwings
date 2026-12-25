@@ -26,8 +26,6 @@ import { parseRoles, roleLabels } from '#/lib/authorization/permissions'
 import { updateEmployeeDetails } from '../access.functions'
 import {
   employeeDetailsSchema,
-  employeeRoleSchema,
-  provisionableRoleSchema,
   provisionableRolesSchema,
 } from '../access.schemas'
 import { EmployeeScheduleField } from './employee-schedule-field'
@@ -37,6 +35,7 @@ import {
 } from './employee-work-location-fields'
 import { AccountRoleFields } from './account-authorization-fields'
 import type { z } from 'zod'
+import type { ProvisionableRole } from '#/lib/authorization/permissions'
 import type { EmployeeAccountRecord } from '../access.types'
 import type { WorkLocationPlan } from '#/features/scheduling/scheduling.types'
 
@@ -52,7 +51,7 @@ export function EmployeeDetailsSheet({
   open,
   target,
   editingSelf,
-  canAssignAdmin = false,
+  availableRoles,
   canConfigureSchedule,
   workLocations,
   onClose,
@@ -60,8 +59,8 @@ export function EmployeeDetailsSheet({
   open: boolean
   target: EmployeeAccountRecord
   editingSelf: boolean
-  /** Assigning privileged administrator/accountant roles requires admin.access, users.manage, and roles.manage. */
-  canAssignAdmin?: boolean
+  /** Roles the current manager may assign or remove (`assignableRoles`). */
+  availableRoles: ReadonlyArray<ProvisionableRole>
   /** Editing the working week additionally requires the attendance.configure permission. */
   canConfigureSchedule: boolean
   workLocations?: WorkLocationPlan
@@ -77,9 +76,6 @@ export function EmployeeDetailsSheet({
     gcTime: 0,
   })
   const targetRoles = parseRoles(target.roles)
-  const availableRoles = canAssignAdmin
-    ? provisionableRoleSchema.options
-    : employeeRoleSchema.options
   const parsedRoles = provisionableRolesSchema.safeParse(targetRoles)
   const editableRoles =
     !editingSelf &&
@@ -256,7 +252,6 @@ export function EmployeeDetailsSheet({
                 <form.Field name="roles">
                   {(field) => (
                     <AccountRoleFields
-                      collapsible
                       options={availableRoles}
                       value={field.state.value ?? editableRoles}
                       onChange={field.handleChange}

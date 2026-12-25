@@ -14,10 +14,8 @@ import {
   IconUser,
   IconCalendarCheck,
   IconLuggage,
-  IconMailPlus,
   IconKey,
   IconChecklist,
-  IconCalendarPause,
   IconShieldLock,
   IconBellCog,
   IconMapPin,
@@ -209,30 +207,6 @@ export const navigationItems = [
     icon: IconBellCog,
     label: 'შეტყობინებების პარამეტრები',
     permission: 'notifications.configure',
-  },
-  {
-    to: '/admin/invitations',
-    icon: IconMailPlus,
-    label: 'მოწვევები',
-    permission: 'invitations.manage',
-  },
-  {
-    to: '/admin/settings/approvals',
-    icon: IconChecklist,
-    label: 'დადასტურების წესები',
-    permission: 'approvals.configure',
-  },
-  {
-    to: '/admin/settings/leave',
-    icon: IconCalendarPause,
-    label: 'შვებულების წესები',
-    permission: 'leave.configure',
-  },
-  {
-    to: '/admin/locations',
-    icon: IconMapPin,
-    label: 'სამუშაო ადგილები',
-    permission: 'locations.manage',
   },
 ] as const satisfies ReadonlyArray<{
   to: string

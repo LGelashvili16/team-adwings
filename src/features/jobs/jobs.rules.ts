@@ -98,9 +98,14 @@ export function allowedJobTransitions(
         : manager
           ? ['on_site', 'rejected', 'pending']
           : ['on_site', 'rejected']
-    case 'on_site':
-      return manager
-        ? ['completed', 'rejected', 'pending']
-        : ['completed', 'rejected']
+    case 'on_site': {
+      // The assignee finishes their own visit; anyone else needs the completion permission.
+      const finishes = complete || job.assigneeId === actor.id
+      return [
+        ...(finishes ? ['completed' as const] : []),
+        'rejected',
+        ...(manager ? ['pending' as const] : []),
+      ]
+    }
   }
 }

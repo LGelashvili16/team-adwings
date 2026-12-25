@@ -1,0 +1,1 @@
+CREATE INDEX "access_audit_target_id_idx" ON "access_audit" USING btree ("target_id","id");

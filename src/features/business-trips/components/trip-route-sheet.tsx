@@ -38,18 +38,21 @@ function RouteFigures({
   detail: string
 }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-xl leading-tight font-semibold tabular-nums">
           {formatTripDuration(route.seconds)}
         </span>
         {route.source ? (
-          <Badge variant={route.estimate ? 'orange' : 'outline'}>
+          <Badge
+            variant={route.estimate ? 'orange' : 'outline'}
+            className="h-auto min-h-5 max-w-full whitespace-normal py-0.5 text-left leading-snug"
+          >
             {routeSourceLabels[route.source]}
           </Badge>
         ) : null}
       </div>
-      <p className="truncate text-caption tabular-nums">
+      <p className="text-caption tabular-nums break-words">
         {[formatTripDistance(route.meters), detail].filter(Boolean).join(' · ')}
       </p>
     </div>
@@ -110,16 +113,18 @@ function DraftRoute({
           <label htmlFor="trip-route-start" className="shrink-0 text-caption">
             საიდან
           </label>
-          <AppSelect
-            id="trip-route-start"
-            value={choice.startId ?? ''}
-            items={choice.starts.map((candidate) => ({
-              value: candidate.id,
-              label: startLabel(candidate),
-            }))}
-            onChange={choice.onStartChange}
-            triggerClassName="h-8 w-full"
-          />
+          <div className="min-w-0 flex-1">
+            <AppSelect
+              id="trip-route-start"
+              value={choice.startId ?? ''}
+              items={choice.starts.map((candidate) => ({
+                value: candidate.id,
+                label: startLabel(candidate),
+              }))}
+              onChange={choice.onStartChange}
+              triggerClassName="h-8 w-full"
+            />
+          </div>
         </div>
       ) : null}
     </div>
@@ -198,9 +203,9 @@ function WholeRoute({
         )}
       </div>
       {returnLeg && !pending && !failed ? (
-        <div className="flex items-center justify-between gap-3 border-t pt-2.5 text-caption">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t pt-2.5 text-caption">
           <span>სულ, დაბრუნების ჩათვლით</span>
-          <span className="font-medium text-foreground tabular-nums">
+          <span className="font-medium whitespace-nowrap text-foreground tabular-nums">
             {formatTripDuration(roundTrip.seconds)} ·{' '}
             {formatTripDistance(roundTrip.meters)}
           </span>
@@ -267,7 +272,7 @@ export function TripRouteSheet({
   return (
     <section
       aria-label="მარშრუტის მონაცემები"
-      className="absolute bottom-2 left-2 right-11 z-10 rounded-2xl border bg-background/90 p-3 shadow-popover backdrop-blur-md sm:right-auto sm:w-88"
+      className="min-w-0 rounded-xl border bg-muted/40 p-3 md:absolute md:bottom-2 md:left-2 md:z-10 md:w-88 md:max-w-[calc(100%-3.25rem)] md:rounded-2xl md:bg-background/90 md:shadow-popover md:backdrop-blur-md"
     >
       {content}
     </section>

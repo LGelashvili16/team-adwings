@@ -7,6 +7,7 @@ import {
   eq,
   getTableColumns,
   gt,
+  lt,
   lte,
   ne,
   or,
@@ -114,6 +115,7 @@ export async function queryAccount(userId: string) {
       ...accountSummaryColumns,
       contactEmail: employee.contactEmail,
       phone: employee.phone,
+      permissionOverrides: user.permissionOverrides,
       workingWeek: employeeWorkSchedule.days,
     })
     .from(employee)
@@ -313,6 +315,39 @@ export async function auditAccess(
 ) {
   await tx.insert(accessAudit).values(values)
 }
+const historyPageSize = 20
+/** Newest entries first. UUIDv7 ids follow creation order, so the id alone orders and pages. */
+export async function queryAccountHistory(userId: string, before?: string) {
+  const rows = await db
+    .select({
+      id: accessAudit.id,
+      action: accessAudit.action,
+      reason: accessAudit.reason,
+      createdAt: accessAudit.createdAt,
+      actorId: accessAudit.actorId,
+      actorName: user.name,
+    })
+    .from(accessAudit)
+    .leftJoin(user, eq(user.id, accessAudit.actorId))
+    .where(
+      and(
+        eq(accessAudit.targetId, userId),
+        before ? lt(accessAudit.id, before) : undefined,
+      ),
+    )
+    .orderBy(desc(accessAudit.id))
+    // One extra row tells whether an older page exists.
+    .limit(historyPageSize + 1)
+  const items = rows.slice(0, historyPageSize)
+  return {
+    items: items.map((item) => ({
+      ...item,
+      createdAt: item.createdAt.toISOString(),
+    })),
+    nextCursor:
+      rows.length > historyPageSize ? items[historyPageSize - 1].id : null,
+  }
+}
 export async function emailInUse(
   tx: AccessTransaction,
   email: string,
@@ -404,6 +439,24 @@ export async function updateOwnPhone(userId: string, phone: string | null) {
 }
 
 /** Every login identity is included, even accounts without an employee profile. Results and counts share one filtered snapshot. */
+/**
+ * Accounts that can sign in now, counted per stored role set. The caller parses each set with the
+ * same rules as authorization, so a malformed value never counts towards a role.
+ */
+export async function countActiveAccountsByRoleSet() {
+  return db
+    .select({ roles: user.roles, accounts: count() })
+    .from(user)
+    .leftJoin(employee, eq(employee.userId, user.id))
+    .where(
+      and(
+        eq(user.accessState, 'active'),
+        // Platform accounts have no employee profile; only a recorded departure excludes one.
+        sql`${effectiveEmploymentStatus} is distinct from 'inactive'`,
+      ),
+    )
+    .groupBy(user.roles)
+}
 export async function queryAdminAccounts(search: AdminAccountList) {
   const q = search.q.replace(
     /[\\%_]/g,
@@ -415,6 +468,10 @@ export async function queryAdminAccounts(search: AdminAccountList) {
       : undefined,
     search.state && search.state !== 'all'
       ? eq(user.accessState, search.state)
+      : undefined,
+    // Roles are one comma-separated column; compare whole entries, never a substring.
+    search.role
+      ? sql`${search.role} = any(string_to_array(replace(${user.roles}, ' ', ''), ','))`
       : undefined,
   )
   const column = search.sort.startsWith('name') ? user.name : user.username

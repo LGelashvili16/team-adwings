@@ -60,7 +60,10 @@ export function TripPayBreakdown({
   return (
     <div className="@container flex flex-col gap-4" aria-live="polite">
       {stale ? (
-        <Badge variant="yellow" className="w-fit">
+        <Badge
+          variant="yellow"
+          className="h-auto min-h-5 w-fit max-w-full whitespace-normal py-0.5 text-left leading-snug"
+        >
           ფორმა შეიცვალა: თანხები ძველია
         </Badge>
       ) : null}
@@ -205,13 +208,19 @@ function TripPayPersonRow({
           ) : null}
           {/* Each cause names what HR sets up so those days are paid. */}
           {person.daysWithoutEmployment > 0 ? (
-            <Badge variant="orange" className="w-fit">
+            <Badge
+              variant="orange"
+              className="h-auto min-h-5 w-fit max-w-full whitespace-normal py-0.5 text-left leading-snug"
+            >
               {person.daysWithoutEmployment} დღე: დასაქმება არ არის
               რეგისტრირებული
             </Badge>
           ) : null}
           {person.daysWithoutSalary > 0 ? (
-            <Badge variant="orange" className="w-fit">
+            <Badge
+              variant="orange"
+              className="h-auto min-h-5 w-fit max-w-full whitespace-normal py-0.5 text-left leading-snug"
+            >
               {person.daysWithoutSalary} დღე: ხელფასის პირობა არ არის
             </Badge>
           ) : null}

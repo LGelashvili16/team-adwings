@@ -1,3 +1,4 @@
+import type { PermissionOverrides } from '#/lib/authorization/permissions'
 import type {
   WorkingWeek,
   WorkLocationPlan,
@@ -27,6 +28,8 @@ export interface EmployeeAccountSummary {
 export interface EmployeeAccountRecord extends EmployeeAccountSummary {
   contactEmail: string | null
   phone: string | null
+  /** Individual exceptions, so the page offers only the actions the server allows. */
+  permissionOverrides: PermissionOverrides
   /** Custom recurring week; null means the employee follows the company schedule. */
   workingWeek: WorkingWeek | null
 }
