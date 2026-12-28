@@ -30,6 +30,7 @@ import {
 } from '#/components/ui/table'
 import type { LeaveItem } from '../leave.types'
 import { CancelLeaveDialog } from './cancel-leave-dialog'
+import { CorrectLeaveDialog } from './correct-leave-dialog'
 import {
   formatLeaveDate,
   formatLeaveEndDate,
@@ -214,6 +215,9 @@ export function LeaveTable({
               row.original.canCancel &&
               row.original.requesterId === actorId ? (
                 <CancelLeaveDialog item={row.original} />
+              ) : null}
+              {review && row.original.canCorrect ? (
+                <CorrectLeaveDialog item={row.original} />
               ) : null}
               {row.original.kind === 'sick_leave' &&
               row.original.endDate === null &&

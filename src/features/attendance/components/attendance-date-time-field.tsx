@@ -5,7 +5,12 @@ import { IconCalendar } from '@tabler/icons-react'
 import { TimeInput } from '#/components/common/time-input'
 import { Button } from '#/components/ui/button'
 import { Calendar } from '#/components/ui/calendar'
-import { Field, FieldError, FieldLabel } from '#/components/ui/field'
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from '#/components/ui/field'
 import {
   Popover,
   PopoverContent,
@@ -23,6 +28,8 @@ export function AttendanceDateTimeField({
   disabled,
   invalid,
   errors,
+  required = true,
+  description,
   onChange,
   onBlur,
 }: {
@@ -35,6 +42,9 @@ export function AttendanceDateTimeField({
   disabled: boolean
   invalid: boolean
   errors: ComponentProps<typeof FieldError>['errors']
+  required?: boolean
+  /** Short help under the inputs, read out together with the time field. */
+  description?: string
   onChange: (value: string) => void
   onBlur: () => void
 }) {
@@ -45,10 +55,15 @@ export function AttendanceDateTimeField({
   return (
     <Field data-invalid={invalid}>
       <FieldLabel htmlFor={id}>
-        {label}{' '}
-        <span aria-hidden="true" className="text-destructive">
-          *
-        </span>
+        {label}
+        {required ? (
+          <>
+            {' '}
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
+          </>
+        ) : null}
       </FieldLabel>
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] gap-control-gap">
         <Popover
@@ -68,7 +83,7 @@ export function AttendanceDateTimeField({
             }
             disabled={disabled}
             aria-label={dateLabel}
-            aria-required="true"
+            aria-required={required}
             aria-invalid={invalid}
             aria-describedby={`${id}-error`}
           >
@@ -118,15 +133,22 @@ export function AttendanceDateTimeField({
         <TimeInput
           id={id}
           value={value.slice(11)}
-          required
+          required={required}
           disabled={disabled}
           aria-invalid={invalid}
-          aria-describedby={`${id}-error`}
+          aria-describedby={
+            description ? `${id}-description ${id}-error` : `${id}-error`
+          }
           onChange={(time) => onChange(`${date}T${time}`)}
           onBlur={onBlur}
           className="min-w-0 tabular-nums"
         />
       </div>
+      {description ? (
+        <FieldDescription id={`${id}-description`}>
+          {description}
+        </FieldDescription>
+      ) : null}
       <FieldError id={`${id}-error`} errors={errors} />
     </Field>
   )

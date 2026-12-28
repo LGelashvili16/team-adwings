@@ -516,6 +516,7 @@ Editors see the rates tab as two columns from `xl`. On the left, one card holds 
 
 - Use leave as the umbrella feature. Personal navigation is არყოფნა and management navigation is არყოფნების მართვა. The request type ბიულეტენი means დროებითი შრომისუუნარობა.
 - Sick leave opens with a start date and displays მიმდინარე until an end is recorded. Use a local shadcn dialog to record ბიულეტენის ბოლო დღე. Keep diagnosis optional and unnecessary, retain the shared HR review flow, and show sick-leave-specific dashboard and work-confirmation copy. Preserve day-off and paid-vacation badges without introducing a sick-leave allowance.
+- Leave forms with an end date show one info Alert under the dates stating that the end date is itself a day of leave and naming the first day after it (`lastLeaveDayNote`). Approved rows on `/manage/leave` offer **შესწორება**, which opens a local dialog for the dates only.
 
 ## Complaint submission
 

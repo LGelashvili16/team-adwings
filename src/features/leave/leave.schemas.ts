@@ -149,6 +149,22 @@ export const reviewLeaveFormSchema = reviewLeaveSchema.safeExtend({
   leaveTime: leaveTimeSchema.nullable(),
   reason: reviewDescriptionSchema,
 })
+/** New dates for an already approved request; its kind and approval stay as they are. */
+export const correctLeaveSchema = z
+  .object(
+    {
+      id: reviewLeaveSchema.shape.id,
+      revision: reviewLeaveSchema.shape.revision,
+      ...dates,
+      reason: reviewDescriptionSchema,
+    },
+    { error: 'შესწორების მონაცემები არასწორია.' },
+  )
+  .refine(
+    (value) => value.endDate === null || value.endDate >= value.startDate,
+    rangeError,
+  )
+export type CorrectLeaveInput = z.input<typeof correctLeaveSchema>
 export const cancelLeaveSchema = z.object(
   {
     id: reviewLeaveSchema.shape.id,

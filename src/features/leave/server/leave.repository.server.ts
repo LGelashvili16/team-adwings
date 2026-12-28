@@ -206,6 +206,39 @@ export async function cancel(
       .returning()
   ).at(0)
 }
+/**
+ * Moves an approved request's dates. The approval facts (reviewer, time, description) stay with
+ * the original decision; the audit row names who corrected it. The approved state and revision
+ * are repeated in the write so a competing change wins at most once.
+ */
+export async function correct(
+  tx: LeaveTransaction,
+  id: string,
+  revision: number,
+  value: Pick<
+    typeof leaveRequest.$inferInsert,
+    'startDate' | 'endDate' | 'chargedVacationDays'
+  >,
+  seenByRequester: boolean,
+) {
+  return (
+    await tx
+      .update(leaveRequest)
+      .set({
+        ...value,
+        revision: revision + 1,
+        ...(seenByRequester ? { requesterSeenRevision: revision + 1 } : {}),
+      })
+      .where(
+        and(
+          eq(leaveRequest.id, id),
+          eq(leaveRequest.revision, revision),
+          eq(leaveRequest.status, 'approved'),
+        ),
+      )
+      .returning()
+  ).at(0)
+}
 /** A request is waiting on reviewers while pending; reviewers never review their own. */
 function pendingForReviewer(viewerId: string) {
   return sql<boolean>`(${leaveRequest.status} = 'pending' and ${leaveRequest.requesterId} <> ${viewerId})`
@@ -278,6 +311,7 @@ export async function list(
   requesterId: string | null,
   input: LeaveSearch,
   viewerId: string,
+  canCorrectOwn = false,
 ) {
   const escaped = input.q?.replace(/[\\%_]/g, '\\$&')
   const where = and(
@@ -317,6 +351,11 @@ export async function list(
       canCancel: requesterId
         ? sql<boolean>`${leaveRequest.status} = 'pending' and ${leaveRequest.reviewedAt} is null`
         : sql<boolean>`false`,
+      // An early leave is already applied to that day's attendance, so it is not moved afterwards.
+      // One's own leave can only be shortened, which a single day cannot.
+      canCorrect: requesterId
+        ? sql<boolean>`false`
+        : sql<boolean>`(${leaveRequest.status} = 'approved' and ${leaveRequest.kind} <> 'early_leave' and (${leaveRequest.requesterId} <> ${viewerId} or (${canCorrectOwn}::boolean and ${leaveRequest.endDate} is distinct from ${leaveRequest.startDate})))`,
       revision: leaveRequest.revision,
       reviewReason: leaveRequest.reviewReason,
       reviewerName: reviewer.name,

@@ -255,6 +255,10 @@ describe('session review warning', () => {
       end: '2026-11-04T19:00',
     }
     expect(attendanceCorrectionSchema.safeParse(value).success).toBe(true)
+    // An empty end is a valid shape; the service accepts it only for a running session.
+    expect(
+      attendanceCorrectionSchema.safeParse({ ...value, end: '' }).success,
+    ).toBe(true)
     for (const invalidEnd of [
       '2026-02-30T19:00',
       '2026-11-04T09:00',

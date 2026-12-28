@@ -18,7 +18,7 @@ import { createLeaveFormSchema, leaveKindSchema } from '../leave.schemas'
 import type { CreateLeaveInput } from '../leave.schemas'
 import { submitLeave } from '../leave.functions'
 import { leaveKey } from '../leave.queries'
-import { kindLabels } from '../leave.presentation'
+import { kindLabels, lastLeaveDayNote } from '../leave.presentation'
 import { LeaveDateInput } from './leave-date-input'
 import { LeaveSelect } from './leave-select'
 
@@ -194,8 +194,12 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
                 </div>
               )}
             </form.Subscribe>
-            <form.Subscribe selector={(state) => state.values.kind}>
-              {(kind) =>
+            <form.Subscribe
+              selector={(state) =>
+                [state.values.kind, state.values.endDate] as const
+              }
+            >
+              {([kind, endDate]) =>
                 kind === 'sick_leave' ? (
                   <Alert variant="info" role="status">
                     <AlertDescription>
@@ -203,8 +207,17 @@ export function LeaveRequestForm({ onSaved }: { onSaved: () => void }) {
                       დააფიქსირებთ. დიაგნოზის მითითება საჭირო არ არის.
                     </AlertDescription>
                   </Alert>
+                ) : kind === 'vacation' ? (
+                  <Alert variant="info" role="status">
+                    <AlertDescription>
+                      {lastLeaveDayNote(kind, endDate)}
+                    </AlertDescription>
+                  </Alert>
                 ) : kind === 'unpaid_leave' ? (
                   <Alert variant="info" role="status">
+                    <AlertDescription>
+                      {lastLeaveDayNote(kind, endDate)}
+                    </AlertDescription>
                     <AlertDescription>
                       ამ დღეებში ხელფასი არ ანაზღაურდება. ფიქსირებული ხელფასი
                       დამტკიცებული სამუშაო დღეების შესაბამისად შემცირდება.

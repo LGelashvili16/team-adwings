@@ -29,6 +29,7 @@ const item: LeaveItem = {
   note: '',
   status: 'approved',
   canCancel: false,
+  canCorrect: false,
   revision: 1,
   reviewReason: '',
   reviewerName: 'HR',
