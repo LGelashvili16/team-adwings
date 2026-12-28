@@ -55,7 +55,11 @@ function session(): ReviewSession {
     isLastOfDay: true,
   }
 }
-function mount(canReview = true, canCorrect = canReview) {
+function mount(
+  canReview = true,
+  canCorrect = canReview,
+  overrides: Partial<ReviewSession> = {},
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -65,6 +69,7 @@ function mount(canReview = true, canCorrect = canReview) {
         rows={[
           {
             ...session(),
+            ...overrides,
             startedBy: 'ანა',
             endedBy: 'ანა',
             canReview,
@@ -248,6 +253,32 @@ describe('manager attendance workflow', () => {
           reason: 'რეალური გასვლის დრო გადამოწმებულია',
         },
       }),
+    )
+  })
+  it('corrects only the clock-in of a running session and treats a cleared end as empty', async () => {
+    const user = userEvent.setup()
+    calls.correct.mockResolvedValue({ ok: true, value: { id: session().id } })
+    mount(false, true, { endedAt: null, originalEndedAt: null })
+    await user.click(screen.getByRole('button', { name: 'რედაქტირება' }))
+    const sheet = screen.getByRole('dialog', { name: 'დასწრების ჩანაწერი' })
+    const end = within(sheet).getByLabelText(/^დასრულება/)
+    expect(end).not.toBeRequired()
+    expect(end).toHaveAccessibleDescription(/სესია მიმდინარეა/)
+    fireEvent.change(within(sheet).getByLabelText(/^დაწყება/), {
+      target: { value: '09:55' },
+    })
+    fireEvent.change(end, { target: { value: '18:00' } })
+    fireEvent.change(end, { target: { value: '' } })
+    await user.click(
+      within(sheet).getByRole('button', { name: 'შესწორების შენახვა' }),
+    )
+    await waitFor(() =>
+      expect(calls.correct).toHaveBeenCalledExactlyOnceWith({
+        data: expect.objectContaining({ start: '2026-11-04T09:55', end: '' }),
+      }),
+    )
+    expect(calls.success).toHaveBeenCalledExactlyOnceWith(
+      'დაწყების დრო შესწორებულია. სესია გრძელდება.',
     )
   })
   it('selects an overnight checkout with the Georgian shadcn calendar and preserves the work date', async () => {

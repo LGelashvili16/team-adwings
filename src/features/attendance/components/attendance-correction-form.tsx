@@ -39,6 +39,7 @@ export function AttendanceCorrectionForm({
 }) {
   const call = useServerFn(amendAttendance)
   const client = useQueryClient()
+  const running = session.endedAt === null
   const mutation = useMutation({
     mutationFn: (data: z.infer<typeof attendanceCorrectionSchema>) =>
       call({ data }),
@@ -69,7 +70,11 @@ export function AttendanceCorrectionForm({
         )
         return
       }
-      toast.success('დრო შესწორებულია. ჩანაწერი კვლავ განხილვის მოლოდინშია.')
+      toast.success(
+        value.end === ''
+          ? 'დაწყების დრო შესწორებულია. სესია გრძელდება.'
+          : 'დრო შესწორებულია. ჩანაწერი კვლავ განხილვის მოლოდინშია.',
+      )
       close()
       onSaved?.()
       await Promise.all([
@@ -109,8 +114,23 @@ export function AttendanceCorrectionForm({
                     workDate={session.workDate}
                     fixedDate={name === 'start'}
                     disabled={mutation.isPending}
+                    required={name === 'start' || !running}
+                    description={
+                      name === 'end' && running
+                        ? 'სესია მიმდინარეა. თუ თანამშრომელი ჯერ კიდევ მუშაობს, დრო ცარიელი დატოვეთ.'
+                        : undefined
+                    }
                     value={field.state.value}
-                    onChange={field.handleChange}
+                    onChange={(value) =>
+                      // A cleared time on the work date means no end again, not a broken one.
+                      field.handleChange(
+                        name === 'end' &&
+                          running &&
+                          value === `${session.workDate}T`
+                          ? ''
+                          : value,
+                      )
+                    }
                     onBlur={field.handleBlur}
                     invalid={!field.state.meta.isValid}
                     errors={field.state.meta.errors}
