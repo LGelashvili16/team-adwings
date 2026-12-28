@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }))
 vi.mock('../leave.functions', () => ({ withdrawLeave: mocks.cancel }))
+vi.mock('../day-off-allowance.functions', () => ({}))
 vi.mock('sonner', () => ({
   toast: { success: mocks.success, error: mocks.error },
 }))
@@ -28,6 +29,7 @@ const item: LeaveItem = {
   note: '',
   status: 'pending',
   canCancel: true,
+  canCorrect: false,
   revision: 0,
   reviewReason: '',
   reviewerName: null,

@@ -1,4 +1,4 @@
-import { format, parseISO } from 'date-fns'
+import { addDays, format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
 
 export const kindLabels = {
@@ -100,6 +100,24 @@ export const workDuringLeaveConfirmations = {
 } as const
 export function formatLeaveEndDate(value: string | null) {
   return value ? formatLeaveDate(value) : 'მიმდინარე'
+}
+
+/**
+ * States that the end date is itself a day of leave, and names the first day after it. People
+ * otherwise read the end date as the day they return.
+ */
+export function lastLeaveDayNote(
+  kind: 'vacation' | 'sick_leave' | 'unpaid_leave',
+  endDate: string | null,
+) {
+  const [subject, inside] =
+    kind === 'sick_leave'
+      ? ['ბიულეტენის', 'ბიულეტენში']
+      : ['შვებულების', 'შვებულებაში']
+  if (!endDate)
+    return `დასრულების თარიღი ${subject} ბოლო დღეა და ისიც ${inside} ითვლება.`
+  const next = format(addDays(parseISO(endDate), 1), 'd MMMM', { locale: ka })
+  return `${format(parseISO(endDate), 'd MMMM', { locale: ka })} ${subject} ბოლო დღეა და ისიც ${inside} ითვლება. ${next} უკვე აღარ შედის.`
 }
 
 /** Compact note that the vacation total already contains the day offs (24 = 21 + 3), with a fuller screen-reader text. */

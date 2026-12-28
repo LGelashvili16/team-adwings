@@ -404,6 +404,199 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       (await allowance.readOwnDayOffBalance(actor)).vacationRemainingDays,
     ).toBe(22)
   })
+  it('corrects approved vacation dates and moves only the charge difference', async () => {
+    const request = await service.createLeave(actor, {
+      ...input,
+      kind: 'vacation',
+      startDate: '2026-12-21',
+      endDate: '2026-12-28',
+    })
+    await service.reviewLeave(hr, {
+      ...decision(request.id),
+      startDate: '2026-12-21',
+      endDate: '2026-12-28',
+    })
+    const balance = async () =>
+      (await allowance.readOwnDayOffBalance(actor)).vacationRemainingDays
+    expect(await balance()).toBe(18)
+    const correction = {
+      id: request.id,
+      revision: 1,
+      startDate: '2026-12-21',
+      endDate: '2026-12-27',
+      reason: '',
+    }
+    for (const denied of [null, actor, { ...actor, id: 'vacation-other' }])
+      await expect(service.correctLeave(denied, correction)).rejects.toThrow()
+    await expect(
+      service.correctLeave(hr, { ...correction, endDate: '2026-12-28' }),
+    ).rejects.toThrow('შეცვალეთ თარიღები')
+    expect(
+      (await service.listLeave(administrator, {}, true)).items[0].canCorrect,
+    ).toBe(true)
+    expect((await service.listLeave(actor, {})).items[0].canCorrect).toBe(false)
+    await service.correctLeave(administrator, correction)
+    expect(await balance()).toBe(19)
+    expect(
+      (
+        await sql().query(
+          'SELECT status, end_date::text, reviewer_id, charged_vacation_days, revision FROM leave_request WHERE id=$1',
+          [request.id],
+        )
+      ).rows[0],
+    ).toEqual({
+      status: 'approved',
+      end_date: '2026-12-27',
+      reviewer_id: hr.id,
+      charged_vacation_days: 5,
+      revision: 2,
+    })
+    expect(
+      await database!.transaction((tx) =>
+        service.readApprovedLeaveForAttendance(tx, actor.id, '2026-12-28'),
+      ),
+    ).toBeNull()
+    expect(
+      (
+        await sql().query(
+          "SELECT actor_id, before->>'endDate' AS before, after->>'endDate' AS after FROM leave_audit WHERE request_id=$1 AND action='corrected'",
+          [request.id],
+        )
+      ).rows,
+    ).toEqual([
+      { actor_id: administrator.id, before: '2026-12-28', after: '2026-12-27' },
+    ])
+    expect(
+      (
+        await sql().query(
+          'SELECT recipient_id FROM notification WHERE event_key=$1',
+          [`leave:${request.id}:2:modified`],
+        )
+      ).rows,
+    ).toEqual([{ recipient_id: actor.id }])
+    // A stale tab cannot return the same day twice, and extra days are charged again.
+    await expect(service.correctLeave(hr, correction)).rejects.toThrow()
+    await service.correctLeave(hr, {
+      ...correction,
+      revision: 2,
+      endDate: '2026-12-29',
+    })
+    expect(await balance()).toBe(17)
+  })
+  it('refuses corrections that overlap, exceed the balance, or touch pending and early leave', async () => {
+    const vacation = await service.createLeave(actor, {
+      ...input,
+      kind: 'vacation',
+      startDate: '2026-11-09',
+      endDate: '2026-11-10',
+    })
+    const correction = {
+      id: vacation.id,
+      revision: 0,
+      startDate: '2026-11-09',
+      endDate: '2026-11-11',
+      reason: '',
+    }
+    await expect(service.correctLeave(hr, correction)).rejects.toThrow()
+    await service.reviewLeave(hr, {
+      ...decision(vacation.id),
+      endDate: '2026-11-10',
+    })
+    await service.createLeave(actor, {
+      ...input,
+      startDate: '2026-11-12',
+      endDate: '2026-11-12',
+    })
+    await expect(
+      service.correctLeave(hr, {
+        ...correction,
+        revision: 1,
+        endDate: '2026-11-12',
+      }),
+    ).rejects.toThrow('ემთხვევა')
+    await sql().query('UPDATE day_off_balance SET vacation_remaining_days=0')
+    await expect(
+      service.correctLeave(hr, { ...correction, revision: 1 }),
+    ).rejects.toThrow('ბალანსი')
+    expect(
+      (
+        await sql().query(
+          'SELECT end_date::text, revision FROM leave_request WHERE id=$1',
+          [vacation.id],
+        )
+      ).rows[0],
+    ).toEqual({ end_date: '2026-11-10', revision: 1 })
+    const early = await service.createLeave(actor, {
+      ...input,
+      kind: 'early_leave',
+      leaveTime: '16:00',
+      startDate: '2026-11-16',
+      endDate: '2026-11-16',
+    })
+    await service.reviewLeave(hr, {
+      ...decision(early.id),
+      startDate: '2026-11-16',
+      endDate: '2026-11-16',
+    })
+    await expect(
+      service.correctLeave(hr, {
+        id: early.id,
+        revision: 1,
+        startDate: '2026-11-17',
+        endDate: '2026-11-17',
+        reason: '',
+      }),
+    ).rejects.toThrow('ადრე წასვლა')
+  })
+  it('lets only administrators and owners correct their own leave, and only to shorten it', async () => {
+    const approved = async (requester: Actor, approver: Actor) => {
+      const request = await service.createLeave(requester, {
+        ...input,
+        kind: 'vacation',
+        startDate: '2026-12-21',
+        endDate: '2026-12-28',
+      })
+      await service.reviewLeave(approver, {
+        ...decision(request.id),
+        startDate: '2026-12-21',
+        endDate: '2026-12-28',
+      })
+      return {
+        id: request.id,
+        revision: 1,
+        startDate: '2026-12-21',
+        endDate: '2026-12-27',
+        reason: '',
+      }
+    }
+    const canCorrect = async (viewer: Actor, id: string) =>
+      (await service.listLeave(viewer, { requestId: id }, true)).items[0]
+        .canCorrect
+    const ownHr = await approved(hr, administrator)
+    expect(await canCorrect(hr, ownHr.id)).toBe(false)
+    await expect(service.correctLeave(hr, ownHr)).rejects.toThrow('საკუთარი')
+    const ownAdmin = await approved(administrator, hr)
+    expect(await canCorrect(administrator, ownAdmin.id)).toBe(true)
+    await expect(
+      service.correctLeave(administrator, {
+        ...ownAdmin,
+        endDate: '2026-12-29',
+      }),
+    ).rejects.toThrow('მხოლოდ შემცირება')
+    await service.correctLeave(administrator, ownAdmin)
+    expect(
+      (await allowance.readOwnDayOffBalance(administrator))
+        .vacationRemainingDays,
+    ).toBe(19)
+    expect(
+      (
+        await sql().query(
+          'SELECT recipient_id FROM notification WHERE event_key=$1',
+          [`leave:${ownAdmin.id}:2:modified`],
+        )
+      ).rows,
+    ).toEqual([{ recipient_id: hr.id }])
+  })
   it('adds vacation allowance at company-local January 1 with unused days preserved and no duplicate credit', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-31T19:59:00Z'))

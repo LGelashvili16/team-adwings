@@ -15,6 +15,8 @@ export type LeaveItem = {
   note: string
   status: 'pending' | 'approved' | 'rejected' | 'cancelled'
   canCancel: boolean
+  /** The viewer may change the dates of this approved request from the management list. */
+  canCorrect: boolean
   revision: number
   reviewReason: string
   reviewerName: string | null
