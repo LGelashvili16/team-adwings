@@ -20,7 +20,7 @@ import type { LeaveItem } from '../leave.types'
 import { decideLeave } from '../leave.functions'
 import { leaveKey } from '../leave.queries'
 import { dayOffAllowanceKey } from '../day-off-allowance.queries'
-import { kindLabels } from '../leave.presentation'
+import { kindLabels, lastLeaveDayNote } from '../leave.presentation'
 import { TimeInput } from '#/components/common/time-input'
 import { LeaveDateInput } from './leave-date-input'
 import { LeaveSelect } from './leave-select'
@@ -173,6 +173,19 @@ export function LeaveReviewForm({
                 </form.Field>
               ) : null}
             </div>
+            <form.Subscribe selector={(state) => state.values.endDate}>
+              {(endDate) =>
+                item.kind !== 'day_off' &&
+                item.kind !== 'early_leave' &&
+                item.endDate !== null ? (
+                  <Alert variant="info" role="status">
+                    <AlertDescription>
+                      {lastLeaveDayNote(item.kind, endDate)}
+                    </AlertDescription>
+                  </Alert>
+                ) : null
+              }
+            </form.Subscribe>
             <form.Field name="action">
               {(field) => (
                 <Field data-invalid={!field.state.meta.isValid}>

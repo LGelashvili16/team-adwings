@@ -18,6 +18,7 @@ import {
   attendanceReviewSchema,
 } from '../attendance.schemas'
 import {
+  automaticCheckoutCutoff,
   formatAttendanceDateTime,
   formatAttendanceLocalInput,
   sessionMetrics,
@@ -31,6 +32,7 @@ import {
   authorizeAttendanceWorkspace,
 } from './attendance-review.policy.server'
 import * as repository from './attendance-review.repository.server'
+import { automaticCheckoutTimes } from './attendance-session-settings.server'
 
 export async function listAttendanceForReview(
   actor: Actor | null,
@@ -293,6 +295,47 @@ export async function reviewAttendance(actor: Actor | null, input: unknown) {
   })
 }
 
+/**
+ * Automatic clock-out of a running session whose start moves to `start`. Kept as captured at
+ * clock-in unless the new start turns an after-hours session into a working one or the reverse:
+ * the old cutoff would then close it hours too late or too early.
+ */
+async function correctedCutoff(
+  tx: Parameters<typeof automaticCheckoutTimes>[0],
+  record: typeof attendanceSession.$inferSelect,
+  start: Date,
+  now: Date,
+) {
+  const current = {
+    scheduleCutoffAt: record.scheduleCutoffAt,
+    cutoffKind: record.cutoffKind,
+  }
+  // Manual entries have no automatic clock-out, and a new start does not give them one.
+  if (!record.scheduleCutoffAt) return current
+  const { eveningTime, morningTime, allowanceMinutes } =
+    await automaticCheckoutTimes(tx)
+  // Equal expected endpoints mean a day without scheduled hours.
+  const scheduled =
+    record.expectedStartAt.getTime() !== record.expectedEndAt.getTime()
+  const cutoff = automaticCheckoutCutoff({
+    startedAt: start,
+    timezone: record.timezone,
+    scheduledStart: scheduled ? record.expectedStartAt : null,
+    scheduledEnd: scheduled ? record.expectedEndAt : null,
+    eveningTime,
+    allowanceMinutes,
+    morningTime,
+    earlyStartGraceMinutes: record.earlyStartGraceMinutes,
+  })
+  if (cutoff.kind === record.cutoffKind) return current
+  // Never let the scheduled task end a running session at a moment already in the past.
+  if (cutoff.at <= now)
+    throw new AttendanceWorkflowError(
+      'ამ დაწყების დროით სესია უკვე ავტომატურად დასრულდებოდა. მიუთითეთ დასრულების დროც.',
+    )
+  return { scheduleCutoffAt: cutoff.at, cutoffKind: cutoff.kind }
+}
+
 export async function correctAttendance(actor: Actor | null, input: unknown) {
   const data = attendanceCorrectionSchema.parse(input)
   return transactAttendance(async (tx) => {
@@ -342,16 +385,26 @@ export async function correctAttendance(actor: Actor | null, input: unknown) {
             data.start,
             record.timezone,
           )
-    const end =
-      record.endedAt &&
-      data.end ===
-        formatAttendanceLocalInput(
-          record.endedAt.toISOString(),
-          record.timezone,
-        )
+    const now = new Date()
+    // Only a session that is still running may stay without an end.
+    const running = data.end === ''
+    if (running && record.endedAt)
+      throw new AttendanceWorkflowError('მიუთითეთ დასრულების დრო.')
+    const end = running
+      ? null
+      : record.endedAt &&
+          data.end ===
+            formatAttendanceLocalInput(
+              record.endedAt.toISOString(),
+              record.timezone,
+            )
         ? record.endedAt
         : await repository.localAttendanceInstant(tx, data.end, record.timezone)
-    if (!start || !end || end <= start || end > new Date())
+    if (
+      !start ||
+      start > now ||
+      (!running && (!end || end <= start || end > now))
+    )
       throw new AttendanceWorkflowError(
         'დროის შუალედი არასწორია ან მომავალშია.',
       )
@@ -367,21 +420,26 @@ export async function correctAttendance(actor: Actor | null, input: unknown) {
           record.employeeId,
           record.id,
           start,
-          end,
+          // No session starts in the future, so a running one can only overlap up to now.
+          end ?? now,
         )
       ).length
     )
       throw new AttendanceWorkflowError('დროის შუალედი სხვა ჩანაწერს ემთხვევა.')
     if (
       start.getTime() === record.startedAt.getTime() &&
-      end.getTime() === record.endedAt?.getTime()
+      end?.getTime() === record.endedAt?.getTime()
     )
       return { id: record.id }
+    const cutoff = running
+      ? await correctedCutoff(tx, record, start, now)
+      : null
     const updates = await tx
       .update(attendanceSession)
       .set({
         startedAt: start,
         endedAt: end,
+        ...cutoff,
         reviewState: 'pending',
         approvedOutsideSeconds: 0,
         revision: record.revision + 1,
@@ -409,7 +467,7 @@ export async function correctAttendance(actor: Actor | null, input: unknown) {
         recipientIds: [recipientId],
         actorId: current.id,
         title: 'დასწრების ჩანაწერი შესწორდა',
-        body: `შესვლა: ${formatAttendanceDateTime(record.startedAt.toISOString(), record.timezone)} → ${formatAttendanceDateTime(start.toISOString(), record.timezone)}. გასვლა: ${record.endedAt ? formatAttendanceDateTime(record.endedAt.toISOString(), record.timezone) : 'არ იყო აღრიცხული'} → ${formatAttendanceDateTime(end.toISOString(), record.timezone)}. ${data.reason}`,
+        body: `შესვლა: ${formatAttendanceDateTime(record.startedAt.toISOString(), record.timezone)} → ${formatAttendanceDateTime(start.toISOString(), record.timezone)}. ${end ? `გასვლა: ${record.endedAt ? formatAttendanceDateTime(record.endedAt.toISOString(), record.timezone) : 'არ იყო აღრიცხული'} → ${formatAttendanceDateTime(end.toISOString(), record.timezone)}.` : 'სესია გრძელდება.'} ${data.reason}`,
         destination: {
           kind: 'attendance',
           userId: recipientId,

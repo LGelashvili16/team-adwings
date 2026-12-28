@@ -71,6 +71,8 @@ function Correction({ item }: { item: AttendanceCorrection }) {
           ).map(({ field, label, icon: Icon }) => {
             const previous = item.before[field]
             const corrected = item.after[field]
+            // Only the start of a running session changed; there is no checkout to compare.
+            if (field === 'endedAt' && !corrected) return null
             return (
               <div
                 key={field}

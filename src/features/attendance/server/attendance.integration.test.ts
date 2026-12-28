@@ -2637,6 +2637,102 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       service.checkOut(actor, { sessionId: second.id, confirmEarly: true }),
     ).rejects.toThrow('ავტომატური დასრულება')
   })
+  it('corrects the start of a running session without ending it', async () => {
+    // Clocked in at 10:05 Tbilisi; the correction is saved an hour later.
+    const open = await service.checkIn(actor, request())
+    time('2026-11-04T07:05:00Z')
+    const input = {
+      sessionId: open.id,
+      revision: 0,
+      start: '2026-11-04T09:55',
+      end: '',
+      reason: 'ქსელის ხარვეზი',
+    }
+    await expect(
+      review.correctAttendance(administrator, {
+        ...input,
+        start: '2026-11-04T11:30',
+      }),
+    ).rejects.toThrow('მომავალშია')
+    await review.correctAttendance(administrator, input)
+    const row = async (id: string) =>
+      (
+        await sql().query(
+          'SELECT started_at, ended_at, original_started_at, schedule_cutoff_at, cutoff_kind, revision FROM attendance_session WHERE id=$1',
+          [id],
+        )
+      ).rows[0]
+    expect(await row(open.id)).toEqual({
+      started_at: new Date('2026-11-04T05:55:00Z'),
+      ended_at: null,
+      original_started_at: new Date('2026-11-04T06:05:00Z'),
+      schedule_cutoff_at: new Date('2026-11-04T15:15:00Z'),
+      cutoff_kind: 'evening',
+      revision: 1,
+    })
+    expect(
+      (
+        await sql().query('SELECT body FROM notification WHERE event_key=$1', [
+          `attendance:${open.id}:1`,
+        ])
+      ).rows[0].body,
+    ).toContain('სესია გრძელდება')
+    // The employee still ends the session, and a finished record then needs its end.
+    time('2026-11-04T15:00:00Z')
+    await service.checkOut(actor, { sessionId: open.id, confirmEarly: false })
+    const { revision } = await row(open.id)
+    await expect(
+      review.correctAttendance(administrator, {
+        ...input,
+        revision,
+        start: '2026-11-04T09:50',
+      }),
+    ).rejects.toThrow('მიუთითეთ დასრულების დრო')
+  })
+  it('recalculates the automatic clock-out when a running session changes between working and after hours', async () => {
+    const cutoffOf = async (id: string) =>
+      (
+        await sql().query(
+          'SELECT schedule_cutoff_at, cutoff_kind, revision FROM attendance_session WHERE id=$1',
+          [id],
+        )
+      ).rows[0]
+    // 19:05 Tbilisi is after the 19:00 end, so the session closes the next morning.
+    time('2026-11-04T15:05:00Z')
+    const open = await service.checkIn(actor, request())
+    expect(await cutoffOf(open.id)).toMatchObject({
+      cutoff_kind: 'after_hours',
+    })
+    const input = {
+      sessionId: open.id,
+      revision: 0,
+      start: '2026-11-04T18:50',
+      end: '',
+      reason: '',
+    }
+    time('2026-11-04T15:10:00Z')
+    await review.correctAttendance(administrator, input)
+    expect(await cutoffOf(open.id)).toEqual({
+      schedule_cutoff_at: new Date('2026-11-04T15:15:00Z'),
+      cutoff_kind: 'evening',
+      revision: 1,
+    })
+    await review.correctAttendance(administrator, {
+      ...input,
+      revision: 1,
+      start: '2026-11-04T19:05',
+    })
+    expect(await cutoffOf(open.id)).toMatchObject({
+      cutoff_kind: 'after_hours',
+      revision: 2,
+    })
+    // At 21:00 a working start would have closed at 19:15, so HR must state the end.
+    time('2026-11-04T17:00:00Z')
+    await expect(
+      review.correctAttendance(administrator, { ...input, revision: 2 }),
+    ).rejects.toThrow('მიუთითეთ დასრულების დროც')
+    expect((await cutoffOf(open.id)).revision).toBe(2)
+  })
   it("uses an approved early leave as the day's scheduled end", async () => {
     const userId = (
       await sql().query('SELECT user_id FROM employee WHERE id=$1', [

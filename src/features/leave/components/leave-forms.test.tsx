@@ -53,6 +53,7 @@ const item: LeaveItem = {
   note: 'პირადი საქმე',
   status: 'pending',
   canCancel: false,
+  canCorrect: false,
   revision: 2,
   reviewReason: '',
   reviewerName: null,

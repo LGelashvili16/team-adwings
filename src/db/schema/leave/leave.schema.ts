@@ -42,7 +42,7 @@ export const leaveRequest = pgTable(
     leaveTime: time('leave_time'),
     /** Requester's optional explanation, never authentication information. */
     note: text('note').notNull().default(''),
-    /** Pending requests may be reviewed or cancelled before review; approved, rejected, and cancelled requests are final. */
+    /** Pending requests may be reviewed or cancelled before review; approved, rejected, and cancelled requests keep their status, though a reviewer may correct an approved request's dates. */
     status: text('status')
       .$type<'pending' | 'approved' | 'rejected' | 'cancelled'>()
       .notNull()
@@ -57,7 +57,7 @@ export const leaveRequest = pgTable(
     reviewReason: text('review_reason').notNull().default(''),
     /** UTC instant of the latest review, null until review. */
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
-    /** Paid working days debited on approval; retained so schedule changes never recalculate historical charges. Zero for day offs and unapproved requests. */
+    /** Paid working days debited on approval; retained so schedule changes never recalculate historical charges. Recounted only when a reviewer corrects the approved dates. Zero for day offs and unapproved requests. */
     chargedVacationDays: integer('charged_vacation_days').notNull().default(0),
     /**
      * Highest request revision the requester has seen in their own list. A reviewed request
@@ -128,7 +128,7 @@ export const leaveAudit = pgTable(
     actorId: text('actor_id')
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
-    /** Stable created, modified, approved, rejected, cancelled, or closed operation. */
+    /** Stable created, modified, approved, rejected, cancelled, closed, or corrected (approved dates changed) operation. */
     action: text('action').notNull(),
     /** Optional reviewer description or a fixed creation/cancellation explanation. */
     reason: text('reason').notNull(),

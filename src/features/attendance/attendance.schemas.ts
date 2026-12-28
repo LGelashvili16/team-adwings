@@ -63,9 +63,12 @@ export const attendanceCorrectionSchema = z
     revision,
     reason: optionalAttendanceReasonSchema,
     start: localTime,
-    end: localTime,
+    /** Empty keeps a running session running; the server refuses it for a finished one. */
+    end: z.union([localTime, z.literal('')], {
+      error: 'თარიღი და დრო არასწორია.',
+    }),
   })
-  .refine((value) => value.end > value.start, {
+  .refine((value) => value.end === '' || value.end > value.start, {
     path: ['end'],
     message: 'დასრულება უნდა იყოს დაწყების შემდეგ.',
   })

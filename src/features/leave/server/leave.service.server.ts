@@ -24,6 +24,7 @@ import {
   hasValidDayOffDates,
   singleDayError,
   cancelLeaveSchema,
+  correctLeaveSchema,
   closeSickLeaveSchema,
   hasValidLeaveRange,
   acknowledgeLeaveSchema,
@@ -35,6 +36,7 @@ import {
   prepareDayOffAllowance,
   consumeDayOff,
   consumePaidVacation,
+  correctPaidVacation,
 } from './day-off-allowance.service.server'
 
 /** Internal attendance read. The caller establishes an active employee and supplies their trusted account and company-local work date. */
@@ -86,10 +88,61 @@ export async function listLeave(
   return repository.transact(
     async (tx) => {
       const current = await authorize(tx, actor, review)
-      return repository.list(tx, review ? null : current.id, search, current.id)
+      return repository.list(
+        tx,
+        review ? null : current.id,
+        search,
+        current.id,
+        review && (await canCorrectOwnLeave(tx, current.id)),
+      )
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   )
+}
+/** Administrators and owners, who may already set their own limits, may shorten their own leave. */
+async function canCorrectOwnLeave(
+  tx: repository.LeaveTransaction,
+  actorId: string,
+) {
+  const account = await repository.currentAccount(tx, actorId)
+  return (
+    !!account &&
+    hasPermission(currentAuthorization(account), 'leave.allowance.manage.self')
+  )
+}
+/**
+ * Refuses dates taken by another request or a business trip (business trip decision 12: a trip
+ * day cannot also be an absence). The caller holds the requester lock, the one a trip save takes
+ * too, so the two never pass each other's check.
+ */
+async function assertDatesAvailable(
+  tx: repository.LeaveTransaction,
+  request: { id: string; requesterId: string; kind: LeaveKind },
+  dates: { startDate: string; endDate: string | null },
+) {
+  if (
+    await repository.overlaps(
+      tx,
+      request.requesterId,
+      dates.startDate,
+      dates.endDate,
+      request.id,
+    )
+  )
+    throw new LeaveWorkflowError(
+      'თარიღები ემთხვევა თანამშრომლის სხვა მომლოდინე ან დამტკიცებულ მოთხოვნას.',
+    )
+  if (request.kind === 'early_leave') return
+  const tripTitle = await businessTripTitleInRange(
+    tx,
+    request.requesterId,
+    dates.startDate,
+    dates.endDate,
+  )
+  if (tripTitle)
+    throw new LeaveWorkflowError(
+      `თანამშრომელი ამ დღეებში მივლინებაშია (${tripTitle}). ჯერ შეცვალეთ მივლინება.`,
+    )
 }
 function facts(value: {
   kind: string
@@ -183,33 +236,8 @@ export async function reviewLeave(actor: Actor | null, input: unknown) {
       throw new LeaveWorkflowError('გადაამოწმეთ თარიღების პერიოდი.')
     if (!hasValidDayOffDates({ ...data, kind: request.kind }))
       throw new LeaveWorkflowError(singleDayError)
-    if (
-      data.action !== 'rejected' &&
-      (await repository.overlaps(
-        tx,
-        request.requesterId,
-        data.startDate,
-        data.endDate,
-        request.id,
-      ))
-    )
-      throw new LeaveWorkflowError(
-        'თარიღები ემთხვევა თანამშრომლის სხვა მომლოდინე ან დამტკიცებულ მოთხოვნას.',
-      )
-    // A business trip day cannot also be an absence (business trip decision 12). The requester
-    // lock above is the one a trip save takes too, so the two never pass each other's check.
-    if (data.action !== 'rejected' && request.kind !== 'early_leave') {
-      const tripTitle = await businessTripTitleInRange(
-        tx,
-        request.requesterId,
-        data.startDate,
-        data.endDate,
-      )
-      if (tripTitle)
-        throw new LeaveWorkflowError(
-          `თანამშრომელი ამ დღეებში მივლინებაშია (${tripTitle}). ჯერ შეცვალეთ მივლინება.`,
-        )
-    }
+    if (data.action !== 'rejected')
+      await assertDatesAvailable(tx, request, data)
     if (allowance && request.kind === 'day_off')
       await consumeDayOff(
         tx,
@@ -262,6 +290,105 @@ export async function reviewLeave(actor: Actor | null, input: unknown) {
       after: facts(saved),
     })
     await notifyLeave(tx, saved, current.id, data.action, false, data.reason)
+    return { id: saved.id }
+  })
+}
+
+/**
+ * Changes the dates of an approved request, for example when the last day was entered one day too
+ * late. The approval itself stands. A vacation is recounted for the new dates and the difference
+ * is returned to or taken from the balance in the same transaction; attendance and live payroll
+ * read the approved dates, so they follow. An early leave is excluded because its approval already
+ * changed that day's attendance session.
+ */
+export async function correctLeave(actor: Actor | null, input: unknown) {
+  const data = correctLeaveSchema.parse(input)
+  return repository.transact(async (tx) => {
+    const current = await authorize(tx, actor, true, true)
+    const found = await repository.requestById(tx, data.id)
+    if (!found) throw new LeaveWorkflowError('მოთხოვნა ვერ მოიძებნა.')
+    // Same lock order as a review: the company allowance policy first, then the requester.
+    const allowance =
+      found.kind === 'vacation' ? await prepareDayOffAllowance(tx) : null
+    await repository.lockRequester(tx, found.requesterId)
+    await authorize(tx, actor, true)
+    const request = await repository.requestById(tx, data.id)
+    if (
+      !request ||
+      request.status !== 'approved' ||
+      request.revision !== data.revision
+    )
+      throw new LeaveWorkflowError(
+        'მოთხოვნა უკვე შეიცვალა. განაახლეთ სია და სცადეთ ხელახლა.',
+      )
+    if (request.kind === 'early_leave')
+      throw new LeaveWorkflowError(
+        'დამტკიცებული ადრე წასვლა აქედან არ იცვლება. საჭიროების შემთხვევაში შეასწორეთ დასწრების ჩანაწერი.',
+      )
+    if (
+      data.startDate === request.startDate &&
+      data.endDate === request.endDate
+    )
+      throw new LeaveWorkflowError('შეცვალეთ თარიღები შენახვამდე.')
+    if (request.kind !== 'sick_leave' && data.endDate === null)
+      throw new LeaveWorkflowError('მიუთითეთ დასრულების თარიღი.')
+    if (!hasValidLeaveRange({ ...data, kind: request.kind }))
+      throw new LeaveWorkflowError('გადაამოწმეთ თარიღების პერიოდი.')
+    if (!hasValidDayOffDates({ ...data, kind: request.kind }))
+      throw new LeaveWorkflowError(singleDayError)
+    const own = request.requesterId === current.id
+    if (own) {
+      if (!(await canCorrectOwnLeave(tx, current.id)))
+        throw new LeaveWorkflowError(
+          'საკუთარი შვებულების შესწორება შეუძლებელია. მიმართეთ სხვა განმხილველს.',
+        )
+      // Days nobody else approved would be self-approval, so one's own leave only gets shorter.
+      if (
+        data.startDate < request.startDate ||
+        (request.endDate !== null &&
+          (data.endDate === null || data.endDate > request.endDate))
+      )
+        throw new LeaveWorkflowError(
+          'საკუთარი შვებულების მხოლოდ შემცირება შეგიძლიათ. დამატებითი დღეებისთვის გააგზავნეთ ახალი მოთხოვნა.',
+        )
+    }
+    await assertDatesAvailable(tx, request, data)
+    const chargedVacationDays =
+      allowance && data.endDate !== null
+        ? await correctPaidVacation(
+            tx,
+            allowance,
+            request.requesterId,
+            current.id,
+            request.id,
+            data.startDate,
+            data.endDate,
+            request.chargedVacationDays,
+          )
+        : request.chargedVacationDays
+    const saved = await repository.correct(
+      tx,
+      request.id,
+      data.revision,
+      {
+        startDate: data.startDate,
+        endDate: data.endDate,
+        chargedVacationDays,
+      },
+      own,
+    )
+    if (!saved)
+      throw new LeaveWorkflowError('მოთხოვნა შეიცვალა. განაახლეთ სია.')
+    await repository.audit(tx, {
+      requestId: saved.id,
+      actorId: current.id,
+      action: 'corrected',
+      reason: data.reason || 'დამტკიცებული თარიღების შესწორება',
+      before: facts(request),
+      after: facts(saved),
+    })
+    // The employee hears about their corrected dates; a change to one's own leave goes to reviewers.
+    await notifyLeave(tx, saved, current.id, 'modified', own, data.reason)
     return { id: saved.id }
   })
 }

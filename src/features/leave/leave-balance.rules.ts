@@ -66,7 +66,7 @@ export function debitDayOff(balance: StoredLeaveBalance): LeaveDebit {
   }
 }
 
-/** A vacation is limited by the combined pool; remaining day offs shrink only through the cap. */
+/** A vacation is limited by the combined pool; remaining day offs shrink only through the cap. A negative charge returns days after an approved vacation is shortened. */
 export function debitVacation(
   balance: StoredLeaveBalance,
   chargedDays: number,

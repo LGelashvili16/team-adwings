@@ -1,11 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { formatLeaveDate, leaveNotificationTitle } from './leave.presentation'
+import {
+  formatLeaveDate,
+  lastLeaveDayNote,
+  leaveNotificationTitle,
+} from './leave.presentation'
 
 describe('Georgian vacation dates', () => {
   it('displays the full Georgian month and preserves calendar dates', () => {
     expect(formatLeaveDate('2026-11-10')).toBe('10 ნოემბერი 2026')
     expect(formatLeaveDate('2027-01-01')).toBe('1 იანვარი 2027')
     expect(formatLeaveDate('2028-02-29')).toBe('29 თებერვალი 2028')
+  })
+})
+
+describe('last day note', () => {
+  it('counts the end date as leave and names the first day after it', () => {
+    expect(lastLeaveDayNote('vacation', '2026-12-28')).toBe(
+      '28 დეკემბერი შვებულების ბოლო დღეა და ისიც შვებულებაში ითვლება. 29 დეკემბერი უკვე აღარ შედის.',
+    )
+    expect(lastLeaveDayNote('sick_leave', '2026-12-31')).toContain(
+      '1 იანვარი უკვე აღარ შედის.',
+    )
+  })
+  it('explains the rule before a date is chosen', () => {
+    expect(lastLeaveDayNote('unpaid_leave', '')).toBe(
+      'დასრულების თარიღი შვებულების ბოლო დღეა და ისიც შვებულებაში ითვლება.',
+    )
   })
 })
 

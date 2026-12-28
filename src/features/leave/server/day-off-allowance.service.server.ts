@@ -368,6 +368,55 @@ export async function consumePaidVacation(
   startDate: string,
   endDate: string,
 ) {
+  return chargePaidVacation(
+    tx,
+    context,
+    { userId, actorId, requestId, startDate, endDate },
+    null,
+  )
+}
+
+/**
+ * Recounts an approved vacation for its corrected dates and moves only the difference: fewer days
+ * return to the combined pool, more days are taken from it. Returns the new total charge.
+ */
+export async function correctPaidVacation(
+  tx: Tx,
+  context: Context,
+  userId: string,
+  actorId: string,
+  requestId: string,
+  startDate: string,
+  endDate: string,
+  chargedDays: number,
+) {
+  return chargePaidVacation(
+    tx,
+    context,
+    { userId, actorId, requestId, startDate, endDate },
+    chargedDays,
+  )
+}
+
+/** `previousCharge` is null for a first approval and the days already debited for a correction. */
+async function chargePaidVacation(
+  tx: Tx,
+  context: Context,
+  {
+    userId,
+    actorId,
+    requestId,
+    startDate,
+    endDate,
+  }: {
+    userId: string
+    actorId: string
+    requestId: string
+    startDate: string
+    endDate: string
+  },
+  previousCharge: number | null,
+) {
   await leaveRepository.currentAccount(tx, userId, true)
   const dates = await getVacationWorkingDates(tx, userId, startDate, endDate)
   if (dates.some((day) => !day.configured))
@@ -375,11 +424,15 @@ export async function consumePaidVacation(
       'შვებულების დასათვლელად ჯერ განსაზღვრეთ თანამშრომლის სამუშაო განრიგი.',
     )
   const days = chargeableVacationDays(dates)
+  if (days === previousCharge) return days
   let row = await repository.balance(tx, userId, true)
   if (!row)
     row = await repository.initialize(tx, await snapshot(tx, userId, context))
   const before = view(row, context)
-  const debit = debitVacation(stored(row, context), days)
+  const debit = debitVacation(
+    stored(row, context),
+    days - (previousCharge ?? 0),
+  )
   if (!debit.ok)
     throw new DayOffAllowanceError(
       'შვებულების ბალანსი არასაკმარისია მოთხოვნილი კალენდარული დღეებისთვის. ბალანსი Day off-ებსაც მოიცავს.',
@@ -398,8 +451,12 @@ export async function consumePaidVacation(
   await repository.audit(tx, {
     actorId,
     targetUserId: userId,
-    action: 'vacation_consumed',
-    reason: 'ანაზღაურებადი შვებულების დამტკიცება',
+    action:
+      previousCharge === null ? 'vacation_consumed' : 'vacation_corrected',
+    reason:
+      previousCharge === null
+        ? 'ანაზღაურებადი შვებულების დამტკიცება'
+        : 'დამტკიცებული შვებულების თარიღების შესწორება',
     before,
     after: { ...view(saved, context), requestId, chargedDays: days },
   })
