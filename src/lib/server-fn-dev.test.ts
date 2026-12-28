@@ -2,6 +2,9 @@
 import { createServer } from 'vite'
 import { expect, test } from 'vitest'
 
+// Starting the dev server reads thousands of files. That takes about 3 seconds when Windows still has
+// them in memory, but 30 seconds or more from the disk, for example after the lint and type checks of a
+// push. The limit only has to catch a server that hangs, so it leaves room for a cold start.
 test('cold server function IDs resolve while unknown exports remain invalid', async () => {
   // The test only transforms server modules, so browser dependency bundling is turned off. Its
   // background work (all Base UI subpaths are prebundled) outlasted the timeout under full-suite
@@ -45,4 +48,4 @@ test('cold server function IDs resolve while unknown exports remain invalid', as
   } finally {
     await server.close()
   }
-}, 30_000)
+}, 120_000)
