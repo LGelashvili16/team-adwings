@@ -27,6 +27,19 @@ function pinOffsets(
 }
 
 /**
+ * How far below the map's center a selected tracker belongs, so that its popup fits above it.
+ * Short maps, such as the Jobs map on phones, need more than the usual 90px.
+ */
+function popupRoom(container: HTMLElement) {
+  const popup = container.querySelector<HTMLElement>('[data-gps-popup]')
+  const center = container.clientHeight / 2
+  // The enlarged pin, the gap above it and a margin at the top edge.
+  const needed = (popup?.offsetHeight ?? 0) + 80 - center
+  // The pin itself stays above the attribution at the bottom edge.
+  return Math.max(90, Math.min(needed, center - 56))
+}
+
+/**
  * Sideways pin shifts for the current zoom, bearing and pitch. Panning moves every pin equally,
  * so only those three camera values can change which pins overlap.
  */
@@ -87,7 +100,7 @@ export function GpsTrackerLayer({
       center: [position.longitude, position.latitude],
       zoom,
       // The popup opens above the shifted pin, so that pin is centered, not the real position.
-      offset: [-shift, 90],
+      offset: [-shift, popupRoom(map.getContainer())],
       duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ? 0
         : 500,

@@ -11,6 +11,7 @@ const { map } = vi.hoisted(() => ({
     off: vi.fn(),
     easeTo: vi.fn(),
     getZoom: () => 14,
+    getContainer: vi.fn(),
     // One pixel per thousandth of a degree keeps the expected shifts readable.
     project: ([x, y]: [number, number]) => ({ x: x * 1000, y: y * 1000 }),
   },
@@ -51,8 +52,37 @@ const device: GpsLocatedDevice = {
   },
 }
 
+/** jsdom has no layout, so the map and popup heights are given. */
+function mapContainer(height: number, popupHeight: number) {
+  const container = document.createElement('div')
+  const popup = document.createElement('div')
+  popup.dataset.gpsPopup = ''
+  container.append(popup)
+  Object.defineProperty(container, 'clientHeight', { value: height })
+  Object.defineProperty(popup, 'offsetHeight', { value: popupHeight })
+  return container
+}
+
+it.each([
+  ['a tall map', 700, 240, 90],
+  ['a short phone map', 384, 240, 128],
+  ['a short map with a long popup', 384, 300, 136],
+])('leaves room for the popup on %s', (_, height, popupHeight, below) => {
+  window.matchMedia = vi.fn().mockReturnValue({ matches: true })
+  map.getContainer.mockReturnValue(mapContainer(height, popupHeight))
+  render(
+    <GpsTrackerLayer
+      devices={[device]}
+      selectedId={device.id}
+      onSelect={vi.fn()}
+    />,
+  )
+  expect(map.easeTo.mock.lastCall?.[0].offset[1]).toBe(below)
+})
+
 it('moves a tracker beside the host map pin and centers the moved pin when selected', () => {
   window.matchMedia = vi.fn().mockReturnValue({ matches: true })
+  map.getContainer.mockReturnValue(mapContainer(700, 240))
   const layer = (selectedId: string | null, fixedPins = [office]) => (
     <GpsTrackerLayer
       devices={[device]}

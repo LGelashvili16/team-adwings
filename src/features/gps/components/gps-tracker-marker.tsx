@@ -152,6 +152,7 @@ function Popup({
   return (
     <div
       role="group"
+      data-gps-popup
       id={id}
       aria-label={`${device.name}: დეტალები`}
       className="absolute bottom-full mb-3 flex w-64 cursor-default flex-col gap-3 rounded-xl border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
