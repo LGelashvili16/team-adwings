@@ -617,6 +617,15 @@ it('shows TK905 4G setup commands with example values and copies them', async ()
     within(guide).getByRole('tab', { name: 'ძირითადი ბრძანებები' }),
   ).toHaveAttribute('aria-selected', 'true')
   expect(within(guide).getByLabelText('მდებარეობა: G123456#')).toBeVisible()
+  // The printed manual opens full size, outside the sheet.
+  for (const [pages, href] of [
+    ['გვერდები 1-6', '/gps/tk905-manual-1.webp'],
+    ['გვერდები 7-12', '/gps/tk905-manual-2.webp'],
+  ]) {
+    const photo = within(guide).getByRole('link', { name: new RegExp(pages) })
+    expect(photo).toHaveAttribute('href', href)
+    expect(photo).toHaveAttribute('target', '_blank')
+  }
 
   await user.click(
     within(guide).getByRole('tab', { name: 'დამატებითი ბრძანებები' }),

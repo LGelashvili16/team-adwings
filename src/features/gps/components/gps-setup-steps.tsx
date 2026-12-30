@@ -3,6 +3,7 @@ import { tk905Commands, tk905OperatorApns } from '../gps-setup-commands'
 import { GpsSetupCommand } from './gps-setup-command'
 import { GpsSetupInfo } from './gps-setup-info'
 import { GpsSetupLabelledCommand, GpsSetupNote } from './gps-setup-items'
+import { GpsSetupManual } from './gps-setup-manual'
 import type { ReactNode } from 'react'
 import type { GpsSetupInfoTopic } from './gps-setup-info'
 
@@ -108,6 +109,7 @@ export function GpsSetupSteps() {
           <Hint>ან დარეკეთ ტრეკერის ნომერზე.</Hint>
         </Step>
       </ol>
+      <GpsSetupManual />
     </div>
   )
 }

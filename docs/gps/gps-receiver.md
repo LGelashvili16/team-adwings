@@ -78,6 +78,10 @@ According to the TKSTAR manuals, once the admin number is set the tracker accept
 SMS commands only from that number, and the speed alarm works only in
 `sleep123456 shock` mode. The manuals do not describe the `check123456` reply.
 
+Below the base steps, two photos of the printed English manual (pages 1-6 and
+7-12) open full size in a new tab. The files are in `public/gps/`: a 3200 px
+WebP for reading and a 640 px thumbnail that the sheet loads.
+
 ## PostgreSQL and the website registry
 
 1. Apply the app's migrations through the usual migration runner and deploy the
