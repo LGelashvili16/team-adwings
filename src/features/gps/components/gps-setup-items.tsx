@@ -2,8 +2,10 @@ import { cn } from 'cn'
 import { Badge } from '#/components/ui/badge'
 import { tk905Password } from '../gps-setup-commands'
 import { GpsSetupCommand } from './gps-setup-command'
+import { GpsSetupInfo } from './gps-setup-info'
 import type { ReactNode } from 'react'
 import type { Tk905Command } from '../gps-setup-commands'
+import type { GpsSetupInfoTopic } from './gps-setup-info'
 
 /** One line explaining example values and the password in every command. */
 export function GpsSetupNote() {
@@ -38,6 +40,7 @@ export function GpsSetupLabelledCommand({
   label,
   context,
   hint,
+  info,
   command,
   unconfirmed = false,
 }: {
@@ -45,6 +48,8 @@ export function GpsSetupLabelledCommand({
   /** Prefixes the accessible name when the label repeats across commands. */
   context?: string
   hint?: ReactNode
+  /** Adds an info icon that explains the command. */
+  info?: GpsSetupInfoTopic
   command: Tk905Command
   /** Not yet confirmed on our tracker: shown grayed out with a badge. */
   unconfirmed?: boolean
@@ -58,6 +63,7 @@ export function GpsSetupLabelledCommand({
         )}
       >
         {label}
+        {info && <GpsSetupInfo topic={info} />}
         {unconfirmed && <Badge variant="secondary">დასადასტურებელი</Badge>}
       </span>
       <GpsSetupCommand

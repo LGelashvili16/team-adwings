@@ -12,6 +12,10 @@ import {
 import { Map, MapControls, useMap } from '#/components/ui/map'
 import { Skeleton } from '#/components/ui/skeleton'
 import { Spinner } from '#/components/ui/spinner'
+import {
+  useListLinkState,
+  useListScrollRestoration,
+} from '#/hooks/use-list-return'
 import { gpsKey, gpsMapQuery, hasGpsPosition } from '../gps.queries'
 import { useGpsNow } from '../hooks/use-gps-now'
 import { GpsDeviceCard } from './gps-device-card'
@@ -73,11 +77,13 @@ export function GpsMapView({
   canManage,
   q,
   onEdit,
+  onRemove,
 }: {
   actorId: string
   canManage: boolean
   q: string
   onEdit?: (device: GpsMapDevice) => void
+  onRemove?: (device: GpsMapDevice) => void
 }) {
   const query = useQuery({
     ...gpsMapQuery(actorId, q, true),
@@ -89,6 +95,10 @@ export function GpsMapView({
   })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const now = useGpsNow()
+  const listState = useListLinkState()
+  useListScrollRestoration(!query.isPending)
+  // On wide screens the device list scrolls inside its own panel.
+  useListScrollRestoration(!query.isPending, 'gps-devices')
   if (query.isPending) return <Skeletons />
   const devices = query.isSuccess ? query.data.devices : []
   const total = query.isSuccess ? query.data.total : 0
@@ -110,6 +120,7 @@ export function GpsMapView({
               devices={located}
               selectedId={selectedId}
               onSelect={setSelectedId}
+              listState={listState}
             />
           </Map>
         </section>
@@ -133,7 +144,10 @@ export function GpsMapView({
               )}
             </div>
           </div>
-          <div className="app-scrollbar flex-1 overflow-y-auto">
+          <div
+            data-scroll-restoration-id="gps-devices"
+            className="app-scrollbar flex-1 overflow-y-auto"
+          >
             {query.isPlaceholderData && (
               <p role="status" className="sr-only">
                 ძიების შედეგები იტვირთება.
@@ -170,6 +184,7 @@ export function GpsMapView({
                     selected={device.id === selectedId}
                     onSelect={setSelectedId}
                     onEdit={onEdit}
+                    onRemove={onRemove}
                     now={now}
                   />
                 ))}

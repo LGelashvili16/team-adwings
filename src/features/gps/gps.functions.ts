@@ -10,6 +10,7 @@ import {
   gpsDeviceParams,
   gpsHistoryInput,
   gpsMapSchema,
+  gpsRemoveSchema,
   gpsSaveSchema,
 } from './gps.schemas'
 import {
@@ -18,6 +19,7 @@ import {
   readGpsBatteryLevels,
   readGpsMapDevices,
   readOwnJobGpsBatteryLevels,
+  removeGpsDevice,
   saveGpsDevice,
 } from './server/gps-management.service.server'
 
@@ -69,4 +71,14 @@ export const updateGpsDevice = createServerFn({ method: 'POST' })
   .handler(({ context, data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
     return enforcePolicy(() => saveGpsDevice(context.actor, data))
+  })
+
+export const deleteGpsDevice = createServerFn({ method: 'POST' })
+  .middleware([
+    permissionsMiddleware('manage.access', 'gps.read', 'gps.manage'),
+  ])
+  .validator(gpsRemoveSchema)
+  .handler(({ context, data }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    return enforcePolicy(() => removeGpsDevice(context.actor, data))
   })

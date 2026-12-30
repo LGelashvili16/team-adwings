@@ -32,17 +32,21 @@ vi.mock('#/features/scheduling/scheduling.functions', () => ({
   })),
 }))
 vi.mock('@tanstack/react-router', () => ({
+  useRouter: () => ({ history: { go: vi.fn() } }),
+  useRouterState: () => ({ search: {}, state: { __TSR_index: 0 } }),
   Link: ({
     to,
     children,
     search,
     params,
+    state: _state,
     ...props
   }: {
     to: string
     children: React.ReactNode
     search?: Record<string, string | number>
     params?: Record<string, string>
+    state?: unknown
   }) => (
     <a
       href={

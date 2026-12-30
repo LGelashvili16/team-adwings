@@ -57,18 +57,30 @@ It contains compiled worker code and production dependencies.
 ## Tracker setup guide
 
 GPS managers open **დაყენების ინსტრუქცია** on `/manage/gps` for a TKSTAR
-TK905 4G setup sheet with example values highlighted for replacement. It covers
+TK905 4G setup sheet with example values highlighted for replacement. The
+**ძირითადი ბრძანებები** tab covers
 the SIM card, indicator lights, the admin number (`00995...` format), the APN
 (Magti `3g.ge`, Silknet and Cellfie `internet`), the server, online mode, the
-upload interval and `check123456`. Set the server by IP with
+upload interval, `check123456` and the location request `G123456#`. Set the server by IP with
 `adminip123456 <IP> <port>`, or by domain name with
 `<SPBSJ*P:BSJGPS*Q:<domain>:<port>>`; `adminip` does not accept domains. Use
-the public receiver port (`15505` on the VPS). A second tab lists location,
-password, speed and vibration alarms, sleep modes, SMS mode, time zone and the
+the public receiver port (`15505` on the VPS). The **დამატებითი ბრძანებები** tab lists only
+commands that are not in the first one: password, speed and vibration alarms, sleep modes, SMS mode, time zone and the
 factory reset (`begin123456`, which keeps the APN). The admin, APN, alarm,
 sleep, time zone and reset commands come from the TKSTAR manuals; the server,
 GPRS, upload and check commands come from published TK905 4G setup reports, so
 confirm them on a test unit first.
+
+Commands whose names do not explain themselves have a bare info icon that opens
+a short explanation (`gps-setup-info.tsx`). Warnings that matter before sending,
+such as replacing `123456` everywhere after a password change, stay visible.
+According to the TKSTAR manuals, once the admin number is set the tracker accepts
+SMS commands only from that number, and the speed alarm works only in
+`sleep123456 shock` mode. The manuals do not describe the `check123456` reply.
+
+Below the base steps, two photos of the printed English manual (pages 1-6 and
+7-12) open full size in a new tab. The files are in `public/gps/`: a 3200 px
+WebP for reading and a 640 px thumbnail that the sheet loads.
 
 ## PostgreSQL and the website registry
 
@@ -119,6 +131,18 @@ today refreshes, every 30 seconds. History uses only reports saved in
 PostgreSQL. Additional telemetry and geofences are
 tracked in the implementation plan.
 
+Switching a device off (`enabled = false`) stops recording: the receiver refuses
+its packets, so no positions, contact time or battery are saved, and it leaves the
+map, job selection and the battery card. The registry list keeps it as disabled.
+
+Deleting a device on `/manage/gps` (`removeGpsDevice`, requires `gps.manage`) sets
+`gps_device.removed_at` and switches it off. The row is never hard-deleted, because
+job visits, travel legs, office crossings and GPS departures reference it with
+restricting foreign keys and payroll reads them. Deletion is refused while a pending,
+en route or on-site job uses the device or while one of its visits is still open.
+Adding the same identifier again restores the row, its remaining history and a new
+revision. Both changes write a `gps_device_event`.
+
 Raw reports are kept for six calendar months (`gpsPositionRetentionMonths` in
 `src/features/gps/gps-retention.ts`). The daily Nitro task `gps:retention`
 (`0 23 * * *`, 03:00 in Tbilisi on the UTC production container) deletes older
@@ -127,7 +151,7 @@ at most one million rows per run. Routes older than six months can no longer be
 viewed or played back. The task keeps, whatever their age, each visit's entry and
 exit fixes, the fixes the presence state machine resumes from, and each tracker's
 latest valid fix and latest battery reading, so long-idle trackers still show
-their last known status. `gps_job_visit` and `gps_job_visit_crew` are kept
+their last known status. A deleted tracker's latest readings expire like the rest. `gps_job_visit` and `gps_job_visit_crew` are kept
 permanently; payroll and attendance read only those, so the deletion never
 changes pay. The history page explains this in an info button beside the title.
 

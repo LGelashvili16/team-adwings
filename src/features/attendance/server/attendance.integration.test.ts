@@ -1294,9 +1294,8 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     expect(company.items.find((row) => row.id === entry.id)?.canReview).toBe(
       true,
     )
-    expect(company.items.find((row) => row.id === own.id)?.canReview).toBe(
-      false,
-    )
+    // Their own record too, through the explicit self-review grant.
+    expect(company.items.find((row) => row.id === own.id)?.canReview).toBe(true)
     expect(
       (
         await review.listAttendanceForReview(
@@ -1416,7 +1415,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       service.checkIn(actor, request(overview.lastSessionId)),
     ).resolves.toMatchObject({ id: expect.any(String) })
   })
-  it('approves a verified manual record on save, never an open or own record', async () => {
+  it('approves a verified manual record on save, never an open record or an own one without the grant', async () => {
     const { createManualAttendance } =
       await import('./manual-attendance.service.server')
     time('2026-11-04T17:00:00Z')
@@ -1431,7 +1430,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       approve: true,
       approveOutside: true,
     }
-    // An open record cannot be approved, and nobody approves their own record.
+    // An open record cannot be approved, nor one's own when the self-review grant is denied.
     await expect(
       createManualAttendance(administrator, {
         ...input,
@@ -1439,12 +1438,31 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         end: '',
       }),
     ).rejects.toThrow()
+    await sql().query(
+      `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":["attendance.review.self"]}' WHERE id = 'review-admin'`,
+    )
     await expect(
       createManualAttendance(administrator, {
         ...input,
         userId: administrator.id,
       }),
     ).rejects.toThrow()
+    await sql().query(
+      `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":[]}' WHERE id = 'review-admin'`,
+    )
+    const ownRecord = await createManualAttendance(administrator, {
+      ...input,
+      requestId: randomUUID(),
+      userId: administrator.id,
+    })
+    expect(
+      (
+        await sql().query(
+          'SELECT review_state FROM attendance_session WHERE id = $1',
+          [ownRecord.id],
+        )
+      ).rows[0].review_state,
+    ).toBe('approved')
     const approvedRecord = await createManualAttendance(administrator, input)
     const detail = await companyAttendance.readCompanyAttendanceUser(
       administrator,
@@ -2161,7 +2179,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       earlyStartSeconds: 2 * 3600,
     })
   })
-  it('requires explicit scope and fresh permissions, forbids self-review and enforces revocation', async () => {
+  it('requires explicit scope and fresh permissions, forbids self-review without the grant and enforces revocation', async () => {
     const record = await service.checkIn(actor, request())
     time('2026-11-04T15:00:00Z')
     await service.checkOut(actor, { sessionId: record.id, confirmEarly: false })
@@ -2199,8 +2217,8 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     )
     await expect(review.reviewAttendance(manager, decision)).rejects.toThrow()
   })
-  it.each(['admin', 'owner'] as const)(
-    'allows audited self-correction for %s without self-approval and honors revocation',
+  it.each(['hr_manager', 'admin', 'owner'] as const)(
+    'allows audited self-correction and self-approval for %s and honors revocation',
     async (role) => {
       const record = await service.checkIn(actor, request())
       time('2026-11-04T17:00:00Z')
@@ -2220,9 +2238,10 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
           actor,
           { userId: actor.id },
         )
+        // A running session has nothing to decide yet; the form itself waits for the end.
         expect(before?.sessions[0]).toMatchObject({
           canCorrect: true,
-          canReview: false,
+          canReview: true,
         })
         await expect(
           review.correctAttendance(actor, {
@@ -2241,7 +2260,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
           reviewState: 'pending',
           approvedOutsideSeconds: 0,
           revision: 1,
-          canReview: false,
+          canReview: true,
           canCorrect: true,
         })
         expect(
@@ -2261,15 +2280,57 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
           (await service.readEmployeeCorrections(actor, { page: 0 })).items,
         ).toHaveLength(1)
         await expect(review.correctAttendance(actor, input)).rejects.toThrow()
+        const decision = {
+          sessionId: record.id,
+          revision: 1,
+          decision: 'approve',
+          approveOutside: false,
+          reason: 'საკუთარი ჩანაწერის დადასტურება',
+        }
+        // Each part of the grant is required, whatever the client was shown.
+        for (const denied of [
+          'attendance.review.self',
+          'attendance.review.team',
+          'attendance.read.all',
+        ]) {
+          await sql().query(
+            'UPDATE "user" SET permission_overrides = $1 WHERE id = $2',
+            [JSON.stringify({ allow: [], deny: [denied] }), actor.id],
+          )
+          await expect(
+            review.reviewAttendance(actor, decision),
+          ).rejects.toThrow()
+        }
+        await sql().query(
+          `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":[]}' WHERE id = $1`,
+          [actor.id],
+        )
+        await review.reviewAttendance(actor, decision)
         await expect(
-          review.reviewAttendance(actor, {
-            sessionId: record.id,
-            revision: 1,
-            decision: 'approve',
-            approveOutside: false,
-            reason: 'საკუთარი ჩანაწერის დადასტურება',
-          }),
+          review.reviewAttendance(actor, { ...decision, revision: 2 }),
         ).rejects.toThrow()
+        const approved = await sql().query(
+          `SELECT s.review_state, a.actor_id FROM attendance_session s
+             JOIN attendance_audit a ON a.target_id = s.id::text AND a.action = 'attendance.approved'
+           WHERE s.id = $1`,
+          [record.id],
+        )
+        expect(approved.rows).toEqual([
+          { review_state: 'approved', actor_id: actor.id },
+        ])
+        // Correcting an approved record returns it to pending.
+        await review.correctAttendance(actor, {
+          ...input,
+          revision: 2,
+          start: '2026-11-04T10:02',
+        })
+        expect(
+          (
+            await companyAttendance.readCompanyAttendanceUser(actor, {
+              userId: actor.id,
+            })
+          )?.sessions[0],
+        ).toMatchObject({ reviewState: 'pending', revision: 3 })
         await sql().query(
           `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":["attendance.correct.self"]}' WHERE id = $1`,
           [actor.id],
@@ -2284,7 +2345,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         await expect(
           review.correctAttendance(actor, {
             ...input,
-            revision: 1,
+            revision: 3,
             start: '2026-11-04T10:01',
           }),
         ).rejects.toThrow()
@@ -2364,8 +2425,9 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
         before: own.items[0].after,
         after: { startedAt: '2026-11-04T06:01:00.000Z' },
       })
+      // Company-wide correction alone never covers one's own record.
       await sql().query(
-        `UPDATE "user" SET roles='hr_manager' WHERE id='attendance-a'`,
+        `UPDATE "user" SET roles='hr_manager', permission_overrides='{"allow":[],"deny":["attendance.correct.self"]}' WHERE id='attendance-a'`,
       )
       expect(
         (
@@ -2389,7 +2451,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       await review.correctAttendance(administrator, { ...input, revision: 2 })
     } finally {
       await sql().query(
-        `UPDATE "user" SET roles='admin', permission_overrides='{"allow":[],"deny":[]}' WHERE id='review-admin'; UPDATE "user" SET roles='employee' WHERE id='attendance-a'`,
+        `UPDATE "user" SET roles='admin', permission_overrides='{"allow":[],"deny":[]}' WHERE id='review-admin'; UPDATE "user" SET roles='employee', permission_overrides='{"allow":[],"deny":[]}' WHERE id='attendance-a'`,
       )
     }
   })
@@ -3247,7 +3309,7 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     // 20 minutes after the end needs a check; October is before the current month.
     await session(employeeId, '2026-11-02', '2026-11-02T15:20:00Z')
     await session(employeeId, '2026-10-05', '2026-10-05T15:20:00Z')
-    // The HR actor's own flagged record is left out: nobody approves their own.
+    // The HR actor's own flagged record is listed only while they may decide on it.
     await session(managerEmployeeId, '2026-11-02', '2026-11-02T15:30:00Z')
     // A morning cutoff closed this one and blocked the employee: counted once, as blocked.
     const forgotten = await session(
@@ -3285,6 +3347,13 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
       `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":[]}' WHERE id = 'review-manager'`,
     )
 
+    expect((await readAttendanceAttention(manager)).review).toMatchObject({
+      sessions: 2,
+      employeeTotal: 2,
+    })
+    await sql().query(
+      `UPDATE "user" SET permission_overrides = '{"allow":[],"deny":["attendance.review.self"]}' WHERE id = 'review-manager'`,
+    )
     const summary = await readAttendanceAttention(manager)
     expect(summary.since).toBe('2026-11-01')
     expect(summary.blocked).toEqual({
@@ -3414,9 +3483,11 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     expect(
       (await review.listAttendanceForReview(manager, { page: 0 })).items,
     ).toEqual([])
-    await expect(
-      review.attendanceReviewHistory(manager, { sessionId: record.id }),
-    ).rejects.toThrow()
+    // HR may correct its own times, so it reads its own history, but the approval left no trace.
+    expect(
+      (await review.attendanceReviewHistory(manager, { sessionId: record.id }))
+        .items,
+    ).toEqual([])
   })
   it('rolls back approval if its audit cannot be persisted', async () => {
     const record = await service.checkIn(actor, request())

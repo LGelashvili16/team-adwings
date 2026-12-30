@@ -2,6 +2,7 @@ import { format } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 import { useMemo } from 'react'
+import { useListLinkState } from '#/hooks/use-list-return'
 import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
@@ -187,6 +188,7 @@ export function CompanyAttendanceUsersTable({
 }) {
   const navigate = useNavigate()
   const tapGuard = useRowTapGuard()
+  const listState = useListLinkState()
   const sort = (search.sort ?? 'name-asc').replace('code-', 'username-')
   const isHistoricalDay = Boolean(
     selectedDate && today && selectedDate !== today,
@@ -263,6 +265,7 @@ export function CompanyAttendanceUsersTable({
                   className="group w-fit rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   to="/manage/attendance/$userId"
                   params={{ userId: row.original.userId }}
+                  state={listState}
                   search={detailSearch}
                 >
                   <span className="group-hover:underline group-hover:underline-offset-4">
@@ -428,6 +431,7 @@ export function CompanyAttendanceUsersTable({
                         <Link
                           to="/manage/attendance/$userId"
                           params={{ userId: row.original.userId }}
+                          state={listState}
                           aria-label={`${clockBlockedLabel}: ${row.original.name}, საათების გადამოწმება და განბლოკვა`}
                         />
                       }
@@ -538,6 +542,7 @@ export function CompanyAttendanceUsersTable({
                   <Link
                     to="/manage/attendance/$userId"
                     params={{ userId: row.original.userId }}
+                    state={listState}
                     search={detailSearch}
                     aria-label={`სესიების ნახვა: ${row.original.name}`}
                   />
@@ -556,6 +561,7 @@ export function CompanyAttendanceUsersTable({
       attendanceColumnLabel,
       canSortAttendance,
       detailSearch,
+      listState,
       search,
       selectedDate,
       sort,
@@ -640,6 +646,7 @@ export function CompanyAttendanceUsersTable({
                 to: '/manage/attendance/$userId',
                 params: { userId: row.original.userId },
                 ...(detailSearch ? { search: detailSearch } : {}),
+                state: listState,
               })
             }}
           >

@@ -42,26 +42,31 @@ export function GpsSetupSheet() {
         </SheetDescription>
       </SheetHeader>
 
-      <Tabs defaultValue="setup" className="min-h-0 flex-1 gap-0">
+      <Tabs defaultValue="base" className="min-h-0 flex-1 gap-0">
         <div className="shrink-0 border-b border-border/60 px-5 py-3 sm:px-6">
           <TabsList aria-label="ინსტრუქციის განყოფილებები">
-            <TabsTrigger value="setup" className="px-3">
+            <TabsTrigger value="base" className="px-3">
               <IconListNumbers aria-hidden="true" />
-              დაყენება
+              ძირითადი <TabNoun />
             </TabsTrigger>
-            <TabsTrigger value="commands" className="px-3">
+            <TabsTrigger value="additional" className="px-3">
               <IconTerminal2 aria-hidden="true" />
-              ბრძანებები
+              დამატებითი <TabNoun />
             </TabsTrigger>
           </TabsList>
         </div>
-        <TabsContent value="setup" className={panelClass}>
+        <TabsContent value="base" className={panelClass}>
           <GpsSetupSteps />
         </TabsContent>
-        <TabsContent value="commands" className={panelClass}>
+        <TabsContent value="additional" className={panelClass}>
           <GpsSetupExtraCommands />
         </TabsContent>
       </Tabs>
     </SheetContent>
   )
+}
+
+/** Two full labels do not fit a phone side by side, so there the noun is only read aloud. */
+function TabNoun() {
+  return <span className="max-sm:sr-only">ბრძანებები</span>
 }

@@ -5,11 +5,11 @@ import { EmployeeRestDayPolicyCard } from '#/features/payroll/components/employe
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { IconArrowLeft } from '@tabler/icons-react'
 import { Alert, AlertDescription } from '#/components/ui/alert'
-import { Button } from '#/components/ui/button'
+import { ListBackLink } from '#/components/common/list-back-link'
 import { Skeleton } from '#/components/ui/skeleton'
 import { hasPermission } from '#/lib/authorization/permissions'
+import { accountSearchSchema } from '../access.schemas'
 import { employeeAccountKeys, employeeAccountQuery } from '../access.queries'
 import {
   assignableRoles,
@@ -30,22 +30,19 @@ import type { AccountAction } from './account-action-content'
 
 function BackLink({ former = false }: { former?: boolean }) {
   return (
-    <Button
-      nativeButton={false}
-      role="link"
-      variant="ghost"
-      size="sm"
-      className="w-fit"
-      render={
+    <ListBackLink
+      searchSchema={accountSearchSchema}
+      renderLink={(search) => (
         <Link
           to="/manage/employees"
-          search={former ? { page: 1, employment: 'former' } : { page: 1 }}
+          search={
+            search ?? (former ? { page: 1, employment: 'former' } : { page: 1 })
+          }
         />
-      }
+      )}
     >
-      <IconArrowLeft data-icon="inline-start" aria-hidden="true" />
       თანამშრომლების ანგარიშები
-    </Button>
+    </ListBackLink>
   )
 }
 

@@ -1,16 +1,18 @@
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { IconArrowLeft } from '@tabler/icons-react'
+import { ListBackLink } from '#/components/common/list-back-link'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
-import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import {
   businessTripDefaultsQuery,
   businessTripQuery,
 } from '../business-trips.queries'
-import { dailyAllowanceInput } from '../business-trips.schemas'
+import {
+  businessTripSearchSchema,
+  dailyAllowanceInput,
+} from '../business-trips.schemas'
 import {
   businessTripStatusLabels,
   businessTripStatusVariants,
@@ -39,16 +41,14 @@ export function BusinessTripEditPage({
   return (
     <section className="flex min-w-0 flex-col gap-section-gap">
       <header className="flex flex-col gap-group-gap">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-fit"
-          nativeButton={false}
-          render={<Link to="/manage/business-trips" />}
+        <ListBackLink
+          searchSchema={businessTripSearchSchema}
+          renderLink={(search) => (
+            <Link to="/manage/business-trips" search={search ?? {}} />
+          )}
         >
-          <IconArrowLeft data-icon="inline-start" aria-hidden="true" />
           მივლინებები
-        </Button>
+        </ListBackLink>
         <div className="flex flex-col gap-group-gap sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">

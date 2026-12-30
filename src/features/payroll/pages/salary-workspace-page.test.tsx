@@ -37,6 +37,8 @@ vi.mock('#/features/employees/employment.functions', () => ({
   discardEmployeeEmployment: vi.fn(),
 }))
 vi.mock('@tanstack/react-router', () => ({
+  useRouter: () => ({ history: { go: vi.fn() } }),
+  useRouterState: () => ({ search: {}, state: { __TSR_index: 0 } }),
   getRouteApi: () => ({
     useRouteContext: () => ({ actor }),
     useSearch: () => ({ page: 1, statementPage: 1 }),

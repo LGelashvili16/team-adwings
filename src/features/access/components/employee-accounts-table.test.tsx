@@ -4,15 +4,19 @@ import { EmployeeAccountsTable } from './employee-accounts-table'
 import type { EmployeeAccountSummary } from '../access.types'
 
 vi.mock('@tanstack/react-router', () => ({
+  useRouter: () => ({ history: { go: vi.fn() } }),
+  useRouterState: () => ({ search: {}, state: { __TSR_index: 0 } }),
   Link: ({
     to,
     params,
     children,
+    state: _state,
     ...props
   }: {
     to: string
     params: { employeeId: string }
     children?: React.ReactNode
+    state?: unknown
   }) => (
     <a href={to.replace('$employeeId', params.employeeId)} {...props}>
       {children}

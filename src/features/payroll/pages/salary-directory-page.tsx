@@ -13,6 +13,7 @@ import { SalaryDirectoryTable } from '../components/salary-directory-table'
 import type { Actor } from '#/lib/authorization/actor'
 import type { SalaryDirectory } from '../salary.types'
 import type { SalaryDirectorySearch } from '../salary.schemas'
+import { useListScrollRestoration } from '#/hooks/use-list-return'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/payroll/')
@@ -44,6 +45,7 @@ function SalaryDirectoryResults({
 }) {
   const query = useQuery(salaryDirectoryQuery(actor.id, search))
   const view = query.data?.ok ? query.data.value : null
+  useListScrollRestoration(!query.isPending)
 
   // The filters keep one position in the tree for every query state, so a
   // search commit never remounts the input someone is typing in.

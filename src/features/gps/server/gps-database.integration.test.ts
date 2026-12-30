@@ -55,6 +55,9 @@ beforeAll(async () => {
     readFileSync('drizzle/0045_gps_telemetry_diagnostics.sql', 'utf8'),
   )
   await client.query(readFileSync('drizzle/0046_gps_device_phone.sql', 'utf8'))
+  await client.query(
+    readFileSync('drizzle/0119_gps_device_removal.sql', 'utf8'),
+  )
 })
 
 afterAll(async () => {

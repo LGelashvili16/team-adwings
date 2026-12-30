@@ -1,7 +1,10 @@
 import '@tanstack/react-start/server-only'
 import { endOfMonth, format, parseISO } from 'date-fns'
 import { hasPermission } from '#/lib/authorization/permissions'
-import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
+import {
+  authorizeAttendanceWorkspace,
+  canReviewOwnAttendance,
+} from './attendance-review.policy.server'
 import {
   activeClockBlock,
   activeNightLock,
@@ -226,11 +229,12 @@ export async function readCompanyAttendanceUser(
       )
       if (!result) return null
       const canReview =
-        result.subject.userId !== access.actor.id &&
-        hasPermission(access.actor, 'attendance.review.team') &&
-        (access.company ||
-          (hasPermission(access.actor, 'attendance.read.team') &&
-            result.subject.assigned))
+        result.subject.userId === access.actor.id
+          ? canReviewOwnAttendance(access.actor)
+          : hasPermission(access.actor, 'attendance.review.team') &&
+            (access.company ||
+              (hasPermission(access.actor, 'attendance.read.team') &&
+                result.subject.assigned))
       const serverNow = now.toISOString()
       const canCorrect =
         result.subject.userId === access.actor.id

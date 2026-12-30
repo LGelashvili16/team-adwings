@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { format } from 'date-fns'
@@ -11,11 +18,14 @@ import { GpsMapView } from '../components/gps-map-view'
 import { gpsSearchSchema } from '../gps.schemas'
 import type { ComponentProps, ReactNode } from 'react'
 
-const { getHistory, getMapDevices, saveDevice } = vi.hoisted(() => ({
-  getHistory: vi.fn(),
-  getMapDevices: vi.fn(),
-  saveDevice: vi.fn(),
-}))
+const { deleteDevice, getHistory, getMapDevices, saveDevice } = vi.hoisted(
+  () => ({
+    deleteDevice: vi.fn(),
+    getHistory: vi.fn(),
+    getMapDevices: vi.fn(),
+    saveDevice: vi.fn(),
+  }),
+)
 vi.mock('../gps.functions', () => ({
   getGpsDiagnostics: async () => [
     { kind: 'heartbeat', receivedAt: tracker.lastContactAt },
@@ -28,6 +38,7 @@ vi.mock('../gps.functions', () => ({
   getGpsHistory: getHistory,
   getGpsMapDevices: getMapDevices,
   updateGpsDevice: saveDevice,
+  deleteGpsDevice: deleteDevice,
 }))
 const { readGeofenceSettings, saveGeofenceSettings } = vi.hoisted(() => ({
   readGeofenceSettings: vi.fn(async () => ({
@@ -67,20 +78,31 @@ vi.mock('../components/gps-history-map', () => ({
   ),
 }))
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }))
+// One object, like the router's own state: a new one per read would never settle.
+const routerState = vi.hoisted(() => ({
+  search: {},
+  state: { __TSR_index: 0 },
+}))
 vi.mock('@tanstack/react-router', () => ({
   ClientOnly: ({ children }: { children: ReactNode }) => children,
+  useRouter: () => ({ history: { go: vi.fn() } }),
+  useRouterState: () => routerState,
+  useElementScrollRestoration: () => undefined,
   Link: ({
     to,
     search,
     params,
+    state,
     ...props
   }: ComponentProps<'a'> & {
     to: string
+    state?: { listOrigin?: unknown }
     search?: { page?: number }
     params?: { deviceId: string }
   }) => (
     <a
       {...props}
+      data-keeps-list={Boolean(state?.listOrigin)}
       href={`${params ? to.replace('$deviceId', params.deviceId) : to}${search?.page ? `?page=${search.page}` : ''}`}
     />
   ),
@@ -129,6 +151,17 @@ function showPage(canManage: boolean, q = '') {
       />
     </QueryClientProvider>,
   )
+}
+
+/** Opens the tracker card's three-dot menu and picks one action. */
+async function chooseDeviceAction(
+  user: ReturnType<typeof userEvent.setup>,
+  action: string,
+) {
+  await user.click(
+    await screen.findByRole('button', { name: `${tracker.name}: მოქმედებები` }),
+  )
+  await user.click(await screen.findByRole('menuitem', { name: action }))
 }
 
 it('lets GPS managers edit and explicitly save the diameter in the map legend', async () => {
@@ -252,7 +285,7 @@ it('selects a tracker from its card and opens its popup on the map', async () =>
   expect(
     screen.queryByRole('button', { name: 'მოწყობილობის დამატება' }),
   ).toBeNull()
-  expect(screen.queryByRole('button', { name: /რედაქტირება/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /მოქმედებები/ })).toBeNull()
   await user.click(list.getByRole('button', { name: /სატესტო ტრეკერი/ }))
   const popup = within(map).getByRole('group', {
     name: 'სატესტო ტრეკერი: დეტალები',
@@ -261,6 +294,13 @@ it('selects a tracker from its card and opens its popup on the map', async () =>
   expect(
     within(popup).getByRole('link', { name: 'მოწყობილობის ისტორია' }),
   ).toHaveAttribute('href', `/manage/gps/${tracker.id}`)
+  // Both ways to the history remember this list for its back link.
+  expect(
+    within(popup).getByRole('link', { name: 'მოწყობილობის ისტორია' }),
+  ).toHaveAttribute('data-keeps-list', 'true')
+  expect(
+    list.getByRole('link', { name: 'სატესტო ტრეკერი: ისტორია' }),
+  ).toHaveAttribute('data-keeps-list', 'true')
   await user.click(within(popup).getByRole('button', { name: 'დახურვა' }))
   expect(within(map).queryByRole('group')).toBeNull()
   const pin = within(map).getByRole('button', { name: /სატესტო ტრეკერი, ბოლო/ })
@@ -326,6 +366,11 @@ it('indicates truncated Jobs GPS results and hides cached pins after a failed re
     name: /სატესტო ტრეკერი, ბოლო/,
   })
   expect(screen.getByText('ნაჩვენებია 1 / 210 მოწყობილობა.')).toBeVisible()
+  // The jobs map is not the GPS list, so the history must not return to it.
+  fireEvent.click(pin)
+  expect(
+    screen.getByRole('link', { name: 'მოწყობილობის ისტორია' }),
+  ).toHaveAttribute('data-keeps-list', 'false')
   getMapDevices.mockRejectedValueOnce(new Error('Denied'))
   await act(() => client.refetchQueries())
   expect(
@@ -478,7 +523,7 @@ it('registers a named tracker with its leading zeroes and refreshes the director
   await user.type(phoneInput, '555 12 34 56')
   await user.click(within(editor).getByRole('button', { name: 'შენახვა' }))
   expect(
-    await screen.findByRole('button', { name: `${tracker.name}: რედაქტირება` }),
+    await screen.findByRole('button', { name: `${tracker.name}: მოქმედებები` }),
   ).toBeVisible()
   expect(saveDevice).toHaveBeenCalledWith({
     data: {
@@ -527,9 +572,7 @@ it('requires a valid phone number when editing a GPS device', async () => {
   })
   const user = userEvent.setup()
   showPage(true)
-  await user.click(
-    await screen.findByRole('button', { name: `${tracker.name}: რედაქტირება` }),
-  )
+  await chooseDeviceAction(user, 'რედაქტირება')
   const editor = await screen.findByRole('dialog', {
     name: 'მოწყობილობის რედაქტირება',
   })
@@ -600,8 +643,108 @@ it('shows TK905 4G setup commands with example values and copies them', async ()
     'adminip123456 203.0.113.10 15505',
   )
 
-  await user.click(within(guide).getByRole('tab', { name: 'ბრძანებები' }))
+  expect(
+    within(guide).getByRole('tab', { name: 'ძირითადი ბრძანებები' }),
+  ).toHaveAttribute('aria-selected', 'true')
+  expect(within(guide).getByLabelText('მდებარეობა: G123456#')).toBeVisible()
+  // The printed manual opens full size, outside the sheet.
+  for (const [pages, href] of [
+    ['გვერდები 1-6', '/gps/tk905-manual-1.webp'],
+    ['გვერდები 7-12', '/gps/tk905-manual-2.webp'],
+  ]) {
+    const photo = within(guide).getByRole('link', { name: new RegExp(pages) })
+    expect(photo).toHaveAttribute('href', href)
+    expect(photo).toHaveAttribute('target', '_blank')
+  }
+
+  await user.click(
+    within(guide).getByRole('tab', { name: 'დამატებითი ბრძანებები' }),
+  )
   expect(
     within(guide).getByLabelText('ქარხნული პარამეტრები: begin123456'),
   ).toBeVisible()
+  // The warning is visible before the password command is sent.
+  expect(
+    within(guide).getByText(/ყველა ბრძანებაში 123456-ის ნაცვლად ახალი/),
+  ).toBeVisible()
+  // Base commands are not repeated among the additional ones.
+  for (const base of ['G123456#', 'check123456', 'GPRS123456'])
+    expect(within(guide).queryByText(base)).not.toBeInTheDocument()
+
+  expect(screen.queryByText(/5 წუთი უძრაობის შემდეგ/)).not.toBeInTheDocument()
+  await user.click(
+    within(guide).getByRole('button', {
+      name: 'ძილი უძრაობისას: განმარტება',
+    }),
+  )
+  expect(await screen.findByText(/5 წუთი უძრაობის შემდეგ/)).toBeVisible()
+})
+
+it('deletes a tracker after confirmation and explains why a busy one is kept', async () => {
+  getMapDevices.mockResolvedValue({ devices: [tracker], total: 1 })
+  deleteDevice.mockResolvedValueOnce({
+    ok: false,
+    reason: 'open_jobs',
+    openJobs: 2,
+  })
+  const user = userEvent.setup()
+  showPage(true)
+  await chooseDeviceAction(user, 'წაშლა')
+  const dialog = await screen.findByRole('dialog', {
+    name: 'მოწყობილობის წაშლა',
+  })
+  expect(dialog).toHaveTextContent('სატესტო ტრეკერი')
+  expect(dialog).toHaveTextContent('6 თვის შემდეგ')
+  expect(deleteDevice).not.toHaveBeenCalled()
+
+  await user.click(within(dialog).getByRole('button', { name: 'წაშლა' }))
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+    'მიბმულია აქტიურ სამუშაოებზე (2)',
+  )
+
+  deleteDevice.mockResolvedValueOnce({ ok: true })
+  getMapDevices.mockResolvedValue({ devices: [], total: 0 })
+  await user.click(within(dialog).getByRole('button', { name: 'წაშლა' }))
+  expect(deleteDevice).toHaveBeenLastCalledWith({
+    data: { id: tracker.id, version: tracker.version },
+  })
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(
+    await screen.findByText('GPS მოწყობილობები ჯერ არ არის დამატებული.'),
+  ).toBeVisible()
+})
+
+it('explains the recording switch only after its info button is pressed', async () => {
+  getMapDevices.mockResolvedValue({ devices: [tracker], total: 1 })
+  const user = userEvent.setup()
+  showPage(true)
+  await chooseDeviceAction(user, 'რედაქტირება')
+  const recording = await screen.findByRole('switch', {
+    name: 'მოწყობილობა ჩართულია',
+  })
+  expect(screen.queryByText(/ახალი მდებარეობა აღარ ჩაიწერება/)).toBeNull()
+  await user.click(
+    screen.getByRole('button', { name: 'რა ხდება მოწყობილობის გამორთვისას' }),
+  )
+  expect(
+    await screen.findByText(/ახალი მდებარეობა აღარ ჩაიწერება/),
+  ).toBeVisible()
+  expect(recording).toBeChecked()
+})
+
+it('returns focus to the card menu after its dialog is dismissed', async () => {
+  getMapDevices.mockResolvedValue({ devices: [tracker], total: 1 })
+  const user = userEvent.setup()
+  showPage(true)
+  for (const action of ['რედაქტირება', 'წაშლა']) {
+    await chooseDeviceAction(user, action)
+    await screen.findByRole('dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: `${tracker.name}: მოქმედებები` }),
+      ).toHaveFocus(),
+    )
+  }
 })

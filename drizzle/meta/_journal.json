@@ -834,6 +834,13 @@
       "when": 1798148746285,
       "tag": "0118_access_audit_target_index",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1798612711102,
+      "tag": "0119_gps_device_removal",
+      "breakpoints": true
     }
   ]
 }

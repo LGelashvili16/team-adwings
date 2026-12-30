@@ -9,19 +9,24 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from '#/components/ui/popover'
+import { cn } from '#/lib/utils'
 
 /**
  * Icon-only button beside a page title that opens a short explanation of a page-wide rule,
- * such as how long data is kept. Children are the explanation paragraphs.
+ * such as how long data is kept. Children are the explanation paragraphs. Use `plain` beside a
+ * field label, where only the icon shows, without a button frame.
  */
 export function InfoPopover({
   label,
   title,
+  plain = false,
   children,
 }: {
   /** Georgian accessible name and tooltip of the icon button. */
   label: string
   title: string
+  /** Shows only the icon, without the raised round button. */
+  plain?: boolean
   children: ReactNode
 }) {
   return (
@@ -30,10 +35,14 @@ export function InfoPopover({
         render={
           <Button
             type="button"
-            variant="outline"
-            depth="raised"
-            size="icon-sm"
-            className="rounded-full text-muted-foreground"
+            variant={plain ? 'ghost' : 'outline'}
+            depth={plain ? undefined : 'raised'}
+            size={plain ? 'icon-xs' : 'icon-sm'}
+            className={cn(
+              'rounded-full text-muted-foreground',
+              plain &&
+                'hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent [&_svg]:size-4!',
+            )}
             aria-label={label}
             title={label}
           />

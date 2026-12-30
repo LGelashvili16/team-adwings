@@ -14,25 +14,43 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 
-/** Website-managed JT808 tracker identity. Leading zeroes are preserved in the configured identifier. */
+/**
+ * Website-managed JT808 tracker identity; one row per physical tracker. Leading zeroes are preserved
+ * in the configured identifier. Rows are never hard-deleted: job visits, office crossings and travel
+ * legs that payroll and attendance rely on reference them. Deleting a tracker in the interface sets
+ * `removedAt`, and adding the same identifier again restores the row with its history.
+ */
 export const gpsDevice = pgTable(
   'gps_device',
   {
+    /** Stable internal identity referenced by positions, jobs and payroll evidence. */
     id: uuid('id').defaultRandom().primaryKey(),
+    /** Display name chosen by GPS managers, 1 to 100 characters. */
     name: text('name').notNull(),
+    /** Identifier the tracker sends, digits only, exactly as entered including leading zeroes. */
     reportedId: text('reported_id').notNull(),
+    /** Generated identifier without leading zeroes; unique, and used to match incoming packets. */
     canonicalId: text('canonical_id').generatedAlwaysAs(
       sql`ltrim("reported_id", '0')`,
     ),
     /** Optional SIM or tracker contact phone number; null when not provided. */
     phone: text('phone'),
+    /** Whether the receiver accepts this tracker's packets; false stops recording and hides it from maps and job selection. */
     enabled: boolean('enabled').notNull().default(true),
+    /** Optimistic concurrency revision, increased by every registry change. */
     version: integer('version').notNull().default(1),
     /** Receipt time of the newest authenticated, supported packet. */
     lastContactAt: timestamp('last_contact_at', { withTimezone: true }),
+    /** UTC instant when a manager deleted the tracker; null while it is in the registry. */
+    removedAt: timestamp('removed_at', { withTimezone: true }),
   },
   (t) => [
     unique('gps_device_identity').on(t.canonicalId),
+    // Everything that records or offers trackers filters on `enabled`, so a removed one must be off.
+    check(
+      'gps_device_removed_disabled',
+      sql`${t.removedAt} is null or not ${t.enabled}`,
+    ),
     check(
       'gps_device_name_valid',
       sql`length(trim(${t.name})) between 1 and 100`,

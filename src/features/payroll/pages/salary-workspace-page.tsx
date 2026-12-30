@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { IconArrowLeft, IconEdit } from '@tabler/icons-react'
+import { IconEdit } from '@tabler/icons-react'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Button } from '#/components/ui/button'
 import { Card } from '#/components/ui/card'
@@ -9,6 +9,7 @@ import { Skeleton } from '#/components/ui/skeleton'
 import { DataPagination } from '#/components/common/data-pagination'
 import { accountInitials } from '#/features/access/access.presentation'
 import { hasPermission } from '#/lib/authorization/permissions'
+import { salaryDirectorySchema } from '../salary.schemas'
 import { employeeSalaryQuery } from '../salary.queries'
 import { SalarySummary } from '../components/salary-summary'
 import { SalaryHistory } from '../components/salary-history'
@@ -17,6 +18,7 @@ import { EmployeeRestDayPolicyCard } from '../components/employee-rest-day-polic
 import { SalaryStartDateNotice } from '../components/salary-start-date-notice'
 import type { Actor } from '#/lib/authorization/actor'
 import type { SalaryEmployee } from '../salary.types'
+import { ListBackLink } from '#/components/common/list-back-link'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const employeeRoute = getRouteApi('/_authenticated/manage/payroll/$userId')
@@ -88,17 +90,14 @@ export function SalaryWorkspace({
   )
   return (
     <div className="flex w-full min-w-0 flex-col gap-section-gap">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="w-fit"
-        nativeButton={false}
-        role="link"
-        render={<Link to="/manage/payroll" />}
+      <ListBackLink
+        searchSchema={salaryDirectorySchema}
+        renderLink={(search) => (
+          <Link to="/manage/payroll" search={search ?? {}} />
+        )}
       >
-        <IconArrowLeft data-icon="inline-start" aria-hidden="true" />
         თანამშრომლების ხელფასები
-      </Button>
+      </ListBackLink>
       <Card className="rounded-2xl bg-linear-to-br from-muted/60 via-card to-card px-4 py-5 shadow-card sm:px-6">
         {header}
       </Card>
@@ -155,6 +154,7 @@ export function SalaryWorkspace({
                       to="/manage/payroll/$userId"
                       params={{ userId }}
                       search={{ page: next }}
+                      state={true}
                       resetScroll={false}
                     />
                   )}
