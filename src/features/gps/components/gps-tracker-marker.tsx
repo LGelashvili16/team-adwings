@@ -1,12 +1,12 @@
 import { useId, useRef } from 'react'
 import { Link } from '@tanstack/react-router'
-import { IconGps, IconX } from '@tabler/icons-react'
+import { IconX } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import { Button, buttonVariants } from '#/components/ui/button'
 import { MapMarker } from '#/components/ui/map'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 import { cn } from '#/lib/utils'
-import { formatGpsFixAge, isGpsFixStale } from '../gps.rules'
+import { formatGpsFixAge, gpsTrackerLabel, isGpsFixStale } from '../gps.rules'
 import { gpsTimeZone } from '../gps.schemas'
 import { GpsBatteryLevel } from './gps-battery-level'
 import type { ListLinkState } from '#/hooks/use-list-return'
@@ -18,6 +18,8 @@ type Props = {
   selected: boolean
   onSelect: (id: string | null) => void
   now: number
+  /** Sideways shift in pixels that clears neighboring pins; a line leads back to the real spot. */
+  offsetX?: number
   /** The GPS device list to return to from the history page; absent on other maps. */
   listState?: ListLinkState
 }
@@ -29,6 +31,27 @@ function pinBatteryDotClass(percent: number | null) {
   return 'bg-emerald-500'
 }
 
+/** Joins a shifted pin's tip to the tracker's real position. */
+function PositionLine({ offsetX }: { offsetX: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute bottom-0 left-1/2 h-0.5 rounded-full bg-foreground/70"
+      style={{
+        width: Math.abs(offsetX),
+        translate: offsetX > 0 ? '-100%' : undefined,
+      }}
+    >
+      <span
+        className={cn(
+          'absolute top-1/2 size-2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-background',
+          offsetX > 0 ? '-left-1' : '-right-1',
+        )}
+      />
+    </span>
+  )
+}
+
 function Pin({
   device,
   selected,
@@ -37,12 +60,13 @@ function Pin({
   onSelect,
   pinRef,
   popupId,
-}: Omit<Props, 'now' | 'listState'> & {
+}: Omit<Props, 'now' | 'listState' | 'offsetX'> & {
   stale: boolean
   age: string
   pinRef: Ref<HTMLButtonElement>
   popupId: string
 }) {
+  const label = gpsTrackerLabel(device.name)
   return (
     <>
       <div className="relative flex flex-col items-center">
@@ -71,15 +95,23 @@ function Pin({
           className={cn(
             'relative z-10 size-11 rounded-full border-2 shadow-md motion-safe:transition-transform motion-safe:hover:scale-105 focus-visible:ring-4',
             stale
-              ? 'border-dashed border-amber-500/80 bg-card text-amber-700 hover:bg-card hover:text-amber-700 focus-visible:ring-amber-500/40 dark:bg-card dark:text-amber-400 dark:hover:bg-card dark:hover:text-amber-300'
-              : 'border-white bg-emerald-600 text-white hover:bg-emerald-500 hover:text-white focus-visible:ring-emerald-500/50 dark:border-white/90 dark:bg-emerald-600 dark:hover:bg-emerald-500',
+              ? 'border-dashed border-amber-500/80 bg-card text-amber-700 hover:bg-card hover:text-amber-700 aria-expanded:bg-card aria-expanded:text-amber-700 focus-visible:ring-amber-500/40 dark:bg-card dark:text-amber-400 dark:hover:bg-card dark:hover:text-amber-300 dark:aria-expanded:text-amber-400'
+              : 'border-white bg-emerald-700 text-white hover:bg-emerald-600 hover:text-white aria-expanded:bg-emerald-700 aria-expanded:text-white focus-visible:ring-emerald-500/50 dark:border-white/90 dark:bg-emerald-700 dark:hover:bg-emerald-600',
             selected &&
               (stale
                 ? 'scale-110 ring-4 ring-amber-500/35 ring-offset-2 ring-offset-background'
                 : 'scale-110 ring-4 ring-emerald-600/35 ring-offset-2 ring-offset-background'),
           )}
         >
-          <IconGps className="size-5" aria-hidden="true" />
+          <span
+            aria-hidden="true"
+            className={cn(
+              'leading-none font-bold tabular-nums',
+              label.length > 2 ? 'text-sm' : 'text-lg',
+            )}
+          >
+            {label}
+          </span>
           <span
             aria-hidden="true"
             className={cn(
@@ -94,7 +126,7 @@ function Pin({
             'relative z-0 -mt-2 size-3.5 rotate-45 rounded-[2px] border-r-2 border-b-2 shadow-sm',
             stale
               ? 'border-amber-500/80 bg-card'
-              : 'border-white bg-emerald-600 dark:border-white/90',
+              : 'border-white bg-emerald-700 dark:border-white/90',
           )}
         />
       </div>
@@ -193,6 +225,7 @@ export function GpsTrackerMarker({
   selected,
   onSelect,
   now,
+  offsetX = 0,
   listState,
 }: Props) {
   const pinRef = useRef<HTMLButtonElement>(null)
@@ -211,6 +244,7 @@ export function GpsTrackerMarker({
       // A live crew position stays visible above job pins (1-4) when a vehicle
       // waits at a job; only a selected job (6) and open popups draw above it.
       priority={5}
+      offsetX={offsetX}
     >
       <div
         className="group relative flex flex-col items-center"
@@ -222,6 +256,8 @@ export function GpsTrackerMarker({
           }
         }}
       >
+        {/* A shift of a few pixels stays within the tip and needs no line. */}
+        {Math.abs(offsetX) > 6 ? <PositionLine offsetX={offsetX} /> : null}
         <Pin
           device={device}
           selected={selected}

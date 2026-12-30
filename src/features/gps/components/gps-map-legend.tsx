@@ -1,4 +1,3 @@
-import { IconGps } from '@tabler/icons-react'
 import { Card, CardContent } from '#/components/ui/card'
 import { cn } from '#/lib/utils'
 import { GpsGeofenceSettings } from './gps-geofence-settings'
@@ -7,7 +6,7 @@ const gpsPinStates = [
   {
     id: 'fresh',
     label: 'აქტიური მდებარეობა',
-    pinClassName: 'border-white bg-emerald-600 text-white dark:border-white/90',
+    pinClassName: 'border-white bg-emerald-700 text-white dark:border-white/90',
   },
   {
     id: 'stale',
@@ -46,11 +45,11 @@ export function GpsMapLegendSections({ className }: { className?: string }) {
               <span
                 aria-hidden="true"
                 className={cn(
-                  'flex size-5 shrink-0 items-center justify-center rounded-full border-2 shadow-2xs',
+                  'flex size-5 shrink-0 items-center justify-center rounded-full border-2 text-[0.625rem] leading-none font-bold shadow-2xs',
                   pinClassName,
                 )}
               >
-                <IconGps className="size-icon-xs" />
+                1
               </span>
               {label}
             </span>

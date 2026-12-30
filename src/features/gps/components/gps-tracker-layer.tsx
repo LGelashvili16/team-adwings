@@ -1,9 +1,43 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useMap } from '#/components/ui/map'
+import { spreadTrackerPins } from '../gps.rules'
 import { useGpsNow } from '../hooks/use-gps-now'
 import { GpsTrackerMarker } from './gps-tracker-marker'
 import type { ListLinkState } from '#/hooks/use-list-return'
 import type { GpsLocatedDevice } from '../gps.queries'
+
+/**
+ * Sideways pin shifts for the current zoom, bearing and pitch. Panning moves every pin equally,
+ * so only those three camera values can change which pins overlap.
+ */
+function usePinOffsets(devices: Array<GpsLocatedDevice>) {
+  const { map, loaded } = useMap()
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!loaded) return () => undefined
+      const events = ['zoom', 'rotate', 'pitch'] as const
+      for (const event of events) map.on(event, onChange)
+      return () => {
+        for (const event of events) map.off(event, onChange)
+      }
+    },
+    [map, loaded],
+  )
+  // The snapshot is a string, so a camera change that moves no pin causes no render.
+  const offsets = useSyncExternalStore(
+    subscribe,
+    () =>
+      loaded
+        ? spreadTrackerPins(
+            devices.map(({ position }) =>
+              map.project([position.longitude, position.latitude]),
+            ),
+          ).join()
+        : '',
+    () => '',
+  )
+  return offsets ? offsets.split(',').map(Number) : []
+}
 
 /** Tracker markers for any map. Selecting a tracker, from a pin or elsewhere, centers it below room for its popup. */
 export function GpsTrackerLayer({
@@ -37,13 +71,15 @@ export function GpsTrackerLayer({
     })
   }, [map, loaded, selectedId])
   const now = useGpsNow()
-  return devices.map((device) => (
+  const offsets = usePinOffsets(devices)
+  return devices.map((device, index) => (
     <GpsTrackerMarker
       key={device.id}
       device={device}
       selected={device.id === selectedId}
       onSelect={onSelect}
       now={now}
+      offsetX={offsets[index]}
       listState={listState}
     />
   ))

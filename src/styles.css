@@ -634,6 +634,13 @@ a {
   font-family: var(--font-sans);
 }
 
+/* A marker's label belongs to its own stacking context, so the whole marker must rise above its
+   neighbours while it is pointed at. The priority is set inline, hence !important. */
+.app-map .maplibregl-marker:hover,
+.app-map .maplibregl-marker:has(:focus-visible) {
+  z-index: 9 !important;
+}
+
 .dark .maplibregl-ctrl.maplibregl-ctrl-attrib {
   background-color: color-mix(in oklab, var(--card) 92%, transparent);
   color: var(--muted-foreground);

@@ -27,6 +27,56 @@ export function formatGpsFixAge(fixAt: Date, now: number) {
   return `${Math.floor(hours / 24)} დღის წინ`
 }
 
+/**
+ * Short text that tells trackers apart on a pin: the last number in the name (at most three
+ * digits), otherwise the first letters of its first two words. Letters keep their case because
+ * uppercasing Georgian produces Mtavruli characters.
+ */
+export function gpsTrackerLabel(name: string) {
+  const number = name.match(/\d+/g)?.at(-1)
+  if (number) return number.slice(-3)
+  return name
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => Array.from(word)[0])
+    .join('')
+}
+
+/** Distance between the centers of neighboring tracker pins: a 44px head and a small gap. */
+export const gpsPinSpacing = 50
+
+/**
+ * Sideways shifts, in screen pixels, that keep round tracker pins from covering each other.
+ * Pins keep their left-to-right order and move only as far as needed, so the shift fades out
+ * smoothly while zooming in. Trackers at one spot end up in a row centered on it.
+ */
+export function spreadTrackerPins(points: Array<{ x: number; y: number }>) {
+  const xs = points.map((point) => point.x)
+  const order = points.map((_, index) => index)
+  order.sort((a, b) => points[a].x - points[b].x || a - b)
+  // Each pass separates every overlapping pair; long rows need several passes to settle.
+  for (let pass = 0; pass < 100; pass++) {
+    let largestShift = 0
+    for (let i = 0; i < order.length; i++) {
+      for (let j = i + 1; j < order.length; j++) {
+        const left = order[i]
+        const right = order[j]
+        const dy = points[right].y - points[left].y
+        if (Math.abs(dy) >= gpsPinSpacing) continue
+        const needed = Math.sqrt(gpsPinSpacing ** 2 - dy ** 2)
+        const shift = (needed - (xs[right] - xs[left])) / 2
+        if (shift <= 0) continue
+        xs[left] -= shift
+        xs[right] += shift
+        largestShift = Math.max(largestShift, shift)
+      }
+    }
+    if (largestShift < 0.5) break
+  }
+  return xs.map((x, index) => Math.round(x - points[index].x))
+}
+
 /** Trackers whose latest battery report is at or below this percentage need charging. */
 export const gpsLowBatteryPercent = 20
 /** Below this level a tracker may switch off before the next shift, so it is shown in red. */
