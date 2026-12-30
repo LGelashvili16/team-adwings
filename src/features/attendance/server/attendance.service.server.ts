@@ -14,6 +14,7 @@ import {
 } from '#/features/scheduling/server/scheduling.service.server'
 import {
   readApprovedEarlyLeaveTime,
+  readAbsencesForAttendance,
   readApprovedLeaveForAttendance,
 } from '#/features/leave/server/leave.service.server'
 import { workDuringLeaveConfirmations } from '#/features/leave/leave.presentation'
@@ -306,6 +307,19 @@ export async function getAttendanceOverview(
       ...day,
       gpsVisits: gpsByDate.get(day.date) ?? [],
     }))
+    // A full list hides older days, so older absences would sit after a silent gap in the dates.
+    const recentAbsences = await readAbsencesForAttendance(
+      tx,
+      actor.id,
+      {
+        start:
+          recentDates.length === repository.RECENT_ATTENDANCE_DAYS
+            ? recentDates[0]
+            : undefined,
+        end: workday.date,
+      },
+      repository.RECENT_ATTENDANCE_DAYS,
+    )
     const weekDays = await repository.attendanceDays(
       tx,
       employeeId,
@@ -347,6 +361,7 @@ export async function getAttendanceOverview(
         : null,
       today: recent.find((day) => day.date === workday.date) ?? null,
       recent,
+      recentAbsences,
       salaryKind,
       gpsZone: gpsZone
         ? { jobTitle: gpsZone.jobTitle, enteredAt: gpsZone.enteredAt }

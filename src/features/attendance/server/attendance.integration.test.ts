@@ -2795,6 +2795,75 @@ describe.runIf(enabled)('attendance workflow against PostgreSQL', () => {
     ).rejects.toThrow('მიუთითეთ დასრულების დროც')
     expect((await cutoffOf(open.id)).revision).toBe(2)
   })
+  it('shows absences in the own history and to leave reviewers, never in other hours views', async () => {
+    const leaveAdmin: Actor = {
+      ...actor,
+      id: 'review-admin',
+      roles: ['admin'],
+    }
+    await sql().query(
+      `INSERT INTO leave_request (requester_id, kind, start_date, end_date, status, reviewer_id, reviewed_at)
+       VALUES ($1, 'unpaid_day_off', '2026-11-03', '2026-11-03', 'approved', $2, now())`,
+      [actor.id, leaveAdmin.id],
+    )
+    const expected = [
+      expect.objectContaining({
+        kind: 'unpaid_day_off',
+        startDate: '2026-11-03',
+        status: 'approved',
+      }),
+    ]
+    await service.checkIn(actor, request())
+    expect((await service.getAttendanceOverview(actor)).recentAbsences).toEqual(
+      expected,
+    )
+    expect((await service.getAttendanceOverview(other)).recentAbsences).toEqual(
+      [],
+    )
+    const month = { month: '2026-11' }
+    const own = await timesheets.readTimesheets(actor, month, 'self')
+    expect(own.absences).toEqual(expected)
+    // Display rows only: the day off adds no record, day or time.
+    expect(own.totals).toMatchObject({ records: 1, days: 1 })
+    expect(
+      (
+        await timesheets.readTimesheets(
+          actor,
+          { ...month, status: 'approved' },
+          'self',
+        )
+      ).absences,
+    ).toEqual([])
+    expect(
+      (
+        await timesheets.readTimesheets(
+          leaveAdmin,
+          { ...month, userId: actor.id },
+          'company',
+        )
+      ).absences,
+    ).toEqual([])
+    const detail = { userId: actor.id, period: 'week', date: '2026-11-04' }
+    expect(
+      (await companyAttendance.readCompanyAttendanceUser(leaveAdmin, detail))
+        ?.absences,
+    ).toEqual(expected)
+    await sql().query(
+      `UPDATE "user" SET permission_overrides='{"allow":[],"deny":["leave.review"]}' WHERE id=$1`,
+      [leaveAdmin.id],
+    )
+    try {
+      expect(
+        (await companyAttendance.readCompanyAttendanceUser(leaveAdmin, detail))
+          ?.absences,
+      ).toEqual([])
+    } finally {
+      await sql().query(
+        `UPDATE "user" SET permission_overrides=DEFAULT WHERE id=$1`,
+        [leaveAdmin.id],
+      )
+    }
+  })
   it("uses an approved early leave as the day's scheduled end", async () => {
     const userId = (
       await sql().query('SELECT user_id FROM employee WHERE id=$1', [

@@ -16,6 +16,7 @@ import type * as RestDayService from './rest-day-policy.service.server'
 import type * as AttendancePayrollService from './attendance-payroll.service.server'
 import type * as LiveService from './live-payroll.service.server'
 import type * as MonthlyService from './monthly.service.server'
+import type * as LeaveService from '#/features/leave/server/leave.service.server'
 import type { db as Database } from '#/db'
 import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import type { Actor } from '#/lib/authorization/actor'
@@ -32,6 +33,7 @@ let restDayService: typeof RestDayService
 let reviewService: typeof AttendancePayrollService
 let liveService: typeof LiveService
 let monthlyService: typeof MonthlyService
+let leaveService: typeof LeaveService
 let created = false
 
 /** The employee's live salary row as HR and accountants see it. */
@@ -155,6 +157,8 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       reviewService = await import('./attendance-payroll.service.server')
       liveService = await import('./live-payroll.service.server')
       monthlyService = await import('./monthly.service.server')
+      leaveService =
+        await import('#/features/leave/server/leave.service.server')
     }, 30000)
 
     afterAll(async () => {
@@ -570,6 +574,92 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       const converted = await liveRow('ap-fixed')
       expect(converted.adjustments.premiumMinor).toBe(10110 + 1444)
       expect(converted.needsReviewCount).toBe(held.needsReviewCount - 2)
+    })
+
+    it('takes an unpaid day from request to salary, warns when it was worked and pays it once cancelled', async () => {
+      const date = '2026-11-10'
+      const salary = async (userId = 'ap-fixed') =>
+        (await liveRow(userId)).salaryMinor
+      const warning = async () =>
+        (
+          await reviewService.readEmployeeAttendancePayrollDetail(hrActor, {
+            month: '2026-11',
+            userId: 'ap-fixed',
+          })
+        ).items.find((item) => item.itemKind === 'worked_unpaid_day')
+      const request = async (requester: Actor) => {
+        const saved = await leaveService.createLeave(requester, {
+          kind: 'unpaid_day_off',
+          startDate: date,
+          endDate: date,
+          note: '',
+        })
+        return saved.id
+      }
+      const approve = (id: string) =>
+        leaveService.reviewLeave(hrActor, {
+          id,
+          revision: 0,
+          action: 'approved',
+          startDate: date,
+          endDate: date,
+          reason: '',
+        })
+
+      // 2100 GEL over 21 working days: a pending request costs nothing, an approved one 100 GEL.
+      const id = await request(employeeActor)
+      expect(await salary()).toBe(210000)
+      await approve(id)
+      expect(await salary()).toBe(200000)
+      expect(await warning()).toBeUndefined()
+
+      await seedSession(
+        'ap-fixed',
+        date,
+        `${date}T10:00:00+04:00`,
+        `${date}T19:00:00+04:00`,
+      )
+      const item = await warning()
+      expect(item).toMatchObject({ date, reviewStatus: 'needs_review' })
+      expect(await salary()).toBe(200000)
+
+      // Resolving keeps the day unpaid; only cancelling the request pays it again.
+      await reviewService.saveAttendancePayrollDecision(hrActor, {
+        month: '2026-11',
+        userId: 'ap-fixed',
+        itemKey: item!.itemKey,
+        itemKind: item!.itemKind,
+        expectedVersion: 0,
+        sourceHash: item!.sourceHash,
+        action: 'resolved',
+        note: '',
+        reason: '',
+        requestId: randomUUID(),
+      })
+      expect((await warning())?.reviewStatus).toBe('resolved')
+      expect(await salary()).toBe(200000)
+      await leaveService.cancelApprovedLeave(hrActor, {
+        id,
+        revision: 1,
+        reason: '',
+      })
+      expect(await warning()).toBeUndefined()
+      expect(await salary()).toBe(210000)
+      const own = await liveService.readMyLivePayroll(employeeActor, {
+        month: '2026-11',
+      })
+      expect(own).toMatchObject({ salaryMinor: 210000, unpaidLeaveDays: 0 })
+
+      // Hourly pay only ever follows the worked hours.
+      await seedSession(
+        'ap-hourly',
+        '2026-11-11',
+        '2026-11-11T10:00:00+04:00',
+        '2026-11-11T19:00:00+04:00',
+      )
+      const hourly = await salary('ap-hourly')
+      await approve(await request(hourlyActor))
+      expect(await salary('ap-hourly')).toBe(hourly)
     })
 
     it('calculates hourly time bands and overnight splits into the first half and the whole month', async () => {

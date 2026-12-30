@@ -1,4 +1,5 @@
 import { sessionNeedsCheck } from '#/features/attendance/attendance.rules'
+import { isUnpaidLeave } from '#/features/leave/leave.rules'
 import { monthlyBounds } from '../monthly.rules'
 import { DEFAULT_PAYROLL_RATE_RULES } from '../rates/payroll-rates.rules'
 import {
@@ -30,8 +31,8 @@ export type MonthContext = {
   scheduleHasGaps: boolean
   fullMonthEmployed: boolean
   /**
-   * Employed scheduled working days covered by approved unpaid leave. A fixed salary is not
-   * earned on them: the month is prorated by the remaining working days.
+   * Employed scheduled working days covered by an approved unpaid day off or unpaid leave. A
+   * fixed salary is not earned on them: the month is prorated by the remaining working days.
    */
   unpaidLeaveDates: ReadonlySet<string>
   /**
@@ -111,7 +112,7 @@ export function createMonthContext(input: EvaluateMonthInput): MonthContext {
             isDateWithinEmployment(input.employmentPeriods, day.date) &&
             input.approvedLeaves.some(
               (leave) =>
-                leave.kind === 'unpaid_leave' &&
+                isUnpaidLeave(leave.kind) &&
                 leave.startDate <= day.date &&
                 (leave.endDate === null || leave.endDate >= day.date),
             ),

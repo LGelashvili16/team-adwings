@@ -2,6 +2,7 @@ import type { GpsVisitStatus } from '#/db/schema/gps/gps-geofence.schema'
 import type { TravelRouteProvider } from '#/db/schema/gps/gps-travel.schema'
 import type { BusinessTripRouteSource } from '#/db/schema/business-trips/business-trip.schema'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
+import type { AbsenceKind } from '#/features/leave/leave.types'
 import type {
   TravelLegDestinationKind,
   TravelLegOriginKind,
@@ -54,7 +55,7 @@ export type AttendanceSessionInput = {
 }
 
 export type ApprovedLeaveRange = {
-  kind: 'vacation' | 'sick_leave' | 'day_off' | 'unpaid_leave'
+  kind: AbsenceKind
   startDate: string
   endDate: string | null
 }

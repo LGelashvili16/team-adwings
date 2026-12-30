@@ -38,7 +38,7 @@ export const FIXED_OVERTIME_THRESHOLD_SECONDS = 15 * 60
 
 /**
  * Fixed monthly salary items: review flags for missed or incomplete scheduled days (never an
- * automatic deduction), rest-day bonuses where the employee's switch is on, overtime on
+ * automatic deduction) and for approved unpaid days the employee worked, rest-day bonuses where the employee's switch is on, overtime on
  * scheduled days, and the evening and night premium. Bonuses, overtime and the premium are
  * proposals: they count, and the employee sees them, only once HR or an administrator approves
  * or adjusts them.
@@ -95,6 +95,8 @@ export function buildFixedSalaryItems(
           ? restDayBonusItem(ctx, day, daySessions, termOnDay, divisors)
           : null
     if (item) items.push(item)
+    const workedUnpaid = workedUnpaidDayItem(ctx, day, daySessions)
+    if (workedUnpaid) items.push(workedUnpaid)
     if (day.kind === 'scheduled') {
       const overtime = fixedOvertimeItem(
         ctx,
@@ -332,6 +334,51 @@ function scheduledDayItem(
       formula: { sessionIds: daySessions.map((s) => s.id) },
     },
     decision,
+  )
+}
+
+/**
+ * Attendance on a day an approved unpaid request removed from the fixed salary. The warning adds
+ * no money and the deduction stays: HR cancels or corrects the request to pay the day, or
+ * resolves the warning to keep the day unpaid.
+ */
+function workedUnpaidDayItem(
+  ctx: MonthContext,
+  day: EmployeeScheduleDay,
+  daySessions: readonly AttendanceSessionInput[],
+): AttendancePayrollItem | null {
+  if (!ctx.unpaidLeaveDates.has(day.date)) return null
+  // A forgotten after-hours session is not work until HR unblocks it; its own flag covers it.
+  const sessions = daySessions.filter(
+    (session) => !isUncountedForgottenSession(session),
+  )
+  if (sessions.length === 0) return null
+  const itemKey = `worked_unpaid_day:${day.date}`
+  return applyDecision(
+    {
+      itemKey,
+      itemKind: 'worked_unpaid_day',
+      date: day.date,
+      title: `ნამუშევარი უხელფასო დღე (${day.date})`,
+      note: `დამტკიცებულ უხელფასო დღეს (${day.date}) დასწრება დაფიქსირდა`,
+      sourceHash: hashSource({
+        kind: 'worked_unpaid_day',
+        date: day.date,
+        sessions: sessions.map(sessionFingerprint),
+      }),
+      // The incomplete-day item of the same date already carries the time; count it once.
+      calculatedSeconds: daySessions.some(isIncompleteSession)
+        ? 0
+        : sessions.reduce(
+            (sum, session) => sum + closedSessionSeconds(session),
+            0,
+          ),
+      calculatedAmountMinor: 0,
+      flags: ['worked_on_unpaid_day'],
+      stage: 'salary',
+      formula: { sessionIds: sessions.map((session) => session.id) },
+    },
+    ctx.input.decisionsByKey.get(itemKey) ?? null,
   )
 }
 

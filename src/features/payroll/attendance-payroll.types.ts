@@ -15,6 +15,8 @@ import type { SalaryTerm } from './salary.types'
 
 export type AttendancePayrollFlag =
   | 'missing_scheduled_attendance'
+  /** A fixed-salary employee worked on an approved unpaid day; the day stays deducted until HR changes the request. */
+  | 'worked_on_unpaid_day'
   | 'short_rest_day_session'
   | 'incomplete_attendance'
   /** A forgotten after-hours session counts 0 hours until HR unblocks clock-in and confirms or corrects its end. */

@@ -165,9 +165,11 @@ A session the GPS task ended when the job vehicle left (task E) is priced up to 
 
 A fixed salary earns its full agreed amount only when one rate covers every day of a fully employed month. When the first fixed agreement starts after the employee was already employed in that month, the month is prorated by the working days the agreement covers, whether or not anything else (such as unpaid leave) forces proration; before 2026-12-12 such a month paid the full amount until something else triggered proration. The month then carries a `salary_start_check` item (flag `salary_starts_mid_month`, no amount, salary stage) that HR resolves, or clears by moving the agreement's start date back. Employees never see this item. When HR adds a first salary in the salary editor, the start date defaults to the start of the employment period in force (`currentEmploymentStarts`), not today.
 
-### Unpaid leave
+### Unpaid leave and unpaid day off
 
-Approved `unpaid_leave` requests cover employed scheduled working days. A fixed salary is prorated by the remaining paid working days (monthly salary times paid days over the month's working days), even for a full month at one rate; rest days in the leave cost nothing and leave days never raise a missing-day flag. `FixedMonthBase.unpaidLeaveDays` and each proration segment's `unpaidLeaveDays` carry the count to the HR review sheet and to the employee's `/payroll` note. Hourly pay has no recorded time on those days, so nothing else changes.
+Approved `unpaid_leave` (a date range) and `unpaid_day_off` (one date) requests cover employed scheduled working days; `isUnpaidLeave` in `src/features/leave/leave.rules.ts` is the single list of these kinds. A fixed salary is prorated by the remaining paid working days (monthly salary times paid days over the month's working days), even for a full month at one rate; rest days in the leave cost nothing and leave days never raise a missing-day flag. `FixedMonthBase.unpaidLeaveDays` and each proration segment's `unpaidLeaveDays` carry the count to the HR review sheet and to the employee's `/payroll` note. Hourly pay has no recorded time on those days, so nothing else changes.
+
+When a fixed-salary employee has counted attendance on such a day, the month carries a `worked_unpaid_day` item (flag `worked_on_unpaid_day`, no amount, salary stage, migration 0121). The deduction stays: HR cancels or corrects the request to pay the day, which removes the item, or resolves the item to keep the day unpaid. Rejected sessions and forgotten sessions still waiting for an unblock raise no warning, and hourly pay never does because the time is paid.
 
 ### GPS counter
 

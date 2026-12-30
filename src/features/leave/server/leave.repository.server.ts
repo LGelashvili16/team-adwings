@@ -23,7 +23,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { db } from '#/db'
 import { employee, leaveAudit, leaveRequest, user } from '#/db/schema'
 import type { LeaveSearch } from '../leave.schemas'
-import type { ApprovedLeave } from '../leave.types'
+import type { AbsenceHistoryItem, ApprovedLeave } from '../leave.types'
 
 export type LeaveTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -93,6 +93,48 @@ export async function approvedForDate(
   ).at(0)
   if (!row || row.kind === 'early_leave') return null
   return { ...row, kind: row.kind }
+}
+/**
+ * Latest pending or approved whole-day absences of one account that share a day with the range.
+ * They cannot overlap each other, so `limit` bounds the rows of any range.
+ */
+export async function absencesInRange(
+  tx: LeaveTransaction,
+  requesterId: string,
+  range: { start?: string; end: string },
+  limit: number,
+): Promise<AbsenceHistoryItem[]> {
+  const rows = await tx
+    .select({
+      id: leaveRequest.id,
+      kind: leaveRequest.kind,
+      startDate: leaveRequest.startDate,
+      endDate: leaveRequest.endDate,
+      status: leaveRequest.status,
+    })
+    .from(leaveRequest)
+    .where(
+      and(
+        eq(leaveRequest.requesterId, requesterId),
+        inArray(leaveRequest.status, ['pending', 'approved']),
+        ne(leaveRequest.kind, 'early_leave'),
+        lte(leaveRequest.startDate, range.end),
+        range.start
+          ? or(
+              isNull(leaveRequest.endDate),
+              gte(leaveRequest.endDate, range.start),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(desc(leaveRequest.startDate), desc(leaveRequest.id))
+    .limit(limit)
+  // The query already leaves these out; the narrowing keeps the type honest.
+  return rows.flatMap(({ kind, status, ...row }) =>
+    kind === 'early_leave' || (status !== 'pending' && status !== 'approved')
+      ? []
+      : [{ ...row, kind, status }],
+  )
 }
 /** Company-local HH:MM of an approved early leave on that date, or null. */
 export async function approvedEarlyLeaveTime(
@@ -239,6 +281,41 @@ export async function correct(
       .returning()
   ).at(0)
 }
+/**
+ * Cancels an approved request. The review fields then name who cancelled it and why; the audit
+ * keeps the approval. The charge goes back to zero because the balance got its days back in the
+ * same transaction. The approved state and revision are repeated so a competing change wins once.
+ */
+export async function cancelApproved(
+  tx: LeaveTransaction,
+  id: string,
+  revision: number,
+  value: { actorId: string; reason: string; seenByRequester: boolean },
+) {
+  return (
+    await tx
+      .update(leaveRequest)
+      .set({
+        status: 'cancelled',
+        chargedVacationDays: 0,
+        reviewerId: value.actorId,
+        reviewReason: value.reason,
+        reviewedAt: new Date(),
+        revision: revision + 1,
+        ...(value.seenByRequester
+          ? { requesterSeenRevision: revision + 1 }
+          : {}),
+      })
+      .where(
+        and(
+          eq(leaveRequest.id, id),
+          eq(leaveRequest.revision, revision),
+          eq(leaveRequest.status, 'approved'),
+        ),
+      )
+      .returning()
+  ).at(0)
+}
 /** A request is waiting on reviewers while pending; reviewers never review their own. */
 function pendingForReviewer(viewerId: string) {
   return sql<boolean>`(${leaveRequest.status} = 'pending' and ${leaveRequest.requesterId} <> ${viewerId})`
@@ -350,7 +427,8 @@ export async function list(
       status: leaveRequest.status,
       canCancel: requesterId
         ? sql<boolean>`${leaveRequest.status} = 'pending' and ${leaveRequest.reviewedAt} is null`
-        : sql<boolean>`false`,
+        : // Mirrors isCancellableApprovedLeave; one's own needs the same grant as shortening it.
+          sql<boolean>`(${leaveRequest.status} = 'approved' and ${leaveRequest.kind} <> 'early_leave' and ${leaveRequest.startDate} is not distinct from ${leaveRequest.endDate} and (${leaveRequest.requesterId} <> ${viewerId} or ${canCorrectOwn}::boolean))`,
       // An early leave is already applied to that day's attendance, so it is not moved afterwards.
       // One's own leave can only be shortened, which a single day cannot.
       canCorrect: requesterId

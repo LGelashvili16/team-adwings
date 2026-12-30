@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -127,6 +127,45 @@ describe('vacation request and review forms', () => {
       expect(mocks.success).toHaveBeenCalledOnce()
     },
   )
+  it('groups request types and sends an unpaid day off as one date with its pay effect explained', async () => {
+    const user = userEvent.setup()
+    const today = new Date()
+    const date = format(today, 'yyyy-MM-dd')
+    mocks.submit.mockResolvedValue({ ok: true, value: { id: item.id } })
+    renderForm(<LeaveRequestForm onSaved={vi.fn()} />)
+    await user.click(screen.getByRole('combobox', { name: 'მოთხოვნის ტიპი' }))
+    const optionsOf = async (name: string) =>
+      within(await screen.findByRole('group', { name }))
+        .getAllByRole('option')
+        .map((option) => option.textContent)
+    expect(await optionsOf('Day off-ები')).toEqual([
+      'Day off',
+      'უხელფასო Day off',
+    ])
+    expect(await optionsOf('შვებულებები')).toEqual([
+      'შვებულება',
+      'უხელფასო შვებულება',
+    ])
+    expect(await optionsOf('სხვა')).toEqual(['ბიულეტენი', 'ადრე წასვლა'])
+    await user.click(screen.getByRole('option', { name: 'უხელფასო Day off' }))
+    expect(screen.getByText(/ერთი სამუშაო დღის/)).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'დასრულება' }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'თარიღი' }))
+    await user.click(
+      await screen.findByRole('button', {
+        name: format(today, 'EEEE, d MMMM yyyy', { locale: ka }),
+      }),
+    )
+    await user.click(screen.getByRole('button', { name: 'მოთხოვნის გაგზავნა' }))
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce())
+    expect(mocks.submit.mock.calls[0][0].data).toMatchObject({
+      kind: 'unpaid_day_off',
+      startDate: date,
+      endDate: date,
+    })
+  })
   it('collapses a vacation range to one date when switching to a day off', async () => {
     const user = userEvent.setup()
     const today = new Date()

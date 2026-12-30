@@ -3,7 +3,6 @@ import {
   IconX,
   IconCalendarDue,
   IconExclamationMark,
-  IconCheck,
   IconMap2,
   IconBuilding,
 } from '@tabler/icons-react'
@@ -17,10 +16,12 @@ import {
   CardTitle,
 } from '#/components/ui/card'
 import { GpsMapLegendSections } from '#/features/gps/components/gps-map-legend'
-import { jobKinds } from '../jobs.presentation'
+import { jobKinds, jobStatuses } from '../jobs.presentation'
 import { companyOfficeColor, jobGeofenceColor } from '../jobs.geofence'
 import { jobStatusSchema } from '../jobs.schemas'
+import { JobPinShape } from './job-pin-shape'
 import { JobStatusBadge } from './job-status-badge'
+import type { CSSProperties, ReactNode } from 'react'
 import type { ResolvedLocation } from '../job-locations.types'
 import type { JobMapPosition } from '../jobs.types'
 
@@ -74,7 +75,35 @@ export function JobsMapOverlays({
 const legendGroupClass =
   'flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-muted/25 p-3'
 const legendChipClass =
-  'inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card py-1 pr-2.5 pl-1.5 text-xs font-medium text-foreground shadow-2xs'
+  'inline-flex items-center gap-2 rounded-lg border border-border/70 bg-card py-1.5 pr-2.5 pl-2 text-xs font-medium text-foreground shadow-2xs'
+
+/** The job and office pin from the map at a smaller size, with the same outline and icon colors. */
+function LegendPin({
+  fill,
+  color,
+  children,
+}: {
+  fill: string
+  color: string
+  children: ReactNode
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className="job-pin-trigger block shrink-0"
+      // Keeps the tip in proportion: 8px on the 44px map pin.
+      style={{ '--job-pin-tip-height': '5px', color } as CSSProperties}
+    >
+      <span className="relative flex size-7 items-center justify-center">
+        <JobPinShape fill={fill} />
+        {children}
+      </span>
+    </span>
+  )
+}
+
+const CompletedKindIcon = jobKinds.installation.icon
+const CompletedIcon = jobStatuses.completed.icon
 
 export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
   return (
@@ -111,12 +140,12 @@ export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
               const Icon = item.icon
               return (
                 <span key={kind} className={legendChipClass}>
-                  <span
-                    className="flex size-5.5 shrink-0 items-center justify-center rounded-md border shadow-2xs"
-                    style={item.markerStyle}
+                  <LegendPin
+                    fill={item.markerStyle.backgroundColor}
+                    color={item.markerStyle.color}
                   >
-                    <Icon className="size-icon-sm" aria-hidden="true" />
-                  </span>
+                    <Icon className="relative size-3.5" />
+                  </LegendPin>
                   {item.label}
                 </span>
               )
@@ -147,11 +176,11 @@ export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
           aria-label="სამუშაოს დამატებითი ნიშნები"
         >
           <span className="text-caption font-medium">დამატებითი ნიშნები</span>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-stretch gap-2">
             <span className={legendChipClass}>
               <span
                 aria-hidden="true"
-                className="size-5 shrink-0 rounded-full border-2"
+                className="size-7 shrink-0 rounded-full border-2"
                 style={{
                   borderColor: jobGeofenceColor,
                   backgroundColor: `color-mix(in srgb, ${jobGeofenceColor} 20%, transparent)`,
@@ -160,16 +189,9 @@ export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
               გეოზონა
             </span>
             <span className={legendChipClass}>
-              <span
-                aria-hidden="true"
-                className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 text-white"
-                style={{
-                  borderColor: companyOfficeColor,
-                  backgroundColor: companyOfficeColor,
-                }}
-              >
-                <IconBuilding className="size-icon-xs" />
-              </span>
+              <LegendPin fill={companyOfficeColor} color="white">
+                <IconBuilding className="relative size-3.5" />
+              </LegendPin>
               ოფისი და მისი ზონა
             </span>
             <span className={legendChipClass}>
@@ -192,9 +214,22 @@ export function JobsMapLegend({ showGps = false }: { showGps?: boolean }) {
               <span>ჯერ არ გაგიხსნიათ</span>
             </span>
             <span className={legendChipClass}>
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-badge-green-foreground bg-badge-green text-badge-green-foreground">
-                <IconCheck className="size-icon-xs" aria-hidden="true" />
-              </span>
+              {/* Completed pins turn green and keep their job type icon, as on the map. */}
+              <LegendPin
+                fill={jobStatuses.completed.markerStyle.backgroundColor}
+                color={jobStatuses.completed.markerStyle.color}
+              >
+                <CompletedKindIcon className="relative size-3.5" />
+                <span
+                  className="absolute -right-1 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full border"
+                  style={{
+                    ...jobStatuses.completed.markerStyle,
+                    borderColor: 'var(--background)',
+                  }}
+                >
+                  <CompletedIcon className="size-2.5" />
+                </span>
+              </LegendPin>
               დასრულებული სამუშაო
             </span>
           </div>

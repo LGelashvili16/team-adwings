@@ -126,7 +126,7 @@ export function PermissionChoiceField({
         >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent align="end" alignItemWithTrigger={false}>
+        <SelectContent align="end">
           <SelectGroup>
             {choices.map((item) => (
               <SelectItem

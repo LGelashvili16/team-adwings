@@ -31,6 +31,7 @@ function overview(
     lastSessionId: null,
     today: null,
     recent: [],
+    recentAbsences: [],
     salaryKind,
     gpsZone,
     week: { seconds: 0, days: 0, lateSeconds: 0, daily: [] },

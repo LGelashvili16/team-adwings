@@ -5,13 +5,6 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table'
-import {
-  IconCalendarPause,
-  IconCashOff,
-  IconClockShare,
-  IconFirstAidKit,
-  IconSun,
-} from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import {
   Avatar,
@@ -29,25 +22,17 @@ import {
   TableRow,
 } from '#/components/ui/table'
 import type { LeaveItem } from '../leave.types'
+import { CancelApprovedLeaveDialog } from './cancel-approved-leave-dialog'
 import { CancelLeaveDialog } from './cancel-leave-dialog'
 import { CorrectLeaveDialog } from './correct-leave-dialog'
+import { LeaveKindBadge } from './leave-kind-badge'
 import {
   formatLeaveDate,
   formatLeaveEndDate,
-  kindAccentClasses,
-  kindLabels,
   statusLabels,
   statusVariants,
 } from '../leave.presentation'
 import { cn } from '#/lib/utils'
-
-const kindIcons = {
-  day_off: IconCalendarPause,
-  vacation: IconSun,
-  sick_leave: IconFirstAidKit,
-  unpaid_leave: IconCashOff,
-  early_leave: IconClockShare,
-} as const
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, LeaveItem>()
@@ -105,33 +90,20 @@ export function LeaveTable({
           : []),
         helper.accessor('kind', {
           header: 'ტიპი',
-          cell: (info) => {
-            const kind = info.getValue()
-            const Icon = kindIcons[kind]
-            return (
-              <span className="relative inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/25 py-1 pr-2.5 pl-1.5 text-xs font-medium whitespace-nowrap text-foreground">
-                <span
-                  className={cn(
-                    'flex size-5 shrink-0 items-center justify-center rounded-md ring-1 ring-inset',
-                    kindAccentClasses[kind],
-                  )}
-                >
-                  <Icon className="size-icon-xs" aria-hidden="true" />
-                </span>
-                {kindLabels[kind]}
-                {!review && info.row.original.unread ? (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      data-slot="own-leave-unread-dot"
-                      className="absolute -top-1 -right-1 size-2.5 rounded-full bg-destructive ring-2 ring-card"
-                    />
-                    <span className="sr-only">, ახალი განახლება</span>
-                  </>
-                ) : null}
-              </span>
-            )
-          },
+          cell: (info) => (
+            <LeaveKindBadge kind={info.getValue()}>
+              {!review && info.row.original.unread ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    data-slot="own-leave-unread-dot"
+                    className="absolute -top-1 -right-1 size-2.5 rounded-full bg-destructive ring-2 ring-card"
+                  />
+                  <span className="sr-only">, ახალი განახლება</span>
+                </>
+              ) : null}
+            </LeaveKindBadge>
+          ),
         }),
         helper.accessor('startDate', {
           header: 'დაწყება',
@@ -174,7 +146,10 @@ export function LeaveTable({
             <div className="flex flex-col gap-1">
               <p className="max-w-sm whitespace-pre-wrap break-words">
                 {row.original.status === 'cancelled'
-                  ? 'გაუქმებულია თანამშრომლის მიერ'
+                  ? // Only a request cancelled after its approval names who did it.
+                    row.original.reviewerName
+                    ? `დამტკიცების შემდეგ გაუქმდა${row.original.reviewReason ? `: ${row.original.reviewReason}` : ''}`
+                    : 'გაუქმებულია თანამშრომლის მიერ'
                   : row.original.reviewReason ||
                     (row.original.status === 'pending' &&
                     !row.original.reviewerName
@@ -218,6 +193,11 @@ export function LeaveTable({
               ) : null}
               {review && row.original.canCorrect ? (
                 <CorrectLeaveDialog item={row.original} />
+              ) : null}
+              {review &&
+              row.original.status === 'approved' &&
+              row.original.canCancel ? (
+                <CancelApprovedLeaveDialog item={row.original} />
               ) : null}
               {row.original.kind === 'sick_leave' &&
               row.original.endDate === null &&

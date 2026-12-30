@@ -201,7 +201,7 @@ it('explains a reduced fixed salary after approved unpaid leave', async () => {
   })
   renderSection()
   expect(
-    await screen.findByText(/უხელფასო შვებულება: 2 სამუშაო დღე/),
+    await screen.findByText(/უხელფასო Day off ან შვებულება: 2 სამუშაო დღე/),
   ).toBeInTheDocument()
 })
 

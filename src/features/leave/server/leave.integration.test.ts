@@ -237,6 +237,61 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
       vacationRemainingDays: 24,
     })
   })
+  it('approves an unpaid day off with no balance left and lists it for the attendance history', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-05T08:00:00Z'))
+    await expect(
+      service.createLeave(actor, {
+        ...input,
+        kind: 'unpaid_day_off',
+        endDate: '2026-11-10',
+      }),
+    ).rejects.toThrow()
+    const unpaid = await service.createLeave(actor, {
+      ...input,
+      kind: 'unpaid_day_off',
+    })
+    const history = (start: string, end: string) =>
+      database!.transaction((tx) =>
+        service.readAbsencesForAttendance(tx, actor.id, { start, end }),
+      )
+    const expected = {
+      id: unpaid.id,
+      kind: 'unpaid_day_off',
+      startDate: '2026-11-09',
+      endDate: '2026-11-09',
+    }
+    expect(await history('2026-11-01', '2026-11-30')).toEqual([
+      { ...expected, status: 'pending' },
+    ])
+    const before = await allowance.readOwnDayOffBalance(actor)
+    await service.reviewLeave(hr, decision(unpaid.id))
+    expect(await allowance.readOwnDayOffBalance(actor)).toEqual(before)
+    expect(await history('2026-11-09', '2026-11-09')).toEqual([
+      { ...expected, status: 'approved' },
+    ])
+    expect(await history('2026-11-10', '2026-11-30')).toEqual([])
+    // An early leave keeps the day a working day and a rejected request changed nothing.
+    await service.createLeave(actor, {
+      ...input,
+      kind: 'early_leave',
+      startDate: '2026-11-11',
+      endDate: '2026-11-11',
+      leaveTime: '16:00',
+    })
+    const rejected = await service.createLeave(actor, {
+      ...input,
+      kind: 'unpaid_day_off',
+      startDate: '2026-11-12',
+      endDate: '2026-11-12',
+    })
+    await service.reviewLeave(hr, {
+      ...decision(rejected.id, 'rejected'),
+      startDate: '2026-11-12',
+      endDate: '2026-11-12',
+    })
+    expect(await history('2026-11-10', '2026-11-30')).toEqual([])
+  })
   it('opens and approves sick leave without charging either allowance, then records the last sick day', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-12T08:00:00Z'))
@@ -1203,6 +1258,171 @@ describe.runIf(enabled)('vacation workflow against isolated PostgreSQL', () => {
     ).rejects.toThrow('შეიცვალა')
     await expect(service.createLeave(actor, input)).resolves.toHaveProperty(
       'id',
+    )
+  })
+  it('lets a reviewer cancel an approved unpaid day, frees the date and tells the employee', async () => {
+    const request = await service.createLeave(actor, {
+      ...input,
+      kind: 'unpaid_day_off',
+    })
+    const cancellation = { id: request.id, revision: 1, reason: 'იმუშავა' }
+    // A pending request is decided, not cancelled, by a reviewer.
+    await expect(
+      service.cancelApprovedLeave(hr, { ...cancellation, revision: 0 }),
+    ).rejects.toThrow('შეიცვალა')
+    await service.reviewLeave(hr, decision(request.id))
+    const canCancel = async (viewer: Actor, review: boolean) =>
+      (await service.listLeave(viewer, {}, review)).items[0].canCancel
+    expect(await canCancel(administrator, true)).toBe(true)
+    expect(await canCancel(actor, false)).toBe(false)
+    for (const denied of [null, actor, { ...actor, id: 'vacation-other' }])
+      await expect(
+        service.cancelApprovedLeave(denied, cancellation),
+      ).rejects.toThrow()
+    await service.cancelApprovedLeave(administrator, cancellation)
+    expect(
+      (await service.listLeave(actor, { status: 'cancelled' })).items[0],
+    ).toMatchObject({
+      status: 'cancelled',
+      reviewReason: 'იმუშავა',
+      reviewerName: 'ადმინისტრატორი',
+      unread: true,
+    })
+    expect(await canCancel(administrator, true)).toBe(false)
+    expect(
+      await database!.transaction((tx) =>
+        service.readApprovedLeaveForAttendance(tx, actor.id, input.startDate),
+      ),
+    ).toBeNull()
+    expect(
+      (
+        await sql().query(
+          `SELECT actor_id, reason, before->>'status' AS before FROM leave_audit WHERE request_id=$1 AND action='cancelled'`,
+          [request.id],
+        )
+      ).rows,
+    ).toEqual([
+      { actor_id: administrator.id, reason: 'იმუშავა', before: 'approved' },
+    ])
+    expect(
+      (
+        await sql().query(
+          'SELECT recipient_id FROM notification WHERE event_key=$1',
+          [`leave:${request.id}:2:cancelled`],
+        )
+      ).rows,
+    ).toEqual([{ recipient_id: actor.id }])
+    // Unpaid days use no balance, so none is written.
+    expect(
+      (await sql().query('SELECT count(*)::int AS count FROM day_off_balance'))
+        .rows[0].count,
+    ).toBe(0)
+    await expect(
+      service.cancelApprovedLeave(hr, { ...cancellation, revision: 2 }),
+    ).rejects.toThrow('შეიცვალა')
+    await expect(service.createLeave(actor, input)).resolves.toHaveProperty(
+      'id',
+    )
+  })
+  it('returns the used Day off or vacation day exactly once when approval is cancelled', async () => {
+    const balance = async () => {
+      const view = await allowance.readOwnDayOffBalance(actor)
+      return [view.remainingDays, view.vacationRemainingDays]
+    }
+    const start = await balance()
+    for (const [kind, used] of [
+      ['day_off', [2, 23]],
+      ['vacation', [3, 23]],
+    ] as const) {
+      const request = await service.createLeave(actor, { ...input, kind })
+      await service.reviewLeave(hr, decision(request.id))
+      expect(await balance()).toEqual(used)
+      const results = await Promise.allSettled(
+        [hr, administrator].map((reviewer) =>
+          service.cancelApprovedLeave(reviewer, {
+            id: request.id,
+            revision: 1,
+            reason: '',
+          }),
+        ),
+      )
+      expect(results.filter((row) => row.status === 'fulfilled')).toHaveLength(
+        1,
+      )
+      expect(await balance()).toEqual(start)
+    }
+    expect(
+      (
+        await sql().query(
+          `SELECT count(*)::int AS count FROM day_off_allowance_audit WHERE action='returned'`,
+        )
+      ).rows[0].count,
+    ).toBe(2)
+  })
+  it('returns only the carried-over vacation day after the Day off limit was reset', async () => {
+    const request = await service.createLeave(actor, input)
+    await service.reviewLeave(hr, decision(request.id))
+    await sql().query(
+      `UPDATE leave_request SET reviewed_at = reviewed_at - interval '1 year'; UPDATE day_off_balance SET period_year = period_year - 1, vacation_period_year = vacation_period_year - 1`,
+    )
+    const before = await allowance.readOwnDayOffBalance(actor)
+    expect(before.remainingDays).toBe(3)
+    await service.cancelApprovedLeave(hr, {
+      id: request.id,
+      revision: 1,
+      reason: '',
+    })
+    const after = await allowance.readOwnDayOffBalance(actor)
+    expect(after.remainingDays).toBe(3)
+    expect(after.vacationRemainingDays).toBe(before.vacationRemainingDays + 1)
+  })
+  it('refuses to cancel longer periods, early leave and a reviewer’s own day', async () => {
+    const approve = async (
+      requester: Actor,
+      reviewer: Actor,
+      change: Record<string, string>,
+    ) => {
+      const data = { ...input, ...change }
+      const request = await service.createLeave(requester, data)
+      await service.reviewLeave(reviewer, {
+        ...decision(request.id),
+        startDate: data.startDate,
+        endDate: data.endDate,
+      })
+      return { id: request.id, revision: 1, reason: '' }
+    }
+    const canCancel = async (viewer: Actor, id: string) =>
+      (await service.listLeave(viewer, { requestId: id }, true)).items[0]
+        .canCancel
+    const long = await approve(actor, hr, {
+      kind: 'unpaid_leave',
+      endDate: '2026-11-10',
+    })
+    const early = await approve(actor, hr, {
+      kind: 'early_leave',
+      leaveTime: '16:00',
+      startDate: '2026-11-16',
+      endDate: '2026-11-16',
+    })
+    const ownHr = await approve(hr, administrator, { kind: 'unpaid_day_off' })
+    for (const [data, message] of [
+      [long, 'ერთდღიანი'],
+      [early, 'ადრე წასვლა'],
+      [ownHr, 'საკუთარი'],
+    ] as const) {
+      expect(await canCancel(hr, data.id)).toBe(false)
+      await expect(service.cancelApprovedLeave(hr, data)).rejects.toThrow(
+        message,
+      )
+    }
+    // Administrators and owners may already shorten their own leave, so they may cancel a day.
+    const ownAdmin = await approve(administrator, hr, {
+      kind: 'unpaid_day_off',
+    })
+    expect(await canCancel(administrator, ownAdmin.id)).toBe(true)
+    await service.cancelApprovedLeave(administrator, ownAdmin)
+    expect((await service.listLeave(administrator, {})).items[0]).toMatchObject(
+      { status: 'cancelled', unread: false },
     )
   })
   it('denies anonymous, inactive, other-account and stale cancellation calls', async () => {

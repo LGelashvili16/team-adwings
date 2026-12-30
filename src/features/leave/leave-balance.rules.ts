@@ -66,6 +66,27 @@ export function debitDayOff(balance: StoredLeaveBalance): LeaveDebit {
   }
 }
 
+/**
+ * Reverses `debitDayOff` when an approved day off is cancelled. The combined pool carries over
+ * between years, so its day always returns. The day-off limit does not: `returnsLimit` is false
+ * when a yearly reset has replaced it since the approval. It never grows past the annual limit
+ * (for example when HR already gave the day back by hand).
+ */
+export function creditDayOff(
+  balance: StoredLeaveBalance,
+  returnsLimit: boolean,
+) {
+  return {
+    dayOffRemainingDays: returnsLimit
+      ? Math.max(
+          balance.dayOffRemainingDays,
+          Math.min(balance.dayOffAnnualDays, balance.dayOffRemainingDays + 1),
+        )
+      : balance.dayOffRemainingDays,
+    vacationRemainingDays: balance.vacationRemainingDays + 1,
+  }
+}
+
 /** A vacation is limited by the combined pool; remaining day offs shrink only through the cap. A negative charge returns days after an approved vacation is shortened. */
 export function debitVacation(
   balance: StoredLeaveBalance,

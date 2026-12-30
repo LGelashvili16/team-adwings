@@ -7,6 +7,7 @@ import {
   hasPermission,
 } from '#/lib/authorization/permissions'
 import { getCompanyWorkday } from '#/features/scheduling/server/scheduling.service.server'
+import { readAbsencesForAttendance } from '#/features/leave/server/leave.service.server'
 import { readEmployeeGpsZoneVisits } from '#/features/gps/server/gps-geofence-presence.service.server'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import { timesheetRequestSchema } from '../timesheets.schemas'
@@ -77,8 +78,18 @@ export async function readTimesheets(
         list.push(visit)
         gpsByEmployeeDate.set(key, list)
       }
+      // Only the employee's own history lists absences: reviewers of hours need no leave access.
+      // Requests have no session status, so a status filter hides them like any other mismatch.
+      const absences =
+        scope === 'self' && data.page === 0 && (data.status ?? 'all') === 'all'
+          ? await readAbsencesForAttendance(tx, actor.id, {
+              start,
+              end: inclusiveEnd,
+            })
+          : []
       return {
         month,
+        absences,
         total: result.totals.records,
         pageSize: 50,
         totals: result.totals,
