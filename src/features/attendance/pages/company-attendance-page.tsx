@@ -17,6 +17,7 @@ import { PILL_FILTER_SELECT_CLASS } from '#/components/common/filter-reset-butto
 import { EmploymentDirectoryFilter } from '#/features/employees/components/employment-directory-filter'
 import { CompanyAttendanceDateFilter } from '../components/company-attendance-date-filter'
 import { CompanyAttendanceSearch } from '../components/company-attendance-search'
+import { CompanyAttendanceStatusFilter } from '../components/company-attendance-status-filter'
 import { CompanyAttendanceUsersTable } from '../components/company-attendance-users-table'
 import { CompanyAttendancePagination } from '../components/company-attendance-pagination'
 import { companyAttendanceUsersQuery } from '../company-attendance.queries'
@@ -24,7 +25,6 @@ import {
   COMPANY_ATTENDANCE_PAGE_SIZES,
   DEFAULT_COMPANY_ATTENDANCE_PAGE_SIZE,
   companyAttendanceSortSchema,
-  companyAttendanceStatusFilterSchema,
 } from '../company-attendance.schemas'
 import type {
   CompanyAttendancePageSize,
@@ -32,17 +32,6 @@ import type {
 } from '../company-attendance.schemas'
 import { useListScrollRestoration } from '#/hooks/use-list-return'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
-
-const attendanceStatuses = [
-  { value: 'all', label: 'ყველა დასწრება' },
-  { value: 'working', label: 'სამუშაოზეა' },
-  { value: 'recorded', label: 'სამუშაო დაასრულა' },
-  { value: 'not-recorded', label: 'არ დაუწყია მუშაობა' },
-  { value: 'business-trip', label: 'მივლინებაში' },
-  { value: 'needs-check', label: 'გადასამოწმებელი' },
-  { value: 'blocked', label: 'შესვლა დაბლოკილია' },
-  { value: 'in-gps-zone', label: 'GPS ზონაში' },
-] as const
 
 const baseSortOptions = [
   { value: 'name-asc', label: 'სახელით: ა-ჰ' },
@@ -157,39 +146,18 @@ export function CompanyAttendancePage() {
                     />
                   </div>
                   <div className="w-full md:w-auto">
-                    <Select
-                      items={attendanceStatuses}
+                    <CompanyAttendanceStatusFilter
                       value={search.attendance ?? 'all'}
-                      onValueChange={(value) => {
-                        const parsed =
-                          companyAttendanceStatusFilterSchema.safeParse(value)
-                        if (!parsed.success) return
+                      onChange={(value) =>
                         void navigate({
                           search: (previous) => ({
                             ...previous,
-                            attendance:
-                              parsed.data === 'all' ? undefined : parsed.data,
+                            attendance: value === 'all' ? undefined : value,
                             page: 1,
                           }),
                         })
-                      }}
-                    >
-                      <SelectTrigger
-                        aria-label="დასწრების სტატუსი"
-                        className={PILL_FILTER_SELECT_CLASS}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {attendanceStatuses.map((status) => (
-                            <SelectItem key={status.value} value={status.value}>
-                              {status.label}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                      }
+                    />
                   </div>
                 </>
               ) : null}
