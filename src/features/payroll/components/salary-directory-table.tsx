@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-table'
 import { IconChevronRight } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
+import { useListLinkState } from '#/hooks/use-list-return'
 import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import {
   Table,
@@ -26,18 +27,26 @@ import type { SalaryEmployee } from '../salary.types'
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, SalaryEmployee>()
+function SalaryEmployeeLink({ employee }: { employee: SalaryEmployee }) {
+  const listState = useListLinkState()
+  return (
+    <Link
+      className="font-medium text-foreground! hover:underline focus-visible:outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+      to="/manage/payroll/$userId"
+      params={{ userId: employee.userId }}
+      state={listState}
+    >
+      {employee.name}
+    </Link>
+  )
+}
+
 const columns = helper.columns([
   helper.accessor('name', {
     header: 'თანამშრომელი',
     cell: ({ row }) => (
       <div className="flex min-w-48 flex-col gap-1 whitespace-normal">
-        <Link
-          className="font-medium text-foreground! hover:underline focus-visible:outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-          to="/manage/payroll/$userId"
-          params={{ userId: row.original.userId }}
-        >
-          {row.original.name}
-        </Link>
+        <SalaryEmployeeLink employee={row.original} />
         <span className="text-xs text-muted-foreground">
           {row.original.username
             ? `@${row.original.username}`

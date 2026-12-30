@@ -6,6 +6,10 @@ import { DataPagination } from '#/components/common/data-pagination'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
+import {
+  useListLinkState,
+  useListScrollRestoration,
+} from '#/hooks/use-list-return'
 import { businessTripListQuery } from '../business-trips.queries'
 import { BusinessTripSearch } from '../components/business-trip-search'
 import { BusinessTripsTable } from '../components/business-trips-table'
@@ -22,6 +26,8 @@ export function BusinessTripsPage({
   onChange: (next: Search, replace: boolean) => void
 }) {
   const query = useQuery(businessTripListQuery(actorId, search))
+  const listState = useListLinkState()
+  useListScrollRestoration(!query.isPending)
   const page = search.page ?? 1
   const filtered = Boolean(
     search.q || (search.status && search.status !== 'active'),
@@ -39,7 +45,7 @@ export function BusinessTripsPage({
         <Button
           className="w-full sm:w-auto"
           nativeButton={false}
-          render={<Link to="/manage/business-trips/new" />}
+          render={<Link to="/manage/business-trips/new" state={listState} />}
         >
           <IconPlus data-icon="inline-start" aria-hidden="true" />
           ახალი მივლინება

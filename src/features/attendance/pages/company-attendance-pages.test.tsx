@@ -74,15 +74,23 @@ vi.mock('@tanstack/react-router', () => ({
   }: {
     select: (value: { pathname: string }) => unknown
   }) => select({ pathname: '/manage/attendance' }),
+  useRouter: () => ({ history: { go: vi.fn() } }),
+  useRouterState: () => ({
+    search: calls.usersSearch,
+    state: { __TSR_index: 4 },
+  }),
+  useElementScrollRestoration: () => undefined,
   Link: ({
     to,
     params,
     search,
+    state: _state,
     ...props
   }: AnchorHTMLAttributes<HTMLAnchorElement> & {
     to: string
     params?: Record<string, string>
     search?: Record<string, unknown>
+    state?: unknown
   }) => {
     const path = to.replace(
       /\$([A-Za-z]+)/g,
@@ -115,6 +123,7 @@ function linkSearch(name: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   calls.roles = ['admin']
+  calls.userId = 'worker'
   calls.permissionOverrides = { allow: [], deny: [] }
   calls.detailSearch = {}
   calls.usersSearch = { page: 2, q: 'ანა', sort: 'name-asc' }
@@ -123,7 +132,6 @@ beforeEach(() => {
     value: {
       month: '2026-11',
       total: 0,
-  calls.userId = 'worker'
       pageSize: 50,
       rows: [],
       totals: {
@@ -216,6 +224,7 @@ describe('company attendance navigation', () => {
     expect(calls.navigate).toHaveBeenCalledExactlyOnceWith({
       to: '/manage/attendance/$userId',
       params: { userId: 'worker' },
+      state: { listOrigin: { search: calls.usersSearch, index: 4 } },
     })
   })
   it('preserves modified clicks, text selection and the native employee link', async () => {
@@ -344,6 +353,7 @@ describe('company attendance navigation', () => {
       .click(screen.getByRole('button', { name: 'წინა თვე' }))
     expect(calls.navigate).toHaveBeenCalledWith({
       search: { period: 'month', view: undefined, date: '2026-10-01' },
+      state: true,
     })
   })
   it('lists empty accounts, opens the dynamic user URL and preserves URL search and sort when paginating', async () => {
@@ -444,6 +454,7 @@ describe('company attendance navigation', () => {
     await user.click(screen.getByRole('button', { name: 'წინა კვირა' }))
     expect(calls.navigate).toHaveBeenCalledWith({
       search: { date: '2026-10-26', period: 'week', view: undefined },
+      state: true,
     })
   })
   it('picks a month by name and stores its first day in the URL', async () => {
@@ -479,6 +490,7 @@ describe('company attendance navigation', () => {
     await waitFor(() =>
       expect(calls.navigate).toHaveBeenLastCalledWith({
         search: { period: 'month', view: undefined, date: '2026-09-01' },
+        state: true,
       }),
     )
   })
@@ -507,6 +519,7 @@ describe('company attendance navigation', () => {
     await waitFor(() =>
       expect(calls.navigate).toHaveBeenLastCalledWith({
         search: { date: '2026-10-19', period: 'week', view: undefined },
+        state: true,
       }),
     )
   })
@@ -1362,6 +1375,7 @@ it('shows historical day headings, daily clock-in/out and worked time, preserves
     to: '/manage/attendance/$userId',
     params: { userId: 'worker' },
     search: { date: '2026-11-14' },
+    state: expect.anything(),
   })
 })
 

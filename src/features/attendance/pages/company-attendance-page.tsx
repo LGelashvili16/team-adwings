@@ -30,6 +30,7 @@ import type {
   CompanyAttendancePageSize,
   CompanyAttendanceSort,
 } from '../company-attendance.schemas'
+import { useListScrollRestoration } from '#/hooks/use-list-return'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const attendanceStatuses = [
@@ -69,6 +70,7 @@ export function CompanyAttendancePage() {
     ...companyAttendanceUsersQuery(actor.id, search),
     placeholderData: keepPreviousData,
   })
+  useListScrollRestoration(!query.isPending)
   const showAttendanceFilter =
     search.employment !== 'former' && query.data?.canReadAttendance !== false
   const hasDateFilter = Boolean(

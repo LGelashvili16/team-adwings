@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { format } from 'date-fns'
@@ -71,20 +78,31 @@ vi.mock('../components/gps-history-map', () => ({
   ),
 }))
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }))
+// One object, like the router's own state: a new one per read would never settle.
+const routerState = vi.hoisted(() => ({
+  search: {},
+  state: { __TSR_index: 0 },
+}))
 vi.mock('@tanstack/react-router', () => ({
   ClientOnly: ({ children }: { children: ReactNode }) => children,
+  useRouter: () => ({ history: { go: vi.fn() } }),
+  useRouterState: () => routerState,
+  useElementScrollRestoration: () => undefined,
   Link: ({
     to,
     search,
     params,
+    state,
     ...props
   }: ComponentProps<'a'> & {
     to: string
+    state?: { listOrigin?: unknown }
     search?: { page?: number }
     params?: { deviceId: string }
   }) => (
     <a
       {...props}
+      data-keeps-list={Boolean(state?.listOrigin)}
       href={`${params ? to.replace('$deviceId', params.deviceId) : to}${search?.page ? `?page=${search.page}` : ''}`}
     />
   ),
@@ -276,6 +294,13 @@ it('selects a tracker from its card and opens its popup on the map', async () =>
   expect(
     within(popup).getByRole('link', { name: 'მოწყობილობის ისტორია' }),
   ).toHaveAttribute('href', `/manage/gps/${tracker.id}`)
+  // Both ways to the history remember this list for its back link.
+  expect(
+    within(popup).getByRole('link', { name: 'მოწყობილობის ისტორია' }),
+  ).toHaveAttribute('data-keeps-list', 'true')
+  expect(
+    list.getByRole('link', { name: 'სატესტო ტრეკერი: ისტორია' }),
+  ).toHaveAttribute('data-keeps-list', 'true')
   await user.click(within(popup).getByRole('button', { name: 'დახურვა' }))
   expect(within(map).queryByRole('group')).toBeNull()
   const pin = within(map).getByRole('button', { name: /სატესტო ტრეკერი, ბოლო/ })
@@ -341,6 +366,11 @@ it('indicates truncated Jobs GPS results and hides cached pins after a failed re
     name: /სატესტო ტრეკერი, ბოლო/,
   })
   expect(screen.getByText('ნაჩვენებია 1 / 210 მოწყობილობა.')).toBeVisible()
+  // The jobs map is not the GPS list, so the history must not return to it.
+  fireEvent.click(pin)
+  expect(
+    screen.getByRole('link', { name: 'მოწყობილობის ისტორია' }),
+  ).toHaveAttribute('data-keeps-list', 'false')
   getMapDevices.mockRejectedValueOnce(new Error('Denied'))
   await act(() => client.refetchQueries())
   expect(

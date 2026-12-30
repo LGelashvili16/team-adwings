@@ -1,17 +1,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import {
-  IconArrowLeft,
-  IconCheck,
-  IconCopy,
-  IconGps,
-  IconPhone,
-} from '@tabler/icons-react'
+import { IconCheck, IconCopy, IconGps, IconPhone } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
-import { Button, buttonVariants } from '#/components/ui/button'
+import { Button } from '#/components/ui/button'
 import {
   Empty,
   EmptyHeader,
@@ -19,6 +13,7 @@ import {
   EmptyTitle,
 } from '#/components/ui/empty'
 import { Skeleton } from '#/components/ui/skeleton'
+import { ListBackLink } from '#/components/common/list-back-link'
 import { InfoPopover } from '#/components/common/info-popover'
 import { GpsDeviceDiagnostics } from '../components/gps-device-diagnostics'
 import { GpsDeviceSummary } from '../components/gps-device-summary'
@@ -29,6 +24,7 @@ import { gpsPositionRetentionMonths } from '../gps-retention'
 import { summarizeGpsActivity } from '../gps-track'
 import { gpsHistoryQuery } from '../gps.queries'
 import type { GpsHistory } from '../gps.queries'
+import { gpsSearchSchema } from '../gps.schemas'
 import type { GpsHistorySearch } from '../gps.schemas'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
@@ -80,19 +76,13 @@ function DeviceHeading({
     }
   }
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-3">
-      <Link
-        to="/manage/gps"
-        search={{}}
-        className={buttonVariants({
-          variant: 'outline',
-          depth: 'raised',
-          size: 'icon',
-        })}
-        aria-label="GPS მოწყობილობების სია"
+    <header className="flex min-w-0 flex-col gap-group-gap">
+      <ListBackLink
+        searchSchema={gpsSearchSchema}
+        renderLink={(search) => <Link to="/manage/gps" search={search ?? {}} />}
       >
-        <IconArrowLeft aria-hidden="true" />
-      </Link>
+        GPS მოწყობილობები
+      </ListBackLink>
       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
         <h1 className="text-page-title min-w-0 wrap-anywhere">
           {history?.device.name ?? 'მდებარეობის ისტორია'}
@@ -150,7 +140,7 @@ function DeviceHeading({
           </>
         )}
       </div>
-    </div>
+    </header>
   )
 }
 

@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { IconArrowLeft } from '@tabler/icons-react'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -8,16 +7,17 @@ import { EmployeeTimesheetsWorkspace } from '#/features/timesheets/components/em
 import { employeeTimesheetSearch } from '#/features/timesheets/timesheets.schemas'
 import { CompanyAttendanceSessionsTable } from '../components/company-attendance-sessions-table'
 import { AttendanceDayPicker } from '../components/attendance-day-picker'
+import { companyAttendanceSearchSchema } from '../company-attendance.schemas'
 import { companyAttendanceUserQuery } from '../company-attendance.queries'
 import { EmployeeAttendanceSummary } from '../components/employee-attendance-summary'
 import { ClockBlockAlert } from '../components/clock-block-alert'
 import { NightLockAlert } from '../components/night-lock-alert'
 import { RestPeriodHrAlert } from '../components/rest-period-notice'
 import { Avatar, AvatarImage, AvatarFallback } from '#/components/ui/avatar'
-import { Button } from '#/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { AssistedClockSheet } from '#/features/attendance-security/components/assisted-clock-sheet'
 import { hasPermission } from '#/lib/authorization/permissions'
+import { ListBackLink } from '#/components/common/list-back-link'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/attendance/$userId')
@@ -30,6 +30,7 @@ function EmployeeAttendanceWorkspace() {
   const { actor } = route.useRouteContext()
   const { userId } = route.useParams()
   const search = route.useSearch()
+  // `state: true` on every in-page navigation keeps the listing the back link returns to.
   const navigate = route.useNavigate()
   const period =
     search.period ?? (search.view === 'timesheet' ? 'month' : 'week')
@@ -64,7 +65,15 @@ function EmployeeAttendanceWorkspace() {
   )
   return (
     <section className="flex min-w-0 flex-col gap-section-gap">
-      <header className="flex flex-wrap items-center justify-between gap-group-gap">
+      <header className="flex min-w-0 flex-col gap-group-gap">
+        <ListBackLink
+          searchSchema={companyAttendanceSearchSchema}
+          renderLink={(value) => (
+            <Link to="/manage/attendance" search={value ?? {}} />
+          )}
+        >
+          ყველა თანამშრომელი
+        </ListBackLink>
         <div className="flex min-w-0 items-center gap-3.5">
           <Avatar className="size-12 rounded-xl ring-1 ring-border sm:size-14">
             <AvatarImage src={result?.subject.image ?? undefined} alt="" />
@@ -93,15 +102,6 @@ function EmployeeAttendanceWorkspace() {
             ) : null}
           </div>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          nativeButton={false}
-          render={<Link to="/manage/attendance" />}
-        >
-          <IconArrowLeft data-icon="inline-start" aria-hidden="true" />
-          ყველა თანამშრომელი
-        </Button>
       </header>
       {query.isPending ? (
         <div className="flex flex-col gap-6">
@@ -140,6 +140,7 @@ function EmployeeAttendanceWorkspace() {
               onChange={(value, replace) => {
                 void navigate({
                   search: { ...search, ...employeeTimesheetSearch(value) },
+                  state: true,
                   replace,
                 })
               }}
@@ -148,6 +149,7 @@ function EmployeeAttendanceWorkspace() {
                   to="/manage/attendance/$userId"
                   params={{ userId }}
                   search={{ ...search, ...employeeTimesheetSearch(value) }}
+                  state={true}
                 />
               )}
             />
@@ -187,6 +189,7 @@ function EmployeeAttendanceWorkspace() {
                       date: selectedDate ?? result.date,
                       view: undefined,
                     },
+                    state: true,
                   })
                 }}
               >
@@ -204,6 +207,7 @@ function EmployeeAttendanceWorkspace() {
                   onChange={(date) => {
                     void navigate({
                       search: { ...search, period, view: undefined, date },
+                      state: true,
                     })
                   }}
                 />

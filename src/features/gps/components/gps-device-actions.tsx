@@ -14,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
+import { useListLinkState } from '#/hooks/use-list-return'
 import { cn } from '#/lib/utils'
 
 /**
@@ -37,12 +38,14 @@ export function GpsDeviceActions({
   onRemove?: () => void
   className?: string
 }) {
+  const listState = useListLinkState()
   return (
     <div className={cn('flex items-center gap-1', className)}>
       <Link
         to="/manage/gps/$deviceId"
         params={{ deviceId }}
         search={{}}
+        state={listState}
         data-slot="button"
         aria-label={`${name}: ისტორია`}
         title="ისტორია"
