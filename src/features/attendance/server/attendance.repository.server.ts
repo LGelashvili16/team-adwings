@@ -418,6 +418,9 @@ export async function endSession(
 }
 
 /** Group only this employee's sessions in SQL; never fetch another employee's attendance for browser filtering. */
+/** Work days with records shown on the employee's own attendance page. */
+export const RECENT_ATTENDANCE_DAYS = 5
+
 export async function attendanceDays(
   tx: AttendanceTransaction,
   employeeId: string,
@@ -500,7 +503,7 @@ export async function attendanceDays(
     )
     .groupBy(attendanceSession.workDate)
     .orderBy(desc(attendanceSession.workDate))
-    .limit(since ? 8 : 5)
+    .limit(since ? 8 : RECENT_ATTENDANCE_DAYS)
   return rows.map(
     ({ lateStartGraceMinutes, earlyStartGraceMinutes, ...row }) => ({
       ...row,

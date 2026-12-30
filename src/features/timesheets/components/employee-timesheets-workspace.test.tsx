@@ -48,6 +48,7 @@ function response(rows = true) {
     ok: true,
     value: {
       month: '2026-11',
+      absences: [],
       total: rows ? 101 : 0,
       pageSize: 50,
       totals: {

@@ -841,6 +841,20 @@
       "when": 1798612711102,
       "tag": "0119_gps_device_removal",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798624995960,
+      "tag": "0120_unpaid_day_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798627002695,
+      "tag": "0121_worked_unpaid_day_and_approved_cancellation",
+      "breakpoints": true
     }
   ]
 }

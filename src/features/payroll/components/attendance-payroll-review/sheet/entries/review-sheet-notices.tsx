@@ -23,9 +23,9 @@ export function ReviewSheetNotices({
       {!detail.hasMixedSalaryKinds && detail.fixedBase?.unpaidLeaveDays ? (
         <Alert variant="info" role="status">
           <AlertDescription>
-            უხელფასო შვებულება: {detail.fixedBase.unpaidLeaveDays} სამუშაო დღე.
-            ფიქსირებული ხელფასი ანაზღაურებადი სამუშაო დღეების პროპორციულად
-            შემცირდა.
+            უხელფასო Day off ან შვებულება: {detail.fixedBase.unpaidLeaveDays}{' '}
+            სამუშაო დღე. ფიქსირებული ხელფასი ანაზღაურებადი სამუშაო დღეების
+            პროპორციულად შემცირდა.
           </AlertDescription>
         </Alert>
       ) : null}

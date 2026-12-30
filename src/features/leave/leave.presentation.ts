@@ -1,16 +1,30 @@
 import { addDays, format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
+import { isSingleDayLeave } from './leave.rules'
+import type { SingleDayLeaveKind } from './leave.rules'
+import type { AbsenceKind, LeaveKind } from './leave.types'
 
 export const kindLabels = {
   day_off: 'Day off',
+  unpaid_day_off: 'უხელფასო Day off',
   vacation: 'შვებულება',
   sick_leave: 'ბიულეტენი',
   unpaid_leave: 'უხელფასო შვებულება',
   early_leave: 'ადრე წასვლა',
 } as const
+/** Request types as the request form groups them. */
+export const leaveKindGroups = [
+  { label: 'Day off-ები', kinds: ['day_off', 'unpaid_day_off'] },
+  { label: 'შვებულებები', kinds: ['vacation', 'unpaid_leave'] },
+  { label: 'სხვა', kinds: ['sick_leave', 'early_leave'] },
+] as const satisfies ReadonlyArray<{
+  label: string
+  kinds: ReadonlyArray<LeaveKind>
+}>
 /** Possessive form of each request type, used to open notification titles. */
 const kindPossessives = {
   day_off: 'Day off-ის',
+  unpaid_day_off: 'უხელფასო Day off-ის',
   vacation: 'შვებულების',
   sick_leave: 'ბიულეტენის',
   unpaid_leave: 'უხელფასო შვებულების',
@@ -32,8 +46,7 @@ export function leaveNotificationTitle(
     case 'rejected':
       return `${subject} მოთხოვნა უარყოფილია`
     case 'modified':
-      // A day off always covers exactly one date.
-      return kind === 'day_off' || kind === 'early_leave'
+      return isSingleDayLeave(kind)
         ? `${subject} თარიღი შეიცვალა`
         : `${subject} თარიღები შეიცვალა`
     case 'cancelled':
@@ -45,6 +58,8 @@ export function leaveNotificationTitle(
 export const kindAccentClasses = {
   day_off:
     'bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:bg-sky-400/12 dark:text-sky-400 dark:ring-sky-400/20',
+  unpaid_day_off:
+    'bg-orange-500/12 text-orange-600 ring-orange-500/20 dark:bg-orange-400/12 dark:text-orange-400 dark:ring-orange-400/20',
   vacation:
     'bg-amber-500/12 text-amber-600 ring-amber-500/20 dark:bg-amber-400/12 dark:text-amber-400 dark:ring-amber-400/20',
   sick_leave:
@@ -73,6 +88,7 @@ export function formatLeaveDate(value: string) {
 
 export const todayLeaveMessages = {
   day_off: 'დღეს Day off გაქვთ',
+  unpaid_day_off: 'დღეს უხელფასო Day off გაქვთ',
   vacation: 'დღეს შვებულებაში ხართ',
   sick_leave: 'დღეს ბიულეტენზე ხართ',
   unpaid_leave: 'დღეს უხელფასო შვებულებაში ხართ',
@@ -80,6 +96,7 @@ export const todayLeaveMessages = {
 /** Title of the dialog shown before working during an approved absence. */
 export const workDuringLeaveTitles = {
   day_off: 'Day off-ის დროს მუშაობა',
+  unpaid_day_off: 'უხელფასო Day off-ის დროს მუშაობა',
   vacation: 'შვებულების დროს მუშაობა',
   sick_leave: 'ბიულეტენის დროს მუშაობა',
   unpaid_leave: 'უხელფასო შვებულების დროს მუშაობა',
@@ -87,6 +104,7 @@ export const workDuringLeaveTitles = {
 /** Status badge of a day covered by an approved absence. */
 export const absenceStatusBadges = {
   day_off: { label: 'Day off', variant: 'secondary' },
+  unpaid_day_off: { label: 'უხელფასო Day off', variant: 'secondary' },
   vacation: { label: 'შვებულება', variant: 'blue' },
   sick_leave: { label: 'ბიულეტენი', variant: 'blue' },
   unpaid_leave: { label: 'უხელფასო შვებულება', variant: 'secondary' },
@@ -94,6 +112,7 @@ export const absenceStatusBadges = {
 /** Confirmation asked before working during an approved absence. */
 export const workDuringLeaveConfirmations = {
   day_off: 'დაადასტურეთ Day off-ის დროს მუშაობის დაწყება.',
+  unpaid_day_off: 'დაადასტურეთ უხელფასო Day off-ის დროს მუშაობის დაწყება.',
   vacation: 'დაადასტურეთ შვებულების დროს მუშაობის დაწყება.',
   sick_leave: 'დაადასტურეთ ბიულეტენის დროს მუშაობის დაწყება.',
   unpaid_leave: 'დაადასტურეთ უხელფასო შვებულების დროს მუშაობის დაწყება.',
@@ -107,7 +126,7 @@ export function formatLeaveEndDate(value: string | null) {
  * otherwise read the end date as the day they return.
  */
 export function lastLeaveDayNote(
-  kind: 'vacation' | 'sick_leave' | 'unpaid_leave',
+  kind: Exclude<LeaveKind, SingleDayLeaveKind>,
   endDate: string | null,
 ) {
   const [subject, inside] =
@@ -119,6 +138,19 @@ export function lastLeaveDayNote(
   const next = format(addDays(parseISO(endDate), 1), 'd MMMM', { locale: ka })
   return `${format(parseISO(endDate), 'd MMMM', { locale: ka })} ${subject} ბოლო დღეა და ისიც ${inside} ითვლება. ${next} უკვე აღარ შედის.`
 }
+
+/** What cancelling an approved one-day request changes, shown before the reviewer confirms. */
+export const approvedCancellationEffects = {
+  day_off:
+    'დღე ისევ ჩვეულებრივ დღედ ჩაითვლება, გამოყენებული Day off კი თანამშრომლის ნაშთს დაუბრუნდება.',
+  unpaid_day_off:
+    'დღე ისევ ჩვეულებრივ დღედ ჩაითვლება და ფიქსირებულ ხელფასს აღარ დააკლდება.',
+  vacation:
+    'დღე ისევ ჩვეულებრივ დღედ ჩაითვლება, ჩამოჭრილი დღე კი შვებულების ნაშთს დაუბრუნდება.',
+  sick_leave: 'დღე ისევ ჩვეულებრივ დღედ ჩაითვლება.',
+  unpaid_leave:
+    'დღე ისევ ჩვეულებრივ დღედ ჩაითვლება და ფიქსირებულ ხელფასს აღარ დააკლდება.',
+} as const satisfies Record<AbsenceKind, string>
 
 /** Compact note that the vacation total already contains the day offs (24 = 21 + 3), with a fuller screen-reader text. */
 export function includedDayOffNote(balance: { includedDayOffDays: number }) {

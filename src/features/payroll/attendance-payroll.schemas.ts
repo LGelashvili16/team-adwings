@@ -16,6 +16,7 @@ export const attendancePayrollItemKindSchema = z.enum(
     'fixed_evening_premium',
     'salary_start_check',
     'missing_scheduled_day',
+    'worked_unpaid_day',
     'hourly_earning',
     'gps_job_earning',
     'gps_travel',

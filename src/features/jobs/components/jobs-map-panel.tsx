@@ -111,6 +111,19 @@ export function JobsMapPanel({
   // The server also requires these permissions; this only decides whether to offer the layer.
   const canViewGps =
     hasPermission(actor, 'manage.access') && hasPermission(actor, 'gps.read')
+  // A job whose new status the filter excludes leaves the map,
+  // even while its details stay open in the side panel.
+  const mapSelected =
+    selected &&
+    hasJobCoordinates(selected) &&
+    search.status.includes(selected.status)
+      ? selected
+      : undefined
+  const mapLocation = search.pin ? undefined : (location ?? undefined)
+  // GPS pins move aside for these, so a vehicle parked at a job or the office never hides it.
+  const fixedPins = [mapSelected, mapLocation, office, ...pins].filter(
+    (pin) => pin != null,
+  )
   const camera = useRef<MapCamera | null>(null)
   const focused = useRef<string | null>(null)
   const initialPin = useRef(search.pin)
@@ -175,16 +188,8 @@ export function JobsMapPanel({
               pinsReady={pinsReady}
               geofenceDiameter={geofenceDiameter}
               initialPin={initialPin.current}
-              selected={
-                // A job whose new status the filter excludes leaves the map,
-                // even while its details stay open in the side panel.
-                selected &&
-                hasJobCoordinates(selected) &&
-                search.status.includes(selected.status)
-                  ? selected
-                  : undefined
-              }
-              location={search.pin ? undefined : (location ?? undefined)}
+              selected={mapSelected}
+              location={mapLocation}
               onSelect={selectJob}
               onPick={onCreate}
               showEmpty={showEmpty}
@@ -219,6 +224,7 @@ export function JobsMapPanel({
                   enabled={showGps}
                   showToggle={false}
                   onEnabledChange={setShowGps}
+                  fixedPins={fixedPins}
                 />
               ) : null}
               <JobsMapOverlays

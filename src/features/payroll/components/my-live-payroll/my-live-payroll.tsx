@@ -139,8 +139,8 @@ export function MyLivePayroll({
                     className="mt-0.5 size-icon-sm shrink-0"
                     aria-hidden="true"
                   />
-                  უხელფასო შვებულება: {view.unpaidLeaveDays} სამუშაო დღე.
-                  ფიქსირებული ხელფასი ამ დღეების შესაბამისად შემცირდა.
+                  უხელფასო Day off ან შვებულება: {view.unpaidLeaveDays} სამუშაო
+                  დღე. ფიქსირებული ხელფასი ამ დღეების შესაბამისად შემცირდა.
                 </p>
               ) : null}
             </div>

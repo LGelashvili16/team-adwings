@@ -133,6 +133,7 @@ beforeEach(() => {
       month: '2026-11',
       total: 0,
       pageSize: 50,
+      absences: [],
       rows: [],
       totals: {
         records: 0,
@@ -204,6 +205,7 @@ beforeEach(() => {
       today: '2026-11-05',
       companyTimezone: 'Asia/Tbilisi',
       serverNow: '2026-11-05T10:00:00Z',
+      absences: [],
       sessions: [
         row,
         {
@@ -276,6 +278,7 @@ describe('company attendance navigation', () => {
         today: '2026-11-05',
         companyTimezone: 'Asia/Tbilisi',
         serverNow: '2026-11-05T10:00:00Z',
+        absences: [],
         sessions: [],
         canReadAttendance: false,
         canReadTimesheets: true,
@@ -318,6 +321,7 @@ describe('company attendance navigation', () => {
         today: '2026-11-17',
         companyTimezone: 'Asia/Tbilisi',
         serverNow: '2026-11-17T10:00:00Z',
+        absences: [],
         sessions: [],
         canReadAttendance: true,
         canReadTimesheets: true,
@@ -469,6 +473,7 @@ describe('company attendance navigation', () => {
         today: '2026-11-17',
         companyTimezone: 'Asia/Tbilisi',
         serverNow: '2026-11-17T10:00:00Z',
+        absences: [],
         sessions: [],
         canReadAttendance: true,
         canReadTimesheets: true,
@@ -543,6 +548,7 @@ describe('company attendance navigation', () => {
         serverNow: '2026-11-05T10:00:00Z',
         canReadAttendance: true,
         canReadTimesheets: true,
+        absences: [],
         sessions: [
           {
             ...session,
@@ -626,6 +632,7 @@ describe('company attendance navigation', () => {
         serverNow: '2026-11-05T10:00:00Z',
         canReadAttendance: true,
         canReadTimesheets: true,
+        absences: [],
         sessions: [
           session,
           {
@@ -668,6 +675,7 @@ describe('company attendance navigation', () => {
         today: '2026-11-05',
         companyTimezone: 'Asia/Tbilisi',
         serverNow: '2026-11-05T10:00:00Z',
+        absences: [],
         sessions: [],
       },
     })
@@ -1080,6 +1088,44 @@ it('marks trip days in the employee week instead of showing no record', async ()
   expect(days[5]).toHaveTextContent('ჩანაწერი არ არის')
 })
 
+it('names an approved unpaid day off in the week and lists requests in the history', async () => {
+  const base = await calls.detail()
+  const request = {
+    id: 'approved',
+    kind: 'unpaid_day_off',
+    startDate: '2026-11-04',
+    endDate: '2026-11-04',
+    status: 'approved',
+  }
+  calls.detail.mockResolvedValue({
+    ...base,
+    value: {
+      ...base.value,
+      absences: [
+        request,
+        {
+          ...request,
+          id: 'pending',
+          startDate: '2026-11-07',
+          endDate: '2026-11-07',
+          status: 'pending',
+        },
+      ],
+    },
+  })
+  mount('detail')
+  const days = within(
+    await screen.findByRole('list', { name: 'კვირის დასწრების მიმოხილვა' }),
+  ).getAllByRole('listitem')
+  expect(days[2]).toHaveTextContent('უხელფასო Day off')
+  expect(days[2]).not.toHaveTextContent('ჩანაწერი არ არის')
+  // A request still waiting for a decision does not excuse the day yet.
+  expect(days[5]).toHaveTextContent('ჩანაწერი არ არის')
+  const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+  expect(rows[0]).toHaveTextContent('7 ნოეუხელფასო Day offმოლოდინში')
+  expect(rows.at(-1)).toHaveTextContent('4 ნოეუხელფასო Day offდამტკიცებული')
+})
+
 it('shows the employee profile and derives weekly summaries without counting a second check-in as a late day', async () => {
   mount('detail')
   await screen.findByRole('heading', { name: 'ანა', level: 1 })
@@ -1146,6 +1192,7 @@ it.each([
             note: null,
           },
         ],
+        absences: [],
         sessions: [
           {
             id: 's-manual-1',
@@ -1466,6 +1513,7 @@ it.each([
         canReadTimesheets: true,
         restPeriod: null,
         gpsVisits: [],
+        absences: [],
         sessions: [],
       },
     })

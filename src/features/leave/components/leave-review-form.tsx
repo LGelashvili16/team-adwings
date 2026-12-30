@@ -21,6 +21,7 @@ import { decideLeave } from '../leave.functions'
 import { leaveKey } from '../leave.queries'
 import { dayOffAllowanceKey } from '../day-off-allowance.queries'
 import { kindLabels, lastLeaveDayNote } from '../leave.presentation'
+import { isSingleDayLeave } from '../leave.rules'
 import { TimeInput } from '#/components/common/time-input'
 import { LeaveDateInput } from './leave-date-input'
 import { LeaveSelect } from './leave-select'
@@ -40,8 +41,7 @@ export function LeaveReviewForm({
   const save = useServerFn(decideLeave)
   const client = useQueryClient()
   const [error, setError] = useState('')
-  // Day off and early leave cover exactly one date.
-  const singleDay = item.kind === 'day_off' || item.kind === 'early_leave'
+  const singleDay = isSingleDayLeave(item.kind)
   const defaultValues: ReviewLeaveInput = {
     id: item.id,
     revision: item.revision,
@@ -106,7 +106,7 @@ export function LeaveReviewForm({
             </div>
             <div
               className={
-                item.kind === 'day_off'
+                singleDay && item.kind !== 'early_leave'
                   ? 'grid gap-4'
                   : 'grid gap-4 sm:grid-cols-2'
               }
@@ -175,9 +175,7 @@ export function LeaveReviewForm({
             </div>
             <form.Subscribe selector={(state) => state.values.endDate}>
               {(endDate) =>
-                item.kind !== 'day_off' &&
-                item.kind !== 'early_leave' &&
-                item.endDate !== null ? (
+                !isSingleDayLeave(item.kind) && item.endDate !== null ? (
                   <Alert variant="info" role="status">
                     <AlertDescription>
                       {lastLeaveDayNote(item.kind, endDate)}

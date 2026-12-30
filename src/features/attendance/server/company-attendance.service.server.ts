@@ -34,6 +34,7 @@ import {
 } from '#/features/gps/server/gps-geofence-presence.service.server'
 import type { EmployeeGpsZonePresence } from '#/features/gps/server/gps-geofence-presence.service.server'
 import type { WorkingPremium } from './attendance-premium-time.server'
+import { readAbsencesForAttendance } from '#/features/leave/server/leave.service.server'
 import { readBusinessTripDays } from '#/features/business-trips/server/business-trip-presence.server'
 import { tripRangeOn } from '#/features/business-trips/business-trips.rules'
 import type { BusinessTripRange } from '#/features/business-trips/business-trips.types'
@@ -277,6 +278,16 @@ export async function readCompanyAttendanceUser(
               )
             ).get(result.subject.employeeId) ?? [])
           : []
+      // Absence types can reveal sickness, so only leave reviewers and the person see them.
+      const absences =
+        access.canReadAttendance &&
+        (result.subject.userId === access.actor.id ||
+          (access.company && hasPermission(access.actor, 'leave.review')))
+          ? await readAbsencesForAttendance(tx, result.subject.userId, {
+              start: date,
+              end: endDate,
+            })
+          : []
       const gpsVisits =
         result.subject.employeeId && access.canReadAttendance
           ? (
@@ -308,6 +319,7 @@ export async function readCompanyAttendanceUser(
         canUnblock,
         gpsVisits,
         businessTrips,
+        absences,
         sessions: result.sessions.map((session) => ({
           ...session,
           canReview,

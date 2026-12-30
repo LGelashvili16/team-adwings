@@ -6,6 +6,7 @@ const fake = vi.hoisted(() => ({
   container: null as HTMLElement | null,
   load: () => {},
   setLngLat: vi.fn().mockReturnThis(),
+  setOffset: vi.fn().mockReturnThis(),
   removeMarker: vi.fn(),
   marker: vi.fn(),
 }))
@@ -33,6 +34,7 @@ vi.mock('maplibre-gl', () => ({
       fake.marker()
     }
     setLngLat = fake.setLngLat
+    setOffset = fake.setOffset
     addTo() {
       fake.container?.append(this.element)
       return this
@@ -54,9 +56,9 @@ it('keeps markers off the loading map, mounts them once when ready and updates t
       disconnect() {}
     },
   )
-  const content = (longitude: number) => (
+  const content = (longitude: number, offsetX?: number) => (
     <Map>
-      <MapMarker longitude={longitude} latitude={41.7}>
+      <MapMarker longitude={longitude} latitude={41.7} offsetX={offsetX}>
         <button>სამუშაო</button>
       </MapMarker>
     </Map>
@@ -72,8 +74,9 @@ it('keeps markers off the loading map, mounts them once when ready and updates t
   expect(screen.getByRole('button', { name: 'სამუშაო' })).toBeVisible()
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
   expect(fake.marker).toHaveBeenCalledOnce()
-  view.rerender(content(44.9))
+  view.rerender(content(44.9, -25))
   expect(fake.setLngLat).toHaveBeenLastCalledWith([44.9, 41.7])
+  expect(fake.setOffset).toHaveBeenLastCalledWith([-25, 0])
   expect(fake.marker).toHaveBeenCalledOnce()
   view.unmount()
   expect(fake.removeMarker).toHaveBeenCalledOnce()

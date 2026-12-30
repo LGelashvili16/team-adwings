@@ -14,6 +14,8 @@ export const attendancePayrollFlagLabels: Record<
   string
 > = {
   missing_scheduled_attendance: 'დაგეგმილ დღეს დასწრება არ ფიქსირდება',
+  worked_on_unpaid_day:
+    'უხელფასო დღეს დასწრება დაფიქსირდა, თუმცა დღე ხელფასს მაინც აკლდება',
   short_rest_day_session: 'დასვენების დღეს 4 საათზე ნაკლები ნამუშევარია',
   incomplete_attendance:
     'სესია ღიაა ან გასვლა არ დაფიქსირდა და სისტემამ ავტომატურად დაასრულა',
@@ -68,6 +70,7 @@ export const attendancePayrollKindLabels: Record<
   fixed_evening_premium: 'საღამოს და ღამის დანამატი',
   salary_start_check: 'ხელფასის დაწყების თარიღი',
   missing_scheduled_day: 'დასწრების გადამოწმება',
+  worked_unpaid_day: 'ნამუშევარი უხელფასო დღე',
   hourly_earning: 'საათობრივი დარიცხვა',
   gps_job_earning: 'GPS სამუშაო',
   gps_travel: 'GPS გზა',

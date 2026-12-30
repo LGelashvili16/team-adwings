@@ -254,9 +254,10 @@ function EmployeeAttendanceWorkspace() {
                 </div>
                 {query.isPlaceholderData ? (
                   <AttendanceSessionsSkeleton />
-                ) : rows.length ? (
+                ) : rows.length || result.absences.length ? (
                   <CompanyAttendanceSessionsTable
                     rows={rows}
+                    absences={result.absences}
                     gpsVisits={result.gpsVisits}
                     gpsPayrollUserId={gpsPayrollUserId}
                   />

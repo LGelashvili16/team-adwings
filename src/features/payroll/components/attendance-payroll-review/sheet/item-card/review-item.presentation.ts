@@ -52,6 +52,9 @@ export function reviewItemSubtitle(item: AttendancePayrollItem): string | null {
   if (item.itemKind === 'salary_start_check') {
     return `ფიქსირებული ხელფასი ${item.date}-დან ითვლება. თუ თანამშრომელი ამ ხელფასით თვის დასაწყისიდან მუშაობდა, შეცვალეთ ხელფასის დაწყების თარიღი.`
   }
+  if (item.itemKind === 'worked_unpaid_day') {
+    return 'დღე ხელფასს აკლდება. თუ უნდა ანაზღაურდეს, გააუქმეთ ან შეასწორეთ მოთხოვნა გვერდზე „შვებულება & ბიულეტენი“. თუ არა, მონიშნეთ გადაწყვეტილად.'
+  }
   if (item.itemKind === 'missing_scheduled_day') {
     return item.flags.includes('incomplete_attendance')
       ? 'სამუშაო დღის დასწრება ღიაა ან ავტომატურად დაიხურა'

@@ -250,6 +250,7 @@ export function MapMarker({
   children,
   elevated = false,
   priority = 0,
+  offsetX = 0,
 }: {
   longitude: number
   latitude: number
@@ -258,6 +259,8 @@ export function MapMarker({
   elevated?: boolean
   /** Ordering within the map; elevated popups stay above ordinary marker priorities. */
   priority?: number
+  /** Screen pixels to shift the marker sideways, for example to clear an overlapping one. */
+  offsetX?: number
 }) {
   const { map, library, loaded } = useMap()
   const [element] = useState(() => document.createElement('div'))
@@ -265,7 +268,9 @@ export function MapMarker({
   const position = useRef({ longitude, latitude })
   position.current = { longitude, latitude }
   useEffect(() => {
-    element.style.zIndex = elevated ? '10' : priority ? String(priority) : ''
+    // Hovered and focused markers rise above this in styles.css, so their labels stay readable.
+    // Everything stays below the map controls (10).
+    element.style.zIndex = elevated ? '8' : priority ? String(priority) : ''
   }, [element, elevated, priority])
   useEffect(() => {
     if (!loaded) return
@@ -281,6 +286,10 @@ export function MapMarker({
   useEffect(() => {
     markerRef.current?.setLngLat([longitude, latitude])
   }, [longitude, latitude])
+  // Declared after creation, so a new marker also receives its first offset.
+  useEffect(() => {
+    markerRef.current?.setOffset([offsetX, 0])
+  }, [map, library, element, loaded, offsetX])
   return loaded ? createPortal(children, element) : null
 }
 export function MapControls({

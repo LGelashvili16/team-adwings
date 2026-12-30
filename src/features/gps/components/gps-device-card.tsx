@@ -1,4 +1,4 @@
-import { IconGauge, IconGps, IconSatellite } from '@tabler/icons-react'
+import { IconGauge, IconSatellite } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
 import { Card } from '#/components/ui/card'
 import {
@@ -8,7 +8,7 @@ import {
 } from '#/components/ui/tooltip'
 import { formatGeorgianDateTime } from '#/lib/date-format'
 import { cn } from '#/lib/utils'
-import { formatGpsFixAge, isGpsFixStale } from '../gps.rules'
+import { formatGpsFixAge, gpsTrackerLabel, isGpsFixStale } from '../gps.rules'
 import { gpsTimeZone } from '../gps.schemas'
 import { GpsBatteryLevel } from './gps-battery-level'
 import { GpsDeviceActions } from './gps-device-actions'
@@ -16,9 +16,9 @@ import type { GpsMapDevice } from '../gps.queries'
 
 type TrackerState = 'live' | 'stale' | 'off'
 
-/** Same colors as the tracker's map pin, so a card and its pin read as one object. */
+/** Same colors and label as the tracker's map pin, so a card and its pin read as one object. */
 const pinStyle: Record<TrackerState, string> = {
-  live: 'border-white bg-emerald-600 text-white dark:border-white/90',
+  live: 'border-white bg-emerald-700 text-white dark:border-white/90',
   stale:
     'border-dashed border-amber-500/80 bg-card text-amber-700 dark:text-amber-400',
   off: 'border-border bg-muted text-muted-foreground',
@@ -98,6 +98,7 @@ export function GpsDeviceCard({
   onRemove?: (device: GpsMapDevice) => void
   now: number
 }) {
+  const label = gpsTrackerLabel(device.name)
   const canFocus = Boolean(device.position && device.enabled)
 
   return (
@@ -122,11 +123,12 @@ export function GpsDeviceCard({
             <span
               aria-hidden="true"
               className={cn(
-                'flex size-9 shrink-0 items-center justify-center rounded-full border-2',
+                'flex size-9 shrink-0 items-center justify-center rounded-full border-2 leading-none font-bold tabular-nums',
+                label.length > 2 ? 'text-xs' : 'text-base',
                 pinStyle[trackerState(device, now)],
               )}
             >
-              <IconGps className="size-icon-md" />
+              {label}
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               {/* The padding keeps long names clear of the corner actions. */}

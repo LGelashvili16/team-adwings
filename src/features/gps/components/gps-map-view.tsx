@@ -25,7 +25,9 @@ import type { GpsLocatedDevice, GpsMapDevice } from '../gps.queries'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 // Pins anchor at their bottom edge; reserve their height and the top of the map for popups.
-const fitPadding = { top: 96, right: 64, bottom: 64, left: 64 }
+const fitPadding = { top: 96, bottom: 64 }
+// Overlapping pins spread sideways past their real positions, so the sides need room for a row.
+const fitSidePadding = 128
 
 function fitTo(
   map: ReturnType<typeof useMap>['map'],
@@ -35,7 +37,12 @@ function fitTo(
   const bounds = new library.LngLatBounds()
   for (const { position } of devices)
     bounds.extend([position.longitude, position.latitude])
-  map.fitBounds(bounds, { padding: fitPadding, maxZoom: 15, duration: 0 })
+  const side = Math.min(fitSidePadding, map.getContainer().clientWidth / 4)
+  map.fitBounds(bounds, {
+    padding: { ...fitPadding, left: side, right: side },
+    maxZoom: 15,
+    duration: 0,
+  })
 }
 
 function FitDevices({ devices }: { devices: Array<GpsLocatedDevice> }) {

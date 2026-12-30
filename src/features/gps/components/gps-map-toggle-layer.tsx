@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
 import { gpsMapQuery, hasGpsPosition } from '../gps.queries'
 import { GpsTrackerLayer } from './gps-tracker-layer'
+import type { ComponentProps } from 'react'
 
 /** Optional tracker layer for another feature's map. Render it inside a Map; the caller owns the toggle state. */
 export function GpsMapToggleLayer({
@@ -12,11 +13,14 @@ export function GpsMapToggleLayer({
   enabled,
   onEnabledChange,
   showToggle = true,
+  fixedPins,
 }: {
   actorId: string
   enabled: boolean
   onEnabledChange: (enabled: boolean) => void
   showToggle?: boolean
+  /** The host map's own pins, which trackers must not cover. */
+  fixedPins?: ComponentProps<typeof GpsTrackerLayer>['fixedPins']
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const query = useQuery({
@@ -70,6 +74,7 @@ export function GpsMapToggleLayer({
           devices={results.devices.filter(hasGpsPosition)}
           selectedId={selectedId}
           onSelect={setSelectedId}
+          fixedPins={fixedPins}
         />
       ) : null}
     </>

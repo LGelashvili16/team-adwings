@@ -8,6 +8,8 @@ import type { MyLivePayroll } from './live-payroll.types'
 export const employeeReviewReasonLabels: Record<AttendancePayrollFlag, string> =
   {
     missing_scheduled_attendance: 'სამუშაო დღეს დასწრება არ დაფიქსირდა.',
+    worked_on_unpaid_day:
+      'დამტკიცებულ უხელფასო დღეს იმუშავეთ. HR ამოწმებს, ანაზღაურდება თუ არა ეს დღე.',
     short_rest_day_session: 'დასვენების დღეს 4 საათზე ნაკლები იმუშავეთ.',
     incomplete_attendance:
       'გასვლა არ დაფიქსირდა და სესია სისტემამ ავტომატურად დაასრულა, ან სესია ჯერ ღიაა.',

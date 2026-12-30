@@ -1,9 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Link } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { TimesheetsWorkspace } from './timesheets-workspace'
 import type { Actor } from '#/lib/authorization/actor'
+import type { AbsenceHistoryItem } from '#/features/leave/leave.types'
 import type { AnchorHTMLAttributes } from 'react'
 
 const api = vi.hoisted(() => ({
@@ -49,6 +50,7 @@ function response() {
     ok: true,
     value: {
       month: '2026-11',
+      absences: [] as AbsenceHistoryItem[],
       totals: {
         seconds: 3600,
         days: 1,
@@ -100,7 +102,9 @@ describe('timesheet views', () => {
     )
     const user = userEvent.setup()
     await user.click(
-      await screen.findByRole('button', { name: '5 ნოემბერი, 2026 სესიების ნახვა' }),
+      await screen.findByRole('button', {
+        name: '5 ნოემბერი, 2026 სესიების ნახვა',
+      }),
     )
     expect(screen.getByText('შესწორებულია')).toBeVisible()
     expect(onChange).toHaveBeenCalledWith({
@@ -109,6 +113,38 @@ describe('timesheet views', () => {
       day: '2026-11-05',
       sessionPage: 0,
     })
+  })
+  it('lists absences between the days, also in a month without records', async () => {
+    const data = response()
+    data.value.absences = [
+      {
+        id: 'unpaid',
+        kind: 'unpaid_day_off',
+        startDate: '2026-11-03',
+        endDate: '2026-11-03',
+        status: 'pending',
+      },
+    ]
+    api.self.mockResolvedValue(data)
+    const view = () => (
+      <TimesheetsWorkspace
+        actor={actor}
+        search={{ month: '2026-11' }}
+        onSearchChange={vi.fn()}
+        renderLink={(search) => <Link to="/timesheets" search={search} />}
+      />
+    )
+    const first = render(view())
+    const rows = within(await screen.findByRole('table')).getAllByRole('row')
+    expect(rows[1]).toHaveTextContent('3 ნოეუხელფასო Day offმოლოდინში')
+    expect(rows[2]).toHaveTextContent('5 ნოე')
+    first.unmount()
+    data.value.rows = []
+    render(view())
+    expect(await screen.findByText('უხელფასო Day off')).toBeVisible()
+    expect(
+      screen.queryByText('ამ თვეში ჩანაწერები არ არის'),
+    ).not.toBeInTheDocument()
   })
   it('uses the self-service endpoint for personal timesheets', async () => {
     render(
