@@ -4,6 +4,7 @@ import {
 } from '../vacation-allowance.rules'
 import {
   combinedLeaveBalance,
+  creditDayOff,
   debitDayOff,
   debitVacation,
 } from '../leave-balance.rules'
@@ -396,6 +397,65 @@ export async function correctPaidVacation(
     { userId, actorId, requestId, startDate, endDate },
     chargedDays,
   )
+}
+
+/**
+ * Gives back what an approved request used when a reviewer cancels it, in the cancelling
+ * transaction. Called while the request is still approved, so a balance created here for an old
+ * account first counts the day as used. Other kinds use no balance and must not call this.
+ */
+export async function returnCancelledLeave(
+  tx: Tx,
+  context: Context,
+  request: {
+    id: string
+    requesterId: string
+    kind: 'day_off' | 'vacation'
+    reviewedAt: Date | null
+    chargedVacationDays: number
+  },
+  actorId: string,
+) {
+  if (request.kind === 'vacation' && request.chargedVacationDays === 0) return
+  const userId = request.requesterId
+  const approvedYear = request.reviewedAt
+    ? Number((await getCompanyWorkday(request.reviewedAt, tx)).date.slice(0, 4))
+    : context.year
+  let row = await repository.balance(tx, userId, true)
+  if (!row)
+    row = await repository.initialize(tx, await snapshot(tx, userId, context))
+  const before = view(row, context)
+  const balance = stored(row, context)
+  const credit =
+    request.kind === 'day_off'
+      ? creditDayOff(
+          balance,
+          !context.policy.resetYearly || approvedYear === context.year,
+        )
+      : {
+          dayOffRemainingDays: balance.dayOffRemainingDays,
+          vacationRemainingDays:
+            balance.vacationRemainingDays + request.chargedVacationDays,
+        }
+  await auditDueCredits(tx, row, context, before)
+  const saved = await repository.saveBalance(tx, userId, row.revision, {
+    annualDays: row.annualDays,
+    remainingDays: credit.dayOffRemainingDays,
+    periodYear: context.year,
+    vacationAnnualDays: row.vacationAnnualDays,
+    vacationRemainingDays: credit.vacationRemainingDays,
+    vacationPeriodYear: context.year,
+  })
+  if (!saved)
+    throw new DayOffAllowanceError('ბალანსი შეიცვალა. განაახლეთ მონაცემები.')
+  await repository.audit(tx, {
+    actorId,
+    targetUserId: userId,
+    action: 'returned',
+    reason: 'დამტკიცებული მოთხოვნის გაუქმება',
+    before,
+    after: { ...view(saved, context), requestId: request.id },
+  })
 }
 
 /** `previousCharge` is null for a first approval and the days already debited for a correction. */

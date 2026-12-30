@@ -1,5 +1,8 @@
 import type { CompanyWorkday } from '#/features/scheduling/scheduling.types'
-import type { ApprovedLeave } from '#/features/leave/leave.types'
+import type {
+  AbsenceHistoryItem,
+  ApprovedLeave,
+} from '#/features/leave/leave.types'
 import type { EmployeeGpsZoneVisit } from '#/features/gps/gps-visit.types'
 import type { BusinessTripRange } from '#/features/business-trips/business-trips.types'
 
@@ -132,6 +135,8 @@ export type AttendanceOverview = {
   restPeriod: RestPeriod | null
   today: AttendanceDay | null
   recent: Array<AttendanceDay>
+  /** Pending or approved absences up to today that belong between the recent days. */
+  recentAbsences: Array<AbsenceHistoryItem>
   /** Salary agreement in effect on the work date; null when none is configured. */
   salaryKind: 'monthly' | 'hourly' | null
   /** The job zone the employee's crew tracker is inside now; null when outside every zone. */

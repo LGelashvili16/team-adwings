@@ -72,6 +72,17 @@ describe('leave boundary validation', () => {
       }),
     ).toMatchObject({ kind: 'unpaid_leave', leaveTime: null })
   })
+  it('accepts an unpaid day off for exactly one date', () => {
+    const unpaid = { ...input, kind: 'unpaid_day_off' }
+    expect(createLeaveSchema.parse(unpaid)).toMatchObject({
+      kind: 'unpaid_day_off',
+      leaveTime: null,
+    })
+    for (const endDate of ['2026-11-10', null])
+      expect(createLeaveSchema.safeParse({ ...unpaid, endDate }).success).toBe(
+        false,
+      )
+  })
   it('supports a single day and vacations and removes client-supplied identity', () => {
     expect(
       createLeaveSchema.parse({ ...input, requesterId: 'someone-else' }),

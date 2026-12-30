@@ -160,7 +160,6 @@ export function DatedWorkLocationField({
           </SelectTrigger>
           <SelectContent
             align="end"
-            alignItemWithTrigger={false}
             className="w-max min-w-(--anchor-width) max-w-(--available-width)"
           >
             {Object.entries(modes).map(([mode, label]) => (

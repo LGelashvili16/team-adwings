@@ -160,6 +160,7 @@ function overview(): Overview {
     lastSessionId: null,
     today: null,
     recent: [],
+    recentAbsences: [],
     salaryKind: 'monthly',
     gpsZone: null,
     week: { seconds: 0, days: 0, lateSeconds: 0, daily: [] },
@@ -1115,6 +1116,45 @@ describe('persisted attendance dashboard', () => {
     expect(screen.queryByText('ამ კვირაში')).not.toBeInTheDocument()
     expect(screen.queryByText('დღევანდელი თარიღი')).not.toBeInTheDocument()
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+  it('shows an unpaid day off between the recent work days', async () => {
+    const state = working()
+    calls.read.mockResolvedValue({
+      ok: true,
+      value: {
+        ...state,
+        recent: [
+          ...state.recent,
+          {
+            ...state.recent[0],
+            date: '2026-11-02',
+            incomplete: false,
+            lastOut: '2026-11-02T15:00:00.000Z',
+          },
+        ],
+        recentAbsences: [
+          {
+            id: 'unpaid',
+            kind: 'unpaid_day_off',
+            startDate: '2026-11-03',
+            endDate: '2026-11-03',
+            status: 'approved',
+          },
+        ],
+      },
+    })
+    render(
+      <ModalProvider>
+        <AttendanceOverview actorId="employee" />
+      </ModalProvider>,
+    )
+    const rows = within(
+      await screen.findByRole('table', { name: 'ბოლო დასწრებები' }),
+    ).getAllByRole('row')
+    expect(rows).toHaveLength(4)
+    expect(rows[2]).toHaveTextContent('3 ნოე')
+    expect(rows[2]).toHaveTextContent('უხელფასო Day off')
+    expect(rows[2]).toHaveTextContent('დამტკიცებული')
   })
   it.each([true, false])(
     'hides internal pending-review status on employee screens while running=%s',

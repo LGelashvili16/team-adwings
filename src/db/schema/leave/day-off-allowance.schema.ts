@@ -84,7 +84,7 @@ export const dayOffAllowanceAudit = pgTable(
     targetUserId: text('target_user_id').references(() => user.id, {
       onDelete: 'restrict',
     }),
-    /** Stable allowance operation: initialized, adjusted, reset, consumed, configured, vacation_initialized, vacation_credited, vacation_consumed, vacation_corrected (an approved vacation's dates changed, moving only the difference), or day_off_combined (migration 0081 moving this year's day-off usage into the vacation pool). */
+    /** Stable allowance operation: initialized, adjusted, reset, consumed, configured, vacation_initialized, vacation_credited, vacation_consumed, vacation_corrected (an approved vacation's dates changed, moving only the difference), returned (an approved one-day request was cancelled), or day_off_combined (migration 0081 moving this year's day-off usage into the vacation pool). */
     action: text('action').notNull(),
     /** Administrative explanation or a fixed workflow description; never credentials. */
     reason: text('reason').notNull(),

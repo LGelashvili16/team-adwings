@@ -25,13 +25,19 @@ export const leaveRequest = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
     /**
-     * Stable request category: day_off, vacation, sick_leave, unpaid_leave (absence without pay;
-     * approved scheduled days reduce a fixed salary) or early_leave (one date, leaving at leaveTime;
-     * not an absence, the day stays a working day).
+     * Stable request category: day_off, unpaid_day_off (one date without pay, no allowance used),
+     * vacation, sick_leave, unpaid_leave (a date range without pay) or early_leave (one date,
+     * leaving at leaveTime; not an absence, the day stays a working day). Approved scheduled days
+     * of both unpaid kinds reduce a fixed salary.
      */
     kind: text('kind')
       .$type<
-        'day_off' | 'vacation' | 'sick_leave' | 'unpaid_leave' | 'early_leave'
+        | 'day_off'
+        | 'unpaid_day_off'
+        | 'vacation'
+        | 'sick_leave'
+        | 'unpaid_leave'
+        | 'early_leave'
       >()
       .notNull(),
     /** First requested company calendar date, inclusive, without a timezone conversion. */
@@ -42,20 +48,20 @@ export const leaveRequest = pgTable(
     leaveTime: time('leave_time'),
     /** Requester's optional explanation, never authentication information. */
     note: text('note').notNull().default(''),
-    /** Pending requests may be reviewed or cancelled before review; approved, rejected, and cancelled requests keep their status, though a reviewer may correct an approved request's dates. */
+    /** Pending requests may be reviewed or cancelled before review. A reviewer may correct an approved request's dates or cancel an approved one-day request; rejected and cancelled requests keep their status. */
     status: text('status')
       .$type<'pending' | 'approved' | 'rejected' | 'cancelled'>()
       .notNull()
       .default('pending'),
     /** Optimistic revision prevents overwriting another reviewer's changes. */
     revision: integer('revision').notNull().default(0),
-    /** Account responsible for the latest review, null before review. */
+    /** Account responsible for the latest review, or for cancelling an approved request (the audit keeps the approver); null before review. */
     reviewerId: text('reviewer_id').references(() => user.id, {
       onDelete: 'restrict',
     }),
-    /** Optional latest review description; empty when omitted or before the first review. */
+    /** Optional description of the latest review or of cancelling an approved request; empty when omitted or before the first review. */
     reviewReason: text('review_reason').notNull().default(''),
-    /** UTC instant of the latest review, null until review. */
+    /** UTC instant of the latest review or of cancelling an approved request, null until review. */
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     /** Paid working days debited on approval; retained so schedule changes never recalculate historical charges. Recounted only when a reviewer corrects the approved dates. Zero for day offs and unapproved requests. */
     chargedVacationDays: integer('charged_vacation_days').notNull().default(0),
@@ -86,7 +92,7 @@ export const leaveRequest = pgTable(
     ),
     check(
       'leave_request_kind_valid',
-      sql`${table.kind} in ('day_off', 'vacation', 'sick_leave', 'unpaid_leave', 'early_leave')`,
+      sql`${table.kind} in ('day_off', 'unpaid_day_off', 'vacation', 'sick_leave', 'unpaid_leave', 'early_leave')`,
     ),
     // An early leave covers exactly one date and always states its time; no other kind has a time.
     check(
@@ -107,9 +113,11 @@ export const leaveRequest = pgTable(
       sql`${table.requesterSeenRevision} between 0 and ${table.revision}`,
     ),
     check('leave_request_note_valid', sql`length(${table.note}) <= 500`),
+    // Nobody reviews their own request; only a cancellation may name the requester, when an
+    // administrator or owner cancels their own approved day.
     check(
       'leave_request_review_valid',
-      sql`(${table.reviewerId} is null and ${table.reviewedAt} is null and ${table.reviewReason} = '' and ${table.status} in ('pending', 'cancelled')) or (${table.reviewerId} is not null and ${table.reviewerId} <> ${table.requesterId} and ${table.reviewedAt} is not null and ${table.status} <> 'cancelled' and length(${table.reviewReason}) <= 500)`,
+      sql`(${table.reviewerId} is null and ${table.reviewedAt} is null and ${table.reviewReason} = '' and ${table.status} in ('pending', 'cancelled')) or (${table.reviewerId} is not null and (${table.reviewerId} <> ${table.requesterId} or ${table.status} = 'cancelled') and ${table.reviewedAt} is not null and length(${table.reviewReason}) <= 500)`,
     ),
   ],
 )
@@ -128,7 +136,7 @@ export const leaveAudit = pgTable(
     actorId: text('actor_id')
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
-    /** Stable created, modified, approved, rejected, cancelled, closed, or corrected (approved dates changed) operation. */
+    /** Stable created, modified, approved, rejected, cancelled (before review by the requester, or after approval by a reviewer), closed, or corrected (approved dates changed) operation. */
     action: text('action').notNull(),
     /** Optional reviewer description or a fixed creation/cancellation explanation. */
     reason: text('reason').notNull(),

@@ -19,6 +19,7 @@ export function amountForOverrideSeconds(
 ): number | null {
   if (
     item.itemKind === 'missing_scheduled_day' ||
+    item.itemKind === 'worked_unpaid_day' ||
     item.itemKind === 'salary_start_check'
   )
     return null

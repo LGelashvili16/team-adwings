@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { leaveKindSchema } from './leave.schemas'
 import {
   formatLeaveDate,
   lastLeaveDayNote,
+  leaveKindGroups,
   leaveNotificationTitle,
 } from './leave.presentation'
 
@@ -10,6 +12,14 @@ describe('Georgian vacation dates', () => {
     expect(formatLeaveDate('2026-11-10')).toBe('10 ნოემბერი 2026')
     expect(formatLeaveDate('2027-01-01')).toBe('1 იანვარი 2027')
     expect(formatLeaveDate('2028-02-29')).toBe('29 თებერვალი 2028')
+  })
+})
+
+describe('request type groups', () => {
+  it('offers every request type exactly once', () => {
+    expect(leaveKindGroups.flatMap((group) => [...group.kinds]).sort()).toEqual(
+      [...leaveKindSchema.options].sort(),
+    )
   })
 })
 
@@ -39,6 +49,9 @@ describe('leave notification titles', () => {
     )
     expect(leaveNotificationTitle('day_off', 'modified')).toBe(
       'Day off-ის თარიღი შეიცვალა',
+    )
+    expect(leaveNotificationTitle('unpaid_day_off', 'modified')).toBe(
+      'უხელფასო Day off-ის თარიღი შეიცვალა',
     )
     expect(leaveNotificationTitle('sick_leave', 'closed')).toBe(
       'ბიულეტენის დასრულება დაფიქსირდა',

@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import {
   IconBeach,
+  IconCalendarDollar,
   IconCalendarEvent,
   IconCalendarX,
   IconChevronRight,
@@ -22,6 +23,7 @@ const kindIcons: Record<AttendancePayrollItemKind, Icon> = {
   fixed_evening_premium: IconMoon,
   salary_start_check: IconCalendarEvent,
   missing_scheduled_day: IconCalendarX,
+  worked_unpaid_day: IconCalendarDollar,
   hourly_earning: IconClockHour4,
   gps_job_earning: IconMapPin,
   gps_travel: IconRoute,

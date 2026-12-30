@@ -80,10 +80,7 @@ export function MultiChoiceFilter<TChoice extends string>({
           )}
         </SelectValue>
       </SelectTrigger>
-      <SelectContent
-        alignItemWithTrigger={false}
-        className="w-max min-w-(--anchor-width) max-w-[calc(100vw-2rem)]"
-      >
+      <SelectContent className="w-max min-w-(--anchor-width) max-w-[calc(100vw-2rem)]">
         <SelectGroup>
           <SelectItem value={everyChoice} indicator="checkbox">
             {allLabel}

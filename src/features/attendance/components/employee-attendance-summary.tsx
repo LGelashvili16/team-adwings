@@ -3,6 +3,7 @@ import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { ka } from 'date-fns/locale'
 import {
   IconCalendarCheck,
+  IconCalendarOff,
   IconClock,
   IconClockExclamation,
   IconCheck,
@@ -25,6 +26,8 @@ import { GpsPayrollReviewLink } from './gps-payroll-review-link'
 import { AttendanceRecordSheet } from './attendance-record-sheet'
 import { tripRangeOn } from '#/features/business-trips/business-trips.rules'
 import { businessTripDayLabel } from '#/features/business-trips/business-trips.presentation'
+import { kindLabels } from '#/features/leave/leave.presentation'
+import { approvedAbsenceOn } from '../attendance-absences.rules'
 
 const monthStartColumns = [
   'xl:first:col-start-7',
@@ -73,6 +76,7 @@ export function EmployeeAttendanceSummary({
       gpsVisits,
       // A trip day is paid as 8 hours without a clock-in (business trips, decision 16).
       trip: tripRangeOn(result.businessTrips, date),
+      absence: approvedAbsenceOn(result.absences, date),
       open: sessions.some((session) => !session.endedAt),
       needsReview: sessions.some((session) =>
         sessionAwaitsReview(session, result.serverNow),
@@ -197,6 +201,8 @@ export function EmployeeAttendanceSummary({
                       <IconCheck className="size-4" aria-hidden="true" />
                     ) : day.trip ? (
                       <IconLuggage className="size-4" aria-hidden="true" />
+                    ) : day.absence ? (
+                      <IconCalendarOff className="size-4" aria-hidden="true" />
                     ) : (
                       <IconMinus className="size-4" aria-hidden="true" />
                     )}
@@ -206,7 +212,9 @@ export function EmployeeAttendanceSummary({
                       ? formatWorkedTime(day.seconds)
                       : day.trip
                         ? businessTripDayLabel
-                        : 'ჩანაწერი არ არის'}
+                        : day.absence
+                          ? kindLabels[day.absence.kind]
+                          : 'ჩანაწერი არ არის'}
                   </span>
                 </div>
                 {day.trip ? (

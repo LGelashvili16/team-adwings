@@ -11,6 +11,7 @@ import {
   createLeaveSchema,
   leaveSearchSchema,
   reviewLeaveSchema,
+  cancelApprovedLeaveSchema,
   cancelLeaveSchema,
   correctLeaveSchema,
   closeSickLeaveSchema,
@@ -21,6 +22,7 @@ import {
   listLeave,
   reviewLeave,
   LeaveWorkflowError,
+  cancelApprovedLeave,
   cancelLeave,
   correctLeave,
   closeSickLeave,
@@ -72,6 +74,13 @@ export const correctLeaveDates = createServerFn({ method: 'POST' })
   .validator(correctLeaveSchema)
   .handler(({ context, data }) =>
     safely(() => correctLeave(context.actor, data)),
+  )
+/** Cancels an approved one-day request; the service returns any used balance. */
+export const revokeApprovedLeave = createServerFn({ method: 'POST' })
+  .middleware([reviewer])
+  .validator(cancelApprovedLeaveSchema)
+  .handler(({ context, data }) =>
+    safely(() => cancelApprovedLeave(context.actor, data)),
   )
 export const withdrawLeave = createServerFn({ method: 'POST' })
   .middleware([authenticatedMiddleware])

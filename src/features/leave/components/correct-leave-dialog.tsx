@@ -28,6 +28,7 @@ import { correctLeaveDates } from '../leave.functions'
 import { leaveKey } from '../leave.queries'
 import { dayOffAllowanceKey } from '../day-off-allowance.queries'
 import { kindLabels, lastLeaveDayNote } from '../leave.presentation'
+import { isSingleDayLeave } from '../leave.rules'
 import type { LeaveItem } from '../leave.types'
 import { LeaveDateInput } from './leave-date-input'
 
@@ -90,7 +91,7 @@ function CorrectLeaveForm({
   const save = useServerFn(correctLeaveDates)
   const client = useQueryClient()
   const [error, setError] = useState('')
-  const singleDay = item.kind === 'day_off' || item.kind === 'early_leave'
+  const singleDay = isSingleDayLeave(item.kind)
   const defaultValues: CorrectLeaveInput = {
     id: item.id,
     revision: item.revision,
@@ -177,9 +178,7 @@ function CorrectLeaveForm({
         </div>
         <form.Subscribe selector={(state) => state.values.endDate}>
           {(endDate) =>
-            item.kind !== 'day_off' &&
-            item.kind !== 'early_leave' &&
-            item.endDate !== null ? (
+            !isSingleDayLeave(item.kind) && item.endDate !== null ? (
               <Alert variant="info" role="status">
                 <AlertDescription>
                   {lastLeaveDayNote(item.kind, endDate)}

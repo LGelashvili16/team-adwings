@@ -70,8 +70,8 @@ function ProrationSegmentRow({ segment }: { segment: FixedProrationSegment }) {
       </span>
       {segment.unpaidLeaveDays > 0 ? (
         <span className="text-muted-foreground">
-          უხელფასო შვებულება: {segment.unpaidLeaveDays} სამუშაო დღე არ
-          ანაზღაურდება.
+          უხელფასო Day off ან შვებულება: {segment.unpaidLeaveDays} სამუშაო დღე
+          არ ანაზღაურდება.
         </span>
       ) : null}
     </div>

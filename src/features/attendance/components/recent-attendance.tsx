@@ -20,6 +20,8 @@ import {
   forgottenSessionDayLabel,
   formatAttendanceDate,
 } from '../attendance.presentation'
+import { mergeAbsencesByDate } from '../attendance-absences.rules'
+import { AttendanceAbsenceRow } from './attendance-absence-row'
 import { AttendanceDeviationBadges } from './attendance-deviation-badges'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
@@ -34,7 +36,9 @@ const columns = helper.columns([
   helper.display({ id: 'status', header: 'სტატუსი' }),
 ])
 
-/** The attendance page's work log of recent days. */
+const cellClassName = 'px-3 py-2.5 text-xs md:px-4 md:py-3.5 md:text-sm'
+
+/** The attendance page's work log of recent days, with the absences between them. */
 export function RecentAttendance({
   overview,
 }: {
@@ -46,6 +50,12 @@ export function RecentAttendance({
     data: overview.recent,
     getRowId: (day) => day.date,
   })
+  const historyRows = mergeAbsencesByDate(
+    table.getRowModel().rows,
+    overview.recentAbsences,
+    (row) => row.original.date,
+    'desc',
+  )
   return (
     <Card className="overflow-hidden rounded-2xl pb-0">
       <CardHeader>
@@ -59,7 +69,7 @@ export function RecentAttendance({
           <h2>ბოლო დასწრებები</h2>
         </CardTitle>
       </CardHeader>
-      {!overview.recent.length ? (
+      {!historyRows.length ? (
         <CardContent className="pb-6">
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-4 py-10 text-center">
             <IconCalendarCheck
@@ -89,62 +99,76 @@ export function RecentAttendance({
               ))}
             </TableHeader>
             <TableBody>
-              {table.getRowModel().rows.map(({ original: day }) => (
-                <TableRow key={day.date}>
-                  <TableCell className="px-3 py-2.5 text-xs font-medium whitespace-nowrap md:px-4 md:py-3.5 md:text-sm">
-                    {formatAttendanceDate(day.date, true)}
-                  </TableCell>
-                  <TableCell className="px-3 py-2.5 text-xs tabular-nums md:px-4 md:py-3.5 md:text-sm">
-                    {formatAttendanceTime(day.firstIn, day.timezone)}
-                  </TableCell>
-                  <TableCell className="px-3 py-2.5 text-xs tabular-nums md:px-4 md:py-3.5 md:text-sm">
-                    {day.lastOut
-                      ? `${companyLocalDate(new Date(day.lastOut), day.timezone) !== day.date ? `${formatAttendanceDate(companyLocalDate(new Date(day.lastOut), day.timezone), true)} ` : ''}${formatAttendanceTime(day.lastOut, day.timezone)}`
-                      : 'ჯერ არ დაფიქსირებულა'}
-                  </TableCell>
-                  <TableCell className="px-3 py-2.5 text-xs tabular-nums md:px-4 md:py-3.5 md:text-sm">
-                    <div className="flex flex-col gap-1.5">
-                      <span>{formatWorkedTime(day.seconds)}</span>
-                      {day.gpsVisits && day.gpsVisits.length > 0 ? (
-                        <GpsZoneVisitsPopover
-                          visits={day.gpsVisits}
-                          serverNow={overview.serverNow}
-                          manualSession={{
-                            startedAt: day.firstIn,
-                            endedAt: day.lastOut,
-                            timezone: day.timezone,
-                          }}
-                          compact
-                        />
-                      ) : null}
-                    </div>
-                  </TableCell>
-                  <TableCell className="px-3 py-2.5 md:px-4 md:py-3.5">
-                    <div className="flex flex-wrap gap-1">
-                      {day.incomplete ? (
-                        <Badge variant={day.requiresReview ? 'red' : 'green'}>
-                          {day.requiresReview
-                            ? 'გადასამოწმებელია'
-                            : day.date < overview.workday.date
-                              ? 'წინა დღეს დაწყებული'
-                              : 'მიმდინარე'}
-                        </Badge>
-                      ) : null}
-                      {day.uncounted ? (
-                        <Badge variant="red">{forgottenSessionDayLabel}</Badge>
-                      ) : null}
-                      <AttendanceDeviationBadges {...day} />
-                      {!day.incomplete &&
-                      !day.uncounted &&
-                      !day.lateSeconds &&
-                      !day.earlySeconds &&
-                      !day.outsideSeconds ? (
-                        <Badge variant="green">დროულად</Badge>
-                      ) : null}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {historyRows.map((entry) => {
+                if (entry.kind === 'absence')
+                  return (
+                    <AttendanceAbsenceRow
+                      key={entry.absence.id}
+                      absence={entry.absence}
+                      columnCount={columns.length}
+                      cellClassName={cellClassName}
+                    />
+                  )
+                const day = entry.row.original
+                return (
+                  <TableRow key={day.date}>
+                    <TableCell className="px-3 py-2.5 text-xs font-medium whitespace-nowrap md:px-4 md:py-3.5 md:text-sm">
+                      {formatAttendanceDate(day.date, true)}
+                    </TableCell>
+                    <TableCell className="px-3 py-2.5 text-xs tabular-nums md:px-4 md:py-3.5 md:text-sm">
+                      {formatAttendanceTime(day.firstIn, day.timezone)}
+                    </TableCell>
+                    <TableCell className="px-3 py-2.5 text-xs tabular-nums md:px-4 md:py-3.5 md:text-sm">
+                      {day.lastOut
+                        ? `${companyLocalDate(new Date(day.lastOut), day.timezone) !== day.date ? `${formatAttendanceDate(companyLocalDate(new Date(day.lastOut), day.timezone), true)} ` : ''}${formatAttendanceTime(day.lastOut, day.timezone)}`
+                        : 'ჯერ არ დაფიქსირებულა'}
+                    </TableCell>
+                    <TableCell className="px-3 py-2.5 text-xs tabular-nums md:px-4 md:py-3.5 md:text-sm">
+                      <div className="flex flex-col gap-1.5">
+                        <span>{formatWorkedTime(day.seconds)}</span>
+                        {day.gpsVisits && day.gpsVisits.length > 0 ? (
+                          <GpsZoneVisitsPopover
+                            visits={day.gpsVisits}
+                            serverNow={overview.serverNow}
+                            manualSession={{
+                              startedAt: day.firstIn,
+                              endedAt: day.lastOut,
+                              timezone: day.timezone,
+                            }}
+                            compact
+                          />
+                        ) : null}
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-3 py-2.5 md:px-4 md:py-3.5">
+                      <div className="flex flex-wrap gap-1">
+                        {day.incomplete ? (
+                          <Badge variant={day.requiresReview ? 'red' : 'green'}>
+                            {day.requiresReview
+                              ? 'გადასამოწმებელია'
+                              : day.date < overview.workday.date
+                                ? 'წინა დღეს დაწყებული'
+                                : 'მიმდინარე'}
+                          </Badge>
+                        ) : null}
+                        {day.uncounted ? (
+                          <Badge variant="red">
+                            {forgottenSessionDayLabel}
+                          </Badge>
+                        ) : null}
+                        <AttendanceDeviationBadges {...day} />
+                        {!day.incomplete &&
+                        !day.uncounted &&
+                        !day.lateSeconds &&
+                        !day.earlySeconds &&
+                        !day.outsideSeconds ? (
+                          <Badge variant="green">დროულად</Badge>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         </div>

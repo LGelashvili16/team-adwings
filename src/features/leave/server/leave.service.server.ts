@@ -23,20 +23,27 @@ import {
   reviewLeaveSchema,
   hasValidDayOffDates,
   singleDayError,
+  cancelApprovedLeaveSchema,
   cancelLeaveSchema,
   correctLeaveSchema,
   closeSickLeaveSchema,
   hasValidLeaveRange,
   acknowledgeLeaveSchema,
 } from '../leave.schemas'
+import { isCancellableApprovedLeave } from '../leave.rules'
 import * as repository from './leave.repository.server'
-import type { ApprovedLeave, LeaveKind } from '../leave.types'
+import type {
+  AbsenceHistoryItem,
+  ApprovedLeave,
+  LeaveKind,
+} from '../leave.types'
 import { applyApprovedEarlyLeave } from '#/features/attendance/server/attendance-early-leave.server'
 import {
   prepareDayOffAllowance,
   consumeDayOff,
   consumePaidVacation,
   correctPaidVacation,
+  returnCancelledLeave,
 } from './day-off-allowance.service.server'
 
 /** Internal attendance read. The caller establishes an active employee and supplies their trusted account and company-local work date. */
@@ -58,6 +65,19 @@ export async function readApprovedEarlyLeaveTime(
   date: string,
 ) {
   return repository.approvedEarlyLeaveTime(tx, requesterId, date)
+}
+
+/**
+ * Whole-day absences, pending or approved, shown between attendance records. The caller has
+ * already authorized reading this account's absences; notes and review details stay out.
+ */
+export async function readAbsencesForAttendance(
+  tx: repository.LeaveTransaction,
+  requesterId: string,
+  range: { start?: string; end: string },
+  limit = 31,
+): Promise<AbsenceHistoryItem[]> {
+  return repository.absencesInRange(tx, requesterId, range, limit)
 }
 
 export class LeaveWorkflowError extends Error {}
@@ -389,6 +409,76 @@ export async function correctLeave(actor: Actor | null, input: unknown) {
     })
     // The employee hears about their corrected dates; a change to one's own leave goes to reviewers.
     await notifyLeave(tx, saved, current.id, 'modified', own, data.reason)
+    return { id: saved.id }
+  })
+}
+
+/**
+ * Cancels an approved one-day request, for example a day off the employee worked after all. The
+ * day becomes an ordinary day again: attendance and live payroll read approved requests only, so
+ * an unpaid day stops reducing the salary, and a used Day off or vacation day returns to the
+ * balance in the same transaction.
+ */
+export async function cancelApprovedLeave(actor: Actor | null, input: unknown) {
+  const data = cancelApprovedLeaveSchema.parse(input)
+  return repository.transact(async (tx) => {
+    const current = await authorize(tx, actor, true, true)
+    const found = await repository.requestById(tx, data.id)
+    if (!found) throw new LeaveWorkflowError('მოთხოვნა ვერ მოიძებნა.')
+    // Same lock order as a review: the company allowance policy first, then the requester.
+    const allowance =
+      found.kind === 'day_off' || found.kind === 'vacation'
+        ? await prepareDayOffAllowance(tx)
+        : null
+    await repository.lockRequester(tx, found.requesterId)
+    await authorize(tx, actor, true)
+    const request = await repository.requestById(tx, data.id)
+    if (
+      !request ||
+      request.status !== 'approved' ||
+      request.revision !== data.revision
+    )
+      throw new LeaveWorkflowError(
+        'მოთხოვნა უკვე შეიცვალა. განაახლეთ სია და სცადეთ ხელახლა.',
+      )
+    if (request.kind === 'early_leave')
+      throw new LeaveWorkflowError(
+        'დამტკიცებული ადრე წასვლა აქედან არ უქმდება. საჭიროების შემთხვევაში შეასწორეთ დასწრების ჩანაწერი.',
+      )
+    if (!isCancellableApprovedLeave(request))
+      throw new LeaveWorkflowError(
+        'მხოლოდ ერთდღიანი დამტკიცებული მოთხოვნის გაუქმება შეგიძლიათ. უფრო გრძელი პერიოდი შეამცირეთ თარიღების შესწორებით.',
+      )
+    const own = request.requesterId === current.id
+    if (own && !(await canCorrectOwnLeave(tx, current.id)))
+      throw new LeaveWorkflowError(
+        'საკუთარი დამტკიცებული მოთხოვნის გაუქმება შეუძლებელია. მიმართეთ სხვა განმხილველს.',
+      )
+    const { kind } = request
+    if (allowance && (kind === 'day_off' || kind === 'vacation'))
+      await returnCancelledLeave(
+        tx,
+        allowance,
+        { ...request, kind },
+        current.id,
+      )
+    const saved = await repository.cancelApproved(
+      tx,
+      request.id,
+      data.revision,
+      { actorId: current.id, reason: data.reason, seenByRequester: own },
+    )
+    if (!saved)
+      throw new LeaveWorkflowError('მოთხოვნა შეიცვალა. განაახლეთ სია.')
+    await repository.audit(tx, {
+      requestId: saved.id,
+      actorId: current.id,
+      action: 'cancelled',
+      reason: data.reason || 'დამტკიცებული მოთხოვნის გაუქმება',
+      before: facts(request),
+      after: facts(saved),
+    })
+    await notifyLeave(tx, saved, current.id, 'cancelled', own, data.reason)
     return { id: saved.id }
   })
 }

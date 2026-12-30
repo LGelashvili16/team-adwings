@@ -23,6 +23,9 @@ import {
   formatWorkedTime,
 } from '#/features/attendance/attendance.rules'
 import type { TimesheetDay, TimesheetSearch } from '../timesheets.types'
+import { mergeAbsencesByDate } from '#/features/attendance/attendance-absences.rules'
+import { AttendanceAbsenceRow } from '#/features/attendance/components/attendance-absence-row'
+import type { AbsenceHistoryItem } from '#/features/leave/leave.types'
 import { formatAttendanceDate } from '#/features/attendance/attendance.presentation'
 import { GpsZoneVisitsPopover } from '#/features/gps/components/gps-zone-visits-popover'
 import { companyLocalDate } from '#/features/scheduling/scheduling.rules'
@@ -193,14 +196,26 @@ const makeColumns = (
       : []),
   ])
 
+const cellClassName =
+  'px-2.5 py-2.5 text-xs tabular-nums first:pl-4 last:pr-4 md:py-3.5 md:text-sm 2xl:px-3.5 2xl:first:pl-5 2xl:last:pr-5'
+
+/** One employee's history without a chosen sort arrives in ascending date order. */
+function absenceOrder(sort: TimesheetSearch['sort']) {
+  if (sort === 'date-desc') return 'desc'
+  return sort?.startsWith('seconds') ? 'none' : 'asc'
+}
+
 export function TimesheetDaysTable({
   rows,
+  absences = [],
   search,
   renderLink,
   hideEmployee = false,
   onOpenDay,
 }: {
   rows: Array<Row>
+  /** Absence requests of the month, placed between the days by date. */
+  absences?: ReadonlyArray<AbsenceHistoryItem>
   search?: TimesheetSearch
   renderLink?: (search: TimesheetSearch) => ReactElement
   hideEmployee?: boolean
@@ -216,6 +231,12 @@ export function TimesheetDaysTable({
     data: rows,
     getRowId: (row) => `${row.employeeId}-${row.date}-${row.timezone}`,
   })
+  const historyRows = mergeAbsencesByDate(
+    table.getRowModel().rows,
+    absences,
+    (row) => row.original.date,
+    absenceOrder(search?.sort),
+  )
   return (
     <Table className={hideEmployee ? 'min-w-[44rem]' : 'min-w-[60rem]'}>
       <TableHeader className="bg-muted/40">
@@ -254,24 +275,33 @@ export function TimesheetDaysTable({
         ))}
       </TableHeader>
       <TableBody>
-        {table.getRowModel().rows.map((row) => (
-          <TableRow key={row.id}>
-            {row.getAllCells().map((cell) => (
-              <TableCell
-                key={cell.id}
-                className={cn(
-                  'px-2.5 py-2.5 text-xs tabular-nums first:pl-4 last:pr-4 md:py-3.5 md:text-sm 2xl:px-3.5 2xl:first:pl-5 2xl:last:pr-5',
-                  (cell.column.id === 'seconds' ||
-                    cell.column.id === 'approvedOutsideSeconds' ||
-                    cell.column.id === 'sessions') &&
-                    'text-right',
-                )}
-              >
-                <table.FlexRender cell={cell} />
-              </TableCell>
-            ))}
-          </TableRow>
-        ))}
+        {historyRows.map((entry) =>
+          entry.kind === 'absence' ? (
+            <AttendanceAbsenceRow
+              key={entry.absence.id}
+              absence={entry.absence}
+              columnCount={columns.length}
+              cellClassName={cellClassName}
+            />
+          ) : (
+            <TableRow key={entry.row.id}>
+              {entry.row.getAllCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  className={cn(
+                    cellClassName,
+                    (cell.column.id === 'seconds' ||
+                      cell.column.id === 'approvedOutsideSeconds' ||
+                      cell.column.id === 'sessions') &&
+                      'text-right',
+                  )}
+                >
+                  <table.FlexRender cell={cell} />
+                </TableCell>
+              ))}
+            </TableRow>
+          ),
+        )}
       </TableBody>
     </Table>
   )

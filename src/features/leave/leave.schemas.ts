@@ -1,11 +1,17 @@
 import { z } from 'zod'
+import { isSingleDayLeave } from './leave.rules'
 
 export const leaveKindSchema = z.enum(
-  ['day_off', 'vacation', 'sick_leave', 'unpaid_leave', 'early_leave'],
+  [
+    'day_off',
+    'unpaid_day_off',
+    'vacation',
+    'sick_leave',
+    'unpaid_leave',
+    'early_leave',
+  ],
   { error: 'აირჩიეთ მოთხოვნის ტიპი.' },
 )
-/** Kinds that cover exactly one date. */
-const singleDayKinds = new Set(['day_off', 'early_leave'])
 /** Company-local HH:MM leaving time of an early leave. */
 export const leaveTimeSchema = z
   .string({ error: 'მიუთითეთ წასვლის დრო.' })
@@ -37,7 +43,7 @@ export function hasValidDayOffDates(value: {
   startDate: string
   endDate: string | null
 }) {
-  return !singleDayKinds.has(value.kind) || value.startDate === value.endDate
+  return !isSingleDayLeave(value.kind) || value.startDate === value.endDate
 }
 const validRange = (value: {
   startDate: string
@@ -172,6 +178,11 @@ export const cancelLeaveSchema = z.object(
   },
   { error: 'გაუქმების მონაცემები არასწორია.' },
 )
+/** Cancels an approved one-day request; the description is optional and reaches the employee. */
+export const cancelApprovedLeaveSchema = cancelLeaveSchema.extend({
+  reason: reviewDescriptionSchema,
+})
+export type CancelApprovedLeaveInput = z.input<typeof cancelApprovedLeaveSchema>
 export const leaveSearchSchema = z.object(
   {
     requestId: z

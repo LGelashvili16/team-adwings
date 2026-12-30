@@ -7,8 +7,8 @@ import {
 import { isDecidableItemKind } from './item-kinds.rules'
 
 /**
- * Actions a reviewer may pick for an item. Missing scheduled days and salary start checks carry
- * no money, so they can only be resolved. Automatic fixed-salary extras are paid only as a manual
+ * Actions a reviewer may pick for an item. Missing scheduled days, worked unpaid days and salary
+ * start checks carry no money, so they can only be resolved. Automatic fixed-salary extras are paid only as a manual
  * bonus or premium line, or declined; the server enforces the same rule.
  */
 export function allowedDecisionActions(
@@ -16,6 +16,7 @@ export function allowedDecisionActions(
 ): readonly PayrollAttendanceDecisionAction[] {
   if (isFixedExtraItemKind(item.itemKind)) return fixedExtraActions(item)
   return item.itemKind === 'missing_scheduled_day' ||
+    item.itemKind === 'worked_unpaid_day' ||
     item.itemKind === 'salary_start_check'
     ? ['resolved']
     : ['approved', 'overridden', 'voided']

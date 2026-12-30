@@ -86,9 +86,10 @@ export function CompanyTimesheetResults({
         </LoadErrorAlert>
       ) : result ? (
         <>
-          {rows.length ? (
+          {rows.length || result.absences.length ? (
             <TimesheetDaysTable
               rows={rows}
+              absences={result.absences}
               search={{ ...search, month }}
               renderLink={renderLink}
               hideEmployee

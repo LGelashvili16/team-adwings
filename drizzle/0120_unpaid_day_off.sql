@@ -1,0 +1,2 @@
+ALTER TABLE "leave_request" DROP CONSTRAINT "leave_request_kind_valid";--> statement-breakpoint
+ALTER TABLE "leave_request" ADD CONSTRAINT "leave_request_kind_valid" CHECK ("leave_request"."kind" in ('day_off', 'unpaid_day_off', 'vacation', 'sick_leave', 'unpaid_leave', 'early_leave'));

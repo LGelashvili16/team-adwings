@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { allowedDecisionActions } from './decision-actions.rules'
 import { evaluateAttendancePayrollMonth } from './evaluate-month.rules'
 import { DEFAULT_PAYROLL_RATE_RULES } from '../rates/payroll-rates.rules'
 import type { EmployeeScheduleDay } from '#/features/scheduling/scheduling.types'
@@ -138,6 +139,150 @@ describe('fixed month base', () => {
     expect(missingDates).not.toContain('2026-12-21')
     expect(missingDates).not.toContain('2026-12-22')
     expect(missingDates).toContain('2026-12-23')
+  })
+
+  it('takes one working day of a fixed salary for an unpaid day off and nothing for a paid one', () => {
+    const month = (
+      kind: 'day_off' | 'unpaid_day_off',
+      date: string,
+      amountMinor = 230000,
+    ) =>
+      evaluate({
+        salaryTerms: [fixed(amountMinor, '2026-01-01')],
+        approvedLeaves: [{ kind, startDate: date, endDate: date }],
+      })
+    // 2 300 GEL over 23 working days is 100 GEL a day; Dec 8 falls in the first half.
+    const unpaid = month('unpaid_day_off', '2026-12-08')
+    expect(unpaid.fixedBase).toEqual({
+      amountMinor: 220000,
+      firstHalfMinor: 100000,
+      prorated: true,
+      unpaidLeaveDays: 1,
+    })
+    expect(
+      unpaid.items.some(
+        (item) =>
+          item.itemKind === 'missing_scheduled_day' &&
+          item.date === '2026-12-08',
+      ),
+    ).toBe(false)
+    // An amount that does not divide evenly loses exactly one day, rounded to the tetri.
+    expect(
+      month('unpaid_day_off', '2026-12-08', 200000).fixedBase?.amountMinor,
+    ).toBe(Math.round((200000 * 22) / 23))
+    // A Saturday is already a rest day, and an ordinary day off is paid.
+    for (const paid of [
+      month('unpaid_day_off', '2026-12-12'),
+      month('day_off', '2026-12-08'),
+    ])
+      expect(paid.fixedBase).toEqual({
+        amountMinor: 230000,
+        firstHalfMinor: 115000,
+        prorated: false,
+        unpaidLeaveDays: 0,
+      })
+  })
+
+  it('leaves hourly pay unchanged by an unpaid day off', () => {
+    const hourly: SalaryTerm = {
+      ...fixed(1000, '2026-01-01'),
+      kind: 'hourly',
+    }
+    const sessions = [
+      {
+        id: 'worked',
+        workDate: '2026-12-02',
+        timezone: TZ,
+        startedAt: new Date('2026-12-02T10:00:00+04:00'),
+        endedAt: new Date('2026-12-02T19:00:00+04:00'),
+        autoClosedAt: null,
+        reviewState: 'approved',
+      },
+    ]
+    const totals = (approvedLeaves: EvaluateMonthInput['approvedLeaves']) => {
+      const result = evaluate({
+        salaryTerms: [hourly],
+        sessions,
+        approvedLeaves,
+      })
+      return [result.hourlyCalculatedMinor, result.fixedBase]
+    }
+    const withUnpaid = totals([
+      {
+        kind: 'unpaid_day_off',
+        startDate: '2026-12-08',
+        endDate: '2026-12-08',
+      },
+    ])
+    expect(withUnpaid).toEqual(totals([]))
+    expect(withUnpaid[0]).toBeGreaterThan(0)
+  })
+
+  it('warns HR about a worked unpaid day without changing the deduction', () => {
+    const session = (
+      workDate: string,
+      overrides: Partial<EvaluateMonthInput['sessions'][number]> = {},
+    ) => ({
+      id: 'worked',
+      workDate,
+      timezone: TZ,
+      startedAt: new Date(`${workDate}T10:00:00+04:00`),
+      endedAt: new Date(`${workDate}T14:00:00+04:00`),
+      autoClosedAt: null,
+      reviewState: 'approved',
+      ...overrides,
+    })
+    const month = (
+      sessions: EvaluateMonthInput['sessions'],
+      kind: 'unpaid_day_off' | 'unpaid_leave' | 'day_off' = 'unpaid_day_off',
+      term = fixed(230000, '2026-01-01'),
+    ) => {
+      const result = evaluate({
+        salaryTerms: [term],
+        sessions,
+        approvedLeaves: [
+          { kind, startDate: '2026-12-08', endDate: '2026-12-08' },
+        ],
+      })
+      return {
+        amount: result.fixedBase?.amountMinor,
+        warnings: result.items.filter(
+          (item) => item.itemKind === 'worked_unpaid_day',
+        ),
+        salaryWaiting: result.salaryNeedsReviewCount,
+      }
+    }
+    for (const kind of ['unpaid_day_off', 'unpaid_leave'] as const) {
+      const worked = month([session('2026-12-08')], kind)
+      const idle = month([], kind)
+      expect(worked.amount).toBe(220000)
+      expect(idle.amount).toBe(220000)
+      expect(idle.warnings).toEqual([])
+      expect(worked.warnings).toHaveLength(1)
+      expect(worked.warnings[0]).toMatchObject({
+        date: '2026-12-08',
+        reviewStatus: 'needs_review',
+        flags: ['worked_on_unpaid_day'],
+        calculatedSeconds: 4 * 3600,
+        calculatedAmountMinor: 0,
+        effectiveAmountMinor: 0,
+      })
+      expect(worked.salaryWaiting).toBe(idle.salaryWaiting + 1)
+      expect(allowedDecisionActions(worked.warnings[0])).toEqual(['resolved'])
+    }
+    const silent = [
+      // Another day, a rejected session, and a forgotten session that counts no time yet.
+      month([session('2026-12-09')]),
+      month([session('2026-12-08', { reviewState: 'rejected' })]),
+      month([session('2026-12-08', { awaitingClockUnblock: true })]),
+      // A paid day off, and hourly pay, where the worked time is paid anyway.
+      month([session('2026-12-08')], 'day_off'),
+      month([session('2026-12-08')], 'unpaid_day_off', {
+        ...fixed(1000, '2026-01-01'),
+        kind: 'hourly',
+      }),
+    ]
+    for (const result of silent) expect(result.warnings).toEqual([])
   })
 
   it('proposes fixed-salary overtime only beyond 15 minutes and holds it for approval', () => {
