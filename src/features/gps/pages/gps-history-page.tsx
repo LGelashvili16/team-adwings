@@ -113,7 +113,11 @@ function DeviceHeading({
         {history && (
           <>
             <Badge variant={history.device.enabled ? 'green' : 'secondary'}>
-              {history.device.enabled ? 'ჩართულია' : 'გამორთულია'}
+              {history.device.removedAt
+                ? 'წაშლილია'
+                : history.device.enabled
+                  ? 'ჩართულია'
+                  : 'გამორთულია'}
             </Badge>
             <span className="inline-flex items-center gap-1 rounded-lg border bg-card px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
               <span className="sr-only">GPS მოწყობილობის იდენტიფიკატორი:</span>

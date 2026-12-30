@@ -73,11 +73,13 @@ export function GpsMapView({
   canManage,
   q,
   onEdit,
+  onRemove,
 }: {
   actorId: string
   canManage: boolean
   q: string
   onEdit?: (device: GpsMapDevice) => void
+  onRemove?: (device: GpsMapDevice) => void
 }) {
   const query = useQuery({
     ...gpsMapQuery(actorId, q, true),
@@ -170,6 +172,7 @@ export function GpsMapView({
                     selected={device.id === selectedId}
                     onSelect={setSelectedId}
                     onEdit={onEdit}
+                    onRemove={onRemove}
                     now={now}
                   />
                 ))}

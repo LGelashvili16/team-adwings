@@ -8,6 +8,7 @@ import {
   ilike,
   inArray,
   isNotNull,
+  isNull,
   or,
   sql,
 } from 'drizzle-orm'
@@ -18,6 +19,7 @@ import {
   gpsDeviceEvent,
   gpsPosition,
 } from '#/db/schema/gps/gps.schema'
+import { gpsJobPresence } from '#/db/schema/gps/gps-geofence.schema'
 import { job } from '#/db/schema/jobs/job.schema'
 import { jobEmployee } from '#/db/schema/jobs/job-employee.schema'
 import { assertPermissions } from '#/lib/authorization/access'
@@ -26,6 +28,7 @@ import { gpsBatteryListLimit, gpsFleetBatteryPermissions } from '../gps.rules'
 import type {
   gpsHistoryInput,
   gpsMapSchema,
+  gpsRemoveSchema,
   gpsSaveSchema,
 } from '../gps.schemas'
 import type { Actor } from '#/lib/authorization/actor'
@@ -85,6 +88,7 @@ export async function readGpsHistory(
           reportedId: gpsDevice.reportedId,
           phone: gpsDevice.phone,
           enabled: gpsDevice.enabled,
+          removedAt: gpsDevice.removedAt,
           lastContactAt: gpsDevice.lastContactAt,
         })
         .from(gpsDevice)
@@ -227,6 +231,7 @@ export async function readGpsMapDevices(
 ) {
   assertPermissions(actor, ['manage.access', 'gps.read'])
   const filter = and(
+    isNull(gpsDevice.removedAt),
     input.includeDisabled
       ? undefined
       : and(
@@ -313,9 +318,7 @@ async function queryDeviceBatteryLevels(scope?: SQL) {
     })
     .from(gpsDevice)
     .innerJoinLateral(battery, sql`true`)
-    .where(
-and(eq(gpsDevice.enabled, true), scope),
-    )
+    .where(and(eq(gpsDevice.enabled, true), scope))
     .orderBy(
       asc(battery.percent),
       sql`${gpsDevice.lastContactAt} desc nulls last`,
@@ -394,6 +397,58 @@ export async function readOwnJobGpsBatteryLevels(actor: Actor) {
   }
 }
 
+type GpsTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/**
+ * Adding a tracker whose identifier belongs to a deleted record brings that record back, because
+ * the identifier is unique and payroll evidence still points at it. Returns false when the
+ * identifier belongs to a tracker that is still registered.
+ */
+async function restoreRemovedDevice(
+  tx: GpsTransaction,
+  actor: Actor,
+  fields: {
+    name: string
+    enabled: boolean
+    reportedId: string
+    phone: string | null
+  },
+) {
+  const removed = (
+    await tx
+      .select({
+        id: gpsDevice.id,
+        name: gpsDevice.name,
+        enabled: gpsDevice.enabled,
+        reportedId: gpsDevice.reportedId,
+        phone: gpsDevice.phone,
+        removedAt: gpsDevice.removedAt,
+        version: gpsDevice.version,
+      })
+      .from(gpsDevice)
+      .where(
+        and(
+          sql`${gpsDevice.canonicalId} = ltrim(${fields.reportedId}, '0')`,
+          isNotNull(gpsDevice.removedAt),
+        ),
+      )
+      .for('update')
+  ).at(0)
+  if (!removed) return false
+  const { id, version, ...before } = removed
+  await tx
+    .update(gpsDevice)
+    .set({ ...fields, removedAt: null, version: version + 1 })
+    .where(eq(gpsDevice.id, id))
+  await tx.insert(gpsDeviceEvent).values({
+    deviceId: id,
+    actorId: actor.id,
+    before: JSON.stringify(before),
+    after: JSON.stringify({ ...fields, removedAt: null }),
+  })
+  return true
+}
+
 export async function saveGpsDevice(
   actor: Actor,
   input: z.output<typeof gpsSaveSchema>,
@@ -414,7 +469,7 @@ export async function saveGpsDevice(
           .onConflictDoNothing({ target: gpsDevice.canonicalId })
           .returning({ id: gpsDevice.id })
       ).at(0)
-      if (!created) return false
+      if (!created) return restoreRemovedDevice(tx, actor, fields)
       await tx.insert(gpsDeviceEvent).values({
         deviceId: created.id,
         actorId: actor.id,
@@ -454,5 +509,82 @@ export async function saveGpsDevice(
       after: JSON.stringify(fields),
     })
     return true
+  })
+}
+
+export type GpsRemoveResult =
+  | { ok: true }
+  | { ok: false; reason: 'changed' | 'in_zone' }
+  | { ok: false; reason: 'open_jobs'; openJobs: number }
+
+/**
+ * Deletes a tracker from the registry without erasing evidence. The row stays, switched off and
+ * marked removed, so visits, travel legs and office crossings already used by payroll and
+ * attendance keep their tracker, and the daily retention task still expires its route points.
+ * Refused while an open job uses the tracker or a visit is running: switching it off then would
+ * silently cut the crew's recorded time.
+ */
+export async function removeGpsDevice(
+  actor: Actor,
+  input: z.output<typeof gpsRemoveSchema>,
+): Promise<GpsRemoveResult> {
+  assertPermissions(actor, ['manage.access', 'gps.read', 'gps.manage'])
+  return db.transaction(async (tx) => {
+    // Job assignment takes a share lock on this row and rechecks `enabled`, so no job can pick
+    // the tracker up between the checks below and the update.
+    const current = (
+      await tx
+        .select({
+          name: gpsDevice.name,
+          enabled: gpsDevice.enabled,
+          reportedId: gpsDevice.reportedId,
+          phone: gpsDevice.phone,
+          removedAt: gpsDevice.removedAt,
+        })
+        .from(gpsDevice)
+        .where(
+          and(
+            eq(gpsDevice.id, input.id),
+            eq(gpsDevice.version, input.version),
+            isNull(gpsDevice.removedAt),
+          ),
+        )
+        .for('update')
+    ).at(0)
+    if (!current) return { ok: false, reason: 'changed' }
+    const [{ openJobs }] = await tx
+      .select({ openJobs: count() })
+      .from(job)
+      .where(
+        and(
+          eq(job.gpsDeviceId, input.id),
+          inArray(job.status, openJobStatuses),
+        ),
+      )
+    if (openJobs > 0) return { ok: false, reason: 'open_jobs', openJobs }
+    // A finished job's visit keeps running until the tracker leaves its zone.
+    const activeVisit = await tx
+      .select({ jobId: gpsJobPresence.jobId })
+      .from(gpsJobPresence)
+      .where(
+        and(
+          eq(gpsJobPresence.deviceId, input.id),
+          isNotNull(gpsJobPresence.activeVisitId),
+        ),
+      )
+      .limit(1)
+    if (activeVisit.length > 0) return { ok: false, reason: 'in_zone' }
+    const removal = { enabled: false, removedAt: new Date() }
+    await tx
+      .update(gpsDevice)
+      .set({ ...removal, version: input.version + 1 })
+      .where(eq(gpsDevice.id, input.id))
+    await tx.insert(gpsDeviceEvent).values({
+      deviceId: input.id,
+      actorId: actor.id,
+      before: JSON.stringify(current),
+      after: JSON.stringify({ ...current, ...removal }),
+    })
+    return { ok: true }
   })
 }

@@ -124,6 +124,14 @@ export const gpsSaveSchema = z.union(
   { error: 'მოწყობილობის მონაცემები არასწორია.' },
 )
 
+export const gpsRemoveSchema = z.object({
+  id: z.uuid({ error: 'მოწყობილობა არასწორია.' }),
+  version: z
+    .number({ error: 'მოწყობილობის ვერსია არასწორია.' })
+    .int({ error: 'მოწყობილობის ვერსია არასწორია.' })
+    .positive({ error: 'მოწყობილობის ვერსია არასწორია.' }),
+})
+
 /** Content-free personal wake-up sent when the actor's crew tracker enters or leaves a job zone. */
 export const gpsPresenceRealtimeSchema = z
   .object({ recipientId: z.string().min(1).max(256) })

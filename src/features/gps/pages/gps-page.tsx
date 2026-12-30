@@ -1,8 +1,10 @@
 import { useCallback, useState } from 'react'
 import { IconBook2, IconPlus } from '@tabler/icons-react'
 import { Button } from '#/components/ui/button'
+import { Dialog } from '#/components/ui/dialog'
 import { Sheet } from '#/components/ui/sheet'
 import { GpsDeviceEditor } from '../components/gps-device-editor'
+import { GpsDeviceRemoveDialog } from '../components/gps-device-remove-dialog'
 import { GpsDeviceSearch } from '../components/gps-device-search'
 import { GpsMapView } from '../components/gps-map-view'
 import { GpsSetupSheet } from '../components/gps-setup-sheet'
@@ -25,10 +27,17 @@ export function GpsPage({
   )
   const [editorOpen, setEditorOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [removing, setRemoving] = useState<GpsDeviceRow | null>(null)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const [removePending, setRemovePending] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
   const edit = useCallback((device: GpsDeviceRow) => {
     setEditing(device)
     setEditorOpen(true)
+  }, [])
+  const remove = useCallback((device: GpsDeviceRow) => {
+    setRemoving(device)
+    setRemoveOpen(true)
   }, [])
   return (
     <div className="flex min-w-0 flex-col gap-section-gap">
@@ -66,6 +75,7 @@ export function GpsPage({
           canManage={canManage}
           q={search.q}
           onEdit={canManage ? edit : undefined}
+          onRemove={canManage ? remove : undefined}
         />
       </div>
       {canManage && (
@@ -93,6 +103,27 @@ export function GpsPage({
             />
           )}
         </Sheet>
+      )}
+      {canManage && (
+        <Dialog
+          open={removeOpen}
+          onOpenChange={(open) => {
+            if (!open && !removePending) setRemoveOpen(false)
+          }}
+          onOpenChangeComplete={(open) => {
+            if (!open) setRemoving(null)
+          }}
+        >
+          {removing && (
+            <GpsDeviceRemoveDialog
+              key={removing.id}
+              device={removing}
+              actorId={actorId}
+              close={() => setRemoveOpen(false)}
+              onBusyChange={setRemovePending}
+            />
+          )}
+        </Dialog>
       )}
     </div>
   )

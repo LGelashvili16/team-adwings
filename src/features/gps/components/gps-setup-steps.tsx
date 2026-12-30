@@ -1,8 +1,10 @@
 import { Badge } from '#/components/ui/badge'
 import { tk905Commands, tk905OperatorApns } from '../gps-setup-commands'
 import { GpsSetupCommand } from './gps-setup-command'
+import { GpsSetupInfo } from './gps-setup-info'
 import { GpsSetupLabelledCommand, GpsSetupNote } from './gps-setup-items'
 import type { ReactNode } from 'react'
+import type { GpsSetupInfoTopic } from './gps-setup-info'
 
 const indicatorLights = [
   {
@@ -44,7 +46,7 @@ export function GpsSetupSteps() {
           </dl>
         </Step>
 
-        <Step number={3} title="ადმინისტრატორის ნომერი">
+        <Step number={3} title="ადმინისტრატორის ნომერი" info="admin">
           <GpsSetupCommand
             label="ადმინისტრატორის ნომერი"
             command={tk905Commands.admin}
@@ -54,6 +56,7 @@ export function GpsSetupSteps() {
         <Step
           number={4}
           title="APN"
+          info="apn"
           badge={<Badge variant="secondary">საჭიროებისას</Badge>}
         >
           {tk905OperatorApns.map(({ operator, apn }) => (
@@ -67,7 +70,7 @@ export function GpsSetupSteps() {
           <Hint>შემდეგ SIM ბარათი ხელახლა ჩადეთ.</Hint>
         </Step>
 
-        <Step number={5} title="სერვერი">
+        <Step number={5} title="სერვერი" info="server">
           <GpsSetupLabelledCommand
             label="IP მისამართით"
             context="სერვერი"
@@ -81,11 +84,11 @@ export function GpsSetupSteps() {
           />
         </Step>
 
-        <Step number={6} title="ონლაინ რეჟიმი">
+        <Step number={6} title="ონლაინ რეჟიმი" info="gprs">
           <GpsSetupCommand label="ონლაინ რეჟიმი" command={tk905Commands.gprs} />
         </Step>
 
-        <Step number={7} title="განახლების ინტერვალი">
+        <Step number={7} title="განახლების ინტერვალი" info="upload">
           <GpsSetupCommand
             label="განახლების ინტერვალი"
             command={tk905Commands.upload}
@@ -93,8 +96,16 @@ export function GpsSetupSteps() {
           <Hint>10-დან 300 წამამდე.</Hint>
         </Step>
 
-        <Step number={8} title="შემოწმება" last>
+        <Step number={8} title="შემოწმება" info="check">
           <GpsSetupCommand label="შემოწმება" command={tk905Commands.check} />
+        </Step>
+
+        <Step number={9} title="მდებარეობა" last>
+          <GpsSetupCommand
+            label="მდებარეობა"
+            command={tk905Commands.location}
+          />
+          <Hint>ან დარეკეთ ტრეკერის ნომერზე.</Hint>
         </Step>
       </ol>
     </div>
@@ -108,12 +119,15 @@ function Hint({ children }: { children: ReactNode }) {
 function Step({
   number,
   title,
+  info,
   badge,
   last = false,
   children,
 }: {
   number: number
   title: string
+  /** Adds an info icon that explains the step. */
+  info?: GpsSetupInfoTopic
   badge?: ReactNode
   last?: boolean
   children: ReactNode
@@ -133,11 +147,14 @@ function Step({
         {number}
       </span>
       <div className="flex min-w-0 flex-col gap-2.5 pt-0.5">
-        <h3 className="flex flex-wrap items-center gap-2 text-label">
-          <span className="sr-only">ნაბიჯი {number}: </span>
-          {title}
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-label">
+            <span className="sr-only">ნაბიჯი {number}: </span>
+            {title}
+          </h3>
+          {info && <GpsSetupInfo topic={info} />}
           {badge}
-        </h3>
+        </div>
         {children}
       </div>
     </li>
