@@ -14,7 +14,10 @@ import {
 import { deliverNotifications } from '#/features/notifications/server/notifications.service.server'
 import { signalRealtime } from '#/lib/realtime/postgres-events.server'
 import { manualAttendanceSchema } from '../attendance.schemas'
-import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
+import {
+  authorizeAttendanceWorkspace,
+  canReviewOwnAttendance,
+} from './attendance-review.policy.server'
 import { transactAttendance } from './attendance.repository.server'
 import { sessionSettingSnapshot } from './attendance-session-settings.server'
 import {
@@ -40,12 +43,13 @@ export async function createManualAttendance(
     )
       throw new AuthorizationError()
     // Approving on save is the review decision, so it needs the reviewer's authority, as on HR's
-    // employee page (canReview): this entry already requires company access, and nobody may
-    // approve their own record.
+    // employee page (canReview): this entry already requires company access, and
+    // one's own record needs the explicit self-review grant.
     if (
       data.approve &&
-      (data.userId === access.actor.id ||
-        !hasPermission(access.actor, 'attendance.review.team'))
+      !(data.userId === access.actor.id
+        ? canReviewOwnAttendance(access.actor)
+        : hasPermission(access.actor, 'attendance.review.team'))
     )
       throw new AuthorizationError()
     const person = (

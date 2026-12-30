@@ -63,7 +63,7 @@ Middleware lives in `src/lib/auth/auth.middleware.ts`. Server-only HTTP guards a
 
 Job crew assignment uses `jobs.assign`, explicitly granted to administrators, owners and production supervisors. Assignment services require one of those current roles as well as the permission, so an individual allow cannot grant it to another role and the exceptions editor marks it unavailable there. They honor individual denials and reload current identity/employment inside the transaction. Sales managers cannot assign employees, teams or GPS devices through their job-management grant. Minimal job assignment labels do not grant GPS telemetry access. See [job assignments](../jobs/job-assignments.md).
 
-Attendance and timesheet reads use direct employee-to-reviewer assignments from `attendance_reviewer`, independently from role grants. Attendance review services recheck persisted access, lock assignments and subjects for writes, exclude self-review, and enforce session workflow rules. Company-wide read permissions remain separate from review or correction rights.
+Attendance and timesheet reads use direct employee-to-reviewer assignments from `attendance_reviewer`, independently from role grants. Attendance review services recheck persisted access, lock assignments and subjects for writes, refuse self-review without the explicit `attendance.review.self` grant, and enforce session workflow rules. Company-wide read permissions remain separate from review or correction rights.
 
 Production team management uses `teams.manage` independently of attendance reviewer assignments. The `.team` attendance permissions refer to direct assignments. See [production teams](teams.md).
 
@@ -105,7 +105,7 @@ Access mutations serialize before taking actor/target locks, recheck active acto
 
 The management attendance layout requires any of `attendance.read.all`, `attendance.read.team`, or `timesheets.review.team`, in addition to the inherited `manage.access` check. This is navigation protection only. Directory/detail services reload current access from persistence. Company readers see all authorized accounts; other readers require active employment and direct reviewer assignments. Assignment predicates also constrain search, totals, pagination and detail lookup, and exclude the reviewer's own account.
 
-Employee detail returns independent attendance/hour capabilities. Hours-only readers receive subject metadata but no attendance sessions. The monthly-hours service falls back to assignment-scoped SQL for actors without company-wide read access. Review/correction controls use persisted assignment facts plus attendance read/review grants and exclude self-review. Mutation services still recheck active access, assignment locks, revisions and workflow state atomically. Retired management pages and their list server-function wrappers are removed.
+Employee detail returns independent attendance/hour capabilities. Hours-only readers receive subject metadata but no attendance sessions. The monthly-hours service falls back to assignment-scoped SQL for actors without company-wide read access. Review/correction controls use persisted assignment facts plus attendance read/review grants. One's own record needs `attendance.review.self` as well (see [attendance review](../attendance/attendance-review.md)). Mutation services still recheck active access, assignment locks, revisions and workflow state atomically. Retired management pages and their list server-function wrappers are removed.
 
 ## Payroll permissions
 

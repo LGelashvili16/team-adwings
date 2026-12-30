@@ -39,6 +39,7 @@ const calls = vi.hoisted(() => {
     detailSearch,
     usersSearch,
     roles: ['admin'] as Array<Role>,
+    userId: 'worker',
     permissionOverrides,
   }
 })
@@ -51,6 +52,7 @@ vi.mock('../attendance.functions', () => ({
   readAttendanceReviewHistory: calls.history,
   amendAttendance: vi.fn(),
   decideAttendance: vi.fn(),
+  recordManualAttendance: vi.fn(),
 }))
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => calls.navigate,
@@ -64,7 +66,7 @@ vi.mock('@tanstack/react-router', () => ({
     }),
     useSearch: () =>
       id.endsWith('$userId') ? calls.detailSearch : calls.usersSearch,
-    useParams: () => ({ userId: 'worker' }),
+    useParams: () => ({ userId: calls.userId }),
     useNavigate: () => calls.navigate,
   }),
   useLocation: ({
@@ -121,6 +123,7 @@ beforeEach(() => {
     value: {
       month: '2026-11',
       total: 0,
+  calls.userId = 'worker'
       pageSize: 50,
       rows: [],
       totals: {
@@ -1425,3 +1428,42 @@ it('shows HR the evening or night premium with its percentage on working employe
   ).toBeInTheDocument()
   expect(within(byName('ანა')).queryByText(/დანამატი/)).not.toBeInTheDocument()
 })
+
+it.each([
+  { deny: [], offered: true },
+  { deny: ['attendance.review.self'], offered: false },
+] as const)(
+  'offers HR approval on save for their own record only with the grant ($offered)',
+  async ({ deny, offered }) => {
+    const user = userEvent.setup()
+    calls.userId = 'admin'
+    calls.roles = ['hr_manager']
+    calls.permissionOverrides = { allow: [], deny: [...deny] }
+    calls.detail.mockResolvedValue({
+      ok: true,
+      value: {
+        subject: { userId: 'admin', name: 'ანა', employeeId: 'e1' },
+        serverNow: '2026-11-21T16:00:00.000Z',
+        date: '2026-11-16',
+        endDate: '2026-11-22',
+        today: '2026-11-21',
+        companyTimezone: 'Asia/Tbilisi',
+        canReadAttendance: true,
+        canReadTimesheets: true,
+        restPeriod: null,
+        gpsVisits: [],
+        sessions: [],
+      },
+    })
+    mount('detail')
+    await user.click(
+      await screen.findByRole('button', { name: 'დასწრების აღრიცხვა' }),
+    )
+    await user.click(
+      await screen.findByRole('switch', { name: 'გასვლის დამატება' }),
+    )
+    expect(
+      screen.queryAllByRole('switch', { name: 'დადასტურება შენახვისას' }),
+    ).toHaveLength(offered ? 1 : 0)
+  },
+)

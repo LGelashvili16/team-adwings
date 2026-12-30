@@ -4,12 +4,26 @@ import { AuthorizationError } from '#/lib/authorization/authorization-error'
 import {
   currentAuthorization,
   hasAnyPermission,
+  hasEveryPermission,
   hasPermission,
 } from '#/lib/authorization/permissions'
 import type { Permission } from '#/lib/authorization/permissions'
 import type { Actor } from '#/lib/authorization/actor'
 import type { AttendanceTransaction } from './attendance.repository.server'
 import { attendanceActor } from './attendance-review.repository.server'
+
+/**
+ * Whether the actor may approve or reject their own sessions. An explicit grant on top of the
+ * ordinary review right and company-wide access, so a supervisor's assignment never opens it.
+ */
+export function canReviewOwnAttendance(actor: Actor) {
+  return hasEveryPermission(actor, [
+    'manage.access',
+    'attendance.read.all',
+    'attendance.review.team',
+    'attendance.review.self',
+  ])
+}
 
 export async function authorizeAttendance(
   tx: AttendanceTransaction,

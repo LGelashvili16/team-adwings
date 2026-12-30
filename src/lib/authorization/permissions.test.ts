@@ -310,22 +310,25 @@ describe('role and permission boundaries', () => {
   })
 })
 
-it('grants self-correction only to administrators and owners by default', () => {
-  expect(hasPermission(['admin'], 'attendance.correct.self')).toBe(true)
-  expect(hasPermission(['owner'], 'attendance.correct.self')).toBe(true)
-  expect(hasPermission(['hr_manager'], 'attendance.correct.self')).toBe(false)
-  expect(hasPermission(['supervisor'], 'attendance.correct.self')).toBe(false)
-  expect(hasPermission(['employee'], 'attendance.correct.self')).toBe(false)
-  expect(
-    hasPermission(
-      {
-        roles: ['owner'],
-        permissionOverrides: { allow: [], deny: ['attendance.correct.self'] },
-      },
-      'attendance.correct.self',
-    ),
-  ).toBe(false)
-})
+it.each(['attendance.correct.self', 'attendance.review.self'] as const)(
+  'grants %s only to HR, administrators and owners by default',
+  (permission) => {
+    expect(hasPermission(['admin'], permission)).toBe(true)
+    expect(hasPermission(['owner'], permission)).toBe(true)
+    expect(hasPermission(['hr_manager'], permission)).toBe(true)
+    expect(hasPermission(['supervisor'], permission)).toBe(false)
+    expect(hasPermission(['employee'], permission)).toBe(false)
+    expect(
+      hasPermission(
+        {
+          roles: ['owner'],
+          permissionOverrides: { allow: [], deny: [permission] },
+        },
+        permission,
+      ),
+    ).toBe(false)
+  },
+)
 
 it('grants self-salary assignment only to administrators and owners by default', () => {
   expect(hasPermission(['admin'], 'payroll.terms.manage.self')).toBe(true)

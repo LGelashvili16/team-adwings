@@ -97,7 +97,7 @@ describe('account roles and permissions', () => {
       screen.getByRole('checkbox', { name: 'კომპანიის მფლობელი' }),
     ).toHaveAttribute('aria-disabled', 'true')
     await user.click(screen.getByRole('checkbox', { name: 'HR' }))
-    expect(screen.getByRole('status')).toHaveTextContent('ემატება 28 უფლება')
+    expect(screen.getByRole('status')).toHaveTextContent('ემატება 30 უფლება')
     await user.click(jobs())
     await user.click(jobsManage())
     await user.click(

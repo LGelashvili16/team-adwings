@@ -49,7 +49,7 @@ export function ManualAttendanceForm({
   serverNow: string
   /** The employee's rest period window today; an open record cannot start inside it. */
   restPeriod: RestPeriod | null
-  /** The actor may review this employee (never their own record), so may approve on save. */
+  /** The actor may review this employee (their own only with the self-review grant), so may approve on save. */
   canApprove: boolean
   onPending: (busy: boolean) => void
   close: () => void

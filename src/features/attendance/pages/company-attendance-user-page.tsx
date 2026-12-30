@@ -217,8 +217,9 @@ function EmployeeAttendanceWorkspace() {
                     serverNow={result.serverNow}
                     restPeriod={result.restPeriod}
                     canApprove={
-                      actor.id !== userId &&
-                      hasPermission(actor, 'attendance.review.team')
+                      hasPermission(actor, 'attendance.review.team') &&
+                      (actor.id !== userId ||
+                        hasPermission(actor, 'attendance.review.self'))
                     }
                   />
                 ) : null}
