@@ -9,6 +9,7 @@ import { cn } from '#/lib/utils'
 import { formatGpsFixAge, gpsTrackerLabel, isGpsFixStale } from '../gps.rules'
 import { gpsTimeZone } from '../gps.schemas'
 import { GpsBatteryLevel } from './gps-battery-level'
+import { GpsPositionLine } from './gps-position-line'
 import type { ListLinkState } from '#/hooks/use-list-return'
 import type { GpsLocatedDevice } from '../gps.queries'
 import type { Ref } from 'react'
@@ -29,27 +30,6 @@ function pinBatteryDotClass(percent: number | null) {
   if (percent <= 20) return 'bg-red-500'
   if (percent <= 50) return 'bg-amber-500'
   return 'bg-emerald-500'
-}
-
-/** Joins a shifted pin's tip to the tracker's real position. */
-function PositionLine({ offsetX }: { offsetX: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute bottom-0 left-1/2 h-0.5 rounded-full bg-foreground/70"
-      style={{
-        width: Math.abs(offsetX),
-        translate: offsetX > 0 ? '-100%' : undefined,
-      }}
-    >
-      <span
-        className={cn(
-          'absolute top-1/2 size-2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-background',
-          offsetX > 0 ? '-left-1' : '-right-1',
-        )}
-      />
-    </span>
-  )
 }
 
 function Pin({
@@ -257,7 +237,9 @@ export function GpsTrackerMarker({
         }}
       >
         {/* A shift of a few pixels stays within the tip and needs no line. */}
-        {Math.abs(offsetX) > 6 ? <PositionLine offsetX={offsetX} /> : null}
+        {Math.abs(offsetX) > 6 ? (
+          <GpsPositionLine offsetX={offsetX} stale={stale} />
+        ) : null}
         <Pin
           device={device}
           selected={selected}

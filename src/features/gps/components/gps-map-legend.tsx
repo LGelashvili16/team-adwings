@@ -1,18 +1,21 @@
 import { Card, CardContent } from '#/components/ui/card'
 import { cn } from '#/lib/utils'
 import { GpsGeofenceSettings } from './gps-geofence-settings'
+import { GpsPositionLine } from './gps-position-line'
 
 const gpsPinStates = [
   {
     id: 'fresh',
     label: 'აქტიური მდებარეობა',
     pinClassName: 'border-white bg-emerald-700 text-white dark:border-white/90',
+    tipClassName: 'border-white bg-emerald-700 dark:border-white/90',
   },
   {
     id: 'stale',
     label: 'ძველი მდებარეობა (30+ წთ)',
     pinClassName:
       'border-dashed border-amber-500/80 bg-card text-amber-700 dark:text-amber-400',
+    tipClassName: 'border-amber-500/80 bg-card',
   },
 ] as const
 
@@ -27,6 +30,34 @@ const gpsBatteryDots = [
   },
 ] as const
 
+const legendChipClass =
+  'inline-flex items-center gap-2 rounded-lg border border-border/70 bg-card py-1.5 pr-2.5 pl-2 text-xs font-medium text-foreground shadow-2xs'
+
+/** The tracker pin from the map at a smaller size. */
+function LegendPin({
+  pinClassName,
+  tipClassName,
+}: Pick<(typeof gpsPinStates)[number], 'pinClassName' | 'tipClassName'>) {
+  return (
+    <span aria-hidden="true" className="flex shrink-0 flex-col items-center">
+      <span
+        className={cn(
+          'relative z-10 flex size-7 items-center justify-center rounded-full border-2 text-xs leading-none font-bold shadow-sm',
+          pinClassName,
+        )}
+      >
+        1
+      </span>
+      <span
+        className={cn(
+          '-mt-1.5 size-2.5 rotate-45 rounded-[2px] border-r-2 border-b-2',
+          tipClassName,
+        )}
+      />
+    </span>
+  )
+}
+
 export function GpsMapLegendSections({ className }: { className?: string }) {
   return (
     <div className={cn('flex flex-wrap items-stretch gap-3', className)}>
@@ -37,23 +68,20 @@ export function GpsMapLegendSections({ className }: { className?: string }) {
       >
         <span className="text-caption font-medium">GPS მოწყობილობები</span>
         <div className="flex flex-wrap items-center gap-2">
-          {gpsPinStates.map(({ id, label, pinClassName }) => (
-            <span
-              key={id}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card py-1 pr-2.5 pl-1.5 text-xs font-medium text-foreground shadow-2xs"
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'flex size-5 shrink-0 items-center justify-center rounded-full border-2 text-[0.625rem] leading-none font-bold shadow-2xs',
-                  pinClassName,
-                )}
-              >
-                1
-              </span>
+          {gpsPinStates.map(({ id, label, ...pin }) => (
+            <span key={id} className={legendChipClass}>
+              <LegendPin {...pin} />
               {label}
             </span>
           ))}
+          <span className={legendChipClass}>
+            {/* The space on the left and below holds the line and its dot. */}
+            <span className="relative mb-1.5 ml-4">
+              <GpsPositionLine offsetX={28} stale={false} />
+              <LegendPin {...gpsPinStates[0]} />
+            </span>
+            გვერდზე გაწეული ნიშნის ნამდვილი მდებარეობა
+          </span>
         </div>
       </div>
 

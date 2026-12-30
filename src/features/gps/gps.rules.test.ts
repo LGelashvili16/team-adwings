@@ -53,6 +53,46 @@ it('spreads trackers at one spot into a row centered on it', () => {
   expect(Math.abs(first + second + third)).toBeLessThanOrEqual(2)
 })
 
+it('moves a tracker aside for a fixed pin and leaves a clear one in place', () => {
+  const office = { x: 200, y: 80 }
+  expect(
+    spreadTrackerPins(
+      [
+        { x: 204, y: 80 },
+        { x: 190, y: 80 + gpsPinSpacing },
+      ],
+      [office],
+    ),
+  ).toEqual([gpsPinSpacing - 4, 0])
+})
+
+it('lines trackers up on both sides of the fixed pin they share a spot with', () => {
+  const spot = { x: 200, y: 80 }
+  const offsets = spreadTrackerPins([spot, spot, spot, spot], [spot])
+  expect(offsets.sort((a, b) => a - b)).toEqual([-100, -50, 50, 100])
+})
+
+it('never overlaps trackers squeezed between two fixed pins', () => {
+  const between = { x: 60, y: 0 }
+  const fixed = [0, 120]
+  const xs = spreadTrackerPins(
+    [between, between],
+    fixed.map((x) => ({ x, y: 0 })),
+  ).map((offset) => between.x + offset)
+  expect(Math.abs(xs[0] - xs[1])).toBeGreaterThanOrEqual(gpsPinSpacing)
+  for (const x of xs)
+    for (const pin of fixed)
+      expect(Math.abs(x - pin)).toBeGreaterThanOrEqual(gpsPinSpacing)
+})
+
+it('keeps a tracker at its real position when packed jobs leave no gap nearby', () => {
+  const jobs = Array.from({ length: 11 }, (_, index) => ({
+    x: index * 40,
+    y: 0,
+  }))
+  expect(spreadTrackerPins([{ x: 200, y: 0 }], jobs)).toEqual([0])
+})
+
 it('keeps the left-to-right order of close trackers', () => {
   const points = [
     { x: 110, y: 0 },
