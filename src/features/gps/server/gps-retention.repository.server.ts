@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { db } from '#/db'
 import { gpsDevice } from '#/db/schema'
 
-/** Every registered tracker, enabled or not: disabled trackers still hold old points. */
+/** Every tracker, including disabled and deleted ones: they still hold old points. */
 export function listGpsDeviceIds() {
   return db.select({ id: gpsDevice.id }).from(gpsDevice)
 }
@@ -19,6 +19,7 @@ export function listGpsDeviceIds() {
  * - the fixes the job and office presence state machines last evaluated, which they resume from;
  * - the tracker's latest valid fix and latest battery reading, so the map, the device list and the
  *   low battery widget still show the last known status of a tracker that has been off for months.
+ *   A deleted tracker is no longer shown anywhere, so its last points expire like the rest.
  *
  * SKIP LOCKED lets both deployment slots run the daily task at once without waiting on each other.
  */
@@ -31,14 +32,18 @@ export function deleteGpsPositionBatch(
     await tx.execute(sql`set local statement_timeout = '30s'`)
     await tx.execute(sql`set local lock_timeout = '5s'`)
     const result = await tx.execute(sql`
-      with latest_valid as (
+      with registered as (
+        select id from gps_device
+        where id = ${deviceId} and removed_at is null
+      ), latest_valid as (
         select id from gps_position
-        where device_id = ${deviceId} and valid
+        where device_id = (select id from registered) and valid
         order by fix_at desc, received_at desc, id desc
         limit 1
       ), latest_battery as (
         select id from gps_position
-        where device_id = ${deviceId} and battery_percent is not null
+        where device_id = (select id from registered)
+          and battery_percent is not null
         order by fix_at desc, received_at desc, id desc
         limit 1
       ), doomed as (

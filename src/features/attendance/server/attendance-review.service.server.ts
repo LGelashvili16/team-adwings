@@ -30,6 +30,7 @@ import { transactAttendance } from './attendance.repository.server'
 import {
   authorizeAttendance,
   authorizeAttendanceWorkspace,
+  canReviewOwnAttendance,
 } from './attendance-review.policy.server'
 import * as repository from './attendance-review.repository.server'
 import { automaticCheckoutTimes } from './attendance-session-settings.server'
@@ -89,8 +90,9 @@ export async function listAttendanceForReview(
           lateStartGraceMinutes: session.lateStartGraceMinutes,
           earlyStartGraceMinutes: session.earlyStartGraceMinutes,
           canReview:
-            subjectUserId !== current.id &&
-            hasPermission(current, 'attendance.review.team'),
+            subjectUserId === current.id
+              ? canReviewOwnAttendance(current)
+              : hasPermission(current, 'attendance.review.team'),
           canCorrect:
             subjectUserId === current.id
               ? hasPermission(current, 'attendance.correct.self')
@@ -113,8 +115,11 @@ export async function attendanceReviewHistory(
     const current = access.actor
     const companyCorrection =
       access.company && hasPermission(current, 'attendance.correct.all')
-    const selfCorrection = hasPermission(current, 'attendance.correct.self')
-    if (!companyCorrection && !selfCorrection)
+    // Whoever may correct or decide on their own record sees what happened to it.
+    const ownHistory =
+      hasPermission(current, 'attendance.correct.self') ||
+      canReviewOwnAttendance(current)
+    if (!companyCorrection && !ownHistory)
       assertPermission(current, 'attendance.read.team')
     const records = await tx
       .select({ id: attendanceSession.id })
@@ -126,12 +131,12 @@ export async function attendanceReviewHistory(
           companyCorrection
             ? undefined
             : or(
-                selfCorrection ? eq(employee.userId, current.id) : undefined,
+                ownHistory ? eq(employee.userId, current.id) : undefined,
                 hasPermission(current, 'attendance.read.team')
                   ? repository.reviewerScope(current.id)
                   : undefined,
               ),
-          selfCorrection ? undefined : sql`${employee.userId} <> ${current.id}`,
+          ownHistory ? undefined : sql`${employee.userId} <> ${current.id}`,
         ),
       )
       .limit(1)
@@ -193,12 +198,23 @@ export async function reviewAttendance(actor: Actor | null, input: unknown) {
     const companyReviewer =
       hasPermission(current, 'manage.access') &&
       hasPermission(current, 'attendance.read.all')
-    const record = await repository.lockReviewSubject(
-      tx,
-      current.id,
-      data.sessionId,
-      companyReviewer ? 'company' : 'team',
-    )
+    // One's own record is reachable only through the explicit grant: the other scopes exclude it.
+    const own = canReviewOwnAttendance(current)
+      ? await repository.lockReviewSubject(
+          tx,
+          current.id,
+          data.sessionId,
+          'self',
+        )
+      : null
+    const record =
+      own ??
+      (await repository.lockReviewSubject(
+        tx,
+        current.id,
+        data.sessionId,
+        companyReviewer ? 'company' : 'team',
+      ))
     if (!record) throw new AuthorizationError()
     checkVersion(record, data.revision)
     if (!record.endedAt || record.reviewState !== 'pending')
@@ -343,7 +359,7 @@ export async function correctAttendance(actor: Actor | null, input: unknown) {
     const companyCorrection =
       access.company && hasPermission(access.actor, 'attendance.correct.all')
     const current = access.actor
-    // Self-correction is an explicit grant and never shares the approval path.
+    // Self-correction is an explicit grant, separate from deciding on one's own record.
     let record = hasPermission(current, 'attendance.correct.self')
       ? await repository.lockReviewSubject(
           tx,

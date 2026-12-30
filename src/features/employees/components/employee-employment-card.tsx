@@ -107,6 +107,7 @@ export function EmployeeEmploymentCard({
               employmentHistoryPage:
                 kind === 'history' ? page : employmentHistoryPage,
             }}
+            state={true}
             resetScroll={false}
           />
         )}

@@ -4,6 +4,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { useQueryClient } from '@tanstack/react-query'
 import { IconDeviceFloppy, IconGps } from '@tabler/icons-react'
 import { toast } from 'sonner'
+import { InfoPopover } from '#/components/common/info-popover'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent } from '#/components/ui/card'
 import {
@@ -245,9 +246,22 @@ export function GpsDeviceEditor({
                     <form.Field name="enabled">
                       {(field) => (
                         <Field orientation="horizontal">
-                          <FieldLabel htmlFor="gps-enabled">
-                            მოწყობილობა ჩართულია
-                          </FieldLabel>
+                          <div className="flex min-w-0 flex-1 items-center gap-1">
+                            <FieldLabel htmlFor="gps-enabled">
+                              მოწყობილობა ჩართულია
+                            </FieldLabel>
+                            <InfoPopover
+                              plain
+                              label="რა ხდება მოწყობილობის გამორთვისას"
+                              title="რა ხდება მოწყობილობის გამორთვისას"
+                            >
+                              <p>
+                                გამორთვისას ახალი მდებარეობა აღარ ჩაიწერება და
+                                მოწყობილობა რუკაზე აღარ ჩანს. არსებული ისტორია
+                                რჩება.
+                              </p>
+                            </InfoPopover>
+                          </div>
                           <Switch
                             id="gps-enabled"
                             checked={field.state.value}

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useMap } from '#/components/ui/map'
 import { useGpsNow } from '../hooks/use-gps-now'
 import { GpsTrackerMarker } from './gps-tracker-marker'
+import type { ListLinkState } from '#/hooks/use-list-return'
 import type { GpsLocatedDevice } from '../gps.queries'
 
 /** Tracker markers for any map. Selecting a tracker, from a pin or elsewhere, centers it below room for its popup. */
@@ -9,10 +10,13 @@ export function GpsTrackerLayer({
   devices,
   selectedId,
   onSelect,
+  listState,
 }: {
   devices: Array<GpsLocatedDevice>
   selectedId: string | null
   onSelect: (id: string | null) => void
+  /** Set only on the GPS device list, so other maps never become the list to return to. */
+  listState?: ListLinkState
 }) {
   const { map, loaded } = useMap()
   const selected = devices.find((device) => device.id === selectedId)
@@ -40,6 +44,7 @@ export function GpsTrackerLayer({
       selected={device.id === selectedId}
       onSelect={onSelect}
       now={now}
+      listState={listState}
     />
   ))
 }

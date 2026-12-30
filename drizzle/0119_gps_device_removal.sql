@@ -1,0 +1,2 @@
+ALTER TABLE "gps_device" ADD COLUMN "removed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "gps_device" ADD CONSTRAINT "gps_device_removed_disabled" CHECK ("gps_device"."removed_at" is null or not "gps_device"."enabled");

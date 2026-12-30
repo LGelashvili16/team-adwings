@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
+import { useListLinkState } from '#/hooks/use-list-return'
 import { cn } from '#/lib/utils'
 import {
   businessTripStatusLabels,
@@ -37,6 +38,7 @@ export function BusinessTripsTable({
 }: {
   items: BusinessTripListItem[]
 }) {
+  const listState = useListLinkState()
   const columns = useMemo(
     () =>
       helper.columns([
@@ -49,6 +51,7 @@ export function BusinessTripsTable({
               <Link
                 to="/manage/business-trips/$tripId"
                 params={{ tripId: info.row.original.id }}
+                state={listState}
                 className="font-medium text-foreground! hover:underline focus-visible:outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
               >
                 {info.getValue()}
@@ -126,7 +129,7 @@ export function BusinessTripsTable({
           ),
         }),
       ]),
-    [],
+    [listState],
   )
   const table = useTable({
     features,

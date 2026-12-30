@@ -9,6 +9,7 @@ import { cn } from '#/lib/utils'
 import { formatGpsFixAge, isGpsFixStale } from '../gps.rules'
 import { gpsTimeZone } from '../gps.schemas'
 import { GpsBatteryLevel } from './gps-battery-level'
+import type { ListLinkState } from '#/hooks/use-list-return'
 import type { GpsLocatedDevice } from '../gps.queries'
 import type { Ref } from 'react'
 
@@ -17,6 +18,8 @@ type Props = {
   selected: boolean
   onSelect: (id: string | null) => void
   now: number
+  /** The GPS device list to return to from the history page; absent on other maps. */
+  listState?: ListLinkState
 }
 
 function pinBatteryDotClass(percent: number | null) {
@@ -34,7 +37,7 @@ function Pin({
   onSelect,
   pinRef,
   popupId,
-}: Omit<Props, 'now'> & {
+}: Omit<Props, 'now' | 'listState'> & {
   stale: boolean
   age: string
   pinRef: Ref<HTMLButtonElement>
@@ -123,12 +126,14 @@ function Popup({
   stale,
   age,
   onClose,
+  listState,
   id,
 }: {
   device: GpsLocatedDevice
   stale: boolean
   age: string
   onClose: () => void
+  listState?: ListLinkState
   id: string
 }) {
   const { position } = device
@@ -173,6 +178,7 @@ function Popup({
         to="/manage/gps/$deviceId"
         params={{ deviceId: device.id }}
         search={{}}
+        state={listState}
         className={buttonVariants({ variant: 'outline', depth: 'raised' })}
       >
         მოწყობილობის ისტორია
@@ -182,7 +188,13 @@ function Popup({
 }
 
 /** Circular tracker pin, distinct from the rounded-square job markers, with a click-to-open popup. */
-export function GpsTrackerMarker({ device, selected, onSelect, now }: Props) {
+export function GpsTrackerMarker({
+  device,
+  selected,
+  onSelect,
+  now,
+  listState,
+}: Props) {
   const pinRef = useRef<HTMLButtonElement>(null)
   const popupId = useId()
   const close = () => {
@@ -226,6 +238,7 @@ export function GpsTrackerMarker({ device, selected, onSelect, now }: Props) {
             stale={stale}
             age={age}
             onClose={close}
+            listState={listState}
           />
         ) : null}
       </div>

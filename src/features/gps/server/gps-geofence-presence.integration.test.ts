@@ -15,6 +15,7 @@ import {
 import type * as GpsPresenceService from './gps-geofence-presence.service.server'
 import type * as GpsOfficePresenceService from './gps-office-presence.service.server'
 import type * as GpsDepartureService from '#/features/attendance/server/attendance-gps-departure.service.server'
+import type * as GpsManagementService from './gps-management.service.server'
 import type * as GpsRetentionService from './gps-retention.service.server'
 import type * as AttendancePayrollService from '#/features/payroll/server/attendance-payroll.service.server'
 import type * as CompanyAttendanceService from '#/features/attendance/server/company-attendance.service.server'
@@ -32,6 +33,7 @@ let applicationDatabase: typeof Database | undefined
 let presenceService: typeof GpsPresenceService
 let officeService: typeof GpsOfficePresenceService
 let departureService: typeof GpsDepartureService
+let managementService: typeof GpsManagementService
 let retentionService: typeof GpsRetentionService
 let payrollReviewService: typeof AttendancePayrollService
 let companyAttendanceService: typeof CompanyAttendanceService
@@ -123,6 +125,7 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       officeService = await import('./gps-office-presence.service.server')
       departureService =
         await import('#/features/attendance/server/attendance-gps-departure.service.server')
+      managementService = await import('./gps-management.service.server')
       retentionService = await import('./gps-retention.service.server')
       payrollReviewService =
         await import('#/features/payroll/server/attendance-payroll.service.server')
@@ -1737,6 +1740,111 @@ describe.runIf(process.env.RUN_MONTHLY_DB_TESTS === '1')(
       expect(voided.hourlyPayableSeconds).toBe(9 * 3600)
       expect(voided.hourlyCalculatedMinor).toBe(13500)
       expect(voided.salaryNeedsReviewCount).toBe(0)
+    })
+
+    it('deletes a tracker only when unused, keeps payroll evidence and restores it on re-adding', async () => {
+      const mapDevices = async () =>
+        (
+          await managementService.readGpsMapDevices(hrActor, {
+            q: '',
+            includeDisabled: true,
+          })
+        ).devices
+      const remove = (version: number, actor = hrActor) =>
+        managementService.removeGpsDevice(actor, { id: deviceId, version })
+      const evidence = async () =>
+        (
+          await sql().query(
+            `select v.*, (select sum(c.on_site_seconds) from gps_job_visit_crew c where c.visit_id = v.id) as crew_seconds
+             from gps_job_visit v order by v.id`,
+          )
+        ).rows
+
+      await expect(
+        managementService.removeGpsDevice(
+          { ...hrActor, roles: ['employee'] },
+          { id: deviceId, version: 1 },
+        ),
+      ).rejects.toThrow()
+
+      await insertSleepModeVisit(deviceId, '2026-11-21')
+      await presenceService.processGpsGeofencePresence({
+        now: new Date('2026-11-21T10:00:00Z'),
+      })
+      const before = await evidence()
+      expect(before).toHaveLength(1)
+
+      expect(await remove(1)).toEqual({
+        ok: false,
+        reason: 'open_jobs',
+        openJobs: 1,
+      })
+      await sql().query(`update job set status = 'rejected' where id = $1`, [
+        jobId,
+      ])
+      // The finished job's visit is still running until the tracker leaves the zone.
+      await sql().query(
+        `update gps_job_presence set active_visit_id = $1 where device_id = $2`,
+        [before[0].id, deviceId],
+      )
+      expect(await remove(1)).toEqual({ ok: false, reason: 'in_zone' })
+      await sql().query(
+        `update gps_job_presence set active_visit_id = null where device_id = $1`,
+        [deviceId],
+      )
+      expect(await remove(7)).toEqual({ ok: false, reason: 'changed' })
+      expect(await mapDevices()).toHaveLength(1)
+
+      expect(await remove(1)).toEqual({ ok: true })
+      expect(await mapDevices()).toEqual([])
+      expect(await remove(2)).toEqual({ ok: false, reason: 'changed' })
+      expect(await evidence()).toEqual(before)
+      const history = await managementService.readGpsHistory(hrActor, {
+        deviceId,
+        from: '2026-11-21',
+        to: '2026-11-21',
+      })
+      expect(history?.device).toMatchObject({ enabled: false })
+      expect(history?.device.removedAt).toBeInstanceOf(Date)
+
+      // After six months only the fixes the visit and the presence state reference remain.
+      await insertFix(deviceId, '2026-11-21T12:00:00Z', 41.6, 44.6)
+      await retentionService.purgeExpiredGpsPositions({
+        now: new Date('2027-07-01T00:00:00Z'),
+      })
+      expect(
+        (
+          await sql().query(
+            `select count(*)::int as total from gps_position where fix_at = '2026-11-21T12:00:00Z'`,
+          )
+        ).rows[0].total,
+      ).toBe(0)
+      expect(await evidence()).toEqual(before)
+
+      const again = {
+        id: null,
+        version: null,
+        name: 'ახალი სახელი',
+        reportedId: '0860123456789012',
+        phone: '+995 555 12 34 56',
+        enabled: true,
+      }
+      expect(await managementService.saveGpsDevice(hrActor, again)).toBe(true)
+      expect(await mapDevices()).toMatchObject([
+        { id: deviceId, name: 'ახალი სახელი', enabled: true, version: 3 },
+      ])
+      // A registered tracker still cannot be added twice.
+      expect(await managementService.saveGpsDevice(hrActor, again)).toBe(false)
+      expect(
+        (
+          await sql().query(
+            `select actor_id, after::json->>'removedAt' is not null as removal from gps_device_event order by occurred_at, id`,
+          )
+        ).rows,
+      ).toEqual([
+        { actor_id: 'gps-hr', removal: true },
+        { actor_id: 'gps-hr', removal: false },
+      ])
     })
   },
 )

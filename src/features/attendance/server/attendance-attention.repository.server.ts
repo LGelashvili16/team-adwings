@@ -73,13 +73,18 @@ type ReviewRow = {
 
 /**
  * Employees of active employment with sessions awaiting review (sessionAwaitsReview) since
- * `since`, oldest first. The actor's own records are left out, because nobody may approve them.
+ * `since`, oldest first. `excludeUserId` leaves out an actor who may not decide on their own.
  * Sessions behind a block still in force are counted by the blocked card instead, so one
  * forgotten clock-out is not reported twice.
  */
 export async function employeesAwaitingReview(
   tx: AttendanceTransaction,
-  input: { since: string; now: Date; excludeUserId: string; limit: number },
+  input: {
+    since: string
+    now: Date
+    excludeUserId: string | null
+    limit: number
+  },
 ) {
   const rows = (
     await tx.execute<ReviewRow>(sql`select e.user_id, coalesce(e.full_name, u.name) as name,
@@ -90,7 +95,7 @@ export async function employeesAwaitingReview(
       join "user" u on u.id = e.user_id
     where s.work_date >= ${input.since}::date
       and s.started_at <= ${input.now.toISOString()}::timestamptz
-      and e.user_id <> ${input.excludeUserId}
+      ${input.excludeUserId ? sql`and e.user_id <> ${input.excludeUserId}` : sql``}
       and e.status = 'active'
       and (e.departure_effective_at is null or e.departure_effective_at > statement_timestamp())
       and ${sessionAwaitsReviewSql('s', input.now)}

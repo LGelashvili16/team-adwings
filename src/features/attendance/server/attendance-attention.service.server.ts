@@ -8,7 +8,10 @@ import {
   attentionMonthStart,
 } from '../attendance.rules'
 import type { AttendanceAttention } from '../attendance.types'
-import { authorizeAttendanceWorkspace } from './attendance-review.policy.server'
+import {
+  authorizeAttendanceWorkspace,
+  canReviewOwnAttendance,
+} from './attendance-review.policy.server'
 import { transactAttendance } from './attendance.repository.server'
 import {
   blockedEmployees,
@@ -36,7 +39,10 @@ export async function readAttendanceAttention(
       const review = await employeesAwaitingReview(tx, {
         since,
         now,
-        excludeUserId: access.actor.id,
+        // One's own records are listed only for someone who may decide on them.
+        excludeUserId: canReviewOwnAttendance(access.actor)
+          ? null
+          : access.actor.id,
         limit: ATTENTION_PREVIEW_LIMIT,
       })
       return { since, blocked, review }

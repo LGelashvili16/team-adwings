@@ -7,6 +7,7 @@ export const permissionSchema = z.enum(
     'attendance.read.team',
     'attendance.read.all',
     'attendance.review.team',
+    'attendance.review.self',
     'attendance.correct.all',
     'attendance.correct.self',
     'attendance.record.manage',
@@ -146,6 +147,7 @@ const roleRestrictedManagementPermissions: ReadonlySet<Permission> = new Set([
   'attendance.read.team',
   'attendance.read.all',
   'attendance.review.team',
+  'attendance.review.self',
   'attendance.correct.all',
   'attendance.correct.self',
   'attendance.record.manage',
@@ -205,6 +207,10 @@ const managementPermissions: Record<
     'attendance.devices.approve.self',
     'attendance.clock.assist',
     'attendance.correct.all',
+    // HR corrects its own times and decides on its own records, like administrators do. Both
+    // are separate grants, so either can be switched off for one account.
+    'attendance.correct.self',
+    'attendance.review.self',
     'complaints.review.all',
     'complaints.read.confidential',
     'announcements.manage',

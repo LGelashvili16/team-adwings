@@ -60,7 +60,7 @@ describe('role catalogue page', () => {
     open({ role: 'accountant' })
     const details = screen.getByRole('article', { name: 'ბუღალტერი' })
     expect(await within(details).findByText('3')).toBeVisible()
-    expect(within(details).getByText('5 / 44')).toBeVisible()
+    expect(within(details).getByText('5 / 45')).toBeVisible()
     const payroll = within(details).getByRole('region', { name: 'ხელფასები' })
     expect(within(payroll).getAllByRole('listitem')).toHaveLength(4)
     expect(

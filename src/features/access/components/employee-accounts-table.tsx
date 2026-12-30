@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { IconChevronRight } from '@tabler/icons-react'
 import { Avatar, AvatarFallback } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
+import { useListLinkState } from '#/hooks/use-list-return'
 import { useRowTapGuard } from '#/hooks/use-row-tap-guard'
 import {
   Table,
@@ -23,6 +24,7 @@ export function EmployeeAccountsTable({
   actorId: string
 }) {
   const tapGuard = useRowTapGuard()
+  const listState = useListLinkState()
   return (
     <Table>
       <TableHeader className="bg-muted/40">
@@ -65,6 +67,7 @@ export function EmployeeAccountsTable({
                       <Link
                         to="/manage/employees/$employeeId"
                         params={{ employeeId: record.userId }}
+                        state={listState}
                         className="break-words text-foreground! hover:underline focus-visible:outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
                       >
                         {record.name}

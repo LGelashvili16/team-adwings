@@ -22,6 +22,7 @@ import { EmployeeAccountsTable } from './employee-accounts-table'
 import type { IssuedAccountCode } from '../access.types'
 import type { Actor } from '#/lib/authorization/actor'
 import type { EmployeeAccountSearch } from '../access.schemas'
+import { useListScrollRestoration } from '#/hooks/use-list-return'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 
 const route = getRouteApi('/_authenticated/manage/employees/')
@@ -38,6 +39,7 @@ export function EmployeeAccounts({
     ...employeeAccountsQuery(actor.id, search),
     placeholderData: keepPreviousData,
   })
+  useListScrollRestoration(!query.isPending)
   const [issuedCode, setIssuedCode] = useState<IssuedAccountCode | null>(null)
   const [creating, setCreating] = useState(false)
   const [creatingBusy, setCreatingBusy] = useState(false)

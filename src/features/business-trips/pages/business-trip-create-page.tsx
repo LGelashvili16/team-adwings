@@ -1,12 +1,14 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { IconArrowLeft } from '@tabler/icons-react'
+import { ListBackLink } from '#/components/common/list-back-link'
 import { LoadErrorAlert } from '#/components/common/load-error-alert'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
-import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import { businessTripDefaultsQuery } from '../business-trips.queries'
-import { dailyAllowanceInput } from '../business-trips.schemas'
+import {
+  businessTripSearchSchema,
+  dailyAllowanceInput,
+} from '../business-trips.schemas'
 import { BusinessTripForm } from '../components/business-trip-form'
 
 /** `/manage/business-trips/new`: a new trip starting today with the rate rules' daily money. */
@@ -16,16 +18,14 @@ export function BusinessTripCreatePage({ actorId }: { actorId: string }) {
   return (
     <section className="flex min-w-0 flex-col gap-section-gap">
       <header className="flex flex-col gap-group-gap">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-fit"
-          nativeButton={false}
-          render={<Link to="/manage/business-trips" />}
+        <ListBackLink
+          searchSchema={businessTripSearchSchema}
+          renderLink={(search) => (
+            <Link to="/manage/business-trips" search={search ?? {}} />
+          )}
         >
-          <IconArrowLeft data-icon="inline-start" aria-hidden="true" />
           მივლინებები
-        </Button>
+        </ListBackLink>
         <h1 className="text-page-title">ახალი მივლინება</h1>
       </header>
       {defaults.isPending ? (
@@ -84,6 +84,8 @@ export function BusinessTripCreatePage({ actorId }: { actorId: string }) {
               void navigate({
                 to: '/manage/business-trips/$tripId',
                 params: { tripId },
+                // The new trip's back link still returns to the list this form was opened from.
+                state: true,
               })
             }
           />

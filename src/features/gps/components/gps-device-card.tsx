@@ -1,17 +1,6 @@
-import { Link } from '@tanstack/react-router'
-import {
-  IconClock,
-  IconGauge,
-  IconHistory,
-  IconMapPin,
-  IconPencil,
-  IconPhone,
-  IconSatellite,
-} from '@tabler/icons-react'
+import { IconGauge, IconGps, IconSatellite } from '@tabler/icons-react'
 import { Badge } from '#/components/ui/badge'
-import { Button, buttonVariants } from '#/components/ui/button'
 import { Card } from '#/components/ui/card'
-import { Separator } from '#/components/ui/separator'
 import {
   Tooltip,
   TooltipContent,
@@ -22,23 +11,93 @@ import { cn } from '#/lib/utils'
 import { formatGpsFixAge, isGpsFixStale } from '../gps.rules'
 import { gpsTimeZone } from '../gps.schemas'
 import { GpsBatteryLevel } from './gps-battery-level'
+import { GpsDeviceActions } from './gps-device-actions'
 import type { GpsMapDevice } from '../gps.queries'
+
+type TrackerState = 'live' | 'stale' | 'off'
+
+/** Same colors as the tracker's map pin, so a card and its pin read as one object. */
+const pinStyle: Record<TrackerState, string> = {
+  live: 'border-white bg-emerald-600 text-white dark:border-white/90',
+  stale:
+    'border-dashed border-amber-500/80 bg-card text-amber-700 dark:text-amber-400',
+  off: 'border-border bg-muted text-muted-foreground',
+}
+
+function trackerState(device: GpsMapDevice, now: number): TrackerState {
+  if (!device.enabled || !device.position) return 'off'
+  return isGpsFixStale(device.position.fixAt, now) ? 'stale' : 'live'
+}
+
+/** Only states the last contact date cannot show; the pin color marks an old position. */
+function StatusBadge({ device, now }: { device: GpsMapDevice; now: number }) {
+  if (!device.enabled) return <Badge variant="secondary">გამორთულია</Badge>
+  if (!device.position)
+    return <Badge variant="outline">მდებარეობა არ დაფიქსირებულა</Badge>
+  return (
+    <span className="sr-only">
+      მდებარეობა: {formatGpsFixAge(device.position.fixAt, now)}
+    </span>
+  )
+}
+
+/** Live readings in one quiet strip: charge, speed and satellites in view. */
+function Readings({ device }: { device: GpsMapDevice }) {
+  const { position } = device
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 px-2.5 py-1.5 text-sm">
+      <span className="inline-flex">
+        <span className="sr-only">ბატარეა</span>
+        <GpsBatteryLevel percent={device.batteryPercent} />
+      </span>
+      {position ? (
+        <span className="flex items-center gap-1.5 font-medium tabular-nums">
+          <IconGauge
+            className="size-icon-md shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <span className="sr-only">სიჩქარე</span>
+          {position.speedKmh.toLocaleString('ka-GE')} კმ/სთ
+        </span>
+      ) : null}
+      {position?.satellites != null ? (
+        <Tooltip>
+          {/* The card is already a button, so the trigger renders as a span
+              instead of a nested button. */}
+          <TooltipTrigger
+            render={
+              <span className="flex cursor-help items-center gap-1.5 font-medium tabular-nums" />
+            }
+          >
+            <IconSatellite
+              className="size-icon-md shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <span className="sr-only">თანამგზავრები</span>
+            {position.satellites}
+          </TooltipTrigger>
+          <TooltipContent>თანამგზავრები: {position.satellites}</TooltipContent>
+        </Tooltip>
+      ) : null}
+    </div>
+  )
+}
 
 export function GpsDeviceCard({
   device,
   selected,
   onSelect,
   onEdit,
+  onRemove,
   now,
 }: {
   device: GpsMapDevice
   selected: boolean
   onSelect: (id: string) => void
   onEdit?: (device: GpsMapDevice) => void
+  onRemove?: (device: GpsMapDevice) => void
   now: number
 }) {
-  const fixAt = device.position?.fixAt
-  const stale = fixAt ? isGpsFixStale(fixAt, now) : false
   const canFocus = Boolean(device.position && device.enabled)
 
   return (
@@ -46,9 +105,10 @@ export function GpsDeviceCard({
       <Card
         size="sm"
         className={cn(
-          'relative gap-0 py-0 transition-all',
+          // Only pressing the body moves the card; the corner actions stay still.
+          'relative gap-0 py-0 transition-[scale,box-shadow] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] has-[>button:active]:scale-[0.985] motion-reduce:has-[>button:active]:scale-100',
           canFocus && 'hover:ring-foreground/20',
-          selected && 'bg-muted/40 ring-2 ring-primary',
+          selected && 'ring-2 ring-primary hover:ring-primary',
         )}
       >
         <button
@@ -56,130 +116,61 @@ export function GpsDeviceCard({
           disabled={!canFocus}
           aria-pressed={selected}
           onClick={() => onSelect(device.id)}
-          className={cn(
-            'flex w-full cursor-pointer flex-col gap-3 rounded-xl p-3.5 text-left transition-colors outline-none hover:bg-muted/35 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-75',
-          )}
+          className="flex w-full cursor-pointer flex-col gap-2.5 rounded-xl p-3 text-left transition-colors duration-150 outline-none hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default disabled:hover:bg-transparent"
         >
-          <div className={cn('flex flex-col gap-0.5 pr-11', onEdit && 'pr-20')}>
-            <span className="text-sm font-semibold break-words text-foreground">
-              {device.name}
-            </span>
-            <span className="text-caption tabular-nums">
-              ID: {device.reportedId}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <GpsBatteryLevel percent={device.batteryPercent} />
-            {!device.enabled ? (
-              <Badge variant="secondary">გამორთულია</Badge>
-            ) : fixAt ? (
-              <Badge variant={stale ? 'secondary' : 'green'}>
-                {formatGpsFixAge(fixAt, now)}
-              </Badge>
-            ) : (
-              <Badge variant="outline">მდებარეობა არ დაფიქსირებულა</Badge>
-            )}
-          </div>
-
-          <Separator />
-
-          <dl className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 tabular-nums">
-                <IconGauge className="size-3.5 shrink-0" aria-hidden="true" />
-                <dt className="sr-only">სიჩქარე</dt>
-                <dd className="font-medium text-foreground">
-                  {device.position
-                    ? `${device.position.speedKmh.toLocaleString('ka-GE')} კმ/სთ`
-                    : 'უცნობია'}
-                </dd>
-              </div>
-              {device.position?.satellites != null && (
-                <Tooltip>
-                  {/* The card is already a button, so the trigger renders as
-                      the existing div instead of a nested button. */}
-                  <TooltipTrigger
-                    render={
-                      <div className="flex cursor-help items-center gap-1 tabular-nums" />
-                    }
-                  >
-                    <IconSatellite
-                      className="size-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <dt className="sr-only">თანამგზავრები</dt>
-                    <dd>{device.position.satellites}</dd>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    თანამგზავრები: {device.position.satellites}
-                  </TooltipContent>
-                </Tooltip>
+          <div className="flex w-full items-start gap-3">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'flex size-9 shrink-0 items-center justify-center rounded-full border-2',
+                pinStyle[trackerState(device, now)],
               )}
-            </div>
-
-            <div className="flex items-center gap-1.5 tabular-nums">
-              <IconClock className="size-3.5 shrink-0" aria-hidden="true" />
-              <dt className="sr-only">ბოლო კავშირი</dt>
-              <dd className="truncate">
-                {device.lastContactAt
-                  ? formatGeorgianDateTime(
-                      device.lastContactAt.toISOString(),
-                      gpsTimeZone,
-                    )
-                  : 'კავშირი არ დაფიქსირებულა'}
-              </dd>
-            </div>
-
-            {device.position && (
-              <div className="flex items-center gap-1.5 tabular-nums">
-                <IconMapPin className="size-3.5 shrink-0" aria-hidden="true" />
-                <dt className="sr-only">კოორდინატები</dt>
-                <dd className="truncate">
-                  {device.position.latitude.toFixed(5)},{' '}
-                  {device.position.longitude.toFixed(5)}
-                </dd>
+            >
+              <IconGps className="size-icon-md" />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              {/* The padding keeps long names clear of the corner actions. */}
+              <span className="pr-16 text-sm font-semibold wrap-anywhere text-foreground">
+                {device.name}
+              </span>
+              <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5">
+                <span className="flex flex-col gap-0.5 text-caption tabular-nums">
+                  <span>ID: {device.reportedId}</span>
+                  {device.phone ? (
+                    <span>
+                      <span className="sr-only">ტელეფონი: </span>
+                      {device.phone}
+                    </span>
+                  ) : null}
+                </span>
+                <StatusBadge device={device} now={now} />
               </div>
-            )}
+            </div>
+          </div>
 
-            {device.phone && (
-              <div className="flex items-center gap-1.5 tabular-nums">
-                <IconPhone className="size-3.5 shrink-0" aria-hidden="true" />
-                <dt className="sr-only">ტელეფონის ნომერი</dt>
-                <dd className="truncate">{device.phone}</dd>
-              </div>
-            )}
-          </dl>
+          <Readings device={device} />
+
+          <span className="flex w-full items-baseline justify-between gap-3 text-xs">
+            <span className="shrink-0 text-muted-foreground">ბოლო კავშირი</span>
+            <span className="min-w-0 truncate text-foreground/90 tabular-nums">
+              {device.lastContactAt
+                ? formatGeorgianDateTime(
+                    device.lastContactAt.toISOString(),
+                    gpsTimeZone,
+                  )
+                : 'არ დაფიქსირებულა'}
+            </span>
+          </span>
         </button>
 
-        <div className="absolute top-2.5 right-2.5 flex gap-1.5">
-          {onEdit ? (
-            <Button
-              variant="outline"
-              depth="raised"
-              size="icon-sm"
-              aria-label={`${device.name}: რედაქტირება`}
-              title="რედაქტირება"
-              onClick={() => onEdit(device)}
-            >
-              <IconPencil aria-hidden="true" />
-            </Button>
-          ) : null}
-          <Link
-            to="/manage/gps/$deviceId"
-            params={{ deviceId: device.id }}
-            search={{}}
-            aria-label={`${device.name}: ისტორია`}
-            title="მოწყობილობის ისტორია"
-            className={buttonVariants({
-              variant: 'outline',
-              size: 'icon-sm',
-              depth: 'raised',
-            })}
-          >
-            <IconHistory aria-hidden="true" />
-          </Link>
-        </div>
+        {/* Outside the card button, because a button cannot contain other controls. */}
+        <GpsDeviceActions
+          deviceId={device.id}
+          name={device.name}
+          onEdit={onEdit && (() => onEdit(device))}
+          onRemove={onRemove && (() => onRemove(device))}
+          className="absolute top-1.5 right-1"
+        />
       </Card>
     </li>
   )

@@ -36,7 +36,8 @@ function Page() {
       deviceId={deviceId}
       search={search}
       onSearchChange={(next) => {
-        void navigate({ search: next })
+        // `state: true` keeps the device list the back link returns to.
+        void navigate({ search: next, state: true })
       }}
     />
   )

@@ -29,6 +29,7 @@ export const permissionGroups = [
       'attendance.read.team',
       'timesheets.review.team',
       'attendance.review.team',
+      'attendance.review.self',
       'attendance.correct.all',
       'attendance.correct.self',
       'attendance.record.manage',
